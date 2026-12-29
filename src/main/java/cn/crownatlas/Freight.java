@@ -115,7 +115,9 @@ final class Freight {
         if(revision!=0||gameTime/TURN<=period)return this;
         return new Freight(0,gameTime/TURN,counters,packs);
     }
-    Freight advance(long gameTime){
+    @FunctionalInterface interface Reserved {int held(Good good,int port);}
+    Freight advance(long gameTime){return advance(gameTime,(g,p)->0);}
+    Freight advance(long gameTime,Reserved deliveries){
         long next=gameTime/TURN;
         if(next<=period||revision>=LIMIT)return this;
         long elapsed=Math.min(QUANTITY,next-period);
@@ -126,7 +128,9 @@ final class Freight {
                 if(port==g.home)continue;
                 int i=ix(g,port);
                 Account sale=counters[i],local=revised[origin];
-                long count=Math.min(sale.units(),elapsed);
+                long free=sale.units()-deliveries.held(g,port);
+                if(free<0)throw new IllegalStateException("unsold goods assigned to a workshop");
+                long count=Math.min(free,elapsed);
                 if(count==0)continue;
                 revised[origin]=new Account(local.units()+count,QUANTITY,local.coins()-count*g.cost);
                 revised[i]=new Account(sale.units()-count,QUANTITY,Math.min(CASH,sale.coins()+count*(g.cost+3)));

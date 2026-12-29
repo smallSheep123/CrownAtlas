@@ -43,7 +43,7 @@ import static java.lang.Math.*;
 public final class AtlasSmokeRejoin {
     private static volatile AtlasSmokeRejoin active;
     static boolean matches(View v){
-        if(v.name().equals("freight_pair")||v.name().equals("freight_salt")||v.name().equals("guest_market")||v.name().equals("guest_round"))return true;
+        if(v.name().equals("freight_delivery")||v.name().equals("freight_pair")||v.name().equals("freight_salt")||v.name().equals("guest_market")||v.name().equals("guest_round"))return true;
         return v.name().equals("guest_home")||v.name().equals("guest_landing")||v.name().equals("hook_return")||v.name().equals("rejoin_salt")||v.name().equals("voyage_death")||
                 v.name().equals("map_voyage")||v.name().equals("crew_rejoin")||
                 AtlasSmokeDeckStudy.matches(v.name())||AtlasSmokeArrival.destination(v.name())!=0;
@@ -120,7 +120,8 @@ public final class AtlasSmokeRejoin {
         market=round!=null||test.equals("guest_market")?new AtlasSmokeChandler():null;
         guest=home||test.equals("guest_landing")||market!=null?new GuestProbe(home):null;
         pair=test.equals("freight_pair")?new AtlasSmokeReturnCargo():null;
-        freight=pair!=null||test.equals("freight_salt")?new AtlasSmokeFreight():null;
+        boolean follow=test.equals("freight_delivery");
+        freight=follow||pair!=null||test.equals("freight_salt")?new AtlasSmokeFreight(follow):null;
         int endpoint=guest==null&&freight==null?AtlasSmokeArrival.destination(test):home?6:7;
         hook=test.equals("hook_return")?new AtlasSmokeHookReturn():null;
         haul=test.equals("haul_landing")?new AtlasSmokeHaulLanding():null;

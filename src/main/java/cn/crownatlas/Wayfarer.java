@@ -36,6 +36,7 @@ public final class Wayfarer extends PathfinderMob {
     private static final EntityDataAccessor<Integer> ACT=SynchedEntityData.defineId(Wayfarer.class,EntityDataSerializers.INT);
     private static final EntityDataAccessor<String> ID=SynchedEntityData.defineId(Wayfarer.class,EntityDataSerializers.STRING);
     private static final EntityDataAccessor<Long> FOOT=SynchedEntityData.defineId(Wayfarer.class,EntityDataSerializers.LONG);
+    private static final EntityDataAccessor<Byte> BUNDLE=SynchedEntityData.defineId(Wayfarer.class,EntityDataSerializers.BYTE);
     private DeckFoot foot;
     private static final Role[] ROLES=Role.values();
     private static final Activity[] ACTS=Activity.values();
@@ -81,6 +82,7 @@ public final class Wayfarer extends PathfinderMob {
         entityData.define(HAULING,false);
         entityData.define(ID,"");
         entityData.define(FOOT,0L);
+        entityData.define(BUNDLE,(byte)0);
     }
     // Opt in only actors controlled entirely in one ship frame. Walking
     // passengers and street identities continue using their world position.
@@ -138,6 +140,12 @@ public final class Wayfarer extends PathfinderMob {
     }
     float actingFor(float age){return Math.max(0,age-activityStart);}
     public boolean hauling(){return entityData.get(HAULING);}
+    int shoreBundle(){return entityData.get(BUNDLE)&255;}
+    void shoreBundle(int code){
+        if(level().isClientSide||role()!=Role.FOREMAN||shoreBundle()==code)return;
+        entityData.set(BUNDLE,(byte)code);
+        setHauling(code!=0);
+    }
     void setHauling(boolean loaded){
         if(level().isClientSide||loaded==hauling())return;
         entityData.set(HAULING,loaded);
