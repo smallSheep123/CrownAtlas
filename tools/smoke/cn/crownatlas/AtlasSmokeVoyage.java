@@ -32,7 +32,8 @@ public final class AtlasSmokeVoyage {
     private static volatile AtlasSmokeVoyage active;
     static boolean matches(View view){return switch(view.name()){
         case "voyage_salt","voyage_board","voyage_full","voyage_return","voyage_drift",
-             "voyage_passage","voyage_watch","rain_voyage_salt","storm_voyage_watch","voyage_north" -> true;
+             "voyage_passage","voyage_watch","rain_voyage_salt","storm_voyage_watch","voyage_north",
+             "voyage_frost","voyage_amber" -> true;
         default -> false;
     };}
 
@@ -56,15 +57,15 @@ public final class AtlasSmokeVoyage {
         try{run.record();}catch(RuntimeException e){run.failure=e;}
     }
 
-    private enum Leg { PIER, BOARD, DECK, SIGN, FREIGHT, LAUNCH, WALK, PILOT, TAKE, TURN, CENTRE,
+    private enum Leg { PIER, BOARD, DECK, DESTINATION, SIGN, FREIGHT, LAUNCH, WALK, PILOT, TAKE, TURN, CENTRE,
         HANDOVER, BRAKE, STOP, CONTINUE, RETAKE, RETURN, TRAVEL, SEA,
         TO_RIG, PATCH, TO_BOW, WATCH, TO_DRILL, EXERCISE, SPAR, CROSSING, STORE, DELIVER,
-        CLAIM, AGAIN, DISCHARGE, LAND, REFUND, REBOOK, REFUND_AGAIN, ENLIST, CAST_LIGHT,
+        CLAIM, AGAIN, DISCHARGE, LAND, REFUND, RESELECT, REBOOK, REFUND_AGAIN, ENLIST, CAST_LIGHT,
         PASSENGER, STROLL, OUTLOOK, START_TRIAL, BREAK_TRIAL, ABORTED, DEFEAT, TO_POST, SENTRY }
     private final MinecraftServer host;
     private final UUID player;
     private final float hp;
-    private final boolean boardOnly,full,hand,passenger,guard,rain,drift,storm,north;
+    private final boolean boardOnly,full,hand,passenger,guard,rain,drift,storm,north,frost,amber;
     private int strolls;
     private double strollMetres,priorV;
     private int stormTicks;
@@ -98,13 +99,16 @@ public final class AtlasSmokeVoyage {
     private AtlasSmokeVoyage(Minecraft mc,String mode){
         boardOnly=mode.equals("voyage_board");
         storm=mode.equals("storm_voyage_watch");
-        north=mode.equals("voyage_north");
+        frost=mode.equals("voyage_frost");
+        amber=mode.equals("voyage_amber");
+        north=mode.equals("voyage_north")||frost||amber;
         passenger=north||mode.equals("voyage_passage");guard=storm||mode.equals("voyage_watch");rain=storm||mode.startsWith("rain_");
         drift=mode.equals("voyage_drift");
         hand=mode.equals("voyage_return")||drift;
         full=mode.equals("voyage_full")||hand||storm||north;
         job=hand?ShipRecord.Job.HAND:guard?ShipRecord.Job.WATCH:passenger?ShipRecord.Job.PASSAGE:ShipRecord.Job.CAPTAIN;
-        from=north?4:storm?8:hand?7:6;to=north?5:hand?6:7;
+        from=amber?7:frost?5:north?4:storm?8:hand?7:6;
+        to=amber?8:frost?4:north?5:hand?6:7;
         host=mc.getSingleplayerServer();player=mc.player.getUUID();hp=mc.player.getHealth();
         clientLast=mc.player.position();
         log("VOYAGE_START feet="+clientLast+" berth="+SailingLane.berth(from)+" service="+from+"->"+to);
@@ -139,6 +143,7 @@ public final class AtlasSmokeVoyage {
         }
         check(!v.onDuty()||deck,"lost support at "+p.position()+" u="+u+" v="+z+" progress="+v.course.progress());
         if(v.onDuty()){
+            check(v.course.from()==from&&v.course.to()==to,"wrong destination "+v.course);
             if(north)check(VoyageBook.get(level).coins(player)==pocket-VoyageBook.FARE,"fare changed at sea");
             if(storm){
                 check(level.isRaining()&&level.getThunderLevel(1)>.98f,"storm ended mid-passage");
@@ -251,7 +256,9 @@ public final class AtlasSmokeVoyage {
         return false;
     }
     private boolean photo(Minecraft mc,String name){
-        if(north)name="north_"+name;
+        if(amber)name="amber_"+name;
+        else if(frost)name="frost_"+name;
+        else if(north)name="north_"+name;
         else if(storm)name="storm_"+name;
         else if(drift)name="drift_"+name;
         else if(hand)name="return_"+name;
@@ -301,16 +308,25 @@ public final class AtlasSmokeVoyage {
                 face(mc,0,-8);
                 if(age>=24&&ship.aboard(p)&&p.onGround()&&photo(mc,"deck")){
                     if(boardOnly)return true;
-                    next(Leg.SIGN);
+                    next(amber?Leg.DESTINATION:Leg.SIGN);
                 }
             }
+            case DESTINATION -> {if(age>=8)ask(TO8,Leg.SIGN);}
             case SIGN -> {
+                if(amber)check(c.from()==7&&c.to()==8,"Amber not selected");
                 if(storm)ask(SailOrder.WATCH,Leg.CAST_LIGHT);
                 else if(guard||passenger)ask(PASSAGE,Leg.REFUND);
                 else ask(hand?HAND:CAPTAIN,Leg.FREIGHT);
             }
-            case REFUND -> {if(age>=10)ask(CANCEL,Leg.REBOOK);}
-            case REBOOK -> {if(age>=10)ask(PASSAGE,guard?Leg.REFUND_AGAIN:Leg.CAST_LIGHT);}
+            case REFUND -> {if(age>=10)ask(CANCEL,amber?Leg.RESELECT:Leg.REBOOK);}
+            // Cancelling restores the default Salt Cliff destination at Twin Masts.
+            case RESELECT -> {if(age>=10)ask(TO8,Leg.REBOOK);}
+            case REBOOK -> {
+                if(age>=10){
+                    check(c.from()==from&&c.to()==to,"rebooking changed destination");
+                    ask(PASSAGE,guard?Leg.REFUND_AGAIN:Leg.CAST_LIGHT);
+                }
+            }
             case REFUND_AGAIN -> {if(age>=10)ask(CANCEL,Leg.ENLIST);}
             case ENLIST -> {if(age>=10)ask(SailOrder.WATCH,Leg.CAST_LIGHT);}
             case CAST_LIGHT -> {if(age>=10)ask(CAST,guard?Leg.TO_DRILL:Leg.PASSENGER);}
@@ -453,7 +469,7 @@ public final class AtlasSmokeVoyage {
         else if(north)pass&=v!=null&&v.free()&&v.port()==to&&offloaded&&paidOnce&&quarter==4&&wages==0&&
                 VoyageBook.get(p.serverLevel()).coins(player)==pocket-VoyageBook.FARE&&paid==2&&refunds==1&&
                 abs(arrivedDistance-SailingLane.between(from,to).length())<.01&&
-                orders==5&&captures==10&&strolls==3&&strollMetres>=32&&steering==0;
+                orders==(amber?7:5)&&captures==10&&strolls==3&&strollMetres>=32&&steering==0;
         else if(storm)pass&=v!=null&&v.free()&&v.port()==to&&offloaded&&paidOnce&&quarter==4&&wages==23&&
                 VoyageBook.get(p.serverLevel()).coins(player)==pocket+wages&&
                 abs(arrivedDistance-SailingLane.between(from,to).length())<.01&&

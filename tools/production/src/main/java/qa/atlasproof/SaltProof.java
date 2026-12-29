@@ -17,6 +17,8 @@ import org.lwjgl.glfw.GLFW;
 final class SaltProof {
     private SaltProof(){}
     private static int age,forward,pressed,click;
+    private static net.minecraft.world.phys.Vec3 stood;
+    private static float facing,tilt;
     private static final BlockPos START=new BlockPos(-16395,66,11973);
     private static void require(boolean ok,String msg){
         if(!ok)throw new IllegalStateException(msg);
@@ -50,6 +52,22 @@ final class SaltProof {
         if(age%80==0)
             System.out.println("ATLAS_PROOF QUAY age="+age+" hulls="+hulls.size()+" ground="+p.onGround()+
                     " facing="+p.getYRot()+" gate="+mc.level.getBlockState(START.offset(9,1,0))+" at="+p.position());
+        if(stood!=null){
+            require(stood.distanceToSqr(p.position())<.0001&&p.onGround()&&
+                    Math.abs(p.getYRot()-facing)<.1&&Math.abs(p.getXRot()-tilt)<.1,
+                    "stationary map changed feet or aim "+p.position());
+            if(age-pressed<12)return null;
+            if(click==3){
+                if(mc.screen==null)return null;
+                require(mc.screen.getTitle().getString().equals("Travel Map")&&!mc.screen.isPauseScreen(),
+                        "wrong map screen "+mc.screen.getTitle().getString());
+                require(mc.screen.keyPressed(GLFW.GLFW_KEY_M,0,0),"M did not close");
+                pressed=age;click=4;
+                return null;
+            }
+            require(mc.screen==null,"map remained open");
+            return "preset=cn.crownatlas.MapGenerator salt=true gates=3 hull=1 crew=4 ticket=true refund=true stationaryMap=true";
+        }
         if(pressed==0){
             if(forward==0){
                 require(START.equals(p.blockPosition())&&p.getY()==66&&Math.abs(p.getYRot()+90)<.5,
@@ -91,7 +109,9 @@ final class SaltProof {
             click=2;pressed=age;
         }else if(labels.contains("["+TICKET+"]")){
             mc.screen.onClose();
-            return "preset=cn.crownatlas.MapGenerator salt=true gates=3 hull=1 crew=4 ticket=true refund=true";
+            stood=p.position();facing=p.getYRot();tilt=p.getXRot();
+            KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_M));
+            pressed=age;click=3;
         }
         return null;
     }

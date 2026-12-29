@@ -38,6 +38,7 @@ public final class CrownAtlas {
         DryingNet.register(bus);
         Travellers.register(bus);
         Voyages.register(bus);
+        SurveyWalk.register();
         biomes.register(bus);
         bus.addListener(CrownAtlas::packs);
         MinecraftForge.EVENT_BUS.addListener(CrownAtlas::spawn);

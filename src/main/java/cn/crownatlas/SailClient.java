@@ -216,6 +216,10 @@ public final class SailClient {
     }
     static SailClientReceipt receipt(){return confirmedAboard&&clock<receiptUntil?receipt:null;}
     private static boolean held(long window,int key){return InputConstants.isKeyDown(window,key);}
+    static boolean onDeck(){
+        var p=Minecraft.getInstance().player;
+        return p!=null&&vessel!=null&&!vessel.isRemoved()&&p.level()==vessel.level()&&vessel.aboard(p);
+    }
     static boolean toggleReady(){return !boardHeld;}
     static boolean modified(KeyMapping mapping,int mods){
         return switch(mapping.getKeyModifier()){
