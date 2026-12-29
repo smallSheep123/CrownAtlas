@@ -84,6 +84,17 @@ final class Painter {
             for (int b=Math.max(z0,Math.min(z,k));b<=Z;b++)
                 for(int h=Math.max(-64,Math.min(y,j));h<=Y;h++) set(a,h,b,s);
     }
+    // Populate a wall sign on the unrotated road pass. During protochunk
+    // generation SignBlockEntity.setText would notify a non-existent level.
+    void roadSign(int x,int y,int z,BlockState state,net.minecraft.nbt.CompoundTag data){
+        if(((x-x0|z-z0)&~15)!=0)return;
+        if(target!=null)throw new IllegalStateException("rotated road sign");
+        set(x,y,z,state);
+        if(!(chunk.getBlockEntity(pos.set(x,y,z)) instanceof net.minecraft.world.level.block.entity.SignBlockEntity sign))
+            throw new IllegalStateException("missing sign at "+x+","+y+","+z);
+        sign.load(data);
+    }
+
     void solid(int x,int lo,int hi,int z,Block b) {
         var state=b.defaultBlockState();
         for(int y=lo;y<=hi;) {

@@ -19,11 +19,18 @@ param(
     [Parameter(Mandatory=$true)][ValidatePattern('^[0-9]+$')][string]$NewReel,
     [ValidatePattern('^[a-zA-Z0-9]+$')][string]$EarlierFields='atlas63',
     [ValidatePattern('^[a-zA-Z0-9]+$')][string]$EarlierVoyage='atlas67',
+    [Parameter(Mandatory=$true)][string]$Coasts,
+    [Parameter(Mandatory=$true)][string]$Harbours,
+    [Parameter(Mandatory=$true)][string]$Bridges,
+    [Parameter(Mandatory=$true)][string]$Trek,
+    [Parameter(Mandatory=$true)][string]$Offing,
+    [Parameter(Mandatory=$true)][string]$Shoals,
+    [ValidatePattern('^[a-zA-Z0-9]+$')][string]$EarlierCoasts='atlas77',
     [string[]]$Retakes=@()
 )
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
-$version = '0.6.2'
+$version = '0.6.3'
 $output = Join-Path $project "release/$version"
 $scratch = Join-Path $project '.localbuild'
 $cp = "$project/build/classes/java/surveyTools;$project/build/classes/java/main;$project/build/resources/main"
@@ -37,8 +44,8 @@ $locals = $ids | ForEach-Object {"city$_"}
 function Assert-Record([string]$ProfileName,[string]$Expression) {
     if ($reports[$ProfileName] -notmatch $Expression) { throw "Missing report for $ProfileName ($Expression)" }
 }
-$profiles=@($Crowns,$Boroughs,$Access,$Districts,$Voyage,$Fields,$Remote,$Signs,$Audit,$Material,$Plain,$Hills,$Markets,$Entrances,$Backstreets)+$Retakes
-$historic=@($EarlierFields,$EarlierVoyage,$EarlierHills)
+$profiles=@($Crowns,$Boroughs,$Access,$Districts,$Voyage,$Fields,$Remote,$Signs,$Audit,$Material,$Plain,$Hills,$Markets,$Entrances,$Backstreets,$Coasts,$Harbours,$Bridges,$Trek,$Offing,$Shoals)+@($Retakes | Where-Object {$_ -ne $EarlierCoasts})
+$historic=@($EarlierFields,$EarlierVoyage,$EarlierHills,$EarlierCoasts)
 if ($historic | Where-Object {$_ -in $profiles}) {throw 'Use distinct profiles for earlier captures'}
 foreach ($batch in (($profiles+$historic) | Sort-Object -Unique)) {
     if ($batch -notmatch '^[a-zA-Z0-9]+$') {throw 'Invalid profile name'}
@@ -122,12 +129,19 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $jar = Join-Path $project "build/libs/crownatlas-$version.jar"
 $library = [IO.Compression.ZipFile]::OpenRead($jar)
 try {
-    if ($library.Entries.FullName -match 'Smoke|cn/blockcrown|^cn/crownatlas/(Survey|Chart|Directory|AlbumFiles|Wayfinder|CityPlates|SeatViews|FieldViews|DistrictViews|BakeBanks|BakeInfill|LaneViews|StallViews|SignViews)(\$|[.])') { throw 'Unexpected class in jar' }
+    if ($library.Entries.FullName -match 'Smoke|cn/blockcrown|^cn/crownatlas/(Survey|Chart|Directory|AlbumFiles|Wayfinder|CityPlates|SeatViews|FieldViews|DistrictViews|BakeBanks|BakeVillageBanks|BakeCoppices|BakeInfill|LaneViews|StallViews|SignViews|SkiffLines|PassageBook|HarbourViews|RoadSurvey|RoadNotesCheck|FenRoadCheck|VoyageAudit|LegacyFleetAudit|ShippingChart|LandfallAudit|LakeAudit|SpanViews)(\$|[.])') { throw 'Unexpected class in jar' }
     $classes = 'MapGenerator','Tidewater','CityPlan','CityRelief','CityForum','StreetFurniture','StreetPaving','CityGardens','Perimeter','Outflow','WaysidePlan','Palace','PalacePlan','PalaceApproach','EstateGrounds','StreetPattern','HouseResidence','RoyalPlan','RoyalApproach','SettlementPlan','HouseGuild','HouseInn','HouseRow','FortPurpose','FortOutwork','CivicForm','CivicMarket','RoadHouses','SpurSurvey','SpurSigns','BurialGround','FallenSites','ShopBoard','SlopingStreet','TurfTint','RoofTile'
     $classes+='FortTradePlan','VillageBank','Gully','WaysideBank','Viaduct','SignatureBeacon'
     $classes+='MountainCut','RockMantle','CliffFace','CourtEdge','HouseRowPorch','CivicInstruments','MarketStalls'
     $classes+='CourtLanding','CourtBoundary','Windbreak','FortMarch','FortLodge'
     $classes+='StreetInfill','LanePlan','YardAnnex','YardTrade'
+    $classes+='Hamlets','RoadBoard','RoadPaving','RoadNotes','RoadWear','FenRoad','SeaMarks','LakeShore','RiverBanks','DockNotices'
+    $classes+='LakeSpot','LakePlot','LakeCraft','LakeRemains','LakeMeadow'
+    $classes+='Landfall','LandfallPainter','LandfallWorks','Offing'
+    $classes+='RiverSpan','RiverMasonry','PortShip','PortBoats','Lettering','DryingNet'
+    $classes+='HarbourPlan','HarbourWorks','HarbourLights','WaterStairs','Port','PortQuay','PortYards','PortMarket','PortLight'
+    $classes+='VillageBank','PortShore','PortVerge','MoleSection','MoleWorks','MoleYard','PortSail'
+    $classes+='Coppice','RoadOak','ForestOpening','BridgeRail','ReedBridge'
     foreach ($city in $allIds) {foreach($kind in 1..3){
         Assert-Record $Access "COURT_EDGE city=$city kind=$kind pass=true checked=\d+ walk=(\d+)/\1\b.*gaps=0"
         Assert-Record $Access "CROSSFALL city=$city kind=$kind pass=true edges=84 gaps=0 probes=420 "
@@ -135,7 +149,7 @@ try {
     $rockModels=@($library.Entries | Where-Object { $_.FullName -match '^assets/crownatlas/models/block/cliff/[0-9]+[.]obj$' })
     $rockBindings=@($library.Entries | Where-Object { $_.FullName -match '^assets/crownatlas/models/block/cliff/[a-z_]+_[0-9]+[.]json$' })
     if($rockModels.Count -ne 165 -or $rockBindings.Count -ne 1320){throw 'Incomplete cliff models'}
-    foreach ($required in (@('META-INF/mods.toml','cn/crownatlas/roadbanks.dat','cn/crownatlas/infill.tsv','resourcepacks/wayfarer/pack.mcmeta','data/crownatlas/worldgen/world_preset/main.json','data/minecraft/tags/worldgen/world_preset/normal.json','assets/crownatlas/blockstates/pave_grass_block.json')+@($classes|ForEach-Object {"cn/crownatlas/$_.class"}))) {
+    foreach ($required in (@('META-INF/mods.toml','cn/crownatlas/roadbanks.dat','cn/crownatlas/villagebanks.dat','cn/crownatlas/coppices.tsv','cn/crownatlas/infill.tsv','cn/crownatlas/hamlets.tsv','resourcepacks/wayfarer/pack.mcmeta','data/crownatlas/worldgen/world_preset/main.json','data/minecraft/tags/worldgen/world_preset/normal.json','assets/crownatlas/blockstates/pave_grass_block.json','assets/crownatlas/blockstates/drying_net.json','assets/crownatlas/models/block/drying_net_top.json','assets/crownatlas/models/block/drying_net_bottom.json')+@($classes|ForEach-Object {"cn/crownatlas/$_.class"}))) {
         if (-not $library.GetEntry($required)) { throw "Missing $required" }
     }
     # Compare the choice in the mod with the stand-alone pack, in memory.
@@ -161,7 +175,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Could not render the surveyed court plates' }
 Copy-Item -LiteralPath $jar -Destination $output
 Copy-Item -LiteralPath (Join-Path $project 'README.md') -Destination $output
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'index.html') -Destination $output
-$entries = @('directory.html','cities.html','journey.html','index.html','README.md',"crownatlas-$version.jar",'Atlas-Stone-and-Flax-1.1.zip','continent.png','valley.png','sea.png','capitals.png','seats.png','provinces.png','governors.png','nearby.png')
+$entries = @('directory.html','cities.html','journey.html','itinerary.html','coasts.html','index.html','relief.jpg','valley-relief.jpg','sea-relief.jpg','README.md',"crownatlas-$version.jar",'Atlas-Stone-and-Flax-1.1.zip','continent.png','valley.png','sea.png','capitals.png','seats.png','provinces.png','governors.png','nearby.png')
 $photos = [ordered]@{}
 function Add-Photo([string]$Label,[string]$ProfileName,[string]$Source='') {
     if (!$Source) { $Source=$Label }
@@ -214,6 +228,15 @@ foreach ($item in @(@(5,$OldReel,"$project/release/crownatlas-0.5.0.jar"),@(6,$N
     if ((Get-FileHash -LiteralPath $sample).Hash -ne (Get-FileHash -LiteralPath $item[2]).Hash) {throw "JAR mismatch $sample"}
     if ($item[0] -eq 6 -and $log -notmatch 'ATLAS_PROOF PASS preset=cn.crownatlas.MapGenerator signs=5 roofs=[1-9]\d* paving=[1-9]\d* well=minecraft:ochre_froglight') {
         throw "Map generator, board, street, roof or well test failed"
+    }
+    if ($item[0] -eq 6 -and $log -notmatch 'ATLAS_PROOF shore boards=8 slips=9 lights=6 skiffs=9') {
+        throw 'Missing release verification for notices, landing places, boats or rock lamps'
+    }
+    if ($item[0] -eq 6 -and $log -notmatch 'ATLAS_PROOF crossings=11 air=16 draft=4 netPanels=6') {
+        throw 'Bridge clearance or hanging net missing from the release JAR'
+    }
+    if ($item[0] -eq 6 -and $log -notmatch 'ATLAS_PROOF landfall=4 caldera=clear') {
+        throw 'Offshore terrain missing from release JAR'
     }
     $reel[$item[0]]=$log
     if ($item[0] -eq 6 -and $log -notmatch 'ATLAS_PROOF banks=clear trestle=minecraft:spruce_planks brackets=2') {
@@ -276,12 +299,84 @@ foreach ($name in $paired+$hillsides) {
 foreach ($batch in $Retakes) {
     foreach ($pic in Get-ChildItem -LiteralPath $folders[$batch] -File -Filter 'atlas-*.png') {
         $label=$pic.BaseName.Substring(6)
+        if ($label -notmatch '^(annex_|backstep_|backcast_)') {continue}
         if ($photos.Contains($label) -and $label -notmatch '^(previous|plain|flax|earlier|prior|slope)_' -and $label -notin ($paired+$hillsides)) {
             $photos[$label]=$pic.FullName
         }
     }
 }
-$manifest = Join-Path $scratch 'photos62.tsv'
+# Append matched water/road views last. An older session may also have
+# supplied a better courtyard angle. It cannot replace a newer coast.
+foreach ($i in 0..8) {
+    Assert-Record $Harbours "MARK name=harbour_$i feet="
+    Assert-Record $Harbours "HARBOUR_WALK id=$i pass=true routes=16/16 probes=[1-9]\d* "
+    Assert-Record $Harbours "HARBOUR_WATER id=$i pass=true columns=2401 blocked=0 turn=33/33 "
+    Assert-Record $Harbours "HARBOUR id=$i pass=true routes=16/16 water=true"
+    Assert-Record $Harbours "MOLE id=$i pass=true deck=[1-9]\d* arches=\d+ lights=\d+ clear=1575 errors=0"
+    Assert-Record $Harbours "JETTY id=$i pass=true notices=3 boats=0 post=true "
+    Assert-Record $Coasts "LANDING id=$i pass=true .*ground=true wet=false"
+}
+foreach ($i in 0..10) {
+    Assert-Record $Bridges "MAST id=$i pass=true form=\w+ arch=[1-9]\d* depth=\d+ air=(1[6-9]|[2-9]\d) "
+}
+foreach($name in 'voy_window','voy_estuary','voy_joint'){
+    Assert-Record $Coasts "SEA_WINDOW name=$name pass=true opening="
+}
+Assert-Record $Coasts 'SEA_WINDOW name=voy_joint pass=true opening=-7[.]0 '
+Assert-Record $Coasts 'SEA_WINDOW name=voy_joint pass=true opening=7[.]0 '
+Assert-Record $Coasts "NET_MODEL states=4 quads=264"
+Assert-Record $Coasts "NET_RACK pass=true sites=3 panels=18 posts=6"
+Assert-Record $Coasts "NET_DECK pass=true panels=18"
+& node "$PSScriptRoot/atelier/MakeNets.cjs" --check
+if ($LASTEXITCODE -ne 0) {throw 'Net mesh drift'}
+foreach ($i in 1..8) {
+    Assert-Record $Shoals "SHOAL id=$i pass=true blocks=[1-9]\d* .*water=true unstable=0 loose=0 hollow=0"
+}
+foreach ($i in 1..27) {
+    Assert-Record $Offing "OFFING id=$i pass=true solid=[1-9]\d* shelf=[1-9]\d* .*water=true .*errors=0"
+}
+foreach ($route in 'tidings','seatrials','bridges','offing','shoals','capes') {
+    $batch=if ($route -eq 'bridges') {$Bridges} elseif ($route -eq 'offing') {$Offing} elseif ($route -eq 'shoals' -or $route -eq 'capes') {$Shoals} else {$Coasts}
+    $count=0
+    foreach ($row in Get-Content -LiteralPath (Join-Path $PSScriptRoot "$route.tsv") -Encoding UTF8) {
+        if ($row -match '^\s*(#|$)') {continue}
+        $pose=$row.Trim() -split '\s+'
+        if ($pose.Count -ne 10 -or $pose[0] -notmatch '^[a-z0-9_-]+$') {throw "Bad view in $route $row"}
+        $count++
+        $label=$pose[0]
+        Assert-Record $batch "MARK name=$label feet="
+        Add-Photo $label $batch
+        if ($route -eq 'tidings' -or $label -like 'under_*') {
+            Assert-Record $EarlierCoasts "MARK name=$label feet="
+            Add-Photo "priortrip_$label" $EarlierCoasts $label
+        }
+        if ($label -like 'mile_*') {
+            Assert-Record $batch "ROAD_NOTE $label "
+            Assert-Record $batch "ROAD_NOTE_WIDTH $label widest=[1-9]"
+        }
+        if ([int]$pose[8] -gt 0) {
+            Assert-Record $batch "INPUT view=$label pass=true "
+            if ($label -match '^boat_') {
+                Assert-Record $batch "BOAT name=$label pass=true .*collision=0 dry=0 submerged=0 lostSeat=0 "
+                Assert-Record $batch "ASHORE name=$label .*shift=true"
+            } else {
+                Assert-Record $batch "WALK name=$label pass=true .*blocked=0 wet=0"
+            }
+            Add-Photo "$label-end" $batch
+        }
+    }
+    if ($count -ne (@{tidings=81;seatrials=58;bridges=33;offing=54;shoals=24;capes=18})[$route]) {throw "Bad camera count $route $count"}
+}
+& node "$PSScriptRoot/Coasts.cjs" $output "$scratch/$Coasts.log" "$scratch/$EarlierCoasts.log" "$scratch/$Bridges.log" "$scratch/$Offing.log" "$scratch/$Shoals.log"
+if ($LASTEXITCODE -ne 0) {throw 'Water and road cameras do not match'}
+Assert-Record $Trek 'TREK pass=true .* wet=0 blocked=0 offFoot=0 .* jumps=0 pictures=25\b'
+Assert-Record $Trek 'TREK_DECK gangway=true deck=true bow=true'
+& node "$PSScriptRoot/FirstJourney.cjs" $output "$scratch/$Trek.log"
+if ($LASTEXITCODE -ne 0) {throw 'Opening journey or route reader failed'}
+foreach($frame in [regex]::Matches($reports[$Trek],'TREK_VIEW name=([a-z_]+) xyz=')){
+    Add-Photo ("trek_"+$frame.Groups[1].Value) $Trek
+}
+$manifest = Join-Path $scratch 'photos63.tsv'
 $lines = foreach ($name in $photos.Keys) {
     $path = $photos[$name]
     if (!(Test-Path -LiteralPath $path -PathType Leaf)) {throw "Missing $path"}
@@ -289,11 +384,35 @@ $lines = foreach ($name in $photos.Keys) {
     "$name`t$path"
 }
 [IO.File]::WriteAllLines($manifest,[string[]]$lines,$utf)
-& java -Xmx1g -cp $cp cn.crownatlas.AlbumFiles shots $output $manifest
-if ($LASTEXITCODE -ne 0) {throw 'Album export failed'}
+$guideText = Get-Content -LiteralPath (Join-Path $output 'coasts.html') -Raw -Encoding UTF8
+$guideData = [regex]::Match($guideText, '(?s)<script type="application/json" id="guide">(.+?)</script>')
+if (!$guideData.Success) { throw 'Missing coast guide records' }
+$guide = $guideData.Groups[1].Value | ConvertFrom-Json
+$thumbKeys = [ordered]@{}
+foreach ($frame in $guide.frames) {
+    $key = [string]$frame.key
+    if ($key -cnotmatch '^[a-z0-9_-]+$' -or !$photos.Contains($key) -or $thumbKeys.Contains($key)) {
+        throw "Invalid, duplicate or missing guide photo: $key"
+    }
+    $thumbKeys[$key] = $true
+}
+if (!$thumbKeys.Count) { throw 'The coast guide has no frames' }
+# An index image can opt in with src="thumb/<key>.jpg" (or srcset).
+# Full-resolution links and the main viewer stay in photos/.
+$homeText = Get-Content -LiteralPath (Join-Path $output 'index.html') -Raw -Encoding UTF8
+foreach ($hit in [regex]::Matches($homeText, '(?:src|srcset)="thumb/([a-z0-9_-]+)\.jpg(?:\s|")')) {
+    $key = $hit.Groups[1].Value
+    if (!$photos.Contains($key)) { throw "Missing index photo: $key" }
+    $thumbKeys[$key] = $true
+}
+$thumbManifest = Join-Path $scratch 'thumb63.txt'
+[IO.File]::WriteAllLines($thumbManifest,[string[]]$thumbKeys.Keys,$utf)
+foreach ($key in $thumbKeys.Keys) { $entries += "thumb/$key.jpg" }
+& java -Xmx1g -cp $cp cn.crownatlas.AlbumFiles shots $output $manifest $thumbManifest
+if ($LASTEXITCODE -ne 0) { throw 'Album export failed' }
 $published=@{}
 foreach ($item in $entries) { $published[$item]=$true }
-foreach ($file in @('index.html','directory.html','cities.html','journey.html')) {
+foreach ($file in @('index.html','directory.html','cities.html','journey.html','coasts.html','itinerary.html')) {
     $page = Get-Content -LiteralPath (Join-Path $output $file) -Encoding utf8 -Raw
     if ($page -match '@[A-Z_]+@') {throw "Unexpanded template token in $file"}
     foreach ($link in [regex]::Matches($page,'(?:href|src)="([a-zA-Z0-9_./-]+)(?:#[^"]*)?"')) {
@@ -309,7 +428,13 @@ foreach ($tool in 'CheckAlbum','CheckJourney') {
     & node "$PSScriptRoot/$tool.cjs" $output
     if ($LASTEXITCODE -ne 0) {throw "Failed $tool"}
 }
-$files=Join-Path $scratch 'package62.txt'
+& node "$PSScriptRoot/CheckItinerary.cjs" "$output/itinerary.html"
+if ($LASTEXITCODE -ne 0) {throw 'Map itinerary check failed'}
+& node "$PSScriptRoot/verification/CheckShipping.cjs" "$PSScriptRoot/../build/reports/shipping.json" "$output/itinerary.html"
+if ($LASTEXITCODE -ne 0) {throw 'Sea chart does not match the map itinerary. Run chartMap shippingChart.'}
+& node "$PSScriptRoot/CheckCoasts.cjs" $output
+if ($LASTEXITCODE -ne 0) {throw 'Coast guide check failed'}
+$files=Join-Path $scratch 'package63.txt'
 [IO.File]::WriteAllLines($files,[string[]]$entries,$utf)
 & java -Xmx512m -cp $cp cn.crownatlas.AlbumFiles zip $output $files "CrownAtlas-$version.zip"
 if ($LASTEXITCODE -ne 0) {throw 'Zip integrity check failed'}

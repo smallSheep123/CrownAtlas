@@ -38,8 +38,7 @@ final class RockMantle {
         double drop=h-toe;
         if(!cold&&!(dry&&y>=150)&&dip<.20&&drop<.35&&abs(hollow)<.09)return false;
 
-        double warp=8*noise(1751,x-.31*z,z+.16*y,42)
-                   +2.4*noise(1753,x+.43*y,z+.31*x,9);
+        double warp=warp(x,y,z);
         Block cap=null;
         if(cold){
             // Keep the surveyed snow district. Pare back existing snow on
@@ -103,6 +102,35 @@ final class RockMantle {
         for(int i=1;i<=exposed;i++)p.solid(x,y-i,y-i,z,stratum(x,y-i,z,warp,dry));
         p.solid(x,y,y,z,cap==null?stratum(x,y,z,warp,dry):cap);
         return true;
+    }
+
+    // A lofty bridge is two surfaces. Read only the riverbed from either
+    // bank, even if the neighbouring column carries a road high overhead.
+    // Preserve the throat of the arch, the survey and every deck component.
+    static boolean cut(Painter p,Atlas.Cell c,int x,int z){
+        int y=c.bed();
+        if(y<=SEA+1||c.quay()||c.reserved()&&!c.span())return false;
+        if(c.span()){
+            if(c.y()-y<6)return false;
+        }else if(c.road()||c.spur()||c.dist()>12)return false;
+        int n=p.cell(x,z-1).bed(),s=p.cell(x,z+1).bed();
+        int w=p.cell(x-1,z).bed(),e=p.cell(x+1,z).bed();
+        int toe=min(min(n,s),min(w,e));
+        int drop=y-toe, rise=max(max(n,s),max(w,e))-y;
+        if(drop<3&&rise<3&&max(abs(n-s),abs(w-e))<4)return false;
+        double warp=warp(x,y,z);
+        boolean dry=c.district()==7;
+        // Keep a thin cap on ledges. Repaint the vertical face right down
+        // to its foot so that a deep cleft does not turn into a grey panel.
+        int depth=max(3,min(72,drop));
+        for(int k=y-depth;k<=y;k++)
+            p.solid(x,k,k,z,stratum(x,k,z,warp,dry));
+        return true;
+    }
+
+    private static double warp(int x,int y,int z){
+        return 8*noise(1751,x-.31*z,z+.16*y,42)
+             +2.4*noise(1753,x+.43*y,z+.31*x,9);
     }
 
     // Bedding runs obliquely through the hill. Narrower cross-cutting joints

@@ -126,6 +126,14 @@ final class AtlasSmokeField {
         AtlasSmokeReach.visit(level,v.name());
         AtlasSmokeMarkets.visit(level,v.name());
         AtlasSmokeStops.visit(level,v.name());
+        AtlasSmokeSpan.audit(level,v.name());
+        AtlasSmokeNets.visit(level,v.name());
+        AtlasSmokeWindows.visit(level,v);
+        AtlasSmokeLandfall.visit(level,v);
+        AtlasSmokeShoals.visit(level,v);
+        AtlasSmokeHarbour.visit(level,v.name());
+        AtlasSmokeWoods.visit(level,v.name());
+        AtlasSmokeRoadNotes.verify(level,v.name());
         var surface=ground(level,v.x(),v.z());
         double y=v.feet(surface.y);
         if(y<level.getMinBuildHeight()||y>level.getMaxBuildHeight()+384)

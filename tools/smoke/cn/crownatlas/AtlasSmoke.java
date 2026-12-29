@@ -49,7 +49,7 @@ public final class AtlasSmoke {
     private static volatile AtlasSmoke run;
     private static boolean disabled;
     private static final ResourceLocation PRESET=ResourceLocation.tryParse("crownatlas:main");
-    private enum Stage { TITLE, LOAD, PLAN, PLACE, LAND, BOARD, SETTLE, CAPTURE, WRITE, ARM, WALK, BRAKE, CHECK, LEAVE, CLEAR, END }
+    private enum Stage { TITLE, LOAD, PLAN, TREK, ARRIVE, PLACE, LAND, BOARD, SETTLE, CAPTURE, WRITE, ARM, WALK, BRAKE, CHECK, LEAVE, CLEAR, END }
     static void log(String s){System.out.println("[ATLAS] "+s);}
     static void check(boolean test,String why){if(!test)throw new IllegalStateException(why);}
 
@@ -62,6 +62,7 @@ public final class AtlasSmoke {
     private final boolean auto;
     private Stage stage=Stage.TITLE;
     private int index,age,total,errors,pictures,routes,skipped,frames,settled,ready,ssFrames,stops;
+    private int hoverRetries;
     private int lastSections=-1,steady,drained,loaded,expected;
     private double maxStride;
     private Vec3 previous;
@@ -71,6 +72,9 @@ public final class AtlasSmoke {
     private volatile Class<?> generator;
     private volatile Walk walk;
     private volatile AtlasSmokeBoat boat;
+    private volatile AtlasSmokeTrek trek;
+    private AtlasSmokeLake crossing;
+    private AtlasSmokeFilm film;
     private CompletableFuture<?> reply;
     private CompletableFuture<String> image;
 
@@ -86,6 +90,7 @@ public final class AtlasSmoke {
         AtlasSmokeRoof.inspect(mc);
         AtlasSmokeGrades.inspect(mc);
         AtlasSmokeCliffs.inspect(mc);
+        AtlasSmokeNets.inspect(mc);
         boolean listed=packs.getAvailableIds().contains(CrownAtlas.WEAVE);
         boolean active=packs.getSelectedIds().contains(CrownAtlas.WEAVE);
         var clay=mc.getResourceManager().getResource(ResourceLocation.tryParse("minecraft:textures/block/bricks.png"));
@@ -94,16 +99,19 @@ public final class AtlasSmoke {
         check(listed&&active==Boolean.getBoolean("atlas.weave")&&active==source.equals(CrownAtlas.WEAVE),
                 "optional resource pack mismatch");
         plan=new ArrayList<>(AtlasSmokeViews.read(System.getProperty("atlas.views")));
-        auto=plan.stream().noneMatch(v->v.walk()>0);
+        auto=plan.stream().noneMatch(v->v.walk()>0||v.trek());
         mc.options.onboardAccessibility=false;
         mc.options.pauseOnLostFocus=false;
         mc.options.tutorialStep=TutorialSteps.NONE;
         mc.getTutorial().setStep(TutorialSteps.NONE);
         mc.options.cloudStatus().set(CloudStatus.OFF);
         mc.options.renderDistance().set(distance);
+        mc.options.simulationDistance().set(6);
+        if(plan.stream().anyMatch(View::trek))mc.options.autoJump().set(false);
         mc.options.setCameraType(CameraType.FIRST_PERSON);
         org.lwjgl.glfw.GLFW.glfwHideWindow(mc.getWindow().getWindow());
         log("BEGIN world="+scratch+" seed="+seed+" preset="+PRESET+" distance="+distance+
+                " simulation="+mc.options.simulationDistance().get()+" autoJump="+mc.options.autoJump().get()+
                 " table="+plan.size()+" probe="+auto+" game="+folder);
     }
     private static boolean folder(Path p){
@@ -156,6 +164,10 @@ public final class AtlasSmoke {
         server(Stage.PLAN,p->{
             log("PRESET confirmed="+PRESET+" class="+generator.getName());
             AtlasSmokeField.configure(p);
+            if(plan.size()==1&&plan.get(0).trek()){
+                trek=new AtlasSmokeTrek(p);
+                return null;
+            }
             return auto?AtlasSmokeField.nearSpawn(p,100,key):null;
         });
     }
@@ -164,6 +176,7 @@ public final class AtlasSmoke {
             check((routes>0||skipped>0)&&pictures==plan.size()-skipped+routes,"incomplete walk or photo count");
             finish();return;
         }
+        hoverRetries=0;
         View view=plan.get(index);
         mc.options.hideGui=view.hide();
         release();
@@ -171,12 +184,25 @@ public final class AtlasSmoke {
     }
     private void release(){
         mc.options.keyUp.setDown(false);
+        mc.options.keyLeft.setDown(false);
+        mc.options.keyRight.setDown(false);
         mc.options.keyJump.setDown(false);
         mc.options.keySprint.setDown(false);
         mc.options.keyShift.setDown(false);
     }
     private void face(){
         var player=mc.player;
+        if(mark.view().name().startsWith("boat_glow_")&&player.isPassenger()){
+            // Look across the water while the hull holds its straight heading.
+            var s=LakeSpot.ALL[Integer.parseInt(mark.view().name().substring(10))-1];
+            float look=(float)-Math.toDegrees(Math.atan2(s.x+.5-player.getX(),s.z+.5-player.getZ()));
+            player.setYRot(look);player.setYHeadRot(look);
+            player.setXRot(mark.view().pitch());return;
+        }
+        if(ending&&mark.view().crossing()){
+            player.setYRot(-180);player.setYHeadRot(-180);
+            player.setXRot(9);return;
+        }
         player.setYRot(mark.view().yaw());player.setYHeadRot(mark.view().yaw());
         player.setXRot(mark.view().pitch());
     }
@@ -204,10 +230,28 @@ public final class AtlasSmoke {
         if(age%10==1)coverage();
         var p=mc.player;
         boolean place=ending||(boat==null?p.position().distanceToSqr(mark.position())<.04:
-                p.position().subtract(mark.position()).horizontalDistance()<.6);
+                boat.atLaunch(p));
         boolean flight=boat!=null?boat.aboard(p)&&!p.getAbilities().flying:
                 mark.flying()?p.getAbilities().flying:p.onGround()&&!p.getAbilities().flying;
         if(boat!=null)check(age<200||flight,"lost boat before screenshot");
+        // On the first FREE CAMERA one late spawn/ground packet can clear
+        // creative flight. Re-establish only the unrecorded, static camera.
+        // Never recover a walk, rowing run or measured arrival.
+        if(age>80&&boat==null&&!ending&&mark.flying()&&mark.view().walk()==0&&(!place||!flight)){
+            check(++hoverRetries<=2,"static camera lost flight "+mark.view().name());
+            var fixed=mark;
+            log("CAMERA_RETRY view="+fixed.view().name()+" retry="+hoverRetries);
+            server(Stage.LAND,player->{
+                var at=fixed.position();
+                player.teleportTo(player.serverLevel(),at.x,at.y,at.z,fixed.view().yaw(),fixed.view().pitch());
+                player.setDeltaMovement(Vec3.ZERO);
+                player.getAbilities().flying=true;
+                player.onUpdateAbilities();
+                player.resetFallDistance();
+                return fixed;
+            });
+            return;
+        }
         long sun=Math.floorMod(mc.level.getDayTime(),24000L);
         // The frozen-time packet encodes 0 ticks as -1, which becomes 1 on the client.
         boolean sky=sun==mark.view().time()||mark.view().time()==0&&sun==1;
@@ -240,7 +284,10 @@ public final class AtlasSmoke {
                     " "+mc.levelRenderer.getChunkStatistics());
         }
         check(mc.options.getCloudsType()==CloudStatus.OFF,"cloud rendering reenabled");
-        if(!ending)AtlasSmokeCliffs.exposure(mc,mark.view().name());
+        if(!ending){
+            AtlasSmokeCliffs.exposure(mc,mark.view().name());
+            AtlasSmokeRoadNotes.width(mark.view().name());
+        }
         log("READY view="+mark.view().name()+" xyz="+p.position()+" time="+mc.level.getDayTime()+
                 " F1="+mc.options.hideGui+" radius="+effective+" clouds=OFF chunks="+loaded+"/"+expected+
                 " rendered="+sections+" waited="+age+" fps="+mc.getFps()+" idle="+drained);
@@ -253,6 +300,10 @@ public final class AtlasSmoke {
     }
     private void render(){
         frames++;
+        if(film!=null&&live()&&ours()&&(stage==Stage.TREK||mark!=null&&mark.view().crossing()))
+            film.sample(mc,stage.name());
+        if(stage==Stage.TREK&&trek!=null&&live()&&ours()){trek.render(mc);return;}
+        if(stage==Stage.WALK&&crossing!=null&&live()&&ours()){crossing.render(mc);return;}
         if(stage!=Stage.CAPTURE||!live()||!ours())return;
         String name="atlas-"+mark.view().name()+(ending?"-end":"");
         var folder=mc.gameDirectory.toPath().resolve("screenshots").toAbsolutePath().normalize();
@@ -289,6 +340,11 @@ public final class AtlasSmoke {
         var p=mc.player;
         double shift=p.position().subtract(previous).horizontalDistance();
         maxStride=Math.max(maxStride,shift);previous=p.position();
+        if(mark.view().crossing()){
+            if(crossing==null)crossing=new AtlasSmokeLake();
+            if(crossing.drive(mc)){release();crossing=null;next(Stage.BRAKE);}
+            return;
+        }
         if(age>mark.view().walk()){
             release();next(Stage.BRAKE);return;
         }
@@ -299,7 +355,7 @@ public final class AtlasSmoke {
     }
     private void tick() throws IOException {
         age++;total++;
-        check(age<7200+(stage==Stage.SETTLE?settled:0),"timeout "+stage+" row="+index+" screen="+mc.screen);
+        check(age<(stage==Stage.TREK||crossing!=null?18000:7200)+(stage==Stage.SETTLE?settled:0),"timeout "+stage+" row="+index+" screen="+mc.screen);
         if(stage==Stage.TITLE){
             if(mc.screen instanceof AccessibilityOnboardingScreen)mc.setScreen(new TitleScreen());
             if(age>=35&&mc.screen instanceof TitleScreen&&mc.getOverlay()==null)world();
@@ -314,7 +370,29 @@ public final class AtlasSmoke {
                 if(live()&&mc.player.tickCount>=100)begin();
                 else if(age%200==0)log("LOADING age="+age+" screen="+mc.screen);
             }
-            case PLAN->{if(auto)plan.add(0,(View)reply.join());else reply.join();next(Stage.PLACE);}
+            case PLAN->{
+                var initial=reply.join();
+                if(Boolean.getBoolean("atlas.film")){
+                    check(trek!=null||plan.size()==1&&plan.get(0).crossing(),"unexpected film route");
+                    film=new AtlasSmokeFilm(mc);
+                }
+                if(trek==null&&auto)plan.add(0,(View)initial);
+                next(trek==null?Stage.PLACE:Stage.TREK);
+            }
+            case TREK->{
+                if(trek.drive(mc)){
+                    release();
+                    server(Stage.ARRIVE,trek::arrive);
+                }
+            }
+            case ARRIVE->{
+                // The walk has its own photos and server checks. Never send
+                // the player through the camera placement or rowing stages.
+                pictures=(Integer)reply.join();
+                routes=1;
+                trek=null;
+                finish();
+            }
             case PLACE->place();
             case LAND->{
                 mark=(Mark)reply.join();
@@ -351,6 +429,7 @@ public final class AtlasSmoke {
                 if(mc.player.isPassenger())mc.options.keyShift.setDown(true);
                 else{
                     release();
+                    if((mark.view().name().startsWith("boat_home_")||mark.view().crossing())&&age<14)return;
                     server(Stage.CLEAR,p->{boat.leave(p);return true;});
                 }
             }
@@ -359,6 +438,7 @@ public final class AtlasSmoke {
         }
     }
     private void finish(){
+        if(film!=null){film.finish();film=null;}
         next(Stage.END);disabled=true;
         release();
         log("ATLAS_END errors="+errors+" world="+scratch+" views="+plan.size()+" walks="+routes+
@@ -378,8 +458,16 @@ public final class AtlasSmoke {
         var current=run;
         var measure=current==null?null:current.walk;
         if(measure!=null&&e.player==measure.walker)measure.step();
+        var journey=current==null?null:current.trek;
+        if(journey!=null)journey.record((ServerPlayer)e.player);
         var voyage=current==null?null:current.boat;
         if(voyage!=null)voyage.step((ServerPlayer)e.player);
+    }
+    @SubscribeEvent
+    public static void tickCost(TickEvent.ServerTickEvent e){
+        if(!ENABLED||disabled||run==null)return;
+        var journey=run.trek;
+        if(journey!=null)journey.tick(e.phase==TickEvent.Phase.START);
     }
     @SubscribeEvent(priority=EventPriority.LOWEST)
     public static void renderTick(TickEvent.RenderTickEvent e){

@@ -17,7 +17,8 @@ import java.util.Locale;
  * boat_bay 2350.5 64 38.5 -90 -3 morning F1 160 100
  * A boat_ row with a positive duration starts in open water at Y=64.
  * The driver boards a fresh vanilla boat, rows, takes an end photo and
- * dismounts. Non-boat rows continue to use ordinary on-foot controls.
+ * dismounts. The single trek_white_sail row requests the entire walk from
+ * the default spawn, with the route and photos supplied by AtlasSmokeTrek.
  * Height is the player's feet, not eye height. Absolute Y is accepted as well.
  * Positive pitch looks down. Yaw 0 is south, 90 west, 180 north, -90 east.
  */
@@ -31,6 +32,8 @@ final class AtlasSmokeViews {
             case ABOVE->floor+y;
             case EXACT->y;
         };}
+        boolean trek(){return name.equals("trek_white_sail");}
+        boolean crossing(){return name.equals("boat_bell")&&walk>0;}
         boolean boat(){return name.startsWith("boat_")&&walk>0;}
         boolean airborne(){return height!=Height.GROUND&&walk==0;}
     }
@@ -96,6 +99,9 @@ final class AtlasSmokeViews {
             }
         }
         if(views.isEmpty())throw new IllegalArgumentException("View file contains no rows");
+        for(var v:views)if(v.name().startsWith("trek_")&&
+                (!v.trek()||views.size()!=1||v.walk()!=0||v.x()!=.5||v.z()!=64.5||v.height()!=Height.GROUND))
+            throw new IllegalArgumentException("Use trek_white_sail alone at the default spawn with walkTicks=0");
         return List.copyOf(views);
     }
 }

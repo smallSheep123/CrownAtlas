@@ -9,12 +9,14 @@ import static cn.crownatlas.Routes.*;
 final class Atlas {
     static final Routes graph=new Routes();
     static final class Tile {
+        RiverSpan crossing;
         final List<Leg> roads=new ArrayList<>();
         final List<Town> towns=new ArrayList<>();
         final List<Place> places=new ArrayList<>();
         final List<Place> banks=new ArrayList<>();
         final List<Gully> gullies=new ArrayList<>();
         final List<Marker> markers=new ArrayList<>();
+        final List<Coppice> clearings=new ArrayList<>();
         final List<Tidewater.Beacon> lights=new ArrayList<>();
     }
     private static final Tile VOID=new Tile();
@@ -37,6 +39,10 @@ final class Atlas {
         for(Town t:graph.towns)register(t.x(),t.z(),t.edge()+112,b->b.towns.add(t));
         for(Leg l:graph.legs)register((int)(l.a().x()+l.b().x())/2,(int)(l.a().z()+l.b().z())/2,
                 118+(int)(l.len()/2),b->b.roads.add(l));
+        for(var s:graph.spans)register(s.x,s.z,RiverSpan.RUN+4,t->{
+            if(t.crossing!=null)throw new IllegalStateException("Overlapping bridge indexes");
+            t.crossing=s;
+        });
         graph.sites(Atlas::tile);
         for(Place s:graph.places){
             register(s.x(),s.z(),88,b->b.places.add(s));
@@ -44,7 +50,9 @@ final class Atlas {
         }
         for(var g:Gully.open(graph.places))
             register(g.site.x(),g.site.z(),Gully.R,b->b.gullies.add(g));
+        for(var c:Coppice.load())register(c.x(),c.z(),Coppice.RANGE,b->b.clearings.add(c));
         for(Marker m:graph.markers)register(m.x(),m.z(),18,b->b.markers.add(m));
+        for(var light:Inland.lights())register(light.x(),light.z(),21,b->b.lights.add(light));
         for(var light:Tidewater.lights())register(light.x(),light.z(),21,b->b.lights.add(light));
         for(var light:Outflow.lights())register(light.x(),light.z(),21,b->b.lights.add(light));
     }
@@ -65,7 +73,8 @@ final class Atlas {
         Tile tile=tile(x,z);
         // Cut the final river valleys beneath surveyed roads. The preliminary
         // relief used to select towns, roads and old monuments stays unchanged.
-        double raw=Outflow.bed(x,z,natural(x,z)),level=WaysideBank.form(tile,x,z,raw),riverbed=raw;
+        double coastD=coast(x,z),lakeD=Inland.distance(x,z);
+        double raw=Outflow.bed(x,z,natural(x,z,coastD,lakeD)),level=WaysideBank.form(tile,x,z,raw),riverbed=raw;
         double best=101*101,f=0;
         Leg line=null;
         for(Leg leg:tile.roads){
@@ -95,16 +104,18 @@ final class Atlas {
             double rise=Math.abs(grade-raw);
             double reach=Math.min(92,16+rise*1.3);
             double cut=slope(clamp((distance-skirt)/reach),rise);
+            RiverSpan bridge=RiverSpan.on(tile,x,z,along,route);
+            double raised=bridge==null?0:bridge.support(grade,raw,along);
             if(wet||marshDeck||arches){
                 span=distance<=w;
                 dry=0;
                 if(span)level=grade;
             } else {
                 level=mix(grade,level,cut);
-                if(raw<SEA+6) {
+                if(raw<SEA+6||raised>0) {
                     // Continue the same dry bank below the first spans so it
                     // cannot end in a vertical cut at the bridge's edge.
-                    dry=ramp((raw-SEA)/6);
+                    dry=ramp(clamp((raw-SEA)/6))*(1-raised);
                     if(distance>w)level=mix(raw,level,dry);
                     else {
                         riverbed=mix(raw,level,dry);
@@ -234,7 +245,7 @@ final class Atlas {
         }
         int y=(int)Math.floor(level);
         int bed=span?Math.min((int)Math.floor(riverbed),y-1):y;
-        int district=district(x,z,y);
+        int district=district(x,z,y,coastD,lakeD);
         return new Cell(y,bed,district,route,distance,along,level-y,reserved,span,quay,spur);
     }
 

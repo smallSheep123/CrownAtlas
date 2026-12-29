@@ -1,23 +1,40 @@
-# 山河行记 0.6.2
+# 山河行记 0.6.3
 
-这是一个可单独加载的 Minecraft Java 版 1.20.1 地图模组。你从青禾村南街出发，向北可以走到赤脊城，往东过石桥能到镜潮内海。如今湖水有三条出口，沿岸寻到航标，就能一路划到大海。
+这是一个可独立运行的 Minecraft Java 版 1.20.1 地图模组。从青禾村南街出发，向北能走到赤脊城。往东穿过苇湾，再翻过林间山脊，就到了白帆港。沿栈桥走上商船，船头正对镜潮内海。
 
-[山口岩坡前后对照](journey.html#rock)　[山城今昔与沿途十三站](journey.html)　[二十四城实景](cities.html)　[旅行手册与实机图册](index.html)　[城镇街巷簿](directory.html)　[十五城街巷图](provinces.png)　[城主府对照图](governors.png)　[九座王府对照图](seats.png)　[九地王都街巷图](capitals.png)　[青禾河谷](valley.png)　[镜潮内海](sea.png)　[大陆全图](continent.png)
+[初程总览](index.html#firstwalk)　[水陆路书](itinerary.html)　[沿路实景](coasts.html)　[九处港口](coasts.html#harbour_0)　[主孔桥下今昔对照](coasts.html#under_7)　[山口岩坡前后对照](journey.html#rock)　[山城今昔与沿途十三站](journey.html)　[二十四城实景](cities.html)　[旅行手册与实机图册](index.html)　[城镇街巷簿](directory.html)　[十五城街巷图](provinces.png)　[城主府对照图](governors.png)　[九座王府对照图](seats.png)　[九地王都街巷图](capitals.png)　[青禾河谷](valley.png)　[镜潮内海](sea.png)　[大陆全图](continent.png)
 
 ## 进入世界
 
-1. 准备独立的 Minecraft Java 版 1.20.1 实例，使用 Forge 47.4.10 和 Java 17。解压发布包，把 `crownatlas-0.6.2.jar` 放进实例的 `mods` 文件夹。其余文件留在一起，方便离线查看图册。无需另装旧模组、地形包或资源包。
+1. 准备独立的 Minecraft Java 版 1.20.1 实例，使用 Forge 47.4.10 和 Java 17。解压发布包，把 `crownatlas-0.6.3.jar` 放进实例的 `mods` 文件夹。其余文件留在一起，方便离线查看图册。无需另装旧模组、地形包或资源包。
 2. 在「选项 → 资源包」里把内置的「山河行记 · 石灰与亚麻」移到右侧即可使用。资源包可选。它会改变其他世界中的同类原版方块，切回原版只需把它移回左侧。单独导出的 `Atlas-Stone-and-Flax-1.1.zip` 与内置包相同，无需重复加载。
 3. **新建世界**，在「单人游戏 → 创建新的世界 → 世界 → 世界类型」选择「山河行记」（Crown Atlas）。种子可自选，主要城镇、道路、地标位置固定。旧版已生成区块不会自动更新，沿用旧存档可能导致道路和城墙接缝错位。请将旧模组和旧存档留在原实例，不要同时放置两版 JAR。
 4. 想步行探索可选冒险模式，想从上空看全城可选创造模式。建议先用和平难度、12 区块视距和 6 至 8 区块模拟距离，机器有余量再试 16 区块。首次靠近王都会集中生成新区块，未加载的远景会隐入雾中。
 
 按 F3 查看坐标。下文的位置都按 **X / Z** 排列，向北走时 Z 减小，向东走时 X 增大。街巷簿可按地区、规模和建筑用途筛选，也能按你输入的位置查附近聚落。它是随包网页，游戏中没有替换 M 键或自动传送。
 
+## 从青禾村走到白帆港船头
+
+[沿途路线](itinerary.html#land/0/158)　[第一组里程牌](coasts.html#mile_387_7)　[从村口到船头的实景](index.html#firstwalk)　[白帆港全景](coasts.html#harbour_0)
+
+沿途看里程牌，只有官道和车辙土路立着两块相邻的木牌。站在路上面向木牌读，左右分别是两头的地名，格数顺着弯路量到聚落入口，不是直线。 在青禾村往东的车道上，第一组双牌位于 **387 / 7**，一边指向 283 格外的青禾村，另一边指向 323 格外的苇湾。离线图能查两地之间该走哪些路，上面的格数从一处出口算到另一处入口，不包括城内路程，也不会在游戏里指路或传送。
+
+[沿路实景](coasts.html)收录 233 个场景、439 张实机照片，其中有 92 组 0.6.2 和 0.6.3 的前后对照。对比照片均采用同一地点与相同朝向和时辰，仅个别地方脚下高度随地形有所变化。水面取景供辨认航道和地标使用。
+
+| 走哪种路 | 沿路辨认 |
+| --- | --- |
+| [官道](coasts.html#road_king_meadow) | 官道用石料铺得很宽，路中间已被磨平，两侧边缘留着修补痕迹。 |
+| [车辙土路](coasts.html#road_cart_field) | 车道土路留有两条车辙，中间容易长草。 |
+| [山隘石径](coasts.html#road_pass_dune) | 山口石径从积雪或红砂岩间穿过。 |
+| [猎径](coasts.html#road_hunt_wood) | 森林里的猎径很窄，覆土和落叶模糊了路缘。 |
+| [水岸栈道](coasts.html#fen_foot) | 湿地里的木栈道架在水上，顺路走到换成压实的土和横木处，就知道已经上了干岸。 |
+| [峡谷高桥](coasts.html#ledge_gorge) | 高架路从山谷上方经过，在谷地一带很显眼，桥墩下的陡面上还能看出不同的石层。 |
+
 ## 先看坡地与屋顶
 
-先看[赤脊北门](journey.html#rock-path_2)。拖动照片上的竖线，再转到[门外石坡](journey.html#rock-scree_2)和[峡谷高桥](journey.html#rock-viaduct_426)。这组十二个机位比较 0.6.1 和 0.6.2。两版均启用各自的「石灰与亚麻」。想看同一地形只换材质，点[八组材质对照](journey.html#pack)。
+先看[赤脊北门](journey.html#rock-path_2)。拖动照片上的竖线，再转到[门外石坡](journey.html#rock-scree_2)和[峡谷高桥](journey.html#rock-viaduct_426)。这组十二个机位比较 0.6.1 和 0.6.3。两版均启用各自的「石灰与亚麻」。想看同一地形只换材质，点[八组材质对照](journey.html#pack)。
 
-[山城今昔](journey.html)的首组十二个机位从 0.5.0 拍到 0.6.2，另有[八组野外坡地](journey.html#wild)从 0.6.0 拍到 0.6.2。可以先看[红砂谷的两块屋顶](journey.html#wild-stop_222)，再沿山脚看过去。
+[山城今昔](journey.html)的首组十二个机位从 0.5.0 拍到 0.6.3，另有[八组野外坡地](journey.html#wild)从 0.6.0 拍到 0.6.3。可以先看[红砂谷的两块屋顶](journey.html#wild-stop_222)，再沿山脚看过去。
 
 | 在哪里看 | 可以留意的地方 |
 | --- | --- |
@@ -59,7 +76,7 @@
 
 ## 走进城里
 
-[二十四城实景](cities.html) 可按国家、规模和十一个视角比较，包含主街、住宅区、街口、府邸全景、厅内、鸟瞰、正门、侧门、里巷、公共院落和[城外地势](cities.html#slopes)。点照片放大，按左右键换城，上下键换视角。城外照片可拖动竖线对比同一地点的 0.5.0 和 0.6.2。街面高差按城内铺路的标高计算。
+[二十四城实景](cities.html) 可按国家、规模和十一个视角比较，包含主街、住宅区、街口、府邸全景、厅内、鸟瞰、正门、侧门、里巷、公共院落和[城外地势](cities.html#slopes)。点照片放大，按左右键换城，上下键换视角。城外照片可拖动竖线对比同一地点的 0.5.0 和 0.6.3。街面高差按城内铺路的标高计算。
 
 168 处聚落有 4,482 个独立门牌。连排住宅共用侧墙，按每户各算一个。宫城、城墙、公共院落、摊位、过街巷、附屋与作业台、野外地标和码头附属建筑另计。
 
@@ -131,7 +148,7 @@
 | 碧湾商邦　金锚城（大城） | 百帆商会馆 | 16260 / −928 | 16255 / −1012 | 16177 / −965 | 票据所 16159 / −1038 |
 | 碧湾商邦　焰角城（小城） | 望风烽邸 | 17196 / 1895 | 17201 / 1872 | 17296 / 1804 | 旗语楼 17251 / 1784 |
 
-**沿外海看两座金穗港城。** 盐崖城有 60 栋街屋。自街口登上关税院，先往北走，经过两次转向才到厅前。在 Z 11545 向西可进盐课房，继续往北则通向接见处。往东沿航路经过双桅城，再到只有 28 栋街屋的琥珀城。这里的秤院从街口向南直走，到 Z 13075 向东去验货房，向西才是主位。
+**沿外海看两座金穗港城。** 盐崖城有 60 栋街屋。自街口登上关税院，先往北走，经过两次转向才到厅前。在 Z 11545 向西可进盐课房，继续往北则通向接见处。沿海岸往东经过双桅城，再到只有 28 栋街屋的琥珀城。这里的秤院从街口向南直走，到 Z 13075 向东去验货房，向西才是主位。
 
 **进银杉的四座地方城。** 提灯城的药房里排着酿造台和炼药锅。白尖塔城的唱经室摆着讲台和音符盒。羽笔城的八角学宫旁有抄经馆，蜜溪城的园邸里则能找到蜂巢块和成排的蜡烛。即使同属银杉王廷，入府时见到的建筑和偏房也各有用途。
 
@@ -163,9 +180,33 @@
 
 这里的收租、审理和议事都体现在建筑与陈设上。地图暂未加入领主、随从及日常行为。地区名称用于区分建筑传统，尚未划定国界或设置领土归属。
 
-## 从内湖划到大海
+## 九港的登船路
 
-镜潮内海有白帆港、寒钟港、琥珀津和南汐湾四处湖港。用原版船下水，绕开岛屿，先驶向下表的湖上航标区。三条出海河与外海等水位，都可以往返，水流不会自动把船推向海面。离湖向海时，红色方顶在左，绿色尖顶在右。过桥时走河道中间的开口，尽量远离两侧桥墩。
+进白帆港以后，顺镇上的直街向东走。踏过石岸，沿木栈桥走到「商船泊位」的牌子前。到横栈桥再右转，经过挂灯的木柱，一直走到转角。「登船跳板」牌面下方写着「暂不开航」。
+
+在 **2339 / 65** 左转，走到 **2356 / 65** 再右转。沿跳板穿过舷栏缺口就是甲板。上船左转，沿帆布旁的通道走到 **2372 / 77**，可以看见防波堤外的湖面。沿原路回岸即可。
+
+九港的商船都是固定的方块建筑。登船参观无需船票，暂未提供航运、驾驶或海战。各港泊位的朝向不同，优先跟随「商船泊位」的箭头。下表列出跳板中线和甲板入口的方块坐标。
+
+| 港口 | 跳板 X / Z | 甲板 X / Z | 岸边地标 |
+| --- | --- | --- | --- |
+| [白帆港](coasts.html#harbour_0) | 2356 / 70 | 2356 / 74 | 防波堤上的三幅白帆高低错落，岸边的长桌用来裁帆。 |
+| [寒钟港](coasts.html#harbour_1) | 4988 / −3111 | 4984 / −3111 | 老岸堤上有一座钟架，小径从架下穿过。 |
+| [琥珀津](coasts.html#harbour_2) | 9334 / −502 | 9334 / −506 | 低矮的八角渡亭旁有一段临水台阶。 |
+| [南汐湾](coasts.html#harbour_3) | 6582 / 2331 | 6586 / 2331 | 堤外的高脚木屋一间挨着一间。 |
+| [霜帆城](coasts.html#harbour_4) | −8840 / −14261 | −8836 / −14261 | 尖顶船棚下面还搁着一副船骨架。 |
+| [北岬城](coasts.html#harbour_5) | 3612 / −11724 | 3608 / −11724 | 方基灯塔立在防波堤的拐角。 |
+| [盐崖城](coasts.html#harbour_6) | −16401 / 11959 | −16405 / 11959 | 锥顶盐仓一高一低，靠岸处排着白石盐池。 |
+| [双桅城](coasts.html#harbour_7) | −12273 / 11962 | −12269 / 11962 | 堤头各竖一根信号桅，顺着连廊可以回城。 |
+| [琥珀城](coasts.html#harbour_8) | −9713 / 13329 | −9717 / 13329 | 圆顶商馆下方是一整排拱廊。 |
+
+湖岸边有时能见到零散的晾网绳或分鱼台，换一处地方，又可能遇上搁着船肋骨的木台，或是卸下的短桅杆。 [晾网绳](coasts.html#net_east)　[船肋木架](coasts.html#rib_north)　[分鱼台](coasts.html#sort_north)　[短桅杆](coasts.html#spar_south)
+
+河道拐弯的地方很好分辨，外弯那边往往多石头，内弯一侧则大多是泥沙草滩。 认路可数河上的三组新岩灯，一盏往北，两盏去南面，三盏则通东面。[北出河](itinerary.html#sea/0)　[南出河](itinerary.html#sea/1)　[东出河](itinerary.html#sea/2)
+
+### 镜潮内海和三条出海河
+
+白帆港、寒钟港、琥珀津和南汐湾分布在湖岸。三条出海河与外海等水位。由湖向外海看，红色方顶在左，绿色尖顶在右。桥下主孔和沿途航标为后续的大船预留。
 
 | 河道 | 湖上起点 X / Z | 大致航向 | 外海参考点 X / Z |
 | --- | --- | --- | --- |
@@ -173,11 +214,66 @@
 | 南出河 | 5695 / 1440 | 向南，沿曲流绕过高地 | 5666 / 17400 |
 | 东出河 | 8270 / −1001 | 先朝东北，过山口后向东 | 22550 / −2329 |
 
-起点和终点只用来辨认位置。沿途要跟随河湾转向，直线航行会撞上岸。想单独试试桥下通船，可以从南出河 5388 / 10333 一带向南划，前方约 30 格有一处桥孔。
+[离线水陆路书](itinerary.html#lake/0/1)可查港口、河口和转向点。图中的虚线表示水面地理连通关系。起点和终点只用来辨认位置。南出河 **5388 / 10333** 以南约 30 格可以看到一处桥孔。
 
-### 有正式城际航线的五座城市
+### 湖中旧迹
 
-湖镇可自行乘船出海。正式的城际航线仅连接以下五座有城墙的城市，共有三段，均可往返。
+内海的八处新地标里，有六处在入夜后能见灯火。若视距较短，可用路书对照地标的方位。
+
+[白帆港与寒钟港之间的水域](itinerary.html#lake/0/1/1)　两港间的水道在 3200 / −100 附近折向东北偏北，沙脊磨坊船就在水道东侧。
+
+- [沙脊磨坊船](coasts.html#shoal_1)　[暮色近景](coasts.html#boat_glow_1)　[4201 / -1597](itinerary.html#lake/0/1/1)　浅脊上搁着一艘宽木船，船旁那扇大水轮早就不转了，夜里还能看见船上透出灯光。
+- [垂枝老柳洲](coasts.html#shoal_2)　[暮色近景](coasts.html#boat_glow_2)　[4836 / 899](itinerary.html#lake/0/2/2)　低洲那棵老柳的枝条一直垂到水面，水边木踏板上还亮着一盏矮灯，远看也挺显眼。
+- [半淹祈祷堂](coasts.html#shoal_3)　[暮色近景](coasts.html#boat_glow_3)　[6534 / -762](itinerary.html#lake/1/2/3)　半截身子泡在水里的小祈祷堂只剩残墙和缺角山墙，大拱窗下沿点着一根蜡烛。
+- [疏桩旧鱼梁](coasts.html#shoal_4)　[暮色近景](coasts.html#boat_glow_4)　[5582 / -300](itinerary.html#lake/1/3/4)　两排疏落木桩在浅水里围成尖角，一头搭着小棚，棚下挂着一盏灯。
+- [灰石断拱桥](coasts.html#shoal_5)　[暮色近景](coasts.html#boat_glow_5)　[6918 / 119](itinerary.html#lake/0/2/5)　灰石老桥从中间断成两截，两头各剩一道低石拱，桥头壁龛里还挂着一盏灯。
+- [草垛芦苇沙](coasts.html#shoal_6)　[暮色近景](coasts.html#boat_glow_6)　[5500 / 1027](itinerary.html#lake/0/20/6)　小沙地上堆着三垛高低不一的金黄苇草，熄火的营地旁立着两支蜡烛。
+- [灰石鹅卵洲](coasts.html#shoal_7)　[暮色近景](coasts.html#boat_glow_7)　[7943 / -195](itinerary.html#lake/0/2/7)　水面露出一道细长的卵石洲，几块深灰色石头挨在一处，水道绕过了这片浅洲。
+- [枯木芦苇滩](coasts.html#shoal_8)　[暮色近景](coasts.html#boat_glow_8)　[5330 / -1632](itinerary.html#lake/1/3/8)　水边长着丛丛芦苇，一根老树干倒在岸旁，浅水处还浮着几片睡莲。
+
+### 辨认九港
+
+沿岸看堤头的建筑轮廓就能认出港口。登商船走栈桥，临水台阶可以下到水边。
+
+- [白帆港](coasts.html#cape_0)　[棚边布垛](coasts.html#yard_0)　一侧是奶白色拱孔长堤，尽头立着三幅高低不等的白帆，另一侧堤身较短。
+- [寒钟港](coasts.html#cape_1)　[鱼市木案](coasts.html#yard_1)　高大的钟楼架在临水厚岩堤上，正对着一条低矮的短石堤，走到近处很容易认出来。
+- [琥珀津](coasts.html#cape_2)　[弯道砖土](coasts.html#yard_2)　浅色台阶直接伸进水里，旁边是一道弯弧长堤，岸边立着红白相间的亭子。
+- [南汐湾](coasts.html#cape_3)　[红土坡下](coasts.html#yard_3)　岸边立着三栋高脚仓，仓底留有拱洞，正对面的岸边是一排木桩栈堤。
+- [霜帆城](coasts.html#cape_4)　[土路木排](coasts.html#yard_4)　这里的堤身用原木框住石块垒成，靠岸上方建着陡顶船棚，轮廓很清楚。
+- [北岬城](coasts.html#cape_5)　[车辙煤石](coasts.html#yard_5)　黑石高脊上立着一座高塔，对面是一条低矮的石堤，从水面望过去很醒目。
+- [盐崖城](coasts.html#cape_6)　[锥顶仓前](coasts.html#yard_6)　岸边排着白石盐池和晾盐楼，高一点的岸上能看到锥顶盐仓。
+- [双桅城](coasts.html#cape_7)　[谷仓空场](coasts.html#yard_7)　港边立着两根信号桅，堤身有木石两种路段，岸上能看到两具不等高的起重绞架。
+- [琥珀城](coasts.html#cape_8)　[路边石场](coasts.html#yard_8)　暖红砖与浅砂岩堤两侧各有方形和半圆望台，岸上是大商馆的铜绿穹顶。
+
+### 主孔桥下今昔对照
+
+各桥主孔从水面到最低横梁都留有至少 16 格净高，供后续大船通行。图册附有桥面和水面两种视角。
+
+| 河桥 | 从水上辨认 | 沿路实景 |
+|---|---|---|
+| [寒钟拱桥](coasts.html#under_0) | 出寒钟港最先见到这座冷灰高石拱，浅色拱边下映着一道深色水线。 | [走过桥面](coasts.html#crest_0)　[桥孔水面视角](coasts.html#boat_under_0) |
+| [高堰水门桥](coasts.html#under_1) | 粗厚石墩托起云杉木斜撑，桥面正是高堰城通往水门的官道。 | [走过桥面](coasts.html#crest_1)　[桥孔水面视角](coasts.html#boat_under_1) |
+| [霜桦长桥](coasts.html#under_2) | 两岸地势低平，云杉木排架接起两侧长引桥，斜斜跨过水面。 | [走过桥面](coasts.html#crest_2)　[桥孔水面视角](coasts.html#boat_under_2) |
+| [鲱鱼湾桥](coasts.html#under_3) | 石墩架着云杉木斜撑，正中一孔最宽敞。 | [走过桥面](coasts.html#crest_3)　[桥孔水面视角](coasts.html#boat_under_3) |
+| [南汐拱桥](coasts.html#under_4) | 这座拱桥以浅色暖砂石砌成，正中开着大拱，两边小拱紧贴岸边。 | [走过桥面](coasts.html#crest_4)　[桥孔水面视角](coasts.html#boat_under_4) |
+| [卵石高桥](coasts.html#under_5) | 全程最高也最窄的一座，细长石柱配斜木撑，凌空托起一条窄山径。 | [走过桥面](coasts.html#crest_5)　[桥孔水面视角](coasts.html#boat_under_5) |
+| [麦束官桥](coasts.html#under_6) | 浅色暖石墩与橡木斜撑架起石官道，一头连着纺锤城，一头通往麦束城。 | [走过桥面](coasts.html#crest_6)　[桥孔水面视角](coasts.html#boat_under_6) |
+| [青蒲西渡桥](coasts.html#under_7) | 低矮河岸接出缓坡官道，一整排长橡木排架横过水面。 | [走过桥面](coasts.html#crest_7)　[桥孔水面视角](coasts.html#boat_under_7) |
+| [琥珀津桥](coasts.html#under_8) | 深色石墩支起木斜撑与浅色木梁，整座桥身斜着通向岬堡与琥珀津。 | [走过桥面](coasts.html#crest_8)　[桥孔水面视角](coasts.html#boat_under_8) |
+| [燧石官道桥](coasts.html#under_9) | 黑色石脚浸在水中，上面架起长长的木排架官道，往来黑曜石城与燧石堡。 | [走过桥面](coasts.html#crest_9)　[桥孔水面视角](coasts.html#boat_under_9) |
+| [金锚拱桥](coasts.html#under_10) | 深色大石拱镶着浅灰拱圈，此处离入海还有六公里。 | [走过桥面](coasts.html#crest_10)　[桥孔水面视角](coasts.html#boat_under_10) |
+
+### 新岛礁图册
+
+本离线图册收录27处新岛礁，可按航向查看左右舷，每处均附水面实拍与斜上方取景。这些新地标不设港口，也不支持自动旅行。 切换航道并选定沿途地标，可查看距出发点距离与左右舷方位，调头时两侧相反。
+
+[三叠灰板礁](itinerary.html#sea/3/mark/1)　[白纹吊架台](itinerary.html#sea/4/mark/5)　[豁口黑岩坑](itinerary.html#sea/2/mark/26)　[破桅双峰礁](coasts.html#offing_8)
+
+岛礁之间看似开阔的缝隙有时藏着水下裙岩。图上只标地形，不设码头。
+
+### 外海五城的预留航路
+
+九港包括四座湖镇与五座外海城市。三段城际航线只连接外海五城。湖镇不设城际客运。
 
 | 航路 | 西端城市 X / Z | 东端城市 X / Z |
 | --- | --- | --- |
@@ -185,9 +281,11 @@
 | 南岸西段 | 盐崖城 −16369 / 11613 | 双桅城 −12305 / 11616 |
 | 南岸东段 | 双桅城 −12305 / 11616 | 琥珀城 −9681 / 12983 |
 
-北岸城市出北门，南岸城市出南门。沿石路走到码头，在 T 形栈桥尽头放船。从北岬城出发，可在 3644 / −11760 附近朝北起航。出港时同样保持左红右绿。河口有两座灯塔，再往外看到双层灯塔，就转向沿海的浮标。沿海向东时红标在左，向西或入港时左右互换。
+北岸城市出北门，南岸城市出南门。顺石路就能到码头。河口各有两座灯塔，往外海去还能看到双层灯塔。沿海向东时红标在左，向西时红标在右。
 
-码头停泊的大帆船可以登临，出行需自己驾驶原版船。没有自动航行、船票、航运经济或跨城传送。
+[北海石拱](coasts.html#voy_window)　[南岸沉船](coasts.html#boat_cargo)　[双石拱](coasts.html#voy_joint)　[琥珀城外的石峰](coasts.html#voy_honey)
+
+大船运营将在后续阶段单独接入，计划先开放乘客，再逐步加入护卫、船员和船长。
 
 ## 街道与建筑的设计参考
 
@@ -206,42 +304,66 @@
 - `CityPlan`、`CityRelief`、`MountainCut` 和 `StreetPattern` 处理城廓、山坡与街道。次门按道路选址，`FortMarch` 与 `FortLodge` 分别处理前堡和巡夜门。`HouseRow`、`HouseRowCourt`、`HouseRowRoof` 和 `HouseRowPorch` 处理共墙、后院、屋瓦与门廊。`CourtLanding`、`CourtEdge` 和 `CourtBoundary` 处理院前斜坡、后巷和侧墙。`SlopingStreet`、`CliffFace` 与 `RoofTile` 提供实际几何与碰撞。
 - `WaysideBank` 和 `Gully` 处理野外建筑周围的边坡，`Viaduct` 在高架路下建石拱。206 处山谷的修坡数据随模组分发。生成附近区块时逐处解压，省去游戏内的重新测算。
 - `Estate` 提供全城入府路线数据。`PalacePlan` 负责十五座地方城主府，`RoyalPlan` 和 `RoyalApproach` 负责王都的路线与地形，`HighSeats`、`WaterSeats`、`WoodSeats` 建造九座王府，`WaysidePlan` 分配沿路地标。`Inland`、`Outflow` 和 `Tidewater` 分别处理内湖、出海河与五城航路。
-- 在源代码目录 `CrownAtlas` 用 JDK 17 运行 `gradlew.bat build chartMap`。模组输出到 `build/libs`，地图、街巷簿与图鉴数据输出到 `release/0.6.2`。图鉴照片由实机测试另外生成，打包时一并写入 `photos`。
+- `RoadWear`、`FenRoad` 与 `RoadPaving` 按地形铺设 5 种道路。`RoadNotes` 与 `RoadBoard` 把城门至路网起点间的直道算入里程。143 条官道、车道共用 362 组里程牌，另保留 397 处歇脚棚。两侧格数相加等于该道路全长的取整值。
+- `LakeShore` 和 `RiverBanks` 处理湖岸、河湾。`SeaMarks` 在原有航标外布置 22 处水上地标，另由 `Offing` 和 `LandfallPainter` 生成 27 处岛礁，含探出海底的岩体、浅滩和水蚀缺口。`HarbourPlan` 统一港口坐标，`WaterStairs`、`DockNotices` 生成临水台阶、泊位路牌和灯柱。`DryingNet` 包含四个晾网方块状态。运行 `node tools/atelier/MakeNets.cjs --check` 校验两个网片模型的生成结果。`PassageBook` 和 `SkiffLines` 只生成随包离线路书，不读玩家存档。
+- 在源代码目录 `CrownAtlas` 用 JDK 17 运行 `gradlew.bat build chartMap shippingChart`。模组输出到 `build/libs`，地图、街巷簿与图鉴数据输出到 `release/0.6.3`。图鉴照片由实机测试另外生成，打包时一并写入 `photos`。
+- `RiverSpan` 和 `RiverMasonry` 共用 11 座桥的桥位与净空，`PortBoats` 生成各港的固定船体。`shippingChart` 只在开发时生成 `build/reports/shipping.json`。用 `node tools/verification/CheckShipping.cjs build/reports/shipping.json release/0.6.3/itinerary.html` 核对三段航路。船型、航段、接驳与迁移记录见源码中的 `docs/navigation.md`。
 - `build` 会运行 `surveyMap`，离线核对路网、街屋占地、入口与街道连通性、城门、宫城地基、入府路线的转折和高差、湖港连通性及水道深度。离线检查不能代替实际行走、驾驶和室内交互。
 
 - 资源随源码提供。更改屋瓦、铺路或崖面几何时，依次运行 `node tools/atelier/SlopedRoofs.cjs`、`node tools/atelier/GradeMeshes.cjs`、`node tools/atelier/CliffMeshes.cjs`。重新织造资源包使用 `java -Dfile.encoding=UTF-8 tools/atelier/Weaver.java`，输入为原项目的自制基础包。普通构建不需要重新生成美术资源。
 - 若修改了大陆标高、野外地点、道路或边坡算法，先运行 `.\gradlew.bat --offline surveyToolsClasses`，再运行 `java -cp 'build/classes/java/main;build/classes/java/surveyTools' cn.crownatlas.BakeBanks` 重建 `src/main/resources/cn/crownatlas/roadbanks.dat`。命令末尾加 `--verify` 可只核对文件。之后重新执行 `build chartMap`。
 
-### 0.6.2 实机走查
+### 0.6.3 检查与实机走查
 
+- 逐一核对 168 个聚落、239 段陆路和 478 个进出方向。离线路书运行全部 28,056 种有向陆路查询。九个港口和六个湖口、河口间共有 210 种水域连通的有向查询。沿 45 段连接线离线抽查 275,112 处水面，含两侧余量累计检查 6,875,496 个方块柱。所查位置水深至少 8 格，11 处主孔各预留 29 格宽、16 格高的净空。相关数值用于通航预留，未开放实际运营。
+
+- 27 处岛礁按各自的方位分成 14 种地貌。沿 5 段进港水道、3 段外海航线和 3 条出海河，每隔 12 格取样，共 7,316 个位置。以水平距离估计附近是否有地标或陆地，最长连续空段从添加这批岛礁之前的 4,872 格缩到 996 格。该值沿主坐标轴估算，未模拟雾、视距和遮挡。
+- 以旧版重海盗船长桨展开的外形预留 15 × 22.8 × 15 格空间，沿五城航线和出海河的折线及转向处检查障碍。移动 15 对浮标后，船形与障碍的最小侧向余量约为 2.05 格。这是几何校验，旧版船只尚未在新地图运行。
 - 对 24 座城市和 144 处村镇另做了离线采样。村镇近路边坡的 207,453 对相邻点最大高差为 0.419 格，非桥面道路的 176,150 对相邻点最大高差为 0.495 格。数据取自铺装前的连续地面，行走检查另用游戏碰撞。
-- 在 0.5.0 和 0.6.2 的发布 JAR 里使用同一坐标，取两个版本均在城墙外至少 15 格的相邻地面，桥下取河床。共 12,094,931 对，其中高差超过 5 格的由 109,554 对降为 21 对。余下的 13 对在双桅城、8 对在提灯城，都离道路中心线超过 22 格。天然陡崖仍有较大落差。
+- 在 0.5.0 和 0.6.3 的发布 JAR 里使用同一坐标，取两个版本均在城墙外至少 15 格的相邻地面，桥下取河床。共 12,094,931 对，其中高差超过 5 格的由 109,554 对降为 21 对。余下的 13 对在双桅城、8 对在提灯城，都离道路中心线超过 22 格。天然陡崖仍有较大落差。
 - 另在 1,326 处野外地点周围各取半径小于 76 格的圆，逐处累计 47,656,440 对相邻点。相邻高差超过 5 格的由 0.6.0 的 101,405 对降至 6,847 对。坡度检查从每个地点向外取 32 个方向，跳过道路和水面。至少 12 个方向的最陡处集中在同一圈 7 格宽地带的地点，从 221 处减少到 36 处。该数字只用来寻找需要复看的山坡，天然山谷也可能符合这一条件。
 - 用 Forge 独立加载两个版本的发布 JAR，按相同坐标、时刻和视角复拍了全部 24 城的外坡及麦束城桥头、白尖塔山口、霜隘林桥等位置。新版另查了世界类型、铺路、斜屋面、店招、阶井地宫、湿地桥下净空与两处挑灯。发布包不含测试模组和测试存档。
 - Forge 客户端在单独目录创建测试世界。在服务器实际生成的方块上，从 24 处广场沿公共铺路寻路，检查 425,701 个候选位置。2,365 处门前、门槛与门洞中线、72 个公共院心、24 处入府路口和 74 座开放城门外侧均通过。另有 22 条路在瞭台或弩台内侧结束。逐一核对了 406 块招牌的图案、挂点及支撑。
 - 从 112 条过街巷和 167 处附屋及作业台逐列走到既有街道。两列合计 558 条路径，按 0.2 格检查 11,220 次脚下碰撞和头顶净空。11 道侧梯共检查 66 条双向路线。72 座公共院落的入院坡道逐一核对了横向相邻铺装。
 - 野外选取 13 类共 759 处，按玩家宽度、高度、步幅和攀梯规则检查了 2,390,976 个采样位置及 1,104 个内部目标，包括全部 127 处墓穴。83 处栈桥挑灯核对了木梁、挂点和照明。其余 567 处传统地标的道路接驳由离线检查覆盖。按键实走只抽查部分路线，没有逐户游览每一层房间。
 - 客户端烘焙检查覆盖 200 种屋面、5,848 种道路与坡土组合、5,280 种岩坡状态。岩坡由 165 组静态形状、四个旋转方向和八种岩石构成，以 337,920 个点复核碰撞。材质对照在独立的新存档中用同一机位、时间与视距拍摄。
-- 测试工具放在 `tools/smoke`，不会打入模组 JAR。测试相机在拍摄点间切换位置，步行与划船段使用游戏内移动输入。每次运行用新的英数字编号隔离存档和编译结果。检查日志中的 `ATLAS_END`、`pass=true`、`errors=0`、`skipped=0` 和图片。
+- 客户端测试工具在 `tools/smoke`，正式 JAR 不包含这些类。首程从出生点一路步行至船头，单独检查跳板、甲板和船头三处的实际落脚以及零跳跃。九港巡检切换取景点后在已加载的方块上检查通路、路牌和水道。水面测试的船只由工具在隔离存档中临时提供。每次运行使用新的英数字编号，检查日志的 `ATLAS_END`、`pass=true`、`errors=0`、`skipped=0` 和照片。
 
 以下示例使用本机已缓存的 Forge 依赖与相邻游戏目录的原版资源。可通过 `-Assets` 指定其他 `assets` 文件夹。没有缓存时需先让 ForgeGradle 完成联网初始化。
 
 ```powershell
 New-Item -ItemType Directory -Path .localbuild -Force | Out-Null
-.\tools\RunSurvey.ps1 -Profile roads62 -Route showcase -Then approaches -Distance 14
-.\tools\RunSurvey.ps1 -Profile field62 -Route markers -Then districts -Distance 11
-.\tools\RunSurvey.ps1 -Profile audit62 -Route crossings -Then audit -Distance 7
-.\tools\RunSurvey.ps1 -Profile hills62 -Route hillwalk -Then shopwalk -Distance 12
-.\tools\RunSurvey.ps1 -Profile booths62 -Route markets -Then entrances -Distance 10
-.\tools\RunSurvey.ps1 -Profile lanes62 -Route approaches -Then backstreets -Distance 10
-.\tools\RunSurvey.ps1 -Profile courts62 -Route crowns -Distance 16
-.\tools\RunSurvey.ps1 -Profile plain62 -Route material -Distance 14 -Plain
+.\tools\RunSurvey.ps1 -Profile trek63 -Route trek -Distance 12
+.\tools\RunSurvey.ps1 -Profile travel63 -Route tidings -Then seatrials -Distance 12
+.\tools\RunSurvey.ps1 -Profile ports63 -Route harbours -Distance 12
+.\tools\RunSurvey.ps1 -Profile boats63 -Route bridges -Distance 12
+.\tools\RunSurvey.ps1 -Profile roads63 -Route showcase -Then approaches -Distance 14
+.\tools\RunSurvey.ps1 -Profile field63 -Route markers -Then districts -Distance 11
+.\tools\RunSurvey.ps1 -Profile audit63 -Route crossings -Then audit -Distance 11
+.\tools\RunSurvey.ps1 -Profile hills63 -Route hillwalk -Then shopwalk -Distance 12
+.\tools\RunSurvey.ps1 -Profile booths63 -Route markets -Then entrances -Distance 10
+.\tools\RunSurvey.ps1 -Profile lanes63 -Route approaches -Then backstreets -Distance 10
+.\tools\RunSurvey.ps1 -Profile courts63 -Route crowns -Distance 16
+.\tools\RunSurvey.ps1 -Profile plain63 -Route material -Distance 14 -Plain
 ```
 
-`SeatViews` 导出王都、地方城和全城通路测试机位，`DistrictViews` 负责城门、巷道和院落，`StallViews` 负责街摊，`LaneViews` 负责过街巷和宅院附屋，`FieldViews` 负责野外及逐处核查，`SignViews` 负责街头招牌。打包前运行 `tools/Bundle.ps1`，参数按各组完成的测试编号填写，`-Backstreets` 对应 `lanes62`。项目使用 `node tools/CheckDirectory.cjs`、`node tools/CheckAlbum.cjs` 和 `node tools/CheckJourney.cjs` 核对图册、筛选、坐标及图片引用。
+`SeatViews` 导出王都、地方城和全城通路测试机位，`DistrictViews` 负责城门、巷道和院落，`StallViews` 负责街摊，`LaneViews` 负责过街巷和宅院附屋，`FieldViews` 负责野外及逐处核查，`SignViews` 负责街头招牌。打包前运行 `tools/Bundle.ps1`，参数按各组完成的测试编号填写，`-Trek` 对应 `trek63`，`-Backstreets` 对应 `lanes63`，`-EarlierCoasts` 用 0.6.2 加载 `beforewater` 的 92 个对照机位，`-Coasts` 用 `travel63`，`-Harbours` 用 `ports63`，`-Bridges` 用 `boats63`。`node tools/CheckItinerary.cjs release/0.6.3/itinerary.html` 可单独检查路书。`node tools/CheckCoasts.cjs release/0.6.3` 检查沿路图册的视角、链接与照片。项目使用 `node tools/CheckDirectory.cjs`、`node tools/CheckAlbum.cjs` 和 `node tools/CheckJourney.cjs` 核对图册、筛选、坐标及图片引用。
 
 ### 从 JAR 复查地形
 
 在源码根目录 `CrownAtlas` 执行 `.\tools\verification\CompareMap.ps1`，用已构建的模组核对边坡数据、主路、河道、港口、城门、城郊和野外入口。它只读取地图生成器，不需要启动游戏。报告保存在 `.localbuild/relief-check`，野外逐站表在 `.localbuild/roadmarks61`。若保留了旧版 `release/crownatlas-0.5.0.jar` 和 `release/0.6.0/crownatlas-0.6.0.jar`，可加 `-References` 做同坐标比较。只想检查城市和道路时可加 `-SkipRoadsides`。
 
-城郊照片的机位保存在 `tools/production/src/main/resources/qa/atlasproof/terrain.tsv`，供新旧客户端和图册共用。城外对照图取自独立的 Forge 发布包验证，拍摄时固定世界时刻、视角、天气和相机位置。实机检查脚本可以用 `-Then` 合并视距与材质相同的两条路线，例如 `.\tools\RunSurvey.ps1 -Profile streets62 -Route markers -Then districts -Distance 11`。同名机位须完全相同，才会合并成一次拍摄。
+城郊照片的机位保存在 `tools/production/src/main/resources/qa/atlasproof/terrain.tsv`，供新旧客户端和图册共用。城外对照图取自独立的 Forge 发布包验证，拍摄时固定世界时刻、视角、天气和相机位置。实机检查脚本可以用 `-Then` 合并视距与材质相同的两条路线，例如 `.\tools\RunSurvey.ps1 -Profile streets63 -Route markers -Then districts -Distance 11`。同名机位须完全相同，才会合并成一次拍摄。
+
+### 首程与九港的联合复查
+
+先在本工程构建 JAR。在新的隔离存档中分别运行上面的 `trek63` 和 `ports63`。另用 `wayfinding` 经过里程牌、栈桥岔口和泊位灯柱再回原处，核对不同方向的文字。下面命令在项目根目录执行。将版本文件夹替换为本机游戏库内的 1.20.1 Forge 47.4.10 实例名，12 换成未用过的批次编号。
+
+```powershell
+.\tools\RunSurvey.ps1 -Profile signs63 -Route wayfinding -Distance 12
+.\gradlew.bat --offline -p tools/production build
+.\tools\production\Run.ps1 -Batch 12 -VersionFolder '本机版本文件夹'
+node tools/verification/CheckPassage.cjs trek63 ports63 12
+```
+
+联合检查核对测试用 JAR 与构建产物的 SHA-256、首程的 25 个实际位置、服务端跳跃次数、九港的往返通路和 27 张取景图，输出仅含统计值的 JSON。位置只取自首程的实际移动记录，九港取景机位不能用于推算行走速度。客户端帧时间剔除站定取景，服务端耗时统计 Forge 每刻起止事件之间的时间。记录同机并行负载，性能比较单独运行。

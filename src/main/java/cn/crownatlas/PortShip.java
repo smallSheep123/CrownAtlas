@@ -17,12 +17,19 @@ final class PortShip {
         land=cog?1:-1;
     }
     static void merchant(Port b){
-        PortShip s=new PortShip(b,-40,192,18,6,true);
-        s.hull();s.castles();s.rig();
+        boolean lake=b.variant<4;
+        int half=lake?(b.variant==2?13:15):18;
+        PortShip s=new PortShip(b,-40,192,half,6,true);
+        s.hull();
+        if(!lake)s.castles();
+        if(b.variant==4||b.variant==8)s.rig();
+        else PortBoats.rig(b,s.x,s.z,true);
     }
     static void cutter(Port b){
         PortShip s=new PortShip(b,39,184,12,4,false);
-        s.hull();s.cutterRig();
+        s.hull();
+        if(b.variant==5||b.variant==6)s.cutterRig();
+        else PortBoats.rig(b,s.x,s.z,false);
     }
     private int width(int v){
         if(v>half-9)return max(0,(span*(half-v)+4)/9);

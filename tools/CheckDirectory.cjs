@@ -9,7 +9,7 @@ class El {
  add(e){this.append(e)}
  replaceChildren(...items){this.children=items}
 }
-const html=fs.readFileSync(process.argv[2]||'release/0.6.2/directory.html','utf8');
+const html=fs.readFileSync(process.argv[2]||'release/0.6.3/directory.html','utf8');
 function verifyPicture(name){
  if(!process.argv.includes('--photos'))return;
  const path=require('node:path');
@@ -127,7 +127,7 @@ console.log([...new Set(ways.map(t=>t.name))].map(n=>n+' '+ways.filter(t=>t.name
 
 // Exercise the nine offline photo buttons and compare every printed destination
 // against the block coordinates in the generated directory.
-const guide=fs.readFileSync(process.argv[3]||'release/0.6.2/index.html','utf8');
+const guide=fs.readFileSync(process.argv[3]||'release/0.6.3/index.html','utf8');
 const panels=Object.fromEntries([...guide.matchAll(/<article id="(seat-[a-z]+)">([\s\S]*?)<\/article>/g)]
   .map(([,id,html])=>[id,Object.assign(new El(),{html})]));
 const controls=[...guide.matchAll(/<button type="button" aria-controls="(seat-[a-z]+)">([^<]+)<\/button>/g)]

@@ -1,0 +1,656 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>山河行记 | 水陆路书</title>
+<style>
+:root{color-scheme:dark;--parchment:#f5e9ce;--gold:#f3cb80;--line:#51645b;--ink:#142320;--dim:#bac5b8;--sea:#9fedef}
+*{box-sizing:border-box}body{margin:auto;max-width:1700px;padding:0 clamp(14px,3.6vw,68px);font:16px/1.65 "Microsoft YaHei",sans-serif;background:var(--ink);color:var(--parchment)}
+header,nav,.row,form,.buttons,.stats{display:flex;align-items:center;flex-wrap:wrap;gap:8px 18px}a{color:var(--gold);text-underline-offset:4px}
+header{justify-content:space-between;padding:18px 0;border-bottom:1px solid var(--line)}header a,nav a{text-decoration:none;font-size:14px}a:hover{text-decoration:underline}
+.kicker,small{font:13px/1.4 Georgia,"Microsoft YaHei",serif;color:var(--gold);letter-spacing:.16em}
+h1,h2,p{margin:0}h1,h2{font:600 35px/1.4 "STSong","SimSun",serif;letter-spacing:.05em}h2{font-size:26px}
+nav{padding:17px 0}nav h1{margin-right:auto}.row{justify-content:space-between}.tabs{display:flex;gap:4px}
+button,input,select{font:inherit;color:inherit;background:#1a2e2a;border:1px solid #697f71;border-radius:2px;padding:6px 13px;cursor:pointer}
+button:hover,select:hover{border-color:var(--gold);color:var(--gold)}button:disabled{opacity:.45;cursor:default}button[aria-pressed=true],.action{background:var(--gold);color:#16241e;border-color:var(--gold)}
+.action:hover,button[aria-pressed=true]:hover{color:#15241d;background:#ffe9bd}
+:focus-visible{outline:3px solid #ffe7a6;outline-offset:3px}
+form{gap:9px;padding:0 0 15px}label{display:flex;align-items:center;gap:9px;color:var(--dim);font-size:14px}
+input,select{padding:8px 10px;color:var(--parchment);font-size:16px;cursor:text;max-width:100%}input{width:168px}select{cursor:pointer}#swap{font-size:22px;padding:2px 10px}
+#hint{font-size:14px;color:var(--dim)}[hidden]{display:none!important}#warning{color:#ffc095}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(323px,30%);gap:24px;align-items:start}figure{margin:0;min-width:0}
+#map{display:block;width:100%;height:clamp(420px,57vh,780px);background:#18333c;box-shadow:inset 0 0 0 1px #687365;border:1px solid #8b9578}
+#map [role=button]{cursor:pointer}#map [role=button]:hover circle,#map [role=button]:focus circle{stroke:#fff;stroke-width:3}
+#map text{paint-order:stroke;stroke:#132320;stroke-linejoin:round;stroke-width:4;fill:var(--parchment);pointer-events:none}
+figcaption{padding:11px 0;display:flex;flex-wrap:wrap;gap:10px 19px;font-size:13px;color:var(--dim)}.legend:before{content:"";display:inline-block;background:var(--tone);width:23px;height:4px;margin:0 7px 3px 0}
+aside{display:flex;flex-direction:column;min-height:0;max-height:clamp(530px,69vh,890px)}.stats{margin:6px 0 12px;color:var(--gold);font-size:15px}.section{font-size:14px;color:var(--dim);padding-bottom:10px}
+#turns,#sights{overflow:auto;border-top:1px solid var(--line);min-height:150px;scrollbar-color:#99a48a #233630}
+.turn,.mark{display:block;text-align:left;width:100%;padding:12px 10px;border:0;border-radius:0;border-bottom:1px solid var(--line);background:transparent}
+.turn b{display:block;font-size:17px;font-weight:500}.turn span,.mark span{font-size:14px;color:var(--dim)}.turn[aria-pressed=true] span,.mark[aria-pressed=true] span{color:#3d4834}
+.turn small{letter-spacing:.06em;margin-right:8px;color:inherit}.mark{font-size:14px;background:#223632}.mark span{display:block}.mark>span+span{font-size:13px}
+#focus{font-size:15px;border:1px solid var(--line);border-left:3px solid var(--gold);padding:11px 16px;background:#1a302b;min-height:70px}#focus a{white-space:nowrap}
+#focus p{margin:2px 0 0;font-size:14px;color:var(--dim)}.buttons{gap:6px}.buttons button{font-size:14px;padding:5px 11px}
+#alt{margin-top:10px;line-height:1.8;font-size:14px;color:var(--dim)}footer{display:flex;align-items:baseline;gap:22px 32px;flex-wrap:wrap;padding:18px 0 36px;margin-top:23px;border-top:1px solid var(--line);color:var(--dim);font-size:14px}
+footer p{max-width:48em}.key{font-variant-numeric:tabular-nums}.water{color:var(--sea)}
+@media(max-width:1060px){.layout{gap:14px;grid-template-columns:minmax(0,1fr) 312px}body{padding:0 15px}}
+@media(max-width:840px){.layout{display:flex;flex-direction:column;gap:15px}figure,aside{width:100%}#map{height:clamp(320px,49vh,500px)}aside{max-height:none}#turns,#sights{overflow:visible}#focus{min-height:0}h1{font-size:30px}header{padding:11px 0}#hint{display:none}}
+@media(max-width:550px){nav{padding:10px 0}.tabs{margin-right:auto}nav .buttons{width:100%}input{width:31vw;min-width:93px}form{gap:6px}form label{font-size:12px;gap:4px}#swap{padding-inline:6px}#land .action{flex:1}header{gap:5px 12px}header .kicker{font-size:11px}h1{font-size:27px}#map{height:355px}figcaption{gap:3px 13px}.legend:before{width:15px}#sea{align-items:stretch}#sea label{min-width:0;max-width:100%}#river{width:220px}}
+#lake select{max-width:min(40vw,210px)}#lake a,#sea a{font-size:14px}
+@media(max-width:550px){nav h1{font-size:25px}.tabs button{padding-inline:8px;font-size:14px}#lake select{max-width:31vw;padding-inline:3px;font-size:14px}#swapOar{padding-inline:8px}#river{max-width:63vw}}
+#crossings{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(128px,100%),1fr));gap:5px;margin-bottom:12px;max-height:176px;overflow:auto}
+.cross{font-size:14px;min-height:38px;line-height:1.4;padding:5px 7px;text-align:left;display:flex;align-items:center;gap:7px;overflow-wrap:anywhere}
+.cross small{letter-spacing:0;font-variant-numeric:tabular-nums}.cross[aria-pressed=true] small{color:inherit}
+#focus .photos{justify-content:flex-start;gap:5px 18px;margin-top:6px}#focus .key{white-space:nowrap}
+@media(max-width:840px){#crossings{max-height:none;overflow:visible}.cross{min-height:42px}}
+#shoreTabs{margin-bottom:10px}#shoreTabs button{min-height:38px}
+</style>
+<header><a class="kicker" href="index.html">CROWN ATLAS &nbsp; / &nbsp; 山河行记</a><div class="row"><a href="coasts.html">沿路实景</a><a href="directory.html">街巷簿</a><a href="index.html">旅行手册</a></div></header>
+<nav><h1>水陆路书</h1><div class="tabs"><button id="byRoad" type="button">陆路</button><button id="bySea" type="button">河道与海路</button><button id="byOar" type="button">港湾与岛礁</button></div>
+<div class="buttons"><button id="all">大陆全图</button><button id="fit">全程</button><button id="prev" aria-label="上一段">上段</button><button id="next" aria-label="下一段">下段</button></div></nav>
+<form id="land">
+<label>从<input id="start" list="towns" required autocomplete="off" aria-label="出发地" placeholder="出发地"></label>
+<button id="swap" type="button" aria-label="交换起点和终点">⇄</button>
+<label>到<input id="goal" list="towns" required autocomplete="off" aria-label="目的地" placeholder="目的地"></label>
+<button class="action">查路线</button><span id="hint">输入地名或在图上点选目的地</span><datalist id="towns"></datalist>
+</form>
+<form id="sea" hidden><label>航道<select id="river"></select></label><button type="button" id="reverse">反向查看</button><a href="coasts.html#harbour_0">九处港口</a></form>
+<form id="lake" hidden>
+<label>从<select id="cast"></select></label><button id="swapOar" type="button" aria-label="交换水道两端">⇄</button>
+<label>到<select id="landfall"></select></label><button class="action">查水路</button>
+<a href="coasts.html#boat_home_0">看临水台阶</a></form>
+<p id="warning" role="alert"></p>
+<main class="layout">
+<figure id="chart"><svg id="map" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="地势与路线，北方在上"></svg>
+<figcaption id="legend"></figcaption><div id="focus" aria-live="polite"></div></figure>
+<aside><h2 id="title"></h2><div class="stats" id="stats"></div><div class="section" id="tip"></div><div id="shoreTabs" class="buttons" hidden><button id="voyageTab" type="button" aria-controls="turns crossings">航道</button><button id="shoreTab" type="button" aria-controls="sights"></button></div>
+<div id="crossings" hidden></div><div id="turns"></div><div id="sights" hidden></div><div id="alt"></div></aside>
+</main>
+<footer><a href="valley.png">青禾河谷</a><a href="sea.png">镜潮内海</a><a href="continent.png">全图原件</a><p id="brief"></p></footer>
+<script type="application/json" id="records">@RECORDS@</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const {towns,roads,ports,water,rowing,crossings,offing=[],shoals=[]}=JSON.parse($('records').textContent);
+const routes=['官道','车辙土路','山隘石径','水岸栈道','猎径','通海河道','城际航线','港内水道','内海水域','外海水域','进港河道'];
+const tints=['#ffca68','#ef9c68','#fff1d3','#7ce4d4','#bbdd84','#77deee','#9af4ff','#ffdf93','#a9ffe8','#f6c9ff','#9acfff'];
+const names=towns.map(t=>t[0]),dirs=['东','南','西','北'],n=towns.length;
+const km=v=>v.toLocaleString('zh-CN')+' 格';
+const fmt=v=>String(Math.round(v)).replace('-','−');
+const xy=(x,z)=>fmt(x)+' / '+fmt(z);
+const links=towns.map(()=>[]);
+roads.forEach((r,i)=>{links[r[0]].push(i);links[r[1]].push(i)});
+const reversePoints=p=>{let result=[];for(let i=p.length-2;i>=0;i-=2)result.push(p[i],p[i+1]);return result};
+function path(a,b){
+ const dist=towns.map(()=>Infinity),prior=[],found=new Set();dist[a]=0;
+ while(found.size<n){
+  let u=-1;for(let i=0;i<n;i++)if(!found.has(i)&&(u<0||dist[i]<dist[u]))u=i;
+  if(u<0||dist[u]===Infinity)return [];
+  if(u===b)break;found.add(u);
+  for(const i of links[u]){
+   const r=roads[i],v=r[0]===u?r[1]:r[0],alt=dist[u]+r[3];
+   if(alt<dist[v]){dist[v]=alt;prior[v]={i,u}}
+  }
+ }
+ const result=[];
+ while(b!==a){
+  const {u,i}=prior[b],r=roads[i],rev=r[0]!==u;
+  result.unshift({from:u,to:b,kind:r[2],length:r[3],inDir:r[rev?4:5],outDir:r[rev?5:4],pts:rev?reversePoints(r[6]):r[6],marks:rev?r[7].slice().reverse():r[7]});
+  b=u;
+ }
+ return result;
+}
+
+const btn=(id,text,fn,active,cls='turn')=>{
+ let b=document.createElement('button');b.type='button';b.className=cls;
+ b.innerHTML=text;b.onclick=fn;b.setAttribute('aria-pressed',String(active));$(id).append(b);return b;
+};
+let first=0,last=158,waterId=0,backward=false,mode='land',legs=[],selected=-1,spot=-1,overview=false;
+const isRoad=()=>mode==='land';
+// Each hand-rowed trip follows the surveyed water graph. The first and
+// final positions are in open water next to the steps, never on the jetty.
+const nodes=[
+ ...ports.map(([t])=>names[t]),
+ ...ports.map(([t])=>names[t]+'堤口'),
+ ...water.slice(0,3).map(w=>w[2]+'湖口'),...water.slice(0,3).map(w=>w[2]+'河口'),
+ ...ports.slice(4).map(([t])=>names[t]+'转向处')
+];
+const choices=[0,1,2,3,4,5,6,7,8,18,19,20,21,22,23];
+let rowA=0,rowB=1;
+const byOar=()=>mode==='lake';
+const rowTo=(a,b)=>change('lake/'+a+'/'+b+(byOar()&&sight&&a===rowB&&b===rowA?'/'+sight.row[0]:''));
+const fair=nodes.map(()=>[]);
+for(const [u,v,kind,source,pos] of rowing){
+ const pts=kind===5?water[source][4]:pos;
+ let length=0;
+ for(let i=2;i<pts.length;i+=2)length+=Math.hypot(pts[i]-pts[i-2],pts[i+1]-pts[i-1]);
+ for(const back of [false,true]){
+  const a=back?v:u,b=back?u:v;
+  fair[a].push({a,b,kind,source,pts:back?reversePoints(pts):pts,length:Math.round(length),metres:length,marks:[],
+    from:-1,to:-1,title:nodes[a]+' → '+nodes[b]});
+ }
+}
+function rowingPath(a,b){
+ const dist=nodes.map(()=>Infinity),seen=new Set(),last=[];dist[a]=0;
+ for(;;){
+  let u=-1;for(let i=0;i<nodes.length;i++)if(!seen.has(i)&&(u<0||dist[i]<dist[u]))u=i;
+  if(u<0||!isFinite(dist[u]))return [];
+  if(u===b)break;
+  seen.add(u);
+  for(const e of fair[u])if(dist[u]+e.length<dist[e.b]){dist[e.b]=dist[u]+e.length;last[e.b]=e}
+ }
+ const path=[];for(let i=b;i!==a;i=last[i].a)path.unshift(last[i]);
+ return path;
+}
+const facing=(p,k)=>{
+ const d=(Math.atan2(p[k+2]-p[k],p[k+1]-p[k+3])*180/Math.PI+360)%360;
+ return ['北','东北','东','东南','南','西南','西','西北'][Math.round(d/45)%8];
+};
+function course(l){
+ const p=l.pts,m=p.length-2;
+ if(l.kind===7||l.kind===8||l.kind===9)return m===2?[0,m]:[0,2,m];
+ const n=Math.max(2,Math.ceil(l.length/1700));
+ return Array.from({length:n+1},(_,j)=>2*Math.round(j*m/(2*n)));
+}
+function pointTitle(l,k){
+ const ids=course(l),at=ids[k];
+ if(k===0)return nodes[l.a];if(k===ids.length-1)return nodes[l.b];
+ const bound=l.kind===7?'堤内转向':l.kind===8||l.kind===9?'转向点':'沿途 '+k;
+ return bound;
+}
+function tripTurn(l,j,k,current){
+ const q=l.pts,ind=course(l),u=ind[k],v=ind[k+1];
+ let title=pointTitle(l,k);
+ if(v!==undefined){
+  if(l.kind===7||l.kind===8||l.kind===9)title+='　往'+facing(q,u);
+  else title+='　顺航道';
+ }
+ return btn('turns',title+'<span>'+xy(q[u],q[u+1])+'</span>',()=>choose(j,current?-1:k),current,'mark');
+}
+function slipLink(id){
+ if(id<=8){
+  const [town,x,z]=ports[id];
+  return '<a href="coasts.html#harbour_'+id+'">'+names[town]+'</a>　<a href="coasts.html#slip_'+id+'">临水台阶</a>　'+xy(x,z);
+ }
+ const index=(id-18)%3,reach=['north','rust','east'][index],ptr=water[index][4],p=id<21?0:ptr.length-2;
+ return '<a href="coasts.html#reach_'+reach+'">'+nodes[id]+'</a>　'+xy(ptr[p],ptr[p+1]);
+}
+function tripFocus(l){
+ if(!l)return slipLink(rowA)+'<br>'+slipLink(rowB);
+ const p=l.pts;
+ let t='<div class="row"><b>'+nodes[l.a]+'　'+xy(p[0],p[1])+'</b><b>'+nodes[l.b]+'　'+xy(p.at(-2),p.at(-1))+'</b></div>';
+ if(l.kind===5||l.kind===6){
+  t+='<p><a href="itinerary.html#sea/'+l.source+(l.a>l.b?'/back':'')+'">查看'+water[l.source][2]+'</a>　<a href="coasts.html#'+['voy_north','voy_south','voy_east','voy_window','boat_cargo','voy_joint'][l.source]+'">沿途实景</a></p>';
+ }else if(l.kind===7){
+  const dock=Math.min(l.a,l.b);
+  t+='<p>'+slipLink(dock)+'　<a href="coasts.html#boat_home_'+dock+'">临水实景</a></p>';
+  if(l.b===dock)t+='<p>这里是临水台阶。登船请回到栈桥，按「商船泊位」的箭头走。</p>';
+ }else if(l.kind===8||l.kind===9){
+  t+='<p>'+course(l).slice(0,-1).map((k,i)=>{const x=p[k+2],z=p[k+3];
+    return '往'+facing(p,k)+'约 '+km(Math.round(Math.hypot(x-p[k],z-p[k+1])))+'，到 '+xy(x,z)
+  }).join('。')+'。</p>';
+ }
+ return t;
+}
+function rowSubmit(e){
+ e.preventDefault();const a=+$('cast').value,b=+$('landfall').value;
+ if(a===b){$('warning').textContent='请选择两个不同的地点。';return}
+ rowTo(a,b);
+}
+function boatLeg(i,reverse){
+ const [a,b,title,length,line]=water[i],o=reverse?b:a,d=reverse?a:b;
+ const from=o<0?-1:ports[o][0],to=d<0?-1:ports[d][0];
+ return {from,to,source:i,reverse,kind:o<0?5:6,length,pts:reverse?reversePoints(line):line,marks:[],o,d,title:o<0?title:names[from]+'至'+names[to]};
+}
+// Road endpoints identify a surveyed crossing. Rowing and river views
+// share the same lake-to-sea order, independent of the direction of travel.
+function stopsOn(line){
+ return line.flatMap((l,j)=>{
+  let list=[];
+  if(l.kind===5){
+   list=crossings.filter(r=>r[1]===l.source);
+   if(l.reverse||l.a===21+l.source)list.reverse();
+  }else if(l.kind<5){
+   list=crossings.filter(r=>r[4]===l.from&&r[5]===l.to||r[5]===l.from&&r[4]===l.to);
+  }
+  return list.map(row=>({j,row}));
+ });
+}
+const pinOffsets=[[0,0]];
+for(const r of [28,39,50,61])for(let t=0;t<16;t++){
+ const angle=t*Math.PI/8;pinOffsets.push([Math.round(r*Math.cos(angle)),Math.round(r*Math.sin(angle))]);
+}
+let stops=[],cross=-1;
+function visit(k){
+ choose(stops[k].j,-1,false,k);
+ $('chart').scrollIntoView?.({block:'nearest'});
+}
+function listStops(){
+ const panel=$('crossings');panel.replaceChildren();
+ stops=stopsOn(legs);panel.hidden=!stops.length;
+ stops.forEach(({row},k)=>{
+  const b=btn('crossings','<small>'+String(k+1).padStart(2,'0')+'</small>'+row[6],()=>visit(k),false,'cross');
+  b.title=xy(row[2],row[3]);
+ });
+}
+function crossingInfo([id,river,x,z,a,b,name,note]){
+ const photo=(key,label)=>'<a href="coasts.html#'+key+'_'+id+'">'+label+'</a>';
+ return '<div class="row"><b>'+name+'</b><span class="key">'+xy(x,z)+'</span></div><p>'+note+'</p>'+
+  '<div class="row photos">'+photo('under','桥下今昔')+photo('crest','走过桥面')+photo('boat_under','桥孔水面视角')+
+  '<a href="itinerary.html#sea/'+river+'">'+water[river][2]+'</a>'+
+  '<a href="itinerary.html#land/'+a+'/'+b+'">'+names[a]+' 至 '+names[b]+'</a></div>';
+}
+// Project in one fixed direction so a return trip chooses the same point
+// on either side of a bend. Distances include the full approach to a port.
+const offshore=[];
+function sound(p,marks,radius){
+ const d=[0],views=[];
+ for(let i=2;i<p.length;i+=2)d.push(d.at(-1)+Math.hypot(p[i]-p[i-2],p[i+1]-p[i-1]));
+ for(const row of marks){
+  const [,x,z]=row;
+  let best=radius*radius,hit=null;
+  for(let i=0;i<d.length-1;i++){
+   const k=i*2,dx=p[k+2]-p[k],dz=p[k+3]-p[k+1],len=dx*dx+dz*dz;
+   if(!len)continue; // repeated station at the inlet
+   const u=x-p[k],v=z-p[k+1],t=Math.max(0,Math.min(1,(u*dx+v*dz)/len));
+   const error=(u-t*dx)**2+(v-t*dz)**2;
+   if(error>best+1e-8||hit&&error>=best-1e-8)continue;
+   // X increases eastward, Z southward. Positive cross product is starboard.
+   best=error;hit={row,at:d[i]+t*(d[i+1]-d[i]),side:Math.sign(dx*v-dz*u)};
+  }
+  if(!hit)continue;
+  const lo=Math.max(0,hit.at-300),hi=Math.min(d.at(-1),hit.at+300),line=[];
+  for(let i=0;i<d.length-1;i++){
+   if(d[i+1]<=lo||d[i]>=hi||d[i+1]===d[i])continue;
+   const k=i*2,put=t=>line.push(p[k]+t*(p[k+2]-p[k]),p[k+1]+t*(p[k+3]-p[k+1]));
+   const start=Math.max(lo,d[i]),end=Math.min(hi,d[i+1]),run=d[i+1]-d[i];
+   if(!line.length)put((start-d[i])/run);
+   if(run>32)for(let m=start+12;m<end;m+=12)put((m-d[i])/run);
+   put((end-d[i])/run);
+  }
+  hit.line=line;views.push(hit);
+ }
+ return views.sort((a,b)=>a.at-b.at||a.row[0]-b.row[0]);
+}
+function passageViews(id,back){
+ if(!offing?.length)return [];
+ const views=offshore[id]??=sound(water[id][4],offing,130);
+ return back?views.slice().reverse().map(v=>({row:v.row,line:reversePoints(v.line),side:-v.side,
+  at:water[id][3]-Math.round(v.at)})):views;
+}
+// The lake chart uses long chords, so retain each actual bend and add
+// intermediate arrow positions only on the highlighted fragment.
+function lakeViews(){
+ const result=[];
+ let sailed=0;
+ legs.forEach((leg,j)=>{
+  if(leg.kind===8){
+   const back=leg.a>leg.b;
+   const views=sound(back?reversePoints(leg.pts):leg.pts,shoals,135);
+   if(back)views.reverse();
+   for(const v of views){
+    const line=back?reversePoints(v.line):v.line;
+    result.push({row:v.row,leg:j,line,side:back?-v.side:v.side,
+      at:sailed+(back?leg.metres-v.at:v.at)});
+   }
+  }
+  sailed+=leg.metres;
+ });
+ return result;
+}
+const sightDetails=v=>'距起点 '+km(Math.round(v.at))+'　'+(v.side<0?'左舷':v.side>0?'右舷':'航道中线');
+function shoreInfo(v){
+ const [id,x,z,name,note]=v.row;
+ const photo=byOar()?'shoal_':'offing_',caption=byOar()?'看湖面实景':'沿途实景';
+ return '<div class="row"><b>'+name+'</b><span class="key">'+xy(x,z)+'</span></div><p>'+note+
+  '</p><div class="row photos">'+sightDetails(v)+'<a href="coasts.html#'+photo+id+'">'+caption+'</a></div>';
+}
+let islets=[],shore=false,sight=null;
+function showShore(open,id){
+ shore=!!(open&&islets.length);
+ $('voyageTab').setAttribute('aria-pressed',String(!shore));$('shoreTab').setAttribute('aria-pressed',String(shore));
+ $('sights').hidden=!shore;$('turns').hidden=shore;$('crossings').hidden=shore||!stops.length;
+ const keep=shore&&islets.find(v=>v.row[0]===id);
+ choose(keep?(keep.leg??0):-1,-1,false,-1,keep||null);
+}
+function listShore(){
+ islets=mode==='sea'?passageViews(waterId,backward):byOar()&&shoals.length?lakeViews():[];
+ $('shoreTabs').hidden=!islets.length;
+ $('shoreTab').textContent=(byOar()?'湖中旧迹':'沿途地标')+' ('+islets.length+')';
+ const side=$('sights');side.replaceChildren();side.scrollTop=0;
+ islets.forEach((v,k)=>{
+  const text='<b><small>'+String(k+1).padStart(2,'0')+'</small>'+v.row[3]+'</b><span>'+sightDetails(v)+'</span>';
+  btn('sights',text,()=>{choose(v.leg??0,-1,false,-1,v);$('chart').scrollIntoView?.({block:'nearest'})},false);
+ });
+}
+$('voyageTab').onclick=()=>showShore(false);$('shoreTab').onclick=()=>showShore(true);
+function change(h){
+ if(location.hash==='#'+h)read();else location.hash=h;
+}
+const move=(a,b)=>change('land/'+a+'/'+b);
+const sail=(i,r=false)=>change('sea/'+i+(r?'/back':''));
+function read(){
+ const reach=mode==='sea'&&shore?waterId:-1,remain=sight?.row[0];
+ const [type,a,b,t]=location.hash.slice(1).split('/');
+ mode=type==='sea'?'sea':type==='lake'?'lake':'land';
+ if(isRoad()){
+  if(/^\d+$/.test(a)&&/^\d+$/.test(b)&&+a<n&&+b<n&&+a!==+b){first=+a;last=+b}
+  legs=path(first,last);
+  $('start').value=names[first];$('goal').value=names[last];
+ }else if(byOar()){
+  if(/^\d+$/.test(a)&&/^\d+$/.test(b)&&choices.includes(+a)&&choices.includes(+b)&&+a!==+b){rowA=+a;rowB=+b}
+  $('cast').value=String(rowA);$('landfall').value=String(rowB);
+  legs=rowingPath(rowA,rowB);
+ }else{
+  waterId=/^[0-5]$/.test(a)?+a:0;backward=b==='back';
+  $('river').value=String(waterId);legs=[boatLeg(waterId,backward)];
+ }
+ $('land').hidden=!isRoad();$('sea').hidden=mode!=='sea';$('lake').hidden=!byOar();
+ $('byRoad').setAttribute('aria-pressed',String(isRoad()));$('bySea').setAttribute('aria-pressed',String(mode==='sea'));
+ $('byOar').setAttribute('aria-pressed',String(byOar()));
+ $('warning').textContent='';
+ $('title').textContent=isRoad()?names[first]+' 至 '+names[last]:byOar()?nodes[rowA]+' 至 '+nodes[rowB]:legs[0].title;
+ $('stats').textContent=mode!=='sea'?legs.length+(isRoad()?' 段路　约 ':' 段水路　约 ')+km(legs.reduce((s,l)=>s+l.length,0)):
+  (legs[0].kind===5?(backward?'往内海':'往外海'):'城际航线')+'　约 '+km(legs[0].length);
+ $('brief').textContent=isRoad()?'离线图能查两地之间该走哪些路，上面的格数从一处出口算到另一处入口，不包括城内路程。':'外海五城之间预留了三段城际航线。北岸连接霜帆城和北岬城，南岸从盐崖城经双桅城到琥珀城。商船暂不开航。';
+ $('tip').textContent=isRoad()?'按城外路程选路，点各段查看入口和路牌。':'外弯那边往往多石头，内弯一侧则大多是泥沙草滩。';
+ $('alt').textContent=isRoad()?'站在路上面向木牌读，左右分别是两头的地名，格数顺着弯路量到聚落入口':'认路可数河上的三组新岩灯，一盏往北，两盏去南面，三盏则通东面。';
+ if(byOar()){
+  $('tip').textContent='点选水道，查看转向点和附近地标。';
+  $('alt').textContent='九港的商船固定停靠。沿「商船泊位」箭头走上跳板，可登船参观。';
+  $('brief').textContent='虚线标示水域连通关系。图上的港口坐标取自临水台阶，客运与驾驶尚未开放。';
+ }
+ listStops();listShore();$('turns').scrollTop=0;
+ const address=byOar()?String(rowA)===a&&String(rowB)===b:mode==='sea'&&(b==='mark'||b==='back');
+ const pin=address&&/^\d+$/.test(t)&&islets.some(v=>v.row[0]===+t);
+ showShore(pin||mode==='sea'&&reach===waterId,pin?+t:remain);
+}
+function choose(i,m=-1,all=false,k=-1,view=null){
+ sight=view;
+ islets.forEach((v,u)=>{
+  const button=$('sights').children[u];button.setAttribute('aria-pressed',String(v===sight));
+  if(v===sight){
+   const list=$('sights'),top=button.offsetTop-list.firstChild.offsetTop;
+   if(top<list.scrollTop||top+button.offsetHeight>list.scrollTop+list.clientHeight)list.scrollTop=Math.max(0,top-45);
+  }
+ });
+ cross=k;
+ stops.forEach((s,u)=>$('crossings').children[u].setAttribute('aria-pressed',String(u===k)));
+ selected=i;spot=m;overview=all;
+ const l=legs[i],side=$('turns'),base=legs[0];side.replaceChildren();
+ $('fit').setAttribute('aria-pressed',String(i===-1&&!all));$('all').setAttribute('aria-pressed',String(all));
+ $('prev').disabled=i<=0;$('next').disabled=i+1===legs.length;
+ $('prev').hidden=$('next').hidden=legs.length<2||shore;
+ let active;
+ legs.forEach((part,j)=>{
+  const p=part.pts,s=i===j;
+  const caption=isRoad()?names[part.from]+' → '+names[part.to]:part.title;
+  const head='<small>'+String(j+1).padStart(2,'0')+'</small>'+caption;
+  const details=(isRoad()?dirs[part.outDir]+'侧出发　':'')+routes[part.kind]+'　'+km(part.length);
+  let b=btn('turns','<b>'+head+'</b><span>'+details+'</span>',()=>choose(s?-1:j),s);
+  if(s)active=b;
+  if(isRoad()&&s){
+   part.marks.forEach(([x,z,id,dl,dr],k)=>{
+    const t=id===part.from?part.to:part.from;
+    let tag=btn('turns','← '+names[id]+' '+km(dl)+'　'+names[t]+' '+km(dr)+' →<span>路牌　'+xy(x,z)+'</span>',
+      ()=>choose(j,m===k?-1:k),m===k,'mark');
+    if(m===k)active=tag;
+   });
+  }
+  if(byOar()&&s){
+   course(part).forEach((u,k)=>{const tag=tripTurn(part,j,k,m===k);if(m===k)active=tag});
+  }
+  if(mode==='sea'){
+   const q=part.pts,begin=part.from<0?(backward?'河口':'湖口'):names[part.from]+'港外',end=part.to<0?(backward?'湖口':'河口'):names[part.to]+'港外';
+   const block=(label,x,z,k)=>btn('turns',label+'<span>'+xy(x,z)+'</span>',()=>choose(0,m===k?-1:k),m===k,'mark');
+   block(begin,q[0],q[1],0);
+   if(q.length>100){
+    const v=Math.floor(q.length/4)*2;block('中段',q[v],q[v+1],1)
+   }
+   block(end,q.at(-2),q.at(-1),2);
+  }
+ });
+ if(active&&mode!=='sea'){
+  const h=active.offsetTop-side.firstChild.offsetTop;
+  if(h<side.scrollTop||h+active.offsetHeight>side.scrollTop+side.clientHeight)side.scrollTop=Math.max(0,h-45);
+ }
+ const jump=t=>'<a href="directory.html#town/'+t+'">'+names[t]+'街巷</a>';
+ let info='';
+ if(sight)info=shoreInfo(sight);
+ else if(cross>=0)info=crossingInfo(stops[cross].row);
+ else if(isRoad()&&!l){
+  info='<div class="row"><b>'+names[first]+'　'+xy(towns[first][1],towns[first][2])+'</b><span>'+jump(first)+'　'+jump(last)+'</span></div>';
+  info+='<p>'+legs.map(t=>names[t.from]).concat(names[last]).join('　→　')+'</p>';
+ }else if(isRoad()){
+  const p=l.pts;
+  info='<div class="row"><b>'+names[l.from]+dirs[l.outDir]+'侧出口　'+xy(p[0],p[1])+'</b><span>'+jump(l.from)+'　'+jump(l.to)+'</span></div>';
+  info+='<p>从'+dirs[l.inDir]+'侧进入'+names[l.to]+'　'+xy(p.at(-2),p.at(-1))+'　'+(l.marks.length?l.marks.length+' 组里程牌':'沿途没有里程牌')+'</p>';
+ }else if(byOar()){
+  info=tripFocus(l);
+ }else if(base.o>=0){
+  info=[base.o,base.d].map(id=>{const [t,x,z]=ports[id];return '<a href="coasts.html#harbour_'+id+'">'+names[t]+'</a>　临水台阶　'+xy(x,z)}).join('<br>');
+ }else{
+  const link=['north','south','east'][waterId];
+  info='<a href="coasts.html#voy_'+link+'">看'+base.title+'的岩灯</a>　<a href="coasts.html#reach_'+['north','rust','east'][waterId]+'">看河岸</a><p>河边坐标按航道中线标注，北方在上。</p>';
+ }
+ $('focus').innerHTML=info;
+ const kinds=[...new Set(legs.map(t=>t.kind))];
+ $('legend').innerHTML=kinds.map(k=>'<span class="legend" style="--tone:'+tints[k]+'">'+routes[k]+'</span>').join('')+
+  (isRoad()?'<span>◆ 里程牌</span>':'')+'<span>坐标按 X / Z 排列</span>';
+ draw();
+}
+const pointIndices=(p,k)=>k===0?0:k===2?p.length-2:Math.floor(p.length/4)*2;
+function draw(){
+ const svg=$('map'),w=Math.max(260,Math.round(svg.clientWidth)),h=Math.max(280,Math.round(svg.clientHeight));
+ svg.setAttribute('viewBox','0 0 '+w+' '+h);
+ let x0=1e9,z0=1e9,x1=-1e9,z1=-1e9;
+ const add=(x,z)=>{x0=Math.min(x0,x);x1=Math.max(x1,x);z0=Math.min(z0,z);z1=Math.max(z1,z)};
+ const part=legs[selected];
+ if(overview){add(-18250,-17600);add(18600,17600);if(byOar()||mode==='sea'&&waterId===2)add(22550,0)}
+ else if(sight){
+  add(sight.row[1],sight.row[2]);
+  for(let k=0;k<sight.line.length;k+=2)add(sight.line[k],sight.line[k+1]);
+ }else if(cross!==-1){
+  const [,,x,z]=stops[cross].row;
+  add(x-235,z-165);add(x+235,z+165);
+ }else if(spot!==-1){
+  const at=byOar()?course(part)[spot]:pointIndices(part.pts,spot);
+  const [x,z]=isRoad()?part.marks[spot]:part.pts.slice(at,at+2);
+  let d=isRoad()?260:part.kind===7?100:900;add(x-d,z-d*.7);add(x+d,z+d*.7);
+ }else for(const l of part?[part]:legs){
+  for(let k=0;k<l.pts.length;k+=2)add(l.pts[k],l.pts[k+1]);
+  if(l.from!==-1)for(const u of [l.from,l.to])add(towns[u][1],towns[u][2])
+ }
+ let s=Math.min((w-106)/Math.max(x1-x0,370),(h-115)/Math.max(z1-z0,300));
+ if(cross!==-1)s=Math.max(s,.6);
+ const X=x=>Math.round(w*.5+(x-(x1+x0)*.5)*s),Y=z=>Math.round(h*.5+(z-(z1+z0)*.5)*s);
+ const inside=(x,z,pad=4)=>x>=pad&&x<=w-pad&&z>=pad&&z<=h-pad;
+ const line=(p,c,width,style='',step=2)=>{
+  let str='',prior='';for(let k=0;k<p.length;k+=step){
+   const xy=X(p[k])+','+Y(p[k+1]);if(xy!==prior)str+=xy+' ';prior=xy
+  }
+  return '<polyline stroke="'+c+'" stroke-width="'+width+'" fill="none" stroke-linecap="round" stroke-linejoin="round" points="'+str+X(p.at(-2))+','+Y(p.at(-1))+'" '+style+'/>';
+ };
+ let img='<defs><linearGradient id="wash" x2="0" y2="1"><stop stop-color="#071c18" stop-opacity=".4"/><stop offset=".5" stop-color="#13241f" stop-opacity=".23"/><stop offset="1" stop-color="#071c18" stop-opacity=".6"/></linearGradient></defs>';
+ const sheet=(file,x,z,d)=>'<image href="'+file+'.jpg" x="'+X(x)+'" y="'+Y(z)+'" width="'+(1760*d*s)+'" height="'+(1460*d*s)+'" preserveAspectRatio="none"/>';
+ img+=sheet('relief',-21420,-18615,25.5);
+ if(s>.08&&X(1140)<w&&X(10820)>0&&Y(-4460)<h&&Y(3570)>0)img+=sheet('sea-relief',1140,-4460,5.5);
+ if(s>.10)img+=sheet('valley-relief',-1920,-2125,2.25);
+ img+='<rect width="100%" height="100%" fill="url(#wash)"/>';
+ const lineIn=p=>{let xa=w,za=h,xb=0,zb=0;for(let i=0;i<p.length;i+=12){let x=X(p[i]),y=Y(p[i+1]);xa=Math.min(x,xa);xb=Math.max(x,xb);za=Math.min(y,za);zb=Math.max(y,zb)}return xb>0&&zb>0&&xa<w&&za<h};
+ for(const r of water)if(lineIn(r[4]))img+=line(r[4],'#65becb',1.25,r[0]<0?'':'stroke-dasharray="4 7"',s>.06?4:12);
+ for(const r of roads)if(lineIn(r[6]))img+=line(r[6],'#e9dab1',s>.2?1.3:1,'opacity=".52"');
+
+ const townsOn=new Set();
+ for(let j=0;j<legs.length;j++){
+  if(sight&&j!==selected)continue;
+  const l=legs[j],p=sight?sight.line:l.pts;
+  if(l.from>=0){
+   townsOn.add(l.from);townsOn.add(l.to);
+   if(isRoad()){
+    for(const [id,k] of [[l.from,0],[l.to,p.length-2]]){
+     const t=towns[id];img+=line([p[k],p[k+1],t[1],t[2]],'#f7e5b5',2,'stroke-dasharray="3 6" opacity=".77"');
+    }
+   }
+  }
+  const active=selected<0||selected===j;
+  img+='<g opacity="'+(active?1:.34)+'">'+line(p,'#10251e',8)+line(p,tints[l.kind],4,l.kind===8||l.kind===9?'stroke-dasharray="12 6"':'');
+  for(let i=0;i<l.marks.length;i++){
+   let [x,z]=l.marks[i],xx=X(x),yy=Y(z);
+   if(!inside(xx,yy,2)||s<.031&&selected===-1)continue;
+   const glow=selected===j&&spot===i,size=glow?14:9;
+   img+='<g data-id="'+j+'/'+i+'" role="button" tabindex="0" aria-label="路牌 '+xy(x,z)+'"><title>'+xy(x,z)+'</title><circle cx="'+xx+'" cy="'+yy+'" r="10" fill="transparent"/><rect width="'+size+'" height="'+size+'" fill="'+(glow?'#fff':'#ffe8a8')+'" stroke="#33251a" stroke-width="2" transform="translate('+xx+' '+yy+') rotate(45) translate('+(-size/2)+' '+(-size/2)+')"/></g>';
+  }
+  img+='</g>';
+ }
+ const boxes=[[w-51,0,w,84],[0,h-57,142,h]];
+ const label=(x,y,text,size,bridge=false)=>{
+  const sw=size*text.length/2+5,sh=size/2+5;
+  const gap=stops.length?28:24,side=sw+14;
+  const options=[[x,y-gap],[x,y+gap+1],[x+side,y],[x-side,y],[x+side,y-20],[x-side,y-20]];
+  if(bridge){
+   for(const dy of [16,-10,30,-30,40,-40]){
+    for(const dx of [side,-side,0,sw,-sw]){
+     options.push([Math.max(sw+5,Math.min(w-sw-5,x+dx)),y+dy]);
+    }
+   }
+  }
+  for(const [cx,cy] of options){
+   if(cx-sw<4||cx+sw>w-4||cy-sh<3||cy+sh>h-5||boxes.some(([xl,yt,xr,yb])=>cx+sw>=xl&&cx-sw<=xr&&cy+sh>=yt&&cy-sh<=yb))continue;
+   boxes.push([cx-sw,cy-sh,cx+sw,cy+sh]);return '<text x="'+cx+'" y="'+cy+'" text-anchor="middle" dominant-baseline="central" font-size="'+size+'" font-weight="600">'+text+'</text>';
+  }
+  return '';
+ };
+ // Reserve touch targets first. At small scales use a short leader
+ // rather than covering a route endpoint, a turning point or another bridge.
+ let arches='',shield=[];
+ const roadTowns=part?[part.from,part.to]:[first,last,...townsOn];
+ if(!shore&&stops.some(t=>!part||t.j===selected)){
+  const guard=(x,z)=>{x=X(x);z=Y(z);if(inside(x,z,0))boxes.push([x-11,z-11,x+11,z+11])};
+  if(isRoad()){
+   for(const i of roadTowns)guard(towns[i][1],towns[i][2]);
+   if(s>=.031||part)for(const l of legs)for(const [x,z] of l.marks)guard(x,z);
+  }else if(byOar()){
+   for(const l of part?[part]:legs){
+    const ids=course(l);
+    for(const t of ids)if(part||!t||t===l.pts.length-2||l.kind===8||l.kind===9)guard(l.pts[t],l.pts[t+1]);
+   }
+  }else for(const k of [0,2,1]){
+   const p=legs[0].pts,t=pointIndices(p,k);guard(p[t],p[t+1]);
+  }
+  const pins=[],before=boxes.length;
+  stops.forEach(({j,row:[id,river,u,v,,,name]},k)=>{
+   const x=X(u),y=Y(v),on=k===cross;
+   if(part&&j!==selected||!inside(x,y,2))return;
+   for(const [a,b] of pinOffsets){
+    const px=x+(river===2?b:a),py=y+(river===2?a:b);
+    if(!inside(px,py,15)||boxes.some(([l,t,r,d])=>px+14>=l&&px-14<=r&&py+14>=t&&py-14<=d))continue;
+    boxes.push([px-12,py-12,px+12,py+12]);
+    if(a||b)arches+='<path d="M'+x+' '+y+'L'+px+' '+py+'" stroke="#f5dea7" stroke-width="1.5"/>';
+    pins.push({px,py,k,name,on});break;
+   }
+  });
+  for(const {px,py,k,name,on} of pins){
+   const title=label(px,py,name,on?16:w<460?12:13,true);
+   const glyph=title?'<path d="M-6 -3H6 M-5 4V3A5 5 0 0 1 5 3V4" stroke="'+(on?'#fff':'#ffe4a8')+'" stroke-width="2" fill="none"/>':
+    '<text y="4" text-anchor="middle" font-size="12" style="stroke:none">'+(k+1)+'</text>';
+   arches+='<g role="button" tabindex="0" data-cross="'+k+'" aria-label="'+name+'"><title>'+name+'</title>'+
+    '<g transform="translate('+px+' '+py+')"><circle r="14" fill="transparent"/><circle r="10" stroke="'+(on?'#fff':'#eac077')+'" stroke-width="2" fill="#3b2a20"/>'+
+    glyph+'</g>'+title+'</g>';
+  }
+  if(isRoad())shield=boxes.slice(before);
+ }
+ const place=(id,highlight)=>{
+  const t=towns[id],x=X(t[1]),y=Y(t[2]);if(!inside(x,y,4))return '';
+  if(!highlight&&shield.some(([l,u,r,d])=>x+11>=l&&x-11<=r&&y+11>=u&&y-11<=d))return '';
+  const big=t[4]==='王都',r=highlight?8:big?5:3;
+  let tag='<g role="button" tabindex="0" data-place="'+id+'" aria-label="'+t[0]+'"><title>'+t[0]+'　'+t[3]+'　'+xy(t[1],t[2])+'</title>';
+  tag+='<circle cx="'+x+'" cy="'+y+'" r="11" fill="transparent"/><circle cx="'+x+'" cy="'+y+'" r="'+r+'" stroke="#152720" stroke-width="2" fill="'+(highlight?'#fff5c6':big?'#fbcd75':'#c7c6a6')+'"/>';
+  if(highlight||big||s>.084)tag+=label(x,y,t[0],highlight?17:big?14:13);
+  return tag+'</g>';
+ };
+ if(isRoad()){
+  const visible=roadTowns;let on='';
+  for(const i of new Set(visible))on+=place(i,true);
+  for(let i=0;i<n;i++)if(!visible.includes(i))img+=place(i,false);
+  img+=on;
+ }else if(byOar()&&!shore){
+  const tagged=[];
+  for(let j=0;j<legs.length;j++){
+   if(part&&j!==selected)continue;
+   const l=legs[j],p=l.pts,ids=course(l);
+   ids.forEach((u,k)=>{
+    if(!part&&k&&k<ids.length-1&&l.kind!==8&&l.kind!==9)return;
+    const x=X(p[u]),y=Y(p[u+1]),focus=part&&spot===k;
+    if(!inside(x,y))return;
+    const begin=j===0&&k===0,end=j===legs.length-1&&k===ids.length-1;
+    const priority=focus?0:begin||end?1:k===0||k===ids.length-1?2:3;
+    tagged.push({j,k,x,y,priority,focus,name:pointTitle(l,k)});
+   });
+  }
+  const dots=[];
+  for(const t of tagged.sort((a,b)=>a.priority-b.priority)){
+   if(dots.some(p=>Math.hypot(t.x-p.x,t.y-p.y)<16))continue;
+   dots.push(t);
+   const r=t.focus?9:t.priority<2?8:6;
+   img+='<g role="button" tabindex="0" data-id="'+t.j+'/'+t.k+'" aria-label="'+t.name+'"><title>'+t.name+'</title><circle cx="'+t.x+'" cy="'+t.y+'" r="11" fill="transparent"/><circle cx="'+t.x+'" cy="'+t.y+'" r="'+r+'" fill="'+(t.focus?'#fff':t.priority===1?'#ffe99b':'#aaf3ea')+'" stroke="#113633" stroke-width="3"/>'+label(t.x,t.y,t.name,t.priority<2?16:13)+'</g>';
+  }
+ }else if(sight){
+  const [id,u,v,name]=sight.row,x=X(u),y=Y(v),p=sight.line;
+  // Keep a heading arrow on the highlighted reach, clear of the landmark.
+  let near=Infinity,aim,arrow='';
+  for(let k=0;k<p.length-2;k+=2){
+   const a=X(p[k]),b=Y(p[k+1]),r=Math.hypot(a-x,b-y);
+   if(r<30||r>=near||!inside(a,b,16))continue;
+   const angle=Math.atan2(p[k+3]-p[k+1],p[k+2]-p[k])*180/Math.PI;
+   near=r;aim=[a-11,b-11,a+11,b+11];arrow='<path d="M10 0L-7 -7L-4 0L-7 7Z" transform="translate('+a+' '+b+') rotate('+angle+')" fill="#efffff" stroke="#103c39" stroke-width="2"/>';
+  }
+  if(aim)boxes.push(aim);
+  const title=label(x,y,name,14,true);
+  img+='<g role="img" data-'+(byOar()?'shoal':'offing')+'="'+id+'"><title>'+name+'</title>'+arrow+
+   '<circle cx="'+x+'" cy="'+y+'" r="9" stroke="#ffe4a8" stroke-width="2" fill="#30291a"/>'+
+   '<path d="M-6 4L-1 -5L2 -1L4 -3L6 4Z" transform="translate('+x+' '+y+')" fill="#ffe4a8"/>'+title+'</g>';
+ }else if(!shore){
+  const l=legs[0];
+  for(const k of [0,2,1]){
+   let u=pointIndices(l.pts,k),x=X(l.pts[u]),y=Y(l.pts[u+1]);if(!inside(x,y))continue;
+   const name=k===1?'中段':l.kind===5?((k===0)!==backward?'湖口':'河口'):names[k===0?l.from:l.to];
+   img+='<g role="button" tabindex="0" data-id="0/'+k+'" aria-label="'+name+'"><circle cx="'+x+'" cy="'+y+'" r="8" fill="#a9fbff" stroke="#103c39" stroke-width="3"/>'+label(x,y,name,16)+'</g>';
+  }
+ }
+ img+=arches;
+ let bar=[50,100,200,500,1000,2000,5000,10000].filter(z=>z*s<=110).at(-1)||25;
+ img+='<g transform="translate('+(w-31)+' 29)"><path d="M0 -14L9 15L0 10L-9 15Z" fill="#ffe7a9" stroke="#14231f" stroke-width="2"/><text x="0" y="35" font-size="13" text-anchor="middle">北</text></g>';
+ img+='<g transform="translate(19 '+(h-20)+')"><path d="M0 -5V0H'+Math.round(bar*s)+'V-5" stroke="#fff2c4" stroke-width="3" fill="none"/><text y="-12" font-size="13">'+km(bar)+'</text></g>';
+ svg.innerHTML=img;
+}
+function activate(e){
+ const target=e.target.closest('[data-id],[data-place],[data-cross]');if(!target)return;
+ if(target.dataset.cross!==undefined)visit(+target.dataset.cross);
+ if(target.dataset.id)choose(...target.dataset.id.split('/').map(Number));
+ if(target.dataset.place){const t=+target.dataset.place;if(t!==first)move(first,t)}
+}
+$('map').addEventListener('click',activate);
+$('map').addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();activate(e)}});
+$('byRoad').onclick=()=>move(first,last);$('bySea').onclick=()=>sail(waterId,backward);
+$('byOar').onclick=()=>rowTo(rowA,rowB);
+const places=choices.map(v=>'<option value="'+v+'">'+nodes[v]+'</option>').join('');
+$('cast').innerHTML=places;$('landfall').innerHTML=places;
+$('lake').onsubmit=rowSubmit;
+$('swapOar').onclick=()=>{const a=+$('cast').value,b=+$('landfall').value;if(a!==b)rowTo(b,a)};
+$('river').onchange=()=>sail(Number($('river').value));
+$('reverse').onclick=()=>sail(waterId,!backward);
+$('sea').onsubmit=e=>e.preventDefault();
+$('all').onclick=()=>choose(-1,-1,true);$('fit').onclick=()=>choose(-1);
+$('prev').onclick=()=>choose(Math.max(0,selected-1));$('next').onclick=()=>choose(Math.min(legs.length-1,selected+1));
+$('towns').innerHTML=towns.map(t=>'<option value="'+t[0]+'">'+t[3]+'　'+t[4]+'</option>').join('');
+$('river').innerHTML=water.map((p,i)=>'<option value="'+i+'">'+p[2]+'</option>').join('');
+for(const id of ['start','goal'])$(id).onfocus=e=>e.target.select();
+function lookup(reverse){
+ let a=names.indexOf($('start').value.trim()),b=names.indexOf($('goal').value.trim());
+ if(Math.min(a,b)<0){$('warning').textContent='请从村镇或城市名中选择。';return}
+ if(a===b){$('warning').textContent='请选择两个不同的地点。';return}
+ if(reverse)move(b,a);else move(a,b);
+}
+$('swap').onclick=()=>lookup(true);$('land').onsubmit=e=>{e.preventDefault();lookup(false)};
+window.addEventListener('hashchange',read);window.addEventListener('resize',draw);read();
+</script></html>

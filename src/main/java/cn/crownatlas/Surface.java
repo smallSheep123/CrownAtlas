@@ -70,6 +70,12 @@ final class Surface {
         return band>.34?ANDESITE:band<-.37?TUFF:STONE;
     }
     static Block paving(Atlas.Cell c,int x,int z){
+        var fen=c.route()==BOARD?FenRoad.choose(c,x,z):null;
+        if(fen!=null)return fen.block();
+        RoadWear worn=RoadWear.surface(c,x,z);
+        return worn==null?original(c,x,z):RoadPaving.block(worn);
+    }
+    private static Block original(Atlas.Cell c,int x,int z){
         int r=hash(613,x,z)%64;
         if(c.span())return c.quay()||c.route()!=KING?(Math.floorMod((int)c.along(),6)==0?STRIPPED_SPRUCE_WOOD:SPRUCE_PLANKS):STONE_BRICKS;
         return switch(c.route()){
@@ -99,7 +105,8 @@ final class Surface {
             p.solid(x,1,bed-4,z,STONE);
             Block cover=outcrop(p,c,x,z,skin(c,x,z));
             boolean shelf=!c.water()&&!c.span()&&!c.road()&&!c.spur()&&bed>SEA+5&&wildShelf(x,z);
-            if(shelf||!RockMantle.paint(p,c,x,z,cover)){
+            boolean cut=RockMantle.cut(p,c,x,z);
+            if(!cut&&(shelf||!RockMantle.paint(p,c,x,z,cover))){
                 Block under=cover==RED_SANDSTONE||cover==ORANGE_TERRACOTTA||cover==TERRACOTTA?RED_SANDSTONE:cover==STONE||cover==ANDESITE||cover==TUFF||
                     cover==SNOW_BLOCK||cover==CALCITE?STONE:cover==SAND?SANDSTONE:DIRT;
                 if(under==RED_SANDSTONE&&!c.reserved()){
@@ -121,11 +128,14 @@ final class Surface {
                 p.solid(x,bed,bed,z,cover);
             }
             if(c.water())p.solid(x,bed+1,SEA,z,WATER);
-            int r=hash(218,x,z)%100;
             if(c.road()){
-                if(!c.span()&&!c.quay()&&!c.water())
-                    SlopingStreet.lay(p,x,z,c,paving(c,x,z),step(c));
-                else{
+                var fen=c.route()==BOARD?FenRoad.choose(c,x,z):null;
+                if(fen!=null)fen.lay(p,x,z,c);
+                else if(!c.span()&&!c.quay()&&!c.water()){
+                    RoadWear worn=RoadWear.surface(c,x,z);
+                    Block body=worn==null?original(c,x,z):RoadPaving.block(worn);
+                    SlopingStreet.lay(p,x,z,c,body,worn==null?step(c):RoadPaving.half(worn));
+                }else{
                     p.solid(x,y,y,z,paving(c,x,z));
                     if(c.step())p.solid(x,y+1,y+1,z,step(c));
                 }
@@ -135,10 +145,11 @@ final class Surface {
             } else if(c.spur()&&!c.water()&&c.grade()>=.5){
                 p.solid(x,y+1,y+1,z,MUD_BRICK_SLAB);
             } else if(!c.reserved()&&!c.spur()&&!c.water()&&c.route()!=-1){
-                double d=c.dist()-WIDTH[c.route()];
-                if(c.route()==KING && d<1.1)p.solid(x,y,y,z,r<20?MOSSY_COBBLESTONE:COBBLESTONE);
-                else if(d<1.25 && r<51)p.solid(x,y,y,z,r<23?COARSE_DIRT:GRAVEL);
-                else if(c.route()==PASS && d<2 && r<66)p.set(x,y+1,z,r<27?COBBLESTONE_SLAB:ANDESITE_SLAB);
+                RoadWear rim=RoadWear.edge(c,x,z);
+                if(rim!=null){
+                    if(rim.raisedStone())p.set(x,y+1,z,RoadPaving.block(rim));
+                    else if(!cut)p.solid(x,y,y,z,RoadPaving.block(rim));
+                }
             }
         }
     }
@@ -168,6 +179,11 @@ final class Surface {
         if(bay==1||bay==5)p.set(x,y-2,z,DARK_OAK_PLANKS);
     }
     private static void bridge(Painter p,Atlas.Cell c,int x,int y,int z) {
+        RiverSpan arch=RiverSpan.on(Atlas.tile(x,z),x,z,c.along(),c.route());
+        if(arch!=null){
+            RiverMasonry.build(p,c,x,z,arch);
+            return;
+        }
         int k=(int)c.along()%9;
         boolean stone=c.route()==KING;
         boolean edge=c.dist()>WIDTH[c.route()]-.97;
@@ -188,10 +204,9 @@ final class Surface {
             }
         }
         if(!edge || c.dist()<1.85 || c.spur()) return;
-        p.set(x,y+1,z,stone?STONE_BRICK_WALL:SPRUCE_FENCE);
         if(k==0 || k==1) {
             p.set(x,y+1,z,stone?CHISELED_STONE_BRICKS:SPRUCE_LOG);
             if(k==0)p.set(x,y+2,z,LANTERN);
-        }
+        }else BridgeRail.put(p,x,y+1,z,c.route(),stone?STONE_BRICK_WALL:SPRUCE_FENCE);
     }
 }

@@ -18,7 +18,7 @@ public class Weaver {
     static final String A="assets/minecraft/", P=A+"textures/block/";
     final Map<String,byte[]> files=new TreeMap<>();
     static final Path ROOT=Path.of("src/main/resources/resourcepacks/wayfarer");
-    static final Path ZIP=Path.of("release/0.6.2/Atlas-Stone-and-Flax-1.1.zip");
+    static final Path ZIP=Path.of("release/0.6.3/Atlas-Stone-and-Flax-1.1.zip");
     static final Path SOURCE=Path.of("../BlockCrown/release/BlockCrown-TwilightFlax-1.1.zip");
     public static void main(String[] args)throws Exception{
         new Weaver().press();

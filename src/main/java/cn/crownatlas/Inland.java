@@ -16,6 +16,17 @@ final class Inland {
         new PortSite(2170,38,3,0),new PortSite(4990,-3297,0,1),
         new PortSite(9520,-470,1,2),new PortSite(6580,2517,2,3)
     };
+    // One lateral pair per town, no shipping service. U here points to
+    // port on departure, independent of the handedness of the warehouses.
+    static java.util.List<Tidewater.Beacon> lights(){
+        var marks=new java.util.ArrayList<Tidewater.Beacon>(ports.length*2);
+        for(var h:ports){
+            int v=h.id()==0?299:260,d=h.id()==0?23:21;
+            marks.add(new Tidewater.Beacon(h.east(d,v),h.south(d,v),0,h.id()));
+            marks.add(new Tidewater.Beacon(h.east(-d,v),h.south(-d,v),1,h.id()));
+        }
+        return marks;
+    }
     static boolean within(int x,int z){return Math.abs(x-X)<4490 && Math.abs(z-Z)<3780;}
     static double shore(int x,int z){
         double a=(x-X)/3540.,b=(z-Z)/2830.;
@@ -56,9 +67,9 @@ final class Inland {
         new Island(8805,-722,185,90,105,2),new Island(5570,-1820,121,279,126,1),
         new Island(6964,1556,238,175,132,8)
     };
-    static double bed(int x,int z,double natural){
-        if(!within(x,z))return natural;
-        double d=shore(x,z);
+    static double distance(int x,int z){return within(x,z)?shore(x,z):Double.POSITIVE_INFINITY;}
+    static double bed(int x,int z,double natural){return bed(x,z,natural,distance(x,z));}
+    static double bed(int x,int z,double natural,double d){
         if(d>579)return natural;
         double beach=62.8+Math.max(-38,d*.093)+noise(17,x,z,34)*1.35+noise(62,x,z,117)*2.3;
         double y=mix(beach,Math.max(natural,79),fade(d/320));

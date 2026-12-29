@@ -1,7 +1,7 @@
 // Test the exact offline script using just the small DOM surface it calls.
 const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const assert=require('node:assert/strict');
-const folder=process.argv[2]||'release/0.6.2';
+const folder=process.argv[2]||'release/0.6.3';
 const html=fs.readFileSync(path.join(folder,'cities.html'),'utf8');
 class Element {
   value='';children=[];open=false;style={setProperty(key,value){this[key]=value}};

@@ -7,7 +7,7 @@ param(
 $ErrorActionPreference='Stop'
 Push-Location -LiteralPath (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
 try {
-    $new="build/libs/crownatlas-0.6.2.jar"
+    $new="build/libs/crownatlas-0.6.3.jar"
     $old="release/crownatlas-0.5.0.jar"
     $last="release/0.6.0/crownatlas-0.6.0.jar"
     $dir='.localbuild/relief-check'

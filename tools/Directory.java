@@ -229,7 +229,7 @@ final class Directory {
                     +",count:"+plan.plots.size()+",rise:"+(high-low)+",gate:"+quote("东南西北".charAt(d)+"门")
                     +",rows:"+rowCount+",joined:"+rowHouses+",doors:"+doors+",views:"+spots+"}");
             }
-            towns.add("{name:"+quote(title)+",realm:"+quote(plan.land.realm)+",scale:"+quote(scale)
+            towns.add("{id:"+t.id()+",name:"+quote(title)+",realm:"+quote(plan.land.realm)+",scale:"+quote(scale)
                     +",x:"+t.x()+",z:"+t.z()+",city:"+city+detail+",lots:"+plots+"}");
         }
         var sites=new StringJoiner(",\n","[","]");
@@ -289,7 +289,7 @@ svg g[data-n]{cursor:pointer}g[data-n]:hover rect{stroke:#993e2c;stroke-width:1.
 @media(max-width:960px){main{grid-template-columns:1fr 1fr}aside:first-child{grid-column:1/-1}#towns{max-height:180px}}
 @media(max-width:650px){main{grid-template-columns:1fr}.scroll{max-height:360px}h2{font-size:28px}}
 </style>
-<header><div><small>CROWN ATLAS &nbsp; / &nbsp; TRAVELLER'S DIRECTORY</small><h1>城镇街巷簿</h1></div><a href="cities.html">二十四城实景</a><a href="journey.html">驿道与墓穴</a><a href="index.html">旅行手册</a></header>
+<header><div><small>CROWN ATLAS &nbsp; / &nbsp; TRAVELLER'S DIRECTORY</small><h1>城镇街巷簿</h1></div><a href="itinerary.html">查路线</a><a href="cities.html">二十四城实景</a><a href="journey.html">驿道与墓穴</a><a href="index.html">旅行手册</a></header>
 <p>输入 F3 里的 X 和 Z，按直线距离找最近的入口。试试搜「连排」「药草摊」「沉水墓室」，或选「沿途地标」查看 1,326 处路上的去处。</p>
 <nav class="visits" aria-label="实景分类"><small>按实景看</small><a href="#markets" id="markets">50 个街摊</a><a href="#courts" id="courts">72 座院子</a><a href="#gates" id="gates">74 座城门</a><a href="#lanes" id="lanes">112 条过街巷</a><a href="#yards" id="yards">167 处附屋和作业台</a><span class="sub">点照片看大图</span></nav>
 <form id="filters">
@@ -306,7 +306,7 @@ svg g[data-n]{cursor:pointer}g[data-n]:hover rect{stroke:#993e2c;stroke-width:1.
 <main>
 <aside><div class="caption" id="total"></div><div class="scroll" id="towns"></div></aside>
 <article id="current">
-<div class="title"><h2 id="name"></h2><span id="region" class="sub"></span><button type="button" id="focus" aria-pressed="false">看附近街巷</button></div>
+<div class="title"><h2 id="name"></h2><span id="region" class="sub"></span><a id="chartLink" href="itinerary.html">查到这里的路</a><button type="button" id="focus" aria-pressed="false">看附近街巷</button></div>
 <div id="origin"></div>
 <svg id="map" xmlns="http://www.w3.org/2000/svg" aria-label="街区示意图，北向上，东向右"></svg>
 <div id="legend"></div>
@@ -360,6 +360,8 @@ function refresh(){
 }
 function show(t,b){
  town=t;
+ el('chartLink').hidden=t.id==null;
+ if(t.id!=null)el('chartLink').href='itinerary.html#land/'+(t.id===0?1:0)+'/'+t.id;
  el('focus').hidden=!t.city;
  if(!t.city)zoom=false;
  for(const row of el('towns').children)row.setAttribute('aria-pressed',row===b);
@@ -471,7 +473,10 @@ el('filters').onsubmit=e=>{e.preventDefault();refresh()};
 function visit(hash){
  const [view,key]=hash.slice(1).split('/'),use=visits[view];
  let target;
- if(typeof use==='string'){
+ if(view==='town'&&/^[0-9]+$/.test(key)){
+  target=data.find(t=>t.id===Number(key));
+  if(target)for(const id of ['query','scale','ward','realm','use'])el(id).value='';
+ }else if(typeof use==='string'){
   for(const key of ['query','scale','ward','realm'])el(key).value='';
   el('use').value=use;
   if(key)target=data.find(t=>t.lots.some(p=>p[10]===key&&section(p)===view));

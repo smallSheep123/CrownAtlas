@@ -18,6 +18,14 @@ final class Routes {
             return y+grade*((id%2==0?1:-1)*dx*.76+(id%3==0?1:-1)*dz);
         }
         int edge(){return kind==4?CityPlan.rank(id).edge:104;}
+        // Keep the road survey tied to the old transition between the
+        // internal and external polylines. The wall itself is further in.
+        int approach(int dir){return kind==4?edge()-CityPlan.of(this).radius[dir]:0;}
+        Point entrance(int dir){
+            if(kind!=4)return gate(dir);
+            var c=CityPlan.of(this);
+            return new Point(x+c.gateX(dir,0),z+c.gateZ(dir,0));
+        }
         Point gate(int dir){
             int shift=kind==4?CityPlan.of(this).gateShift(dir):0;
             return new Point(x+DX[dir]*edge()-DZ[dir]*shift,z+DZ[dir]*edge()+DX[dir]*shift);
@@ -40,10 +48,12 @@ final class Routes {
     record Place(int x,int z,int y,int kind,int turn,int variant,int footX,int footZ,double footY){}
     record Marker(int x,int z,int type,int dir,int variant){}
     final List<Town> towns=new ArrayList<>();
+    final List<RiverSpan> spans=new ArrayList<>();
     final List<Leg> legs=new ArrayList<>();
     final List<Leg> gateLegs=new ArrayList<>();
     final List<Place> places=new ArrayList<>();
     final List<Marker> markers=new ArrayList<>();
+    final RoadNotes notes=new RoadNotes();
     final List<int[]> links=new ArrayList<>();
     private final List<Leg> candidates=new ArrayList<>();
     private final Set<Integer> used=new HashSet<>();
@@ -197,6 +207,7 @@ final class Routes {
             case 139->"蜜溪城";case 142->"金锚城";case 144->"星盘城";case 153->"焰角城";
             default->throw new IllegalStateException("Unnamed city "+towns.size());
         };
+        if(name.isBlank())name=Hamlets.name(towns.size(),x,z);
         var t=new Town(name,x,z,y,kind,towns.size());
         towns.add(t);
         return t;
@@ -269,6 +280,8 @@ final class Routes {
             h[i]=cap(y,h[i-1],limit*(d[i]-d[i-1]));
         }
         for(int i=last-1;i>0;i--)h[i]=cap(h[i],h[i+1],limit*(d[i+1]-d[i]));
+        RiverSpan.plan(spans,points,d,h,limit,type,a.id,b.id);
+        var road=notes.start(type,a,ad,b,bd,d[last]);
         double next=d[last]<600?d[last]*.5:213;
         for(int i=1;i<=last;i++) {
             Leg l=new Leg(points.get(i-1),points.get(i),h[i-1],h[i],d[i]-d[i-1],type,d[i-1]);
@@ -281,7 +294,9 @@ final class Routes {
                 double r=(WIDTH[type]+2.45)*side/l.len;
                 int x=(int)Math.round(l.b.x-l.dz()*r),z=(int)Math.round(l.b.z+l.dx()*r);
                 int dir=Math.abs(l.dx())>Math.abs(l.dz())?l.dx()*side>0?N:S:l.dz()*side>0?E:W;
-                markers.add(new Marker(x,z,type,dir,v));
+                var marker=new Marker(x,z,type,dir,v);
+                markers.add(marker);
+                if(road!=null)road.offer(marker,l,d[i]);
             }
         }
     }

@@ -40,7 +40,7 @@ dialog::backdrop{background:#07100feb}dialog img{max-height:64vh;object-fit:cont
 @media(max-width:1150px){main{grid-template-columns:repeat(2,minmax(0,1fr))}.filters{position:static}}
 @media(max-width:690px){main{grid-template-columns:1fr}button,select{padding:6px 10px;font-size:14px}nav b{width:100%}label{font-size:14px}dialog{padding:10px}h2{font-size:22px}}
 </style>
-<nav><b>CROWN ATLAS　/　0.6.2</b><a href="index.html">旅行手册</a><a href="directory.html">街巷簿</a><a href="journey.html">驿道与墓穴</a><a href="capitals.png">九座王都</a><a href="provinces.png">十五座地方城市</a></nav>
+<nav><b>CROWN ATLAS　/　0.6.3</b><a href="index.html">旅行手册</a><a href="directory.html">街巷簿</a><a href="itinerary.html">路书</a><a href="coasts.html">水岸实景</a><a href="journey.html">驿道与墓穴</a><a href="capitals.png">九座王都</a><a href="provinces.png">十五座地方城市</a></nav>
 <header><h1>二十四城实景</h1>
 <p>选「城外地势」，点进照片拖动竖线，看同一段山坡的今昔。也可以按国家、规模挑选城市，去看城门、街巷和府邸。放大后，左右键换城，上下键换视角。</p></header>
 <section class="filters">
@@ -57,11 +57,11 @@ dialog::backdrop{background:#07100feb}dialog img{max-height:64vh;object-fit:cont
 <img id="former" alt=""><i id="divide" aria-hidden="true"></i>
 <input type="range" id="split" aria-label="左侧旧景所占百分比" value="50" min="0" max="100">
 </div></div>
-<div id="compareLinks" hidden><a id="oldPhoto" target="_blank" rel="noopener">左侧 0.5.0 原图</a><span>拖动竖线，比较同一地点的两版实景</span><a id="newPhoto" target="_blank" rel="noopener">右侧 0.6.2 原图</a></div>
+<div id="compareLinks" hidden><a id="oldPhoto" target="_blank" rel="noopener">左侧 0.5.0 原图</a><span>拖动竖线，比较同一地点的两版实景</span><a id="newPhoto" target="_blank" rel="noopener">右侧 0.6.3 原图</a></div>
 <p id="caption"></p><p id="detail"></p><div id="switches" class="choices" role="group" aria-label="更换画面"></div>
 </dialog>
 <footer><a href="seats.png">王庭实测路线</a><a href="governors.png">城主府实测路线</a><a href="photos/canal.jpg">高堰城的街渠</a>
-<span>坐标按 X、Z 排列。户数按独立门牌统计，街面高差取自城内铺路。照片均在 Minecraft Java 1.20.1 拍摄。对照图左侧是 0.5.0，右侧是启用「石灰与亚麻」的 0.6.2。</span></footer>
+<span>坐标按 X、Z 排列。户数按独立门牌统计，街面高差取自城内铺路。照片均在 Minecraft Java 1.20.1 拍摄。对照图左侧是 0.5.0，右侧是启用「石灰与亚麻」的 0.6.3。</span></footer>
 <script>
 const data=@CITIES@;
 const labels=['主街','住宅区','街口','府邸全景','厅内','鸟瞰','正门','侧门','里巷','公共院落','城外地势'];

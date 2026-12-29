@@ -12,6 +12,8 @@ final class Waymarks {
             var cell=p.cell(x,z);
             if(cell.reserved() || cell.water() || cell.road() || cell.spur())continue;
             int y=cell.y(), v=m.variant(),dx=DZ[m.dir()],dz=-DX[m.dir()];
+            var board=Atlas.graph.notes.at(m);
+            if(board!=null){RoadBoard.paint(p,board,y);continue;}
             switch(m.type()) {
                 case KING -> {
                     p.box(x,y-1,z,x,y+2,z,STONE_BRICKS);
