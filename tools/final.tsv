@@ -1,0 +1,13 @@
+# Full-chunk visibility, walking, waterside, fortifications and outer travel.
+green 0.5 ground 64.5 180 -7 1450 F1 0 92
+valley 62 129 87 157 14 1800 F1 0 155
+stone 0.5 ground -105.5 180 -7 1700 F1 190 66
+bridge 187.5 ground 0.5 -90 -12 2350 F1 495 92
+river 270 69 48 145 -4 1200 F1 0 125
+townport 2468 130 -45 58 19 1850 F1 0 172
+gate -40.5 ground -1355.5 180 -20 1750 F1 388 130
+stair 33.5 ground -1428.5 90 -25 noon F1 185 83
+parapet -8.5 184 -1419.5 90 2 1650 F1 296 70
+city 43 314 -1399 156 30 1400 F1 0 248
+post -102 144 -886 -125 7 1350 F1 0 130
+shipyard 3603 159 -11827 -14 20 2400 F1 0 173

@@ -1,0 +1,84 @@
+{
+  "variants": {
+    "facing=north,profile=pitch": {
+      "model": "crownatlas:block/roof_straw_pitch",
+      "y": 0
+    },
+    "facing=east,profile=pitch": {
+      "model": "crownatlas:block/roof_straw_pitch",
+      "y": 90
+    },
+    "facing=south,profile=pitch": {
+      "model": "crownatlas:block/roof_straw_pitch",
+      "y": 180
+    },
+    "facing=west,profile=pitch": {
+      "model": "crownatlas:block/roof_straw_pitch",
+      "y": 270
+    },
+    "facing=north,profile=low": {
+      "model": "crownatlas:block/roof_straw_low",
+      "y": 0
+    },
+    "facing=east,profile=low": {
+      "model": "crownatlas:block/roof_straw_low",
+      "y": 90
+    },
+    "facing=south,profile=low": {
+      "model": "crownatlas:block/roof_straw_low",
+      "y": 180
+    },
+    "facing=west,profile=low": {
+      "model": "crownatlas:block/roof_straw_low",
+      "y": 270
+    },
+    "facing=north,profile=high": {
+      "model": "crownatlas:block/roof_straw_high",
+      "y": 0
+    },
+    "facing=east,profile=high": {
+      "model": "crownatlas:block/roof_straw_high",
+      "y": 90
+    },
+    "facing=south,profile=high": {
+      "model": "crownatlas:block/roof_straw_high",
+      "y": 180
+    },
+    "facing=west,profile=high": {
+      "model": "crownatlas:block/roof_straw_high",
+      "y": 270
+    },
+    "facing=north,profile=toe": {
+      "model": "crownatlas:block/roof_straw_toe",
+      "y": 0
+    },
+    "facing=east,profile=toe": {
+      "model": "crownatlas:block/roof_straw_toe",
+      "y": 90
+    },
+    "facing=south,profile=toe": {
+      "model": "crownatlas:block/roof_straw_toe",
+      "y": 180
+    },
+    "facing=west,profile=toe": {
+      "model": "crownatlas:block/roof_straw_toe",
+      "y": 270
+    },
+    "facing=north,profile=tip": {
+      "model": "crownatlas:block/roof_straw_tip",
+      "y": 0
+    },
+    "facing=east,profile=tip": {
+      "model": "crownatlas:block/roof_straw_tip",
+      "y": 90
+    },
+    "facing=south,profile=tip": {
+      "model": "crownatlas:block/roof_straw_tip",
+      "y": 180
+    },
+    "facing=west,profile=tip": {
+      "model": "crownatlas:block/roof_straw_tip",
+      "y": 270
+    }
+  }
+}

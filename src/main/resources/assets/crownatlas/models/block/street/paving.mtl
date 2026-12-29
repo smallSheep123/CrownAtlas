@@ -1,0 +1,9 @@
+newmtl street
+Kd 1 1 1
+map_Kd #stone
+newmtl bank
+Kd 0.92 0.92 0.92
+map_Kd #stone
+newmtl edge
+Kd 0.72 0.72 0.72
+map_Kd #stone

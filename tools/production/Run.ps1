@@ -1,0 +1,72 @@
+param(
+    [Parameter(Mandatory=$true)][ValidatePattern('^[0-9]{1,3}$')][string]$Batch,
+    [ValidateSet(0,5,6)][int]$Reel=0,
+    [Parameter(Mandatory=$true)][ValidatePattern('^[A-Za-z0-9_.-]+$')][string]$VersionFolder,
+    [string]$LibraryRoot='../../.minecraft'
+)
+$ErrorActionPreference='Stop'
+$project=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).ProviderPath
+if ($VersionFolder -in @('.','..')) {throw 'Expected a version directory name'}
+$mc=(Resolve-Path -LiteralPath $LibraryRoot).ProviderPath
+$flavor=$VersionFolder
+$vroot=Join-Path $mc ('versions/'+$flavor);$json=Get-Content -LiteralPath ($vroot+'/'+$flavor+'.json') -Encoding utf8 -Raw|ConvertFrom-Json;
+$libs=Join-Path $mc 'libraries'
+$included = @($json.libraries|Where-Object {
+    if($_.name -match ':natives-' -and $_.name -notmatch ':natives-windows$'){return $false}
+    if(!$_.rules){return $true}
+    $allow=$false
+    foreach($rule in $_.rules){if((!$rule.os -or (!$rule.os.name -or $rule.os.name -eq 'windows') -and (!$rule.os.arch -or $rule.os.arch -match '^x86_64|amd64$'))){$allow=$rule.action -eq 'allow'}}
+    return $allow
+})
+$entries= @($included|ForEach-Object {Join-Path $libs $_.downloads.artifact.path})
+
+if ($json.mainClass -ne 'cpw.mods.bootstraplauncher.BootstrapLauncher' -or $json.assets -ne '5') {throw 'Unexpected local version'}
+foreach ($file in $entries) {
+    $candidate=(Resolve-Path -LiteralPath $file).Path
+    if (!$candidate.StartsWith($libs+'\') -or !$candidate.EndsWith('.jar')) {throw 'Bad artifact'}
+}
+$entries+=Join-Path $vroot ($flavor+'.jar')
+$profile=Join-Path $project ('.localbuild/forge-proof-'+$Batch)
+if (Test-Path -LiteralPath $profile) { throw 'A new probe profile is required' }
+[void](New-Item -Path $profile -ItemType Directory)
+[void](New-Item -Path ($profile+'/mods') -ItemType Directory)
+'isolated world for the published jar'| Set-Content -Encoding ascii -Path ($profile+'/proof-only.txt')
+@('version:3465','resourcePacks:["crownatlas:wayfarer"]','incompatibleResourcePacks:[]','renderDistance:8','simulationDistance:5','lang:en_us','skipMultiplayerWarning:true','tutorialStep:none','onboardAccessibility:false')|Set-Content -Encoding ascii -Path ($profile+'/options.txt')
+$jar=Join-Path $project 'build/libs/crownatlas-0.6.2.jar'
+if($Reel -eq 5){
+  $jar=Join-Path $project 'release/crownatlas-0.5.0.jar'
+  @('version:3465','resourcePacks:[]','incompatibleResourcePacks:[]','renderDistance:12','simulationDistance:6','lang:en_us','skipMultiplayerWarning:true','tutorialStep:none','onboardAccessibility:false')|Set-Content -Encoding ascii -Path ($profile+'/options.txt')
+}
+Copy-Item -LiteralPath $jar -Destination ($profile+'/mods')
+Copy-Item -LiteralPath (Join-Path $project '.localbuild/production-build/libs/atlasproof-1.0.jar') -Destination ($profile+'/mods')
+$hash=Get-FileHash -LiteralPath ($profile+'/mods/'+(Split-Path $jar -Leaf))
+if ($hash.Hash -ne (Get-FileHash -LiteralPath $jar).Hash) {throw 'Package copy mismatch'}
+'Production jar '+$hash.Hash
+$modulePath=@($entries|Where-Object {(Split-Path $_ -Leaf) -match '^(bootstraplauncher-|securejarhandler-|asm-|JarJarFileSystems-)'})
+if ($modulePath.Count -ne 8){throw ('bad module path '+$modulePath.Count)}
+$vm=@('-Xms512m','-Xmx4G','-XX:ActiveProcessorCount=6','-Dfile.encoding=UTF-8','-Datlas.proof=true',('-Datlas.postcards='+$Reel),'-Djava.net.preferIPv4Stack=true',
+     ('-DignoreList=bootstraplauncher,securejarhandler,asm-commons,asm-util,asm-analysis,asm-tree,asm,JarJarFileSystems,client-extra,fmlcore,javafmllanguage,lowcodelanguage,mclanguage,forge-,'+$flavor+'.jar'),
+     '-DmergeModules=jna-5.12.1.jar,jna-platform-5.12.1.jar',('-DlibraryDirectory='+$libs),
+     '-p',($modulePath -join ';'),'--add-modules','ALL-MODULE-PATH',
+     '--add-opens','java.base/java.util.jar=cpw.mods.securejarhandler','--add-opens','java.base/java.lang.invoke=cpw.mods.securejarhandler',
+     '--add-exports','java.base/sun.security.util=cpw.mods.securejarhandler','--add-exports','jdk.naming.dns/com.sun.jndi.dns=java.naming',
+     '-cp',($entries -join ';'),'cpw.mods.bootstraplauncher.BootstrapLauncher',
+     '--username','AtlasLocal','--version',$flavor,'--gameDir','.','--assetsDir',(Join-Path $mc 'assets'),'--assetIndex','5',
+     '--uuid','2a18759013c248d4a4a05aa987128cf1','--accessToken','0','--userType','legacy','--versionType','release','--width','1600','--height','900',
+     '--launchTarget','forgeclient','--fml.forgeVersion','47.4.10','--fml.mcVersion','1.20.1','--fml.forgeGroup','net.minecraftforge','--fml.mcpVersion','20230612.114412')
+$cmdline=$vm|ForEach-Object {'"'+$_.Replace('\','/')+'"'}
+[IO.File]::WriteAllLines(($profile+'/forge.args'),[string[]]$cmdline,[Text.UTF8Encoding]::new($false))
+$record=Join-Path $profile 'production.log'
+Push-Location -LiteralPath $profile
+try{
+    $ErrorActionPreference='Continue'
+    & java '@forge.args' *> $record
+    $code=$LASTEXITCODE
+    $ErrorActionPreference='Stop'
+    if ($code -ne 0 -or !(Select-String -LiteralPath $record -Pattern 'ATLAS_PROOF PASS' -Quiet)) {
+       Get-Content -LiteralPath $record -Tail 10
+       throw 'Client probe failed'
+    }
+    if ($Reel -ne 0 -and !(Select-String -LiteralPath $record -Pattern ('ATLAS_PROOF PASS POSTCARDS '+$Reel) -Quiet)){throw 'Incomplete camera sweep'}
+    (Select-String -LiteralPath $record -Pattern 'ATLAS_PROOF PASS').Line
+} finally { Pop-Location }

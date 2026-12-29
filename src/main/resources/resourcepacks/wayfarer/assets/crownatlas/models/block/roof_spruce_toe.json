@@ -1,0 +1,13 @@
+{
+  "loader": "forge:obj",
+  "model": "crownatlas:models/block/roof_toe.obj",
+  "automatic_culling": true,
+  "shade_quads": true,
+  "flip_v": false,
+  "emissive_ambient": false,
+  "textures": {
+    "cover": "minecraft:block/atlas/timber",
+    "cheek": "minecraft:block/spruce_planks",
+    "particle": "minecraft:block/spruce_planks"
+  }
+}

@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>山河行记 | 旅行手册</title>
+<style>
+:root{color-scheme:dark;--gold:#dfbb76;--ink:#182421;--pale:#efe6d3}
+*{box-sizing:border-box}body{margin:0;background:var(--ink);color:var(--pale);font:17px/1.8 "Microsoft YaHei",sans-serif}header,main,footer{max-width:1260px;margin:auto;padding:0 5%}header{padding-top:28px}
+h1,h2,h3{font-family:"STSong","SimSun",serif;line-height:1.35;font-weight:bold;margin:.45em 0}
+h1{font-size:clamp(42px,6vw,78px);letter-spacing:.08em}h2{font-size:clamp(27px,3.4vw,40px);color:var(--gold)}
+h3{font-size:23px}small,figcaption,footer{color:#c8c6b8;font-size:14px}small{letter-spacing:.12em}
+p{max-width:48em;margin:.7em 0}a{color:var(--gold);text-underline-offset:5px}nav{display:flex;gap:22px;flex-wrap:wrap;padding:1em 0}
+section{padding:27px 0;border-top:1px solid #576058}.grid,.maps{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.maps{grid-template-columns:repeat(3,1fr)}figure{margin:0}img{display:block;width:100%;height:auto}figcaption{padding:6px 0 8px}
+b{color:#f7d597}ol{padding-left:1.5em}li{margin:.5em 0}table{border-collapse:collapse;width:100%;margin:20px 0}th,td{padding:9px 4px;border-bottom:1px solid #576058;text-align:left}th{color:var(--gold)}
+footer{padding-bottom:54px}.idx{font:14px Georgia;color:#beb091;letter-spacing:.2em}
+.pick:not([hidden]){display:flex;gap:7px;flex-wrap:wrap;padding:12px 0}
+.comparison{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 14px}
+.comparison .figures{display:block}
+.comparison h3{font:16px/1.55 "Microsoft YaHei",sans-serif;color:var(--gold)}
+.comparison .approach,.comparison p,.comparison figure{display:none}
+.comparison.roofs figure:nth-child(1),.comparison.gates figure:nth-child(2),.comparison.halls figure:nth-child(3){display:block}
+.comparison.roofs figcaption{display:none}
+@media(max-width:820px){.comparison{grid-template-columns:1fr 1fr}}
+@media(max-width:520px){.comparison{grid-template-columns:1fr}}
+.pick button{font:inherit;font-size:15px;cursor:pointer;border:1px solid #647063;background:transparent;color:var(--pale);padding:8px 12px}
+.pick button[aria-pressed=true]{background:var(--gold);color:var(--ink);border-color:var(--gold)}
+.pick button:hover,.pick button:focus-visible{outline:1px solid var(--gold);outline-offset:2px}
+.figures{display:grid;grid-template-columns:2fr 1fr;gap:9px 15px}
+.figures figure:first-child{grid-row:span 2;align-self:center}
+.figures img{aspect-ratio:16/9}.figures figcaption{padding:3px 0;line-height:1.5}
+.approach{display:flex;gap:10px;flex-wrap:wrap;padding-top:10px;font-size:16px}
+@media(max-width:680px){.figures{grid-template-columns:1fr 1fr}.figures figure:first-child{grid-column:span 2}.grid,.maps{grid-template-columns:1fr}body{font-size:16px}table{font-size:14px}}
+header{padding-top:20px}.edition{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-bottom:12px;border-bottom:1px solid #68756a}.edition small{font:13px Georgia,serif;letter-spacing:.14em}.edition a{font-size:14px}
+ .cover{display:grid;grid-template-columns:minmax(255px,36%) minmax(0,64%);align-items:center;margin:24px 0 12px;gap:0}.cover p{margin-right:26px;line-height:1.95}.cover h1{font-size:clamp(40px,5.1vw,74px);letter-spacing:.08em}
+ .cover img,figure a img{object-fit:cover;aspect-ratio:16/9}.cover figcaption{font-size:13px}.cover .open{display:inline-block;padding:7px 16px;color:var(--ink);background:var(--gold);font-weight:600;text-decoration:none}.open:hover{background:#f6d696}
+ .roads{display:flex;gap:6px 18px;align-items:baseline;flex-wrap:wrap;padding:12px 0 14px;border-top:1px solid #576058;border-bottom:1px solid #576058}
+ .roads a{font-size:15px;text-decoration:none}.roads a:hover,.roads a:focus-visible{text-decoration:underline}
+ summary{cursor:pointer;color:var(--gold);padding:.4em 0}details[open] summary{margin-bottom:.7em}
+ details{margin:14px 0 24px}a:focus-visible,summary:focus-visible{outline:2px solid var(--gold);outline-offset:4px}
+ .insets{display:grid;grid-template-columns:1fr 1fr;gap:10px 32px;padding:9px 0 21px}.insets p{margin:0}.insets b{display:block}
+ [id]{scroll-margin-top:16px}#porches,#posterns,#lanes,#backstreets{margin-top:1.8em}
+ @media(max-width:800px){.cover,.insets{grid-template-columns:1fr}.cover{margin-top:12px;gap:22px}.edition small{font-size:11px}.cover p{margin-right:0}.edition{flex-wrap:wrap}.roads{gap:8px 18px}.cover .open{font-size:15px}.insets{gap:14px}}
+</style>
+<header><div class="edition"><small>CROWN ATLAS　/　0.6.2　/　MINECRAFT JAVA 1.20.1</small><a href="#start">安装与开局</a></div>
+<div class="cover"><div><span class="idx">THE TRAVELLER’S GUIDE</span><h1>山河行记</h1>
+<p>从青禾村出发，向北过白桦驿，翻过山口便能看见赤脊城的尖塔。往东过桥，则可以顺着镜潮湖的水道一直划到海上。</p><a class="open" href="cities.html#slopes">看二十四城的山势</a></div>
+<figure><a href="journey.html#rock-path_2"><img src="photos/path_2.jpg" alt="赤脊城北侧山道" fetchpriority="high" width="1600" height="900"></a><figcaption>赤脊北门　从赤脊城北侧的山道往南走，灰岩山谷的坡脚处分布着零星松树与石块，城墙下方可见红旗。</figcaption></figure></div>
+<nav class="roads" aria-label="旅行手册"><a href="cities.html">二十四城实景</a><a href="directory.html">街巷簿</a><a href="#courts">九条入府路</a><a href="#posterns">城门</a><a href="#porches">连排铺面</a><a href="#backstreets">过街巷</a><a href="#lanes">侧巷与院墙</a><a href="#wild">遗迹与墓穴</a><a href="#sea">湖海水道</a><a href="#maps">旅行地图</a></nav>
+<div class="insets"><p><b>同一处山路</b><a href="journey.html#rock">山口与岩坡</a>　<a href="journey.html#rock-viaduct_426">峡谷石桥</a>　<a href="journey.html#wild">野外山谷</a>　<a href="journey.html#pack">材质对照</a></p>
+<p><b>按街巷找路</b><a href="directory.html#markets">50 个街摊</a>　<a href="directory.html#courts">72 座院子</a>　<a href="directory.html#gates">74 座城门</a>　<a href="directory.html#lanes">112 条小巷</a>　<a href="directory.html#yards">附屋和作业台</a></p></div>
+</header><main>
+<section id="start"><span class="idx">01 / THE FIRST MILE</span><h2>第一天，从青禾到赤脊</h2>
+<ol><li>使用独立的 Minecraft Java 1.20.1 游戏实例，Forge 47.4.10 和 Java 17。把 <a href="crownatlas-0.6.2.jar">crownatlas-0.6.2.jar</a> 单独放进 mods 文件夹。</li>
+<li>打开「选项 → 资源包」，把内置的 32× 材质包「山河行记 · 石灰与亚麻」移到右侧。它会改变原版方块的外观，在其他世界也生效。想单独收藏资源包可下载<a href="Atlas-Stone-and-Flax-1.1.zip">1.1 独立压缩包</a>，安装模组后无需再装一份。</li>
+<li>新建世界，在「世界」页将世界类型切换到「山河行记」。想步行可选冒险模式，想从空中看城可选创造模式。建议和平难度，先用 12 区块视距，机器有余力再调到 16。地形与城墙位置有变动，旧存档请保留在旧实例。</li>
+<li>沿街往北走，青禾村酒馆在左手边，入口 X −9，Z 19。过十字街后顺官道一直向北，经过白桦驿，再到赤脊城南门。</li></ol>
+<div class="grid">
+<figure><a href="photos/inn.jpg"><img loading="lazy" src="photos/inn.jpg" alt="青禾村酒馆。楼下的吧台后面有一座烟熏炉。"></a><figcaption>青禾村酒馆。楼下的吧台后面有一座烟熏炉。</figcaption></figure>
+<figure><a href="photos/gate.jpg"><img loading="lazy" src="photos/gate.jpg" alt="赤脊城南门。穿过门洞，沿街向北可到市中心。"></a><figcaption>赤脊城南门。穿过门洞，沿街向北可到市中心。</figcaption></figure>
+</div>
+<p>想找最近的酒馆、军械库或墓穴，按 F3 记下当前 X 和 Z，在<a href="directory.html">街巷簿</a>填入坐标。选中一处建筑，图上会标出门口。向北走时 Z 减小。</p></section>
+<section id="courts"><span class="idx">02 / CITIES AND COURTS</span><h2>九条入府路</h2>
+<p>从下街踏上石阶，到领主面前，要转几次弯？先对照九地风貌，再选一座王庭，从街口走进去。点照片可看原图。</p>
+<div class="pick" aria-label="选择王庭或并排比较" role="group" hidden>
+<button type="button" data-view="roofs">比较全景</button>
+<button type="button" data-view="gates">比较街口</button>
+<button type="button" data-view="halls">比较厅内</button>
+<div style="flex-basis:100%"></div>
+<button type="button" aria-controls="seat-red">赤脊裁判堡</button>
+<button type="button" aria-controls="seat-river">水闸议院</button>
+<button type="button" aria-controls="seat-fir">银杉誓堂</button>
+<button type="button" aria-controls="seat-iron">暮砧双堡</button>
+<button type="button" aria-controls="seat-frost">霜隘长屋</button>
+<button type="button" aria-controls="seat-bay">碧湾总督院</button>
+<button type="button" aria-controls="seat-sand">琥砂水宫</button>
+<button type="button" aria-controls="seat-maple">枫原水榭</button>
+<button type="button" aria-controls="seat-grain">金穗领庄</button>
+</div>
+<div id="palaces" aria-live="polite">
+<article id="seat-red">
+<h3>赤岭侯国　赤脊裁判堡</h3>
+<div class="figures"><figure><a href="photos/roof_red.jpg"><img loading="lazy" src="photos/roof_red.jpg" alt="赤脊裁判堡全景" width="1600" height="900"></a><figcaption>赤脊裁判堡全景</figcaption></figure><figure><a href="photos/gate_red.jpg"><img loading="lazy" src="photos/gate_red.jpg" alt="门楼下的第一段石阶" width="1600" height="900"></a><figcaption>门楼下的第一段石阶</figcaption></figure><figure><a href="photos/hall_red.jpg"><img loading="lazy" src="photos/hall_red.jpg" alt="裁判厅和两侧的旁听廊" width="1600" height="900"></a><figcaption>裁判厅和两侧的旁听廊</figcaption></figure></div>
+<div class="approach"><b>街口　54 / −1573　</b><b>接见处　23 / −1683</b></div>
+<p>从下街看不清裁判厅的大门。过门楼折上两段石阶，走进前庭，西边是书记官用的文书厅。往东走几步，再向北，才是通往旁听廊和领主席位的大门。</p></article>
+<article id="seat-river">
+<h3>河誓同盟　水闸议院</h3>
+<div class="figures"><figure><a href="photos/roof_river.jpg"><img loading="lazy" src="photos/roof_river.jpg" alt="水闸议院全景" width="1600" height="900"></a><figcaption>水闸议院全景</figcaption></figure><figure><a href="photos/gate_river.jpg"><img loading="lazy" src="photos/gate_river.jpg" alt="闸边的栈道" width="1600" height="900"></a><figcaption>闸边的栈道</figcaption></figure><figure><a href="photos/hall_river.jpg"><img loading="lazy" src="photos/hall_river.jpg" alt="临水的议厅" width="1600" height="900"></a><figcaption>临水的议厅</figcaption></figure></div>
+<div class="approach"><b>街口　4480 / −4660　</b><b>接见处　4558 / −4591</b></div>
+<p>沿着木栈道往南走，过桥时留意闸边的两座水轮。过了桥往南是治水署，墙边排着制图台。要去议厅，就在去治水署的路上向东拐。</p></article>
+<article id="seat-fir">
+<h3>银杉王廷　银杉誓堂</h3>
+<div class="figures"><figure><a href="photos/roof_fir.jpg"><img loading="lazy" src="photos/roof_fir.jpg" alt="银杉誓堂全景" width="1600" height="900"></a><figcaption>银杉誓堂全景</figcaption></figure><figure><a href="photos/gate_fir.jpg"><img loading="lazy" src="photos/gate_fir.jpg" alt="杉林间的长阶" width="1600" height="900"></a><figcaption>杉林间的长阶</figcaption></figure><figure><a href="photos/hall_fir.jpg"><img loading="lazy" src="photos/hall_fir.jpg" alt="从中道看向华盖" width="1600" height="900"></a><figcaption>从中道看向华盖</figcaption></figure></div>
+<div class="approach"><b>街口　−800 / −5979　</b><b>接见处　−695 / −5979</b></div>
+<p>长阶藏在两行杉树之间。向东连穿三道门，进了双塔下的大门，顺着一排吊灯便能望见华盖。中途从北边的小门出去，可以找到侧殿的书架和床铺。</p></article>
+<article id="seat-iron">
+<h3>暮砧公国　暮砧双堡</h3>
+<div class="figures"><figure><a href="photos/roof_iron.jpg"><img loading="lazy" src="photos/roof_iron.jpg" alt="暮砧双堡全景" width="1600" height="900"></a><figcaption>暮砧双堡全景</figcaption></figure><figure><a href="photos/gate_iron.jpg"><img loading="lazy" src="photos/gate_iron.jpg" alt="窑炉旁的上坡路" width="1600" height="900"></a><figcaption>窑炉旁的上坡路</figcaption></figure><figure><a href="photos/hall_iron.jpg"><img loading="lazy" src="photos/hall_iron.jpg" alt="东堡的接见厅" width="1600" height="900"></a><figcaption>东堡的接见厅</figcaption></figure></div>
+<div class="approach"><b>街口　−3943 / −5299　</b><b>接见处　−3854 / −5378</b></div>
+<p>窑炉在坡下，两座堡楼之间架着高桥。沿石阶向北上去，岔口往西走，是放着高炉和铁砧的西堡。往东走到另一座堡楼，再向北才能进厅。</p></article>
+<article id="seat-frost">
+<h3>霜隘公国　霜隘长屋</h3>
+<div class="figures"><figure><a href="photos/roof_frost.jpg"><img loading="lazy" src="photos/roof_frost.jpg" alt="霜隘长屋全景" width="1600" height="900"></a><figcaption>霜隘长屋全景</figcaption></figure><figure><a href="photos/gate_frost.jpg"><img loading="lazy" src="photos/gate_frost.jpg" alt="木寨外的坡道" width="1600" height="900"></a><figcaption>木寨外的坡道</figcaption></figure><figure><a href="photos/hall_frost.jpg"><img loading="lazy" src="photos/hall_frost.jpg" alt="火塘边的主位" width="1600" height="900"></a><figcaption>火塘边的主位</figcaption></figure></div>
+<div class="approach"><b>街口　3680 / −11383　</b><b>接见处　3697 / −11482</b></div>
+<p>先沿木寨绕到东端，从侧门进长屋。火塘上吊着锅，宴桌一直排到厅的另一头。沿桌边向西走，过了火塘再往北，朝挂着盾饰的墙走。内寝就在左手边。</p></article>
+<article id="seat-bay">
+<h3>碧湾商邦　碧湾总督院</h3>
+<div class="figures"><figure><a href="photos/roof_bay.jpg"><img loading="lazy" src="photos/roof_bay.jpg" alt="碧湾总督院全景" width="1600" height="900"></a><figcaption>碧湾总督院全景</figcaption></figure><figure><a href="photos/gate_bay.jpg"><img loading="lazy" src="photos/gate_bay.jpg" alt="货台边的入口" width="1600" height="900"></a><figcaption>货台边的入口</figcaption></figure><figure><a href="photos/hall_bay.jpg"><img loading="lazy" src="photos/hall_bay.jpg" alt="总督院议事厅" width="1600" height="900"></a><figcaption>总督院议事厅</figcaption></figure></div>
+<div class="approach"><b>街口　9475 / −2859　</b><b>接见处　9374 / −2870</b></div>
+<p>从货台往北绕，穿门进院。前方的寝阁里摆着书桌和一张蓝床。总督平日议事的地方在院子另一头，沿拱廊往南，经过称货的天平再折向西。</p></article>
+<article id="seat-sand">
+<h3>琥砂王庭　琥砂水宫</h3>
+<div class="figures"><figure><a href="photos/roof_sand.jpg"><img loading="lazy" src="photos/roof_sand.jpg" alt="琥砂水宫全景" width="1600" height="900"></a><figcaption>琥砂水宫全景</figcaption></figure><figure><a href="photos/gate_sand.jpg"><img loading="lazy" src="photos/gate_sand.jpg" alt="从北向南望向水宫" width="1600" height="900"></a><figcaption>从北向南望向水宫</figcaption></figure><figure><a href="photos/hall_sand.jpg"><img loading="lazy" src="photos/hall_sand.jpg" alt="八角穹厅和灯轮" width="1600" height="900"></a><figcaption>八角穹厅和灯轮</figcaption></figure></div>
+<div class="approach"><b>街口　8918 / 2325　</b><b>接见处　8918 / 2424</b></div>
+<p>两排水池一直通到八角穹厅。站在灯轮下抬头，能看见铜色的拱肋。回到院里，在水池间的横道往西走，穿过屏风，便是书桌和卧榻。</p></article>
+<article id="seat-maple">
+<h3>枫原诸部　枫原水榭</h3>
+<div class="figures"><figure><a href="photos/roof_maple.jpg"><img loading="lazy" src="photos/roof_maple.jpg" alt="枫原水榭全景" width="1600" height="900"></a><figcaption>枫原水榭全景</figcaption></figure><figure><a href="photos/gate_maple.jpg"><img loading="lazy" src="photos/gate_maple.jpg" alt="西侧的木门" width="1600" height="900"></a><figcaption>西侧的木门</figcaption></figure><figure><a href="photos/hall_maple.jpg"><img loading="lazy" src="photos/hall_maple.jpg" alt="池畔的接见厅" width="1600" height="900"></a><figcaption>池畔的接见厅</figcaption></figure></div>
+<div class="approach"><b>街口　−11535 / 8177　</b><b>接见处　−11444 / 8099</b></div>
+<p>从西边的木门进院，往北就能看见内宅的花树。要去接见厅，在树前转向东，沿池上游廊一直走到对岸，再回身朝北看重檐。</p></article>
+<article id="seat-grain">
+<h3>金穗王国　金穗领庄</h3>
+<div class="figures"><figure><a href="photos/roof_grain.jpg"><img loading="lazy" src="photos/roof_grain.jpg" alt="金穗领庄全景" width="1600" height="900"></a><figcaption>金穗领庄全景</figcaption></figure><figure><a href="photos/gate_grain.jpg"><img loading="lazy" src="photos/gate_grain.jpg" alt="田边的庄门" width="1600" height="900"></a><figcaption>田边的庄门</figcaption></figure><figure><a href="photos/hall_grain.jpg"><img loading="lazy" src="photos/hall_grain.jpg" alt="宴会厅里的长桌" width="1600" height="900"></a><figcaption>宴会厅里的长桌</figcaption></figure></div>
+<div class="approach"><b>街口　−12300 / 11705　</b><b>接见处　−12209 / 11671</b></div>
+<p>沿麦田往东进院。南边是收租院，账桌后摆着讲台和书架。北边宴会厅的长桌之间留了一条路，通向主位。出门还能绕到谷仓和风车下。</p></article>
+</div>
+<script>
+const picker=document.querySelector('.pick');
+const buttons=picker.querySelectorAll('button');
+function showCourt(selected){
+ const view=selected.getAttribute('data-view');
+ document.getElementById('palaces').className=view?'comparison '+view:'';
+ for(const button of buttons){
+   const chosen=button===selected;
+   button.setAttribute('aria-pressed',String(chosen));
+   const id=button.getAttribute('aria-controls');
+   if(id)document.getElementById(id).hidden=!view&&!chosen;
+ }
+}
+for(const button of buttons)button.onclick=()=>showCourt(button);
+showCourt(buttons[0]);picker.hidden=false;
+</script>
+<p><a href="seats.png">对照九座王庭的方块高度图</a>　每幅边长 130 格，方向已转正，方便比较。白点是街口，金线去接见处，青线通往偏房。要找实际方位，请打开<a href="directory.html">街巷簿</a>，按「接见处」筛选。</p>
+<div class="grid">
+<figure><a href="photos/trial_red.jpg"><img loading="lazy" src="photos/trial_red.jpg" alt="赤脊裁判堡，从前庭向北登阶" width="1600" height="900"></a><figcaption>赤脊裁判堡，从前庭向北登阶</figcaption></figure>
+<figure><a href="photos/cross_maple.jpg"><img loading="lazy" src="photos/cross_maple.jpg" alt="枫原水榭，从内宅旁向东穿过水廊" width="1600" height="900"></a><figcaption>枫原水榭，从内宅旁向东穿过水廊</figcaption></figure>
+</div>
+<h3>从琥珀城到双桅城</h3>
+<p>沿途经过的十五座地方城市各有自己的官署。在<a href="provinces.png">十五城街巷图</a>上找路，在<a href="governors.png">城主府对照图</a>上看院落和厅室。打开<a href="cities.html">二十四城实景</a>，可以按国家和城镇规模对照街口、住宅与内厅。</p>
+<p>同在金穗一地，琥珀城有 54 户，盐崖城有 108 户，沿海往东抵达双桅城，能看见麦田、谷仓和领庄的风车。三地都能从南门下到外港。</p>
+<div class="maps">
+<figure><a href="photos/roof_city50.jpg"><img loading="lazy" src="photos/roof_city50.jpg" alt="小城　琥珀城　X −9681，Z 12983"></a><figcaption>小城　琥珀城　X −9681，Z 12983</figcaption></figure>
+<figure><a href="photos/roof_city19.jpg"><img loading="lazy" src="photos/roof_city19.jpg" alt="大城　盐崖城　X −16369，Z 11613"></a><figcaption>大城　盐崖城　X −16369，Z 11613</figcaption></figure>
+<figure><a href="photos/roof_grain.jpg"><img loading="lazy" src="photos/roof_grain.jpg" alt="王都　双桅城　X −12305，Z 11616"></a><figcaption>王都　双桅城　X −12305，Z 11616</figcaption></figure>
+</div>
+<table><thead><tr><th>规模</th><th>数量</th><th>街屋</th><th>可探访的地方</th></tr></thead><tbody>
+<tr><td>村落</td><td>31</td><td>7 至 9 栋</td><td>住家、粮仓、磨坊或面包坊</td></tr>
+<tr><td>小镇</td><td>45</td><td>11 至 12 栋</td><td>酒馆、马厩、铁匠铺</td></tr>
+<tr><td>水岸镇</td><td>29</td><td>16 栋</td><td>鱼行、货栈、钟楼</td></tr>
+<tr><td>大镇</td><td>39</td><td>22 至 24 栋</td><td>织坊、议事厅、街市</td></tr>
+<tr><td>小城</td><td>7</td><td>54 至 66 户</td><td>城主府、铁匠院、集市</td></tr>
+<tr><td>大城</td><td>8</td><td>79 至 108 户</td><td>军械库、藏书院</td></tr>
+<tr><td>王都</td><td>9</td><td>107 至 162 户</td><td>高塔、王庭、分区街巷</td></tr></tbody></table>
+<p>168 处聚落共 4,482 个独立门牌，另有宫城、公共院落和港口附属房。24 城的 2,365 户里，有 1,671 户连成 570 排。相邻两户共用一面墙，门槛各自随街面升降。王府内白点是入口，金线通往接见处，青线通往偏房。九幅图比例相同，均为上北下南。</p>
+<figure><a href="capitals.png"><img loading="lazy" src="capitals.png" alt="九地王都街巷图。点开可放大，街道和地块来自世界生成代码。"></a><figcaption>九地王都街巷图。点开可放大，街道和地块来自世界生成代码。</figcaption></figure>
+<figure><a href="photos/city.jpg"><img loading="lazy" src="photos/city.jpg" alt="从南边俯瞰赤脊城。西北是贵族区，东南是低处的棚屋和小巷。"></a><figcaption>从南边俯瞰赤脊城。西北是贵族区，东南是低处的棚屋和小巷。</figcaption></figure>
+<h3 id="posterns">从哪座门进城</h3>
+<p>双桅城的西门顶上有两座粮仓。沿南墙走到港边，门楼上架着吊货的木臂。到了赤脊城，认准南门的钟盘就能找到上坡的商街。并非每面城墙都留门，弩台下面没有通道。<a href="cities.html#grain/6">对照主门与侧门</a>，或在<a href="directory.html">街巷簿</a>按城门查坐标。</p>
+<div class="grid"><figure><a href="photos/portal_grain.jpg"><img loading="lazy" src="photos/portal_grain.jpg" alt="双桅城西门的双仓"></a><figcaption>双桅城西门</figcaption></figure><figure><a href="photos/outwork_grain.jpg"><img loading="lazy" src="photos/outwork_grain.jpg" alt="双桅城港口的吊臂"></a><figcaption>南门外接港口</figcaption></figure></div>
+<p>盐崖城北侧盐仓前堡挑着吊梁，琥珀城东侧灯塔前堡设琥珀色灯室，枫洲城北侧翘角前堡有两层上翘屋檐。</p>
+<div class="maps">
+<figure><a href="photos/gateview_19_3.jpg"><img loading="lazy" src="photos/gateview_19_3.jpg" alt="盐崖城　盐仓前堡" width="1600" height="900"></a><figcaption>盐崖城　盐仓前堡</figcaption></figure>
+<figure><a href="photos/gateview_50_0.jpg"><img loading="lazy" src="photos/gateview_50_0.jpg" alt="琥珀城　灯塔前堡" width="1600" height="900"></a><figcaption>琥珀城　灯塔前堡</figcaption></figure>
+<figure><a href="photos/gateview_37_3.jpg"><img loading="lazy" src="photos/gateview_37_3.jpg" alt="枫洲城　翘角前堡" width="1600" height="900"></a><figcaption>枫洲城　翘角前堡</figcaption></figure>
+</div>
+<p>过北岬城东侧蓝盾巡夜门能见门楼船头下挂着三面蓝盾，麦束城北侧粮阁巡夜门设有递货窗和木架。</p>
+<div class="grid">
+<figure><a href="photos/hatch_94.jpg"><img loading="lazy" src="photos/hatch_94.jpg" alt="北岬城　蓝盾巡夜门" width="1600" height="900"></a><figcaption>北岬城　蓝盾巡夜门</figcaption></figure>
+<figure><a href="photos/hatch_115.jpg"><img loading="lazy" src="photos/hatch_115.jpg" alt="麦束城　粮阁巡夜门" width="1600" height="900"></a><figcaption>麦束城　粮阁巡夜门</figcaption></figure>
+</div>
+<h3>跟着钟楼走</h3>
+<p>入赤脊南门沿街北行，顺次走过公秤台、铁具摊和立着箭靶的制箭摊。到市钟楼前折向西边，就能走到藏书院。</p>
+<div class="grid">
+<figure><a href="photos/clock.jpg"><img loading="lazy" src="photos/clock.jpg" alt="赤脊南门向北望市钟楼"></a><figcaption>赤脊南门向北望市钟楼</figcaption></figure>
+<figure><a href="photos/street_red.jpg"><img loading="lazy" src="photos/street_red.jpg" alt="从南街向北走，摊位左右都留了路"></a><figcaption>从南街向北走，摊位左右都留了路</figcaption></figure>
+<figure><a href="photos/dayend.jpg"><img loading="lazy" src="photos/dayend.jpg" alt="傍晚时分回望南门"></a><figcaption>傍晚时分回望南门</figcaption></figure>
+<figure><a href="photos/square.jpg"><img loading="lazy" src="photos/square.jpg" alt="钟楼、街巷和屋檐"></a><figcaption>钟楼、街巷和屋檐</figcaption></figure>
+</div>
+<p>各地广场能见到水井、帆桅、天平与长明火盆，翻<a href="directory.html#markets">街巷簿</a>可查地标和摊位。</p>
+<div class="maps">
+<figure><a href="photos/well.jpg"><img loading="lazy" src="photos/well.jpg" alt="河誓同盟的绞盘井"></a><figcaption>河誓同盟的绞盘井</figcaption></figure>
+<figure><a href="photos/spring.jpg"><img loading="lazy" src="photos/spring.jpg" alt="琥砂王庭的叠水池"></a><figcaption>琥砂王庭的叠水池</figcaption></figure>
+<figure><a href="photos/scales.jpg"><img loading="lazy" src="photos/scales.jpg" alt="金穗王国的谷物天平"></a><figcaption>金穗王国的谷物天平</figcaption></figure>
+</div>
+<h3>赤脊城里的几条街</h3>
+<p>从南门走到市钟楼，往西能找到藏书院，折回东面走到 X 54、Z −1573，抬头就能望见裁判堡的门楼。街区低处是矮房和棚屋，另一侧高地上的三层宅邸有石柱和花台。</p>
+<div class="grid">
+<figure><a href="photos/trades.jpg"><img loading="lazy" src="photos/trades.jpg" alt="旧市街的商铺和门廊"></a><figcaption>旧市街的商铺和门廊</figcaption></figure>
+<figure><a href="photos/ward_red.jpg"><img loading="lazy" src="photos/ward_red.jpg" alt="从广场向西南看商铺与背街的屋顶"></a><figcaption>从广场向西南看商铺与背街的屋顶</figcaption></figure>
+<figure><a href="photos/library.jpg"><img loading="lazy" src="photos/library.jpg" alt="藏书院二层有附魔台。正门 X −84，Z −1578"></a><figcaption>藏书院二层有附魔台。正门 X −84，Z −1578</figcaption></figure>
+<figure><a href="photos/armoury.jpg"><img loading="lazy" src="photos/armoury.jpg" alt="军械库里有高炉、砂轮和锻造台。正门 X −31，Z −1525"></a><figcaption>军械库里有高炉、砂轮和锻造台。正门 X −31，Z −1525</figcaption></figure>
+<figure><a href="photos/gate_red.jpg"><img loading="lazy" src="photos/gate_red.jpg" alt="在 X 54，Z −1573 面朝北，往裁判堡上行。" width="1600" height="900"></a><figcaption>在 X 54，Z −1573 面朝北，往裁判堡上行。</figcaption></figure>
+<figure><a href="photos/street_red-end.jpg"><img loading="lazy" src="photos/street_red-end.jpg" alt="沿市街登上砖阶，朝钟楼走。"></a><figcaption>沿市街登上砖阶，朝钟楼走。</figcaption></figure>
+</div>
+<h3 id="porches">连排铺面</h3>
+<p>在提灯城向西望去可见三间连排铺面，上方为铜绿屋檐与白石门楣，门旁放有成衣布料、货桶或面包。在焰角城可见向外伸出的木挑廊与青绿色栏杆，并撑有蓝白双色或黄白双色的遮阳篷。</p>
+<div class="grid">
+<figure><a href="photos/porch_53a.jpg"><img loading="lazy" src="photos/porch_53a.jpg" alt="提灯城　铜绿檐下" width="1600" height="900"></a><figcaption>提灯城　铜绿檐下</figcaption></figure>
+<figure><a href="photos/porch_153a.jpg"><img loading="lazy" src="photos/porch_153a.jpg" alt="焰角城　临街挑廊" width="1600" height="900"></a><figcaption>焰角城　临街挑廊</figcaption></figure>
+</div>
+<details><summary>沿铺子再走几步</summary>
+<div class="maps">
+<figure><a href="photos/porch_53b.jpg"><img loading="lazy" src="photos/porch_53b.jpg" alt="提灯城　向西看" width="1600" height="900"></a><figcaption>提灯城　向西看</figcaption></figure>
+<figure><a href="photos/porch_53c.jpg"><img loading="lazy" src="photos/porch_53c.jpg" alt="提灯城　街口" width="1600" height="900"></a><figcaption>提灯城　街口</figcaption></figure>
+<figure><a href="photos/porch_86.jpg"><img loading="lazy" src="photos/porch_86.jpg" alt="银誓城　白石门廊" width="1600" height="900"></a><figcaption>银誓城　白石门廊</figcaption></figure>
+<figure><a href="photos/porch_153b.jpg"><img loading="lazy" src="photos/porch_153b.jpg" alt="焰角城　挑廊下" width="1600" height="900"></a><figcaption>焰角城　挑廊下</figcaption></figure>
+<figure><a href="photos/porch_153c.jpg"><img loading="lazy" src="photos/porch_153c.jpg" alt="焰角城　街角" width="1600" height="900"></a><figcaption>焰角城　街角</figcaption></figure>
+<figure><a href="photos/service_77.jpg"><img loading="lazy" src="photos/service_77.jpg" alt="钢印城　炉场西巷" width="1600" height="900"></a><figcaption>钢印城　炉场西巷</figcaption></figure>
+<figure><a href="photos/service_107.jpg"><img loading="lazy" src="photos/service_107.jpg" alt="纺锤城　水巷染市旁" width="1600" height="900"></a><figcaption>纺锤城　水巷染市旁</figcaption></figure>
+</div>
+</details>
+<h3 id="backstreets">从屋后抄近路</h3>
+<p>23 座城有 <a href="directory.html#lanes">112 条过街巷</a>，每条都是两格宽，连着两条街。街巷簿里，红点和绿点分别标着巷子两头。点「看附近街巷」就能放大。</p>
+<p>在赤脊城，从 −109 / −1403 向东走十格就到 −99 / −1403。这里原来可以踩着草地穿过去，沿铺好的街道绕一圈却要走 245 格。</p>
+<div class="grid">
+<figure><a href="photos/cutway_2_1.jpg"><img loading="lazy" src="photos/cutway_2_1.jpg" alt="赤脊城的花丛旁" width="1600" height="900"></a><figcaption><a href="directory.html#lanes/cutway_2_1">赤脊城的花丛旁</a>　−109 / −1403</figcaption></figure>
+<figure><a href="photos/cutway_2_4.jpg"><img loading="lazy" src="photos/cutway_2_4.jpg" alt="赤脊城的砖墙下" width="1600" height="900"></a><figcaption><a href="directory.html#lanes/cutway_2_4">赤脊城的砖墙下</a>　−209 / −1538</figcaption></figure>
+</div>
+<p>24 座城的宅院边有 <a href="directory.html#yards">85 间附屋和 82 处作业台</a>，有晒纸棚、梳毛台和陶窑等 24 种。双桅城的路边有一间腌鱼棚，往西十六格就能找到一座石磨。这些地方可用来认路，不能交易。</p>
+<div class="grid">
+<figure><a href="photos/annex_39_4.jpg"><img loading="lazy" src="photos/annex_39_4.jpg" alt="双桅城的腌鱼棚" width="1600" height="900"></a><figcaption><a href="directory.html#yards/annex_39_4">双桅城的腌鱼棚</a>　−12328 / 11556</figcaption></figure>
+<figure><a href="photos/annex_39_10.jpg"><img loading="lazy" src="photos/annex_39_10.jpg" alt="双桅城的石磨" width="1600" height="900"></a><figcaption><a href="directory.html#yards/annex_39_10">双桅城的石磨</a>　−12344 / 11556</figcaption></figure>
+</div>
+<h3 id="lanes">穿过院子上街</h3>
+<p>羽笔城信使换马院有两条三格宽侧梯，从低两格半的下巷穿院，能走上高三格的石砖夯土街面。白尖塔城大钟铸场有道三格宽的侧梯下到低三格的巷子，后巷那边砌着短石护墙。</p>
+<small>照片下方标的是上坡起点 X / Z 和行走方向。</small>
+<div class="maps">
+<figure><a href="photos/stair_129_1_l.jpg"><img loading="lazy" src="photos/stair_129_1_l.jpg" alt="羽笔城　换马院下巷　12861 / −5743 向北" width="1600" height="900"></a><figcaption>羽笔城　换马院下巷　12861 / −5743 向北</figcaption></figure>
+<figure><a href="photos/stair_129_1_r.jpg"><img loading="lazy" src="photos/stair_129_1_r.jpg" alt="羽笔城　换马院上街　12861 / −5771 向北" width="1600" height="900"></a><figcaption>羽笔城　换马院上街　12861 / −5771 向北</figcaption></figure>
+<figure><a href="photos/stair_104_3_r.jpg"><img loading="lazy" src="photos/stair_104_3_r.jpg" alt="白尖塔城　大钟铸场　3638 / −6906 向西" width="1600" height="900"></a><figcaption>白尖塔城　大钟铸场　3638 / −6906 向西</figcaption></figure>
+</div>
+<p>星盘城日晷驿站上下两条侧阶高差约五格半，同城浑仪铸坊外踏三阶就能上侧巷。院前铺路各异，金穗王国马院留有车辙，河誓同盟铺设木板与横梁，琥砂王庭用红砂岩拼出嵌花。</p>
+<details><summary>另八道侧梯的上坡起点</summary>
+<div class="grid">
+<figure><a href="photos/stair_144_1_l.jpg"><img loading="lazy" src="photos/stair_144_1_l.jpg" alt="星盘城　日晷驿站东巷　14227 / 3613 向东" width="1600" height="900"></a><figcaption>星盘城　日晷驿站东巷　14227 / 3613 向东</figcaption></figure>
+<figure><a href="photos/stair_144_1_r.jpg"><img loading="lazy" src="photos/stair_144_1_r.jpg" alt="星盘城　日晷驿站西巷　14199 / 3608 向东" width="1600" height="900"></a><figcaption>星盘城　日晷驿站西巷　14199 / 3608 向东</figcaption></figure>
+<figure><a href="photos/stair_144_3_l.jpg"><img loading="lazy" src="photos/stair_144_3_l.jpg" alt="星盘城　浑仪铸坊　14222 / 3510 向南" width="1600" height="900"></a><figcaption>星盘城　浑仪铸坊　14222 / 3510 向南</figcaption></figure>
+<figure><a href="photos/stair_139_3_l.jpg"><img loading="lazy" src="photos/stair_139_3_l.jpg" alt="蜜溪城　熔蜡工坊　14108 / −7533 向南" width="1600" height="900"></a><figcaption>蜜溪城　熔蜡工坊　14108 / −7533 向南</figcaption></figure>
+<figure><a href="photos/stair_86_2_r.jpg"><img loading="lazy" src="photos/stair_86_2_r.jpg" alt="银誓城　回廊药市　−907 / −5968 向东" width="1600" height="900"></a><figcaption>银誓城　回廊药市　−907 / −5968 向东</figcaption></figure>
+<figure><a href="photos/stair_76_3_l.jpg"><img loading="lazy" src="photos/stair_76_3_l.jpg" alt="铁冠城　高炉兵工院　−4036 / −5324 向北" width="1600" height="900"></a><figcaption>铁冠城　高炉兵工院　−4036 / −5324 向北</figcaption></figure>
+<figure><a href="photos/stair_115_3_r.jpg"><img loading="lazy" src="photos/stair_115_3_r.jpg" alt="麦束城　风车农具坊　7500 / 8738 向南" width="1600" height="900"></a><figcaption>麦束城　风车农具坊　7500 / 8738 向南</figcaption></figure>
+<figure><a href="photos/stair_53_3_r.jpg"><img loading="lazy" src="photos/stair_53_3_r.jpg" alt="提灯城　医具锻坊　−6876 / −8361 向东" width="1600" height="900"></a><figcaption>提灯城　医具锻坊　−6876 / −8361 向东</figcaption></figure>
+</div></details>
+<div class="maps">
+<figure><a href="photos/backstep_129.jpg"><img loading="lazy" src="photos/backstep_129.jpg" alt="羽笔城　换马院后墙" width="1600" height="900"></a><figcaption>羽笔城　换马院后墙</figcaption></figure>
+<figure><a href="photos/backstep_144.jpg"><img loading="lazy" src="photos/backstep_144.jpg" alt="星盘城　日晷驿站外墙" width="1600" height="900"></a><figcaption>星盘城　日晷驿站外墙</figcaption></figure>
+<figure><a href="photos/backcast_144.jpg"><img loading="lazy" src="photos/backcast_144.jpg" alt="星盘城　浑仪铸坊院内" width="1600" height="900"></a><figcaption>星盘城　浑仪铸坊院内</figcaption></figure>
+</div>
+</section>
+<section id="wild"><span class="idx">03 / ON THE ROAD</span><h2>驿道岔口的灯和石门</h2>
+<p>从石松寨走南路，在 X −673，Z 488 附近离开大路，向西寻找石门。入口在 X −698，Z 487 一带。沿阶梯下行 14 格，绕过石棺，支廊通向侧墓室与抄写室。</p>
+<div class="grid">
+<figure><a href="photos/crypt.jpg"><img loading="lazy" src="photos/crypt.jpg" alt="石门内的下行阶梯"></a><figcaption>石门内的下行阶梯</figcaption></figure>
+<figure><a href="photos/sanctum.jpg"><img loading="lazy" src="photos/sanctum.jpg" alt="主室里的石棺与灯火"></a><figcaption>主室里的石棺与灯火</figcaption></figure>
+</div>
+<p>全图有 1,326 处独立地标。要下到地下，有 42 处旧墓穴、39 座天光石冢、23 座阶井地宫和 23 处沉水墓室。沿途也能找到换马驿舍、药园礼拜堂、山林锯坊、高架断渠、残窗修院和废弃边塞。<a href="journey.html#shops">认一认十二块招牌</a>　<a href="journey.html#field">翻看沿途实景</a>，也可在<a href="directory.html">街巷簿</a>里查入口和大路岔口。</p>
+<div class="maps">
+<figure><a href="photos/camp.jpg"><img loading="lazy" src="photos/camp.jpg" alt="青禾以南的商队营地"></a><figcaption>青禾以南的商队营地</figcaption></figure>
+<figure><a href="photos/ruin.jpg"><img loading="lazy" src="photos/ruin.jpg" alt="南渡东边的断拱"></a><figcaption>南渡东边的断拱</figcaption></figure>
+<figure><a href="photos/toll.jpg"><img loading="lazy" src="photos/toll.jpg" alt="前往白帆港途中的路税关舍"></a><figcaption>前往白帆港途中的路税关舍</figcaption></figure>
+</div>
+<details><summary>雪地石冢、红砂墓室与山口断拱</summary>
+<div class="grid">
+<figure><a href="photos/snow_66.jpg"><img loading="lazy" src="photos/snow_66.jpg" alt="雪线上的石冢" width="1600" height="900"></a><figcaption>雪线上的石冢</figcaption></figure>
+<figure><a href="photos/hollow_222.jpg"><img loading="lazy" src="photos/hollow_222.jpg" alt="红砂谷的墓室" width="1600" height="900"></a><figcaption>红砂谷的墓室</figcaption></figure>
+<figure><a href="photos/fold_377.jpg"><img loading="lazy" src="photos/fold_377.jpg" alt="山路旁的断拱" width="1600" height="900"></a><figcaption>山路旁的断拱</figcaption></figure>
+<figure><a href="photos/rise_862.jpg"><img loading="lazy" src="photos/rise_862.jpg" alt="驿舍外的山口" width="1600" height="900"></a><figcaption>驿舍外的山口</figcaption></figure>
+</div>
+</details>
+<h3>桥头的两盏灯</h3>
+<p>往琥砂走，先找桥头那对灯。朝西看，铜顶小楼从岩壁边上探出来，正门藏在条石拱下。河誓人也在桥头挂了灯，门前却多了一架高高的吊杆，杆上还吊着一捆木料。</p>
+<div class="grid">
+<figure><a href="photos/dusk_post.jpg"><img loading="lazy" src="photos/dusk_post.jpg" alt="河誓的栈道与双灯"></a><figcaption>河誓同盟　从 3243 / 12128 向北走</figcaption></figure>
+<figure><a href="photos/sand_ledge.jpg"><img loading="lazy" src="photos/sand_ledge.jpg" alt="琥砂的烽台与桥头岔路"></a><figcaption>琥砂王庭　从 12692 / 12417 向西走</figcaption></figure>
+</div>
+<p>想从另一面看桥，可打开<a href="photos/west_ledge.jpg">河誓栈道侧景</a>和<a href="photos/sand_post.jpg">琥砂烽台的暮色</a>。两条支路的白天实景分别在<a href="photos/trestle_1199.jpg">北向入口</a>和<a href="photos/trestle_1218.jpg">西向入口</a>。</p>
+<h3>从林间到雪线</h3>
+<p>金穗的林子里有一条石阶小路，朝西走，门廊左边的小楼上就能望见黄旗。霜隘的烽台修在雪线上，蓝旗下有条带顶的过道。进门后沿左手的木梯上楼，可以从过道走到塔边。</p>
+<div class="grid">
+<figure><a href="photos/watch_1126.jpg"><img loading="lazy" src="photos/watch_1126.jpg" alt="林间的木廊和黄旗"></a><figcaption>金穗王国　从 −830 / 52 向西</figcaption></figure>
+<figure><a href="photos/watch_1155.jpg"><img loading="lazy" src="photos/watch_1155.jpg" alt="枫原山坡上的木楼"></a><figcaption>枫原诸部　从 −9438 / 6325 向东</figcaption></figure>
+<figure><a href="photos/watch_1158.jpg"><img loading="lazy" src="photos/watch_1158.jpg" alt="深色石瓦的避雪门廊"></a><figcaption>霜隘公国　从 −6458 / −12981 向西</figcaption></figure>
+<figure><a href="photos/watch_1186.jpg"><img loading="lazy" src="photos/watch_1186.jpg" alt="赤岭的石砌烽台"></a><figcaption>赤岭侯国　从 −162 / −2543 向西</figcaption></figure>
+</div>
+<h3>桥尽头的营地</h3>
+<p>枫原的山道在 X −2627，Z 6658 分了岔。朝南走，红色挑灯后面就是商队歇脚的营地。要看清桥墩有多高，得从<a href="photos/arch_426.jpg">谷底抬头望</a>。再往北绕一点，就能<a href="photos/fall_426.jpg">从高处看见整段桥面</a>。</p>
+<div class="grid">
+<figure><a href="photos/arcade_426.jpg"><img loading="lazy" src="photos/arcade_426.jpg" alt="峡谷上方的石拱高桥"></a><figcaption>枫原诸部　桥下的石拱</figcaption></figure>
+<figure><a href="photos/timber_426.jpg"><img loading="lazy" src="photos/timber_426.jpg" alt="桥上通往商队营地的木板路"></a><figcaption>面朝南，顺红灯边的栈道走</figcaption></figure>
+<figure><a href="photos/timber_313.jpg"><img loading="lazy" src="photos/timber_313.jpg" alt="河誓山路旁的路税关舍"></a><figcaption>河誓同盟　从 −1167 / 9994 向东南走</figcaption></figure>
+<figure><a href="photos/marsh_side.jpg"><img loading="lazy" src="photos/marsh_side.jpg" alt="木栈道越过低洼的水面"></a><figcaption>湿地栈道　<a href="photos/marsh_133.jpg">站上桥面</a>，从 −8615 / −4126 向东看</figcaption></figure>
+</div>
+<p>若想看山路怎样绕过岩壁，打开<a href="journey.html#wild-stop_222">红砂谷新旧对照</a>，或从<a href="photos/apron_222.jpg">高处俯瞰两座石门</a>。另有<a href="journey.html#wild-stop_37">林中修院</a>和<a href="journey.html#wild-stop_51">山间断渠</a>。</p>
+</section>
+<section id="sea"><span class="idx">04 / THREE RIVERS</span><h2>从镜潮湖划到外海</h2>
+<p>在湖边放一艘原版船。三条水道都能双向划行，湖海等水位，一路有航标指引。北出河湖口约在 X 6302，Z −2190，南出河约在 X 5695，Z 1440，东出河约在 X 8270，Z −1001。朝外海划时左红右绿，返航相反。</p>
+<figure><a href="photos/outlet.jpg"><img loading="lazy" src="photos/outlet.jpg" alt="南出河与跨河桥。通航线从桥下穿过。"></a><figcaption>南出河与跨河桥。通航线从桥下穿过。</figcaption></figure>
+<div class="grid">
+<figure><a href="photos/boat_south.jpg"><img loading="lazy" src="photos/boat_south.jpg" alt="从船上望向南出河的桥孔"></a><figcaption>从船上望向南出河的桥孔</figcaption></figure>
+<figure><a href="photos/estuary.jpg"><img loading="lazy" src="photos/estuary.jpg" alt="北出河的河口灯塔"></a><figcaption>北出河的河口灯塔</figcaption></figure>
+</div>
+<p>沿河可以自己划船往来。设有正式城际航路的仍只有五城，北岸为霜帆城与北岬城，南岸从盐崖城经双桅城到琥珀城。没有新增小镇客运或自动传送。</p>
+</section>
+<section id="maps"><span class="idx">05 / THE ATLAS</span><h2>三张路图</h2>
+<div class="maps">
+<figure><a href="valley.png"><img loading="lazy" src="valley.png" alt="青禾河谷和赤脊山口"></a><figcaption>青禾河谷和赤脊山口</figcaption></figure>
+<figure><a href="sea.png"><img loading="lazy" src="sea.png" alt="镜潮湖与三条出湖河道"></a><figcaption>镜潮湖与三条出湖河道</figcaption></figure>
+<figure><a href="continent.png"><img loading="lazy" src="continent.png" alt="全大陆陆路与航路"></a><figcaption>全大陆陆路与航路</figcaption></figure>
+</div>
+</section></main>
+<footer>本版是独立地图。原版家具和工作台可交互，NPC、剧情、贸易和政权归属尚未接入。各地采用原创建筑构件，部分街屋和遗迹会重复。本页照片摄于 0.6.2 的独立测试世界，已开启「石灰与亚麻」。详见 <a href="README.md">工程说明</a>。</footer></html>

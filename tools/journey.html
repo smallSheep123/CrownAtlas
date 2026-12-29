@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>山河行记　山城与驿道</title>
+<style>
+:root{color-scheme:dark;--page:#101d1b;--panel:#192a26;--cream:#f5e8c6;--moss:#b2c3b6;--gold:#e4bc7a;--wire:#425744;--rule:#7e7554}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:20px}
+body{background:radial-gradient(ellipse at 76% -10%,#294338 0,transparent 42%),var(--page);color:var(--cream);margin:0;font:16px/1.68 "Microsoft Yahei",system-ui,sans-serif}
+a{color:var(--gold);text-decoration:none}a:hover{text-decoration:underline}main,nav,footer{margin:auto;width:min(1460px,93%)}
+nav,.row,.heads{display:flex;align-items:center;gap:10px 24px;flex-wrap:wrap}nav{padding:17px 0;border-bottom:1px solid var(--rule);font-size:15px}
+.brand{display:flex;gap:12px;align-items:center;color:var(--cream);margin-right:auto;font:700 21px SimSun,serif;letter-spacing:.11em}
+.brand svg{width:38px;height:40px}h1,h2,h3,p{margin:0}h1,h2,h3{font-family:"Songti SC",SimSun,serif;letter-spacing:.06em;line-height:1.32}
+h1{font-size:clamp(32px,4.4vw,68px)}h2{font-size:clamp(27px,3.2vw,45px)}h3{font-size:27px}
+.heads{align-items:flex-end;justify-content:space-between;margin:36px 0 21px}.heads p{color:var(--moss);max-width:650px;padding-bottom:5px}
+.kicker{font:14px/1.7 Georgia,serif;color:var(--gold);letter-spacing:.17em;display:block;margin-bottom:6px}small{color:var(--moss);font-size:14px}
+button,select{color:var(--cream);font:inherit;cursor:pointer;padding:7px 14px;background:#142320;border:1px solid #526556;border-radius:2px}
+button:hover,select:hover{border-color:#d5b376}button[aria-pressed=true]{background:#eed29a;border-color:#edcf91;color:#233129}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #ffe1a6;outline-offset:3px}
+.dual{display:grid;grid-template-columns:1fr minmax(300px,25%);align-items:start;border-top:1px solid var(--rule);background:var(--panel)}
+.stage{position:relative;overflow:hidden;aspect-ratio:16/9;isolation:isolate;background:#081310;--at:41%;user-select:none}
+img{display:block;width:100%;height:auto}.stage>img{height:100%;position:absolute;inset:0;object-fit:contain}
+#before{clip-path:inset(0 calc(100% - var(--at)) 0 0)}#slider{position:absolute;inset:0;margin:0;height:100%;width:100%;opacity:0;cursor:ew-resize;z-index:5;touch-action:pan-y}
+#bar{position:absolute;inset:0 auto 0 var(--at);width:2px;background:#fff0c8;box-shadow:0 0 4px #161510;pointer-events:none}
+#bar::before{content:'‹ ›';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;width:42px;height:42px;line-height:37px;border:2px solid #fff1c9;background:#17312c;border-radius:50%;font:700 25px/36px Georgia,serif}
+#slider:focus-visible~#bar::before{box-shadow:0 0 0 5px #d8b867}.badge{position:absolute;top:15px;padding:4px 13px;background:#101c19eb;border-bottom:1px solid var(--gold);font-size:14px}
+#left{left:14px}#right{right:14px}
+.side{padding:20px;display:flex;flex-direction:column;gap:17px}.side .row{gap:5px}.side .row button{flex-grow:1;font-size:15px}
+#sets{display:grid;grid-template-columns:1fr 1fr;gap:6px}#sets button{font-size:15px;padding:7px 5px}
+#desc{color:#d3dfcf;font-size:15px}.rail{display:flex;flex-wrap:wrap;gap:8px 20px;color:var(--moss);border-bottom:1px solid var(--rule);padding:12px 0}
+.rail span{margin-right:auto}.art{margin-top:15px;color:var(--moss)}#field{margin-top:76px}
+#explore{display:grid;grid-template-columns:minmax(345px,40%) 1fr;gap:clamp(20px,2.3vw,39px);align-items:start;margin-top:20px}
+#chart{position:relative;background:#263733;border:1px solid var(--rule);aspect-ratio:1;isolation:isolate}
+#chart img{pointer-events:none}#chart .compass,#chart .scale{pointer-events:none;position:absolute;background:#14231fcf;font:14px Georgia,serif;padding:6px 10px}
+.compass{left:2%;top:2%;text-align:center}.scale{bottom:3%;right:3%;width:14.04%;border-bottom:3px solid var(--cream);text-align:center}
+#chart button{position:absolute;transform:translate(-50%,-50%);border-radius:50%;width:clamp(25px,2.25vw,34px);padding:0;aspect-ratio:1;border:2px solid #f0d79f;box-shadow:0 1px 6px #0008;color:#ffebc3;font:bold 16px/1 Georgia,serif}
+#chart button[data-area="墓穴"]{background:#614645}#chart button[data-area="废墟"]{background:#43445a}
+#chart button[aria-pressed=true]{background:#ffdf92;color:#241600;outline:3px solid #af5337;z-index:2}
+#chart .spawn{position:absolute;top:50%;left:50%;color:#ffe4a9;font-size:13px;background:#101b18de;pointer-events:none;padding:2px 6px}
+#stops{margin:13px 0;gap:6px}#stops button{font-size:14px;padding:4px 9px;display:flex;gap:7px;align-items:center}
+#stops i{font:15px Georgia,serif;color:var(--gold)}#stops button[aria-pressed=true] i{color:inherit}
+#fieldPhoto{aspect-ratio:16/9;background:#0c1815}#spot{display:block;position:relative;cursor:zoom-in;border-bottom:2px solid var(--rule)}
+#shotlabel{position:absolute;bottom:0;left:0;font-size:14px;padding:5px 12px;background:#14221ede}
+#angles{gap:5px;margin-top:11px}#angles button{padding:4px 13px;font-size:15px}.place{margin:19px 0 9px;gap:10px;justify-content:space-between}
+#notes{line-height:1.9;color:#d6dfd5;font-size:17px}.coordinates{border-top:1px solid var(--wire);margin:16px 0;display:grid;grid-template-columns:auto 1fr;gap:7px 23px;padding:13px 0}
+dt{color:var(--moss)}dd{margin:0;color:var(--gold);font-variant-numeric:tabular-nums}.navjump{display:flex;gap:5px}
+#cue{color:#a9c6b8}footer{padding:22px 0 44px;border-top:1px solid var(--rule);font-size:14px;color:var(--moss);margin-top:35px}
+@media(max-width:1030px){.dual{display:block}.side{padding:14px;gap:10px}#sets{display:flex;flex-wrap:wrap}#sets button{flex:1 0 104px}.heads{gap:10px}.side .row button{flex:0 0 auto}#chart button{font-size:14px}}
+@media(max-width:785px){#explore{grid-template-columns:1fr}.brand{width:100%}nav{gap:7px 16px}.badge{font-size:12px;top:7px;padding:3px 7px}#bar::before{width:34px;height:34px;line-height:29px}.heads{margin:22px 0 14px}.side{padding:14px 9px}.side h3{font-size:22px}#field{margin-top:42px}#chart{max-width:480px;margin:auto}#chart button{width:26px}#chart .scale{font-size:12px;padding:4px 0}.art{font-size:14px}#explore #log{display:contents}#stops{order:2}#maparea{display:contents}#chart{order:3}#maparea small{order:4}#entry{order:1}}
+#shops{margin-top:68px}#shopGuide{display:grid;grid-template-columns:minmax(300px,31%) minmax(0,1fr);gap:28px;align-items:start}
+#marks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#marks button{display:flex;flex-direction:column;gap:6px;align-items:center;padding:9px 2px 6px;font-size:14px;line-height:1.55;min-height:88px;overflow-wrap:anywhere}
+#marks img{width:clamp(40px,4.64vw,72px);image-rendering:pixelated}
+#shopLook{display:block;cursor:zoom-in}#shopPhoto{aspect-ratio:16/9}#address{font-variant-numeric:tabular-nums}
+@media(max-width:820px){#shopGuide{grid-template-columns:1fr;gap:14px}#marks{grid-template-columns:repeat(4,minmax(0,1fr))}#marks button{font-size:13px;min-height:64px}#shops{margin-top:35px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<nav aria-label="旅行手册">
+<a class="brand" href="index.html"><svg viewBox="0 0 38 43" fill="none" stroke="#e7c485" stroke-width="1.65" aria-hidden="true"><path d="M3 4H35V22Q35 33 19 41Q3 33 3 22Z"/><path d="M7 26L14 17L18 22L25 12L31 25M14 34C12 27 24 31 22 23M8 9H15M11.5 6V13"/></svg>山河行记</a>
+<a href="#looks">山城今昔</a><a href="#field">沿途十三站</a><a href="#shops">认招牌</a><a href="cities.html">二十四城实景</a><a href="directory.html">街巷簿</a><a href="index.html">旅行手册</a>
+</nav>
+<main>
+<section id="looks">
+<div class="heads"><div><small class="kicker">CROWN ATLAS 　/　 FIELD NOTES 06</small><h1>山城与驿道</h1></div><p>拖动竖线，看同一处山坡的变化。「山城今昔」从旧城看起，「山口与峡谷」从路面看进山的路。选「材质包」可以单看同一地点的材质变化。</p></div>
+<div class="dual"><div>
+<div class="stage" id="stage"><img id="after" alt=""><img id="before" alt=""><span class="badge" id="left"></span><span class="badge" id="right"></span><input aria-label="左侧画面占比" id="slider" type="range" min="0" max="100" value="41"><div id="bar"></div></div>
+</div>
+<div class="side">
+<div class="row" id="modes" role="group" aria-label="对照组"></div>
+<h3 id="title"></h3><p id="desc"></p>
+<div id="sets" role="group" aria-label="对照地点"></div>
+<small>竖线可以用方向键移动。点图下链接可分别看全尺寸照片。</small>
+</div></div>
+<div class="rail"><span id="info"></span><a id="older" target="_blank" rel="noopener">左图全尺寸</a><a id="newer" target="_blank" rel="noopener">右图全尺寸</a></div>
+<p class="art">在游戏的「选项 → 资源包」里启用「山河行记 · 石灰与亚麻」。资源包随模组安装，会影响其他世界中的同类方块。屋瓦和斜路的形状由模组生成，关闭资源包后仍保留。</p>
+</section>
+<section id="field">
+<div class="heads"><div><small class="kicker">THE FIRST MILES 　/　 01 — 13</small><h2>青禾村周围的十三站</h2></div><p>在图上选一处，先顺大路找到岔口，再从岔口走进小径。坐标按 X、Z 排列，向北走时 Z 减小。</p></div>
+<div id="explore">
+<div id="maparea"><div id="chart"><img src="nearby.png" alt="青禾村周围的实际道路和地形" width="1780" height="1780"><span class="compass">N<br>↑</span><span class="scale">500 m</span><span class="spawn">青禾村</span></div>
+<div id="stops" class="row" role="group" aria-label="地点"></div>
+<small>方形是聚落。圆点对应下方的序号。此图只收录出生地一带的样点，全部地点可在<a href="directory.html">街巷簿</a>里按距离查找。</small>
+</div>
+<article id="entry"><a id="spot" target="_blank" rel="noopener"><img id="fieldPhoto" alt="" width="1600" height="900"><span id="shotlabel"></span></a>
+<div class="row" id="angles" role="group" aria-label="取景位置"></div>
+<div class="row place"><h3 id="place"></h3><div class="navjump"><button id="prev">上一站</button><button id="next">下一站</button></div></div>
+<p id="notes"></p><dl class="coordinates">
+<dt>大路岔口</dt><dd id="cross"></dd><dt>进门前</dt><dd id="door"></dd>
+<dt>路旁标志</dt><dd id="cue"></dd></dl>
+</article></div></section>
+<section id="shops">
+<div class="heads"><div><small class="kicker">SHOP SIGNS　 /　 01 — 12</small><h2>沿街认招牌</h2></div><p>认准门前横梁下的木牌。选一个图案，看它挂在哪户人家的檐下。下方给出这家店门口的坐标。</p></div>
+<div id="shopGuide"><div id="marks"></div><div><a id="shopLook" target="_blank" rel="noopener"><img id="shopPhoto" alt=""></a>
+<div class="rail"><span id="shopName"></span><span id="address"></span><a href="directory.html">查找更多店铺</a></div></div></div>
+</section>
+</main>
+<footer>山河行记 0.6.2　　所有照片均来自 Minecraft Java 1.20.1 的独立测试存档。外景的远近和雾气会随区块加载略有不同。<a href="index.html">返回旅行手册</a></footer>
+<script>
+const sites=@PLACES@;
+const notes={
+ crypt:"进层叠石拱门顺直阶下到底，正对石棺与金日浮雕。两侧短廊通向骨龛和白石台，再绕到阶梯后方，整墙书架前排着三张木案。",
+ cairn:"从草冢石门往下，遇影壁左转再折进长厅。天光由拱顶破口落在地面石环上，正对金纹圆盘。去另一头上阶爬木梯，就能从门旁石坑出来。",
+ flood:"从深青船棚顺暗阶下到木埠，右手水里泊着木舟。踩栈道绕过水面看灯墙下的石棺台，再沿左手木道走到头，上阶便从绿铜顶船屋出来。",
+ well:"穿砂岩门框到露天井口，井后立着高低双碑。沿两侧明阶经三层挂灯拱廊折下井底，绕过带灯柱的方池走进后方暗殿，蓝灯间便是石棺台。",
+ post:"门外左有敞棚，右手菱形彩幌下排着水槽与草垛。穿挑廊进门，堂内有烟熏炉和长柜台，迎门顺中梯直上二楼，回廊通向四间客房与前廊。",
+ chapel:"左手钟楼吊着铜钟，拱门上嵌彩玻圆窗。进堂顺长毯穿过木椅，讲台后立着烛台与石祭台。出门右转进木亭看酿造台，亭后连着石栏药畦。",
+ sawmill:"左手木吊臂压着石块，铁链悬着原木。进高脊透风敞厅，穿过锯木长架与吊木走到后窗砂轮前，再绕去右手低檐棚下，看晾架上成排的木料。",
+ fort:"穿断墙进院，左手半塌木营房里留着上下木铺。上右手石阶登木台可看铜扣床弩，再钻进左后方破口石塔，顺内壁长梯能爬到吊灯塔顶。",
+ abbey:"进无顶石殿，左后残塔吊着铜钟，正前高墙留着残缺彩窗与石台。从右手断拱缺口拐出去，顺苔石阶下到拱顶地窖，吊灯下摆着铁釜和书架。",
+ arcade:"双层石拱水渠右段塌了一跨。顺左手折返木梯登上渠顶砖槽，过垂链木绞架，踩木板跨过断口，就能钻进尽头的无顶石塔从窄窗远望。",
+ ruins:"踏上覆苔的石铺方院，一侧还立着三跨高拱廊，另一侧多塌成矮墩。顺院心直走到尽头裂石台与蓝灯前，抬头能看残墙上的铁栅尖拱窗。",
+ camp:"过长旗与白篷车进营，两侧支着条纹帐篷。绕过场心石圈篝火与原木凳，走到后方挂吊灯的木架下，长案摆着盆花糕点，案后是烟熏炉。",
+ toll:"进院正对横梁嵌金块的木门架，一侧停着白篷车与草垛。拐进另一侧石基白墙关舍，绕过柜台与制图台，顺内墙木梯爬上阁楼可见一排书架。"
+};
+const $=id=>document.getElementById(id);
+const file=s=>'photos/'+s+'.jpg';
+const coord=xy=>'X '+xy[0]+'　Z '+xy[1];
+const groups=[
+ ['山城今昔',[
+ ['cut115','麦束城桥头','顺着桥面往城门看。两侧的红砂坡向河岸收拢，露出深浅不一的岩层，左岸有几条浅沟。'],
+ ['ridge104','白尖塔山口','看右下角的城墙和坡底交接处。过去山坡沿着城墙拐了个直角，现在岩面一直延伸到杉树林里。'],
+ ['roof_fir','银杉誓堂','看长阶左侧的草坡和背后的城墙。原来又长又齐的草阶从前院绕到墙下，现在石径从杉树中间穿过。'],
+ ['roof_maple','枫原水榭','池边是大片缓坡，积雪之间夹着草地和裸岩。花树的位置跟着地形高低变化。'],
+ ['cliff119','霜隘林桥','从左边的烽台往镇子里走。过去路堤把山沟拦腰截断，桥下如今留着沟底的杉树。'],
+ ['walls_red','赤脊南门','沿着林间的官道看，门楼挪到了路口，门洞上方嵌着一只钟盘。'],
+ ['crest_fir','银杉屋脊','站在誓堂外望向街市，沿主街找通往城外的门。主街旁的屋面接成一片，铜绿的尖塔从屋脊间探出来。'],
+ ['crest_maple','枫原池畔','庭院在右，民居在左。沿池边的花树向远处看，石路从屋檐下穿过，雪地上留着树丛和裸岩。'],
+ ['ward_red','赤脊街区','原来两栋房之间的草坪铺成了里巷，街面多出连排铺面和后院。左边的城门可以直接认出钟盘。'],
+ ['ward_grain','双桅街区','左侧的双仓正门和右侧的巡夜小门用了不同的门楼。近处的麦秸顶沿街巷分成几排。'],
+ ['ward_bay','岬堡街区','看同一段城墙里新旧两道门的高低，以及平屋顶、院墙和红瓦在街角的衔接。'],
+ ['street_red','赤脊商街','在人眼高度看坡道。路面从一道道石坎换成了斜铺的石砖，路边保留花坛和门前台阶。']
+ ]],
+ ['材质包',[
+ ['eave_red','赤岭屋瓦','陶瓦和砖墙分开绘制。斜屋面仍由方块拼合，瓦片的纹理沿斜面铺下去。'],
+ ['ward_fir','银杉铜顶','留意铜绿和浅色墙面的明暗。换材质时屋顶的坡度、塔楼和街道位置保持不变。'],
+ ['row_bay','碧湾窗棂','近处的菱格窗、白石柱和远处的橙瓦可以放在一起比较。'],
+ ['row_iron','暮砧石墙','遮棚下面的石砌墙和木柜台最容易看清纹理。'],
+ ['row_maple','枫原铺面','从檐下看出去，比较暗处的木柱与日光下的梁枋。'],
+ ['street_red','赤岭铺石','看脚边的灰石、路缘红砖和花坛后面的墙面。'],
+ ['taproom','青禾酒馆','木纹和灯罩在屋内更明显，尤其是靠近柜台的地方。'],
+ ['sanctum','墓室灯火','比较墓室中石砖的接缝、金属饰边和提灯的亮度。']
+ ]],
+ ['野外',[
+ ['stop_222','红砂谷墓室','沿着两座青瓦小屋往山上看。岩壁后退，墓室旁留出了一段缓坡，旧路依然通向两处石门。'],
+ ['stop_51','断渠越岭','把竖线移到断渠尽头，对照残墙两侧的坡脚，留意山上裸露的岩石。'],
+ ['stop_37','林中修院','沿着残塔和拱窗向外看。密林一直延伸到山腰，修院的地基和门前小路留在原处。'],
+ ['stop_10','山口边塞','站在山坡上，顺着破损的墙顶看向远处。废塔后面的石坡比旧版舒展了许多。'],
+ ['stop_17','药园礼拜堂','把竖线拖过尖塔后面的山壁，再沿树林的边缘看到药圃。'],
+ ['trestle_1199','河誓烽台','从双灯下往前看。门前的长廊、吊架和堆货的地方，给巡守和运货的人留出两条路。'],
+ ['trestle_1218','琥砂烽台','沿栈道往西，留意左手的铜顶望楼。门洞一层层收进墙里，入口侧面有遮住水缸的棚子。'],
+ ['sand_ledge','烽台侧景','从桥侧看官道和支路怎样衔接。一边是通往山外的长桥，另一边的栈道只有四十多格。']
+ ]],
+ ['山口与峡谷',[
+ ['scree_2','赤脊北门外','从官道上仰望北门。沿墙根往右看，在旧岩壁上能数出一道道石阶。'],
+ ['rock_2','赤脊山口','换到山口上空，沿路向城里看。右坡的石纹在旧版一直排到山脚。'],
+ ['path_2','北门官道','站在路心，面向城门。两边的山脚都贴近路面，车马仍能从中间通过。'],
+ ['shelf_2','墙边的岩架','再往前走几步，看对面的岩架。留意杉树下方的坡折和岩石的接缝。'],
+ ['path_153','焰角西门','从石板路上望向门洞。看路缘花草和坡顶之间，哪些地方积得住雪。'],
+ ['rock_153','焰角雪坡','从上方看焰角城西面。道路穿过两山之间，门楼下的铺石是两张照片共同的参照。'],
+ ['rock_104','白尖塔林道','从山上俯瞰杉林，顺着树冠的轮廓向右看裸露的岩坡。'],
+ ['rock_164','赭石红谷','从西面看赭石城，比较红砂坡上的浅沟和右上方灰岩的边缘。'],
+ ['north_144','星盘北墙','这段城墙下没有路。留意积雪、灰岩和下方的红砂交接的地方。'],
+ ['range_39','双桅山脊','顺着坡上几棵杉树看，两侧的积雪中露出灰色岩层。'],
+ ['bridge_115','麦束桥脚','顺着桥面向城门看，桥墩从水中升起，两边是红砂岩岸。'],
+ ['viaduct_426','峡谷大桥','从谷底向上看。比较桥拱的跨度，看看桥下还能望见多远。']
+ ]]
+];
+let mode=0,pick=0,station=0,angle=0;
+function button(parent,label,active,fn){
+ const b=document.createElement('button');
+ b.type='button';b.textContent=label;b.onclick=fn;b.setAttribute('aria-pressed',String(active));parent.append(b);return b;
+}
+function setMode(m,n){
+ mode=m;pick=n;
+ const choices=groups[m][1],[key,title,desc]=choices[n];
+ $('sets').replaceChildren();$('modes').replaceChildren();
+ for(const [i,[label]] of groups.entries())button($('modes'),label,i===m,()=>setMode(i,0));
+ for(const [i,[,label]] of choices.entries())button($('sets'),label,n===i,()=>setMode(mode,i));
+ const from=file(['previous_','plain_','earlier_','prior_'][m]+key),to=file((m===1?'flax_':'')+key);
+ $('before').src=from;$('after').src=to;
+ $('older').href=from;$('newer').href=to;
+ $('title').textContent=title;$('desc').textContent=desc;
+ $('left').textContent=['0.5.0','原版材质','0.6.0','0.6.1'][m];$('right').textContent=m===1?'石灰与亚麻':'0.6.2';
+ $('before').alt=title+'，'+$('left').textContent;$('after').alt=title+'，'+$('right').textContent;
+ $('info').textContent=['两版实景包含地形、建筑和材质的共同变化。','同一地形与机位，只有资源包开关不同。','两个版本都已启用「石灰与亚麻」。野外照片从相同方向拍摄。','两版使用相同的机位、时刻、视距和「石灰与亚麻」材质。'][m];
+}
+$('slider').oninput=()=>{$('stage').style.setProperty('--at',$('slider').value+'%')};
+const extras={
+ crypt:[['石门','crypt'],['主墓室','sanctum'],['岔口','blue_lantern']],
+ cairn:[['门廊','cairn_gate'],['地下甬道','cairn_vault'],['祭台','cairn_stone']],
+ flood:[['入口','flood_gate'],['水下层','flood_dock'],['木舟','flood_skiff'],['石棺','flood_bier']],
+ well:[['拱门','well_arch'],['石阶','well_flight'],['俯看天井','well_down'],['井底','well_pool'],['石棺','well_vault']],
+ post:[['门前','walk_post'],['长桌','post_table'],['柜台','post_counter']],chapel:[['门前','walk_chapel'],['彩窗','walk_chapel-end']],
+ sawmill:[['棚前','walk_sawmill'],['木工间','walk_sawmill-end']],
+ fort:[['堡内','fort_view']],abbey:[['花窗','abbey_window'],['地窖','abbey_cellar']],
+ arcade:[['渠上','arcade_walk']],toll:[['验货架','cross_toll']]
+};
+const alt={camp:'camp',toll:'toll',ruins:'ruin'};
+function select(i,a=0){
+ station=(i+sites.length)%sites.length;angle=a;
+ const p=sites[station];
+ const images=[['全景',alt[p.id]||'stop_'+p.n],...(extras[p.id]||[])];
+ if(!alt[p.id])images.push(['远地同类','stop_'+p.far]);
+ const [label,name]=images[angle],src=file(name);
+ $('fieldPhoto').src=src;$('fieldPhoto').alt=p.label+'，'+label;$('spot').href=src;
+ $('shotlabel').textContent=name==='stop_'+p.far?'另一处入口　'+coord(p.remote):label;
+ $('place').textContent=String(station+1).padStart(2,'0')+'　'+p.label;
+ $('notes').textContent=notes[p.id];
+ $('cross').textContent=coord(p.foot);
+ $('door').textContent=coord(p.door)+'　面朝'+p.face;
+ $('cue').textContent=(p.hint||'这处岔口未设灯架，留意土路')+'　全图有 '+p.total+' 处'+p.label;
+ $('angles').replaceChildren();
+ images.forEach(([title],n)=>button($('angles'),title,n===angle,()=>select(station,n)));
+ for(const b of pins)b.setAttribute('aria-pressed',String(+b.dataset.index===station));
+}
+const pins=[];
+for(const [i,p] of sites.entries()){
+ const b=button($('chart'),i+1,false,()=>select(i));
+ b.title=p.label;b.setAttribute('aria-label',p.label);b.dataset.area=p.group;
+ b.style.left=(p.xy[0]+1780)/35.6+'%';b.style.top=(p.xy[1]+1780)/35.6+'%';
+ const name=button($('stops'),'',false,()=>select(i));name.innerHTML='<i>'+String(i+1).padStart(2,'0')+'</i>'+p.label;
+ for(const n of [b,name]){n.dataset.index=String(i);pins.push(n)}
+}
+$('prev').onclick=()=>select(station-1);$('next').onclick=()=>select(station+1);
+const shops=@SIGNS@;
+function shop(i){
+ const a=shops[i],src=file('sign_'+a.key);
+ $('shopPhoto').src=src;$('shopPhoto').alt=a.city+'的'+a.label;
+ $('shopLook').href=src;$('shopName').textContent=a.city+'　'+a.label;
+ $('address').textContent=coord(a.door);
+ Array.from($('marks').children).forEach((node,n)=>node.setAttribute('aria-pressed',String(n===i)));
+}
+shops.forEach((a,i)=>{
+ const b=button($('marks'),'',i===0,()=>shop(i));
+ const img=document.createElement('img');img.src=a.icon;img.alt='';
+ const caption=document.createElement('span');caption.textContent=a.label;
+ b.append(img);b.append(caption);
+});
+shop(0);
+function comparison(hash){
+ const kind=({pack:1,wild:2,rock:3})[/^#(pack|wild|rock)(-|$)/.exec(hash)?.[1]]||0;
+ const key=hash.slice(kind?6:1);
+ setMode(kind,Math.max(0,groups[kind][1].findIndex(v=>v[0]===key)));
+}
+comparison(typeof location!=='undefined'?location.hash:'');
+if(typeof window!=='undefined')window.addEventListener('hashchange',()=>{
+ const h=location.hash;
+ if(/^#(wild|pack|rock)(-|$)/.test(h)||groups[0][1].some(v=>'#'+v[0]===h)){
+  comparison(h);
+  $('looks').scrollIntoView();
+ }
+});
+$('slider').oninput();select(3);
+</script></body></html>

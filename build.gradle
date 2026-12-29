@@ -1,0 +1,134 @@
+plugins {
+    id 'net.minecraftforge.gradle' version '[6.0.24,6.2)'
+}
+version = '0.6.2'
+group = 'cn.crownatlas'
+base { archivesName = 'crownatlas' }
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+def survey = project.hasProperty('smokeWorld')
+def profile = project.findProperty('surveyId') ?: 'a'
+if (!(profile ==~ /[a-zA-Z0-9]+/)) throw new GradleException('Invalid profile')
+// A userdev client keeps loading classes while the player travels. A second
+// compile must never remove a first client's worldgen classes mid-flight.
+if (survey) layout.buildDirectory.set(layout.projectDirectory.dir(".localbuild/qa-bin-${profile}"))
+minecraft {
+    mappings channel: 'official', version: '1.20.1'
+    runs {
+        client {
+            workingDirectory project.file(survey ? ".localbuild/atlas-qa-${profile}" : 'run')
+            property 'forge.logging.console.level','info'
+            mods { crownatlas { source sourceSets.main } }
+            if(survey) {
+                // Applies only to the isolated survey client. Leave room for
+                // the desktop, Gradle and the integrated server's native data.
+                jvmArgs '-Xmx4G','-XX:ActiveProcessorCount=6'
+                args '--width','1600','--height','900'
+                property 'atlas.smoke','true'
+                ['views','seed','distance','weave'].each { k ->
+                    if (System.getProperty('atlas.'+k)) property 'atlas.'+k,System.getProperty('atlas.'+k)
+                }
+            }
+        }
+    }
+}
+dependencies { minecraft 'net.minecraftforge:forge:1.20.1-47.4.10' }
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+// The same measured road profiles serve every stone, timber and earth finish.
+// Generate only the tiny model bindings here. No Node runtime, texture synthesis
+// or custom OBJ loader is needed when building or starting the distributed jar.
+def pavingTable = file("tools/atelier/StreetBindings.json")
+def cliffTable = file("tools/atelier/CliffMeshes.json")
+tasks.named('processResources') {
+    inputs.file(pavingTable)
+    inputs.file(cliffTable)
+    exclude 'assets/crownatlas/models/block/street/*.json'
+    doLast {
+        def data = new groovy.json.JsonSlurper().parse(pavingTable, "UTF-8")
+        def models = new File(destinationDir, 'assets/crownatlas/models/block/street')
+        data.bindings.each { material, texture ->
+            if (!(material ==~ /[a-z0-9_]+/) || !(texture ==~ /minecraft:block\/[a-z0-9_]+/))
+                throw new GradleException("Invalid road finish: $material")
+            for (int k=1; k<=data.cuts; k++) {
+                if (!new File(models, k + '.obj').isFile()) throw new GradleException("Missing street cut $k")
+                def json = [loader:'forge:obj', model:'crownatlas:models/block/street/' + k + '.obj',
+                    automatic_culling:true, shade_quads:k<=158, flip_v:false, emissive_ambient:false,
+                    textures:[stone:texture, particle:texture]]
+                new File(models, material + '_' + k + '.json').setText(groovy.json.JsonOutput.toJson(json)+'\n','UTF-8')
+            }
+        }
+        def cuts = new groovy.json.JsonSlurper().parse(cliffTable, 'UTF-8')
+        def cliff = new File(destinationDir, 'assets/crownatlas/models/block/cliff')
+        def states = new File(destinationDir, 'assets/crownatlas/blockstates')
+        cliff.mkdirs()
+        new File(cliff, 'rock.mtl').setText(cuts.material,'UTF-8')
+        cuts.meshes.eachWithIndex { obj,k -> new File(cliff, k + '.obj').setText(obj,'UTF-8') }
+        cuts.bindings.each { material,texture ->
+            if (!(material ==~ /[a-z0-9_]+/) || !(texture ==~ /minecraft:block\/[a-z0-9_]+/))
+                throw new GradleException("Invalid cliff finish: $material")
+            cuts.meshes.eachWithIndex { obj,k ->
+                def json = [loader:'forge:obj', model:'crownatlas:models/block/cliff/' + k + '.obj',
+                    automatic_culling:true, shade_quads:false, flip_v:false, emissive_ambient:false,
+                    textures:[stone:texture, particle:texture]]
+                new File(cliff, material+'_'+k+'.json').setText(groovy.json.JsonOutput.toJson(json)+'\n','UTF-8')
+            }
+            def map = [:]
+            cuts.variants.eachWithIndex { id,k ->
+                map['facet='+k] = [model:'crownatlas:block/cliff/'+material+'_'+id.intdiv(4),y:(id%4)*90]
+            }
+            new File(states,'cliff_'+material+'.json').setText(groovy.json.JsonOutput.toJson([variants:map])+'\n','UTF-8')
+        }
+    }
+}
+// No Minecraft bootstrap or test classes in the distributed map.
+sourceSets {
+    surveyTools {
+        java.srcDir 'tools'
+        java.include 'Survey.java','Chart.java','Directory.java','CityPlates.java','SeatViews.java','DistrictViews.java','FieldViews.java','SignViews.java','StallViews.java','Wayfinder.java','AlbumFiles.java','BakeBanks.java','BakeInfill.java','LaneViews.java'
+        compileClasspath = sourceSets.main.output
+        runtimeClasspath = output + compileClasspath
+    }
+}
+tasks.register('surveyMap',JavaExec) {
+    dependsOn 'surveyToolsClasses'
+    // CityPlanting reuses the live street fixtures when checking the infill mask.
+    // Their MC type signatures must be resolvable by the verifier. No game bootstrap.
+    classpath = sourceSets.surveyTools.runtimeClasspath + sourceSets.main.compileClasspath
+    mainClass = 'cn.crownatlas.Survey'
+    maxHeapSize = '1g'
+}
+tasks.register('chartMap',JavaExec) {
+    dependsOn 'surveyToolsClasses'
+    classpath = sourceSets.surveyTools.runtimeClasspath
+    mainClass = 'cn.crownatlas.Chart'
+    args project.file("release/${project.version}").absolutePath
+    maxHeapSize = '1g'
+}
+tasks.named('check') { dependsOn 'surveyMap' }
+jar {
+    // SpurSurvey supplies the actual junction signs. Survey is in a
+    // separate source set and cannot be included in the distribution.
+    exclude 'cn/crownatlas/AtlasSmoke*', 'cn/crownatlas/Survey.class'
+    finalizedBy 'reobfJar'
+}
+tasks.register('printCompilePath') {
+    doLast {
+        def dest = project.file('.localbuild/classpath.txt')
+        dest.parentFile.mkdirs()
+        dest.setText(sourceSets.main.compileClasspath.asPath, 'UTF-8')
+    }
+}
+if (survey) {
+    if (gradle.startParameter.taskNames != ['runClient']) throw new GradleException("Use smokeWorld only with runClient, received ${gradle.startParameter.taskNames}")
+    sourceSets.main.java.srcDir('tools/smoke')
+    if (project.hasProperty('existingAssets')) {
+        def assets = project.file(project.property('existingAssets')).absolutePath
+        tasks.withType(JavaExec).configureEach {
+            if (name == 'runClient') doFirst { task ->
+                def cfg = task.getRunConfig().get()
+                def a = cfg.getArgs()
+                def i = a.indexOf('--assetsDir')
+                if (i >= 0) a.set(i+1, assets)
+            }
+        }
+    }
+}

@@ -1,0 +1,11 @@
+# A paved western spur, a fourteen-step descent and a close view of the bier.
+# Surface cameras follow the approach from each original road.
+crypt -697.5 96 487.5 90 8 1800 F1 105 105
+sanctum -718.5 82 487.5 90 -12 1800 F1 0 70
+camp -86 107 294 117 26 11200 F1 0 90
+ruin 449 94 786 147 22 1650 F1 0 90
+toll 1109.5 96 54.5 0 8 1800 F1 0 88
+# The southern outlet and passage under the bridge. Last view faces the northern sea.
+outlet 5314 149 10212 -28 23 1700 F1 0 130
+boat_south 5388.5 64 10333.5 0 0 1540 F1 185 90
+estuary 5780 153 -15405 -149 23 1800 F1 0 115

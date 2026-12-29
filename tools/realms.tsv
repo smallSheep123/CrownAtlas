@@ -1,0 +1,6 @@
+# Street, inn and workshop checks. Royal routes and aerial views are in seats.tsv.
+taproom -12.5 82.125 19.5 90 6 1800 F1 0 75
+gate -40.5 ground -1339.5 180 -25 1350 F1 233 91
+library -84.5 172.125 -1581.5 180 12 2200 F1 0 66
+armoury -26.5 161.125 -1524.5 -90 9 2200 F1 0 45
+trades -40.5 ground -1556.5 83 -10 1580 F1 0 58

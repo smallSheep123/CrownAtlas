@@ -1,0 +1,17 @@
+# Dawn climb, three independent tracks over the sandstone return of the
+# sundial stable. Begin on v=17 and walk towards the court, not the lanterns.
+ramp_144a 14214.5 ground 3589.5 0 8 2610 F1 25 54
+ramp_144b 14211.5 ground 3589.5 0 8 2610 F1 25 54
+ramp_144c 14208.5 ground 3589.5 0 8 2610 F1 25 54
+# Across the analogous cuts in the smithy and granary approaches.
+ramp_39a -12227.5 ground 11541.5 180 8 1640 F1 25 48
+ramp_39b -12226.5 ground 11541.5 180 8 1640 F1 25 48
+ramp_39c -12219.5 ground 11541.5 180 8 1640 F1 25 48
+ramp_39d -12367.5 ground 11538.5 90 8 1690 F1 25 48
+ramp_39e -12367.5 ground 11537.5 90 8 1690 F1 25 48
+# Site 144, sun dial stable. Outside at (17,12), facing the exposed yard corner (13,8), outer -3.50.
+backstep_144 14199.5 ground 3594.5 -41.19 -12 9620 F1 0 78
+# Site 144, bronze instrument foundry. From the open court (-9,5) to (-13,9), outer +3.25.
+backcast_144 14221.5 ground 3508.5 -41.63 -3 9700 F1 0 70
+# Site 129, courier stable. From (10,6) to (13,9) beside the sheltered horse bays, outer +3.25.
+backstep_129 12867.5 ground -5769.5 -139.40 -3 8330 F1 0 75

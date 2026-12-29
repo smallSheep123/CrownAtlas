@@ -1,0 +1,20 @@
+# The eye-height routes run toward an open city gate. Keep these poses stable.
+path_2 -80.5 ground -1822.5 0 -5 2240 F1 79 81
+scree_2 -80.5 ground -1793.5 58 -24 2240 F1 0 70
+shelf_2 -80.5 ground -1780.5 -64 -26 8440 F1 0 70
+path_39 -12048.5 ground 11576.5 90 -2 1550 F1 79 70
+path_53 -6563.5 ground -8403.5 90 -3 1550 F1 79 70
+path_104 3303.5 ground -6852.5 -90 -4 9500 F1 79 78
+path_115 7548.5 ground 9023.5 180 -8 2240 F1 76 75
+path_153 16969.5 ground 1917.5 -90 -8 9500 F1 79 78
+scree_153 16989.5 ground 1917.5 -45 -21 9500 F1 0 73
+path_164 8769.5 ground 2305.5 -90 -8 9500 F1 75 75
+# The northern side of the high desert capital is closed to traffic.
+north_144 14205.5 254.125 3327.5 -33 31 1660 F1 0 98
+rock_2 -53.5 296.125 -1871.5 32 40 2240 F1 0 88
+rock_104 3256.5 267.125 -6793.5 -124 42 9500 F1 0 88
+rock_153 16923.5 354.125 1843.5 -49 44 9500 F1 0 88
+rock_164 8686.5 236.125 2231.5 -47 44 9500 F1 0 88
+viaduct_426 -2655.5 146.125 6568.5 -16 10 2220 F1 0 88
+bridge_115 7592.5 146.125 9065.5 135 37 1780 F1 0 85
+range_39 -12031.5 258.125 11431.5 43 50 2060 F1 0 88

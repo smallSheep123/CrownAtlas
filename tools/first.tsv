@@ -1,0 +1,11 @@
+# name x y z yaw pitch time gui walkTicks settleTicks
+start 0.5 ground 64.5 180 -5 1500 F1 132 48
+roofs 77 149 105 145 27 1600 F1 0 54
+east 196.5 ground 0.5 -90 -3 2000 F1 115 48
+bridge 202 96 47 -124 17 11800 F1 0 50
+abbey -293 104 57 161 20 2800 F1 0 42
+marsh 649 94 464 158 19 10500 F1 0 48
+cliff -578 219 -805 172 8 1500 F1 0 48
+gate -40.5 ground -1421.5 180 -8 1700 F1 140 55
+rampart 49 253 -1437 148 26 1000 F1 0 75
+summit -115 470 -1825 163 20 2500 F1 0 62

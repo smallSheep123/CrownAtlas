@@ -1,0 +1,10 @@
+# Street-level and high cameras over the worst former terrain seams.
+ridge39 -12031.5 258.125 11431.5 43 50 2060 F1 0 65
+ridge104 3401.5 226.125 -6649.5 114 34 2260 F1 0 65
+cut115 7592.5 146.125 9065.5 135 37 1780 F1 0 65
+shoulder115 7545.5 ground 9020.5 -173 8 2260 F1 0 60
+ford115 7487.5 144.125 9077.5 -126 24 11400 F1 0 62
+crest_fir -826.5 150.125 -6064.5 42 35 1790 F1 0 58
+crest_maple -11539.5 356.125 8240.5 180 54 1790 F1 0 62
+# Town approach to keep a real walking test in this set.
+clock_road -70.5 ground -1341.5 180 -25 1350 F1 64 55

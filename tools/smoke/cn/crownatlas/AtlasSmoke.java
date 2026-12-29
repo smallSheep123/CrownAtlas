@@ -1,0 +1,405 @@
+package cn.crownatlas;
+
+import cn.crownatlas.AtlasSmokeField.Mark;
+import cn.crownatlas.AtlasSmokeField.Walk;
+import cn.crownatlas.AtlasSmokeViews.View;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.CloudStatus;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.DemoIntroScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.tutorial.TutorialSteps;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.chunk.ChunkStatus;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.storage.LevelResource;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
+
+/**
+ * Development-only singleplayer QA. Never loads a saved game. World creation
+ * goes through the normal preset registry; do not fall back to vanilla.
+ */
+@Mod.EventBusSubscriber(modid="crownatlas",value=Dist.CLIENT)
+public final class AtlasSmoke {
+    private static final boolean ENABLED=Boolean.getBoolean("atlas.smoke");
+    private static volatile AtlasSmoke run;
+    private static boolean disabled;
+    private static final ResourceLocation PRESET=ResourceLocation.tryParse("crownatlas:main");
+    private enum Stage { TITLE, LOAD, PLAN, PLACE, LAND, BOARD, SETTLE, CAPTURE, WRITE, ARM, WALK, BRAKE, CHECK, LEAVE, CLEAR, END }
+    static void log(String s){System.out.println("[ATLAS] "+s);}
+    static void check(boolean test,String why){if(!test)throw new IllegalStateException(why);}
+
+    private final Minecraft mc;
+    private final long seed;
+    private final int distance;
+    private final String scratch="AtlasQA-"+UUID.randomUUID();
+    private final Path save;
+    private final ArrayList<View> plan;
+    private final boolean auto;
+    private Stage stage=Stage.TITLE;
+    private int index,age,total,errors,pictures,routes,skipped,frames,settled,ready,ssFrames,stops;
+    private int lastSections=-1,steady,drained,loaded,expected;
+    private double maxStride;
+    private Vec3 previous;
+    private Mark mark;
+    private Path file;
+    private boolean ending;
+    private volatile Class<?> generator;
+    private volatile Walk walk;
+    private volatile AtlasSmokeBoat boat;
+    private CompletableFuture<?> reply;
+    private CompletableFuture<String> image;
+
+    private AtlasSmoke(Minecraft mc,Path folder) throws IOException {
+        this.mc=mc;
+        seed=Long.parseLong(System.getProperty("atlas.seed","143748"));
+        distance=AtlasSmokeViews.ticks(System.getProperty("atlas.distance","10"),3,32);
+        Path saves=mc.getLevelSource().getBaseDir().toRealPath();
+        check(saves.equals(folder.resolve("saves")),"external saves directory");
+        save=saves.resolve(scratch);
+        check(Files.notExists(save,LinkOption.NOFOLLOW_LINKS),"scratch world already exists");
+        var packs=mc.getResourcePackRepository();
+        AtlasSmokeRoof.inspect(mc);
+        AtlasSmokeGrades.inspect(mc);
+        AtlasSmokeCliffs.inspect(mc);
+        boolean listed=packs.getAvailableIds().contains(CrownAtlas.WEAVE);
+        boolean active=packs.getSelectedIds().contains(CrownAtlas.WEAVE);
+        var clay=mc.getResourceManager().getResource(ResourceLocation.tryParse("minecraft:textures/block/bricks.png"));
+        String source=clay.orElseThrow().sourcePackId();
+        log("WEAVE available="+listed+" active="+active+" brickSource="+source);
+        check(listed&&active==Boolean.getBoolean("atlas.weave")&&active==source.equals(CrownAtlas.WEAVE),
+                "optional resource pack mismatch");
+        plan=new ArrayList<>(AtlasSmokeViews.read(System.getProperty("atlas.views")));
+        auto=plan.stream().noneMatch(v->v.walk()>0);
+        mc.options.onboardAccessibility=false;
+        mc.options.pauseOnLostFocus=false;
+        mc.options.tutorialStep=TutorialSteps.NONE;
+        mc.getTutorial().setStep(TutorialSteps.NONE);
+        mc.options.cloudStatus().set(CloudStatus.OFF);
+        mc.options.renderDistance().set(distance);
+        mc.options.setCameraType(CameraType.FIRST_PERSON);
+        org.lwjgl.glfw.GLFW.glfwHideWindow(mc.getWindow().getWindow());
+        log("BEGIN world="+scratch+" seed="+seed+" preset="+PRESET+" distance="+distance+
+                " table="+plan.size()+" probe="+auto+" game="+folder);
+    }
+    private static boolean folder(Path p){
+        return p.getParent()!=null&&p.getParent().endsWith(".localbuild")&&
+                p.getFileName().toString().matches("atlas-qa(?:-[a-zA-Z0-9]+)?");
+    }
+    private boolean ours(){
+        var server=mc.getSingleplayerServer();
+        return server!=null&&server.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize().equals(save);
+    }
+    private void world(){
+        check(mc.level==null&&mc.getSingleplayerServer()==null&&mc.getCurrentServer()==null,
+                "refusing to replace an active game");
+        check(Files.notExists(save,LinkOption.NOFOLLOW_LINKS),"fresh directory unavailable");
+        var settings=new LevelSettings(scratch,GameType.ADVENTURE,false,Difficulty.PEACEFUL,false,
+                new GameRules(),WorldDataConfiguration.DEFAULT);
+        next(Stage.LOAD);
+        mc.createWorldOpenFlows().createFreshLevel(scratch,settings,new WorldOptions(seed,false,false),access->{
+            var preset=access.registryOrThrow(Registries.WORLD_PRESET).get(PRESET);
+            check(preset!=null,"missing preset "+PRESET);
+            var dimensions=preset.createWorldDimensions();
+            Class<?> type=dimensions.overworld().getClass();
+            check(type.getSimpleName().equals("MapGenerator"),"unexpected preset generator "+type.getName());
+            generator=type;
+            return dimensions;
+        });
+    }
+    private void next(Stage s){stage=s;age=0;}
+    private <V> void server(Stage awaiting,Function<ServerPlayer,V> action){
+        check(ours()&&mc.player!=null,"lost QA world");
+        var id=mc.player.getUUID();
+        var host=mc.getSingleplayerServer();
+        reply=CompletableFuture.supplyAsync(()->{
+            var p=host.getPlayerList().getPlayer(id);
+            check(p!=null&&host.isSingleplayerOwner(p.getGameProfile())&&host.getPlayerCount()==1&&
+                    host.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize().equals(save)&&
+                    host.getWorldData().getLevelName().equals(scratch)&&p.level()==host.overworld()&&
+                    host.overworld().getSeed()==seed&&p.isAlive(),"not the requested singleplayer scratch world");
+            var actual=host.overworld().getChunkSource().getGenerator().getClass();
+            check(actual==generator,"wrong runtime generator "+actual);
+            return action.apply(p);
+        },host);
+        next(awaiting);
+    }
+    private void begin(){
+        String prefix="spawn-probe";
+        int k=0;
+        for(var v:plan)if(v.name().startsWith(prefix))k++;
+        String key=k==0?prefix:prefix+"-"+scratch.substring(8,16);
+        server(Stage.PLAN,p->{
+            log("PRESET confirmed="+PRESET+" class="+generator.getName());
+            AtlasSmokeField.configure(p);
+            return auto?AtlasSmokeField.nearSpawn(p,100,key):null;
+        });
+    }
+    private void place(){
+        if(index>=plan.size()){
+            check((routes>0||skipped>0)&&pictures==plan.size()-skipped+routes,"incomplete walk or photo count");
+            finish();return;
+        }
+        View view=plan.get(index);
+        mc.options.hideGui=view.hide();
+        release();
+        server(Stage.LAND,p->AtlasSmokeField.place(p,view));
+    }
+    private void release(){
+        mc.options.keyUp.setDown(false);
+        mc.options.keyJump.setDown(false);
+        mc.options.keySprint.setDown(false);
+        mc.options.keyShift.setDown(false);
+    }
+    private void face(){
+        var player=mc.player;
+        player.setYRot(mark.view().yaw());player.setYHeadRot(mark.view().yaw());
+        player.setXRot(mark.view().pitch());
+    }
+    private boolean live(){
+        return mc.level!=null&&mc.player!=null&&mc.screen==null&&mc.getOverlay()==null&&
+                mc.level.dimension()==Level.OVERWORLD&&mc.player.isAlive()&&!mc.isPaused();
+    }
+    private void coverage(){
+        int radius=distance;
+        expected=loaded=0;
+        var chunk=mc.player.chunkPosition();
+        for(int i=-radius;i<=radius;i++)for(int j=-radius;j<=radius;j++){
+            if(i*i+j*j>radius*radius)continue;
+            expected++;
+            // ClientLevel.hasChunk always answers true in this version.
+            // Ask for a real entry without the fallback empty chunk.
+            if(mc.level.getChunkSource().getChunk(chunk.x+i,chunk.z+j,ChunkStatus.FULL,false)!=null)loaded++;
+        }
+    }
+    private void settle(){
+        if(!live())return;
+        face();
+        int sections=mc.levelRenderer.countRenderedChunks();
+        int effective=mc.options.getEffectiveRenderDistance();
+        if(age%10==1)coverage();
+        var p=mc.player;
+        boolean place=ending||(boat==null?p.position().distanceToSqr(mark.position())<.04:
+                p.position().subtract(mark.position()).horizontalDistance()<.6);
+        boolean flight=boat!=null?boat.aboard(p)&&!p.getAbilities().flying:
+                mark.flying()?p.getAbilities().flying:p.onGround()&&!p.getAbilities().flying;
+        if(boat!=null)check(age<200||flight,"lost boat before screenshot");
+        long sun=Math.floorMod(mc.level.getDayTime(),24000L);
+        // The frozen-time packet encodes 0 ticks as -1, which becomes 1 on the client.
+        boolean sky=sun==mark.view().time()||mark.view().time()==0&&sun==1;
+        boolean full=loaded==expected&&expected>0&&effective>=distance;
+        if(age%240==0)log("WAIT view="+mark.view().name()+" t="+age+" xyz="+p.position()+" grounded="+p.onGround()+
+                " flight="+p.getAbilities().flying+" sky="+mc.level.getDayTime()+" radius="+effective+
+                " chunks="+loaded+"/"+expected+" sections="+sections+" stable="+steady+" ready="+ready+
+                " idle="+drained+" "+mc.levelRenderer.getChunkStatistics());
+        if(!place||!flight||!sky||!full||sections<1){
+            ready=steady=drained=0;ssFrames=frames;return;
+        }
+        if(mark.view().boat()&&boat==null){
+            var at=mark;
+            server(Stage.BOARD,player->new AtlasSmokeBoat(player,at));
+            return;
+        }
+        // After a large jump or a climb out of a building the old visibility
+        // graph can hide sections until the next camera move. Revisit it once
+        // at the final position with all the surrounding chunk data available.
+        if(++ready==1)mc.levelRenderer.needsUpdate();
+        if(Math.abs(lastSections-sections)<=Math.max(2,sections/500))steady++;else steady=0;
+        lastSections=sections;
+        drained=mc.levelRenderer.hasRenderedAllChunks()?drained+1:0;
+        if(ready<settled||frames-ssFrames<10)return;
+        if(steady<12||drained<5){
+            // Animated fluids may keep scheduling small updates. Limit the
+            // additional wait to ten seconds and flag this frame for review.
+            if(ready<settled+200)return;
+            log("RENDER_REVIEW view="+mark.view().name()+" stable="+steady+" idle="+drained+
+                    " "+mc.levelRenderer.getChunkStatistics());
+        }
+        check(mc.options.getCloudsType()==CloudStatus.OFF,"cloud rendering reenabled");
+        if(!ending)AtlasSmokeCliffs.exposure(mc,mark.view().name());
+        log("READY view="+mark.view().name()+" xyz="+p.position()+" time="+mc.level.getDayTime()+
+                " F1="+mc.options.hideGui+" radius="+effective+" clouds=OFF chunks="+loaded+"/"+expected+
+                " rendered="+sections+" waited="+age+" fps="+mc.getFps()+" idle="+drained);
+        next(Stage.CAPTURE);
+    }
+    private void waitForScene(boolean end){
+        ending=end;ready=steady=drained=expected=loaded=0;ssFrames=frames;lastSections=-1;
+        settled=end?32:mark.view().settle();
+        next(Stage.SETTLE);
+    }
+    private void render(){
+        frames++;
+        if(stage!=Stage.CAPTURE||!live()||!ours())return;
+        String name="atlas-"+mark.view().name()+(ending?"-end":"");
+        var folder=mc.gameDirectory.toPath().resolve("screenshots").toAbsolutePath().normalize();
+        check(!Files.isSymbolicLink(folder),"redirected screenshot directory");
+        file=folder.resolve(name+".png");
+        if(Files.exists(file,LinkOption.NOFOLLOW_LINKS))
+            file=folder.resolve(name+"-"+scratch.substring(8,16)+"-"+index+".png");
+        check(Files.notExists(file,LinkOption.NOFOLLOW_LINKS),"screenshot already exists "+file);
+        image=new CompletableFuture<>();
+        next(Stage.WRITE);
+        Screenshot.grab(mc.gameDirectory,file.getFileName().toString(),mc.getMainRenderTarget(),
+                message->image.complete(message.getString()));
+    }
+    private void saved() throws IOException {
+        if(!image.isDone())return;
+        String message=image.join();
+        check(Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS)&&Files.size(file)>100,
+                "screenshot failed "+message);
+        pictures++;
+        log("SHOT view="+mark.view().name()+" end="+ending+" file="+file);
+        if(!ending&&mark.view().walk()>0){
+            var start=mark;
+            server(Stage.ARM,p->{
+                if(boat==null)walk=new Walk(p,start);else boat.begin(p);
+                return true;
+            });
+        }else if(boat!=null)next(Stage.LEAVE);
+        else{index++;next(Stage.PLACE);}
+    }
+    private void drive(){
+        check(live()&&ours()&&!mc.player.getAbilities().flying&&
+                (boat==null?!mc.player.isPassenger():boat.aboard(mc.player)),"travel interrupted");
+        face();
+        var p=mc.player;
+        double shift=p.position().subtract(previous).horizontalDistance();
+        maxStride=Math.max(maxStride,shift);previous=p.position();
+        if(age>mark.view().walk()){
+            release();next(Stage.BRAKE);return;
+        }
+        boolean climb=boat==null&&p.onGround()&&p.horizontalCollision;
+        if(climb)stops++;
+        mc.options.keyUp.setDown(true);
+        mc.options.keyJump.setDown(climb);
+    }
+    private void tick() throws IOException {
+        age++;total++;
+        check(age<7200+(stage==Stage.SETTLE?settled:0),"timeout "+stage+" row="+index+" screen="+mc.screen);
+        if(stage==Stage.TITLE){
+            if(mc.screen instanceof AccessibilityOnboardingScreen)mc.setScreen(new TitleScreen());
+            if(age>=35&&mc.screen instanceof TitleScreen&&mc.getOverlay()==null)world();
+            return;
+        }
+        if(mc.getSingleplayerServer()!=null)check(ours(),"unexpected world change");
+        if(mc.screen instanceof DemoIntroScreen&&ours()){mc.screen.onClose();return;}
+        mc.getToasts().clear();
+        if(reply!=null&&!reply.isDone())return;
+        switch(stage){
+            case LOAD->{
+                if(live()&&mc.player.tickCount>=100)begin();
+                else if(age%200==0)log("LOADING age="+age+" screen="+mc.screen);
+            }
+            case PLAN->{if(auto)plan.add(0,(View)reply.join());else reply.join();next(Stage.PLACE);}
+            case PLACE->place();
+            case LAND->{
+                mark=(Mark)reply.join();
+                if(mark!=null)waitForScene(false);
+                else{
+                    errors++;skipped++;
+                    log("SKIP row="+(index+1)+" view="+plan.get(index).name()+" invalid position");
+                    index++;next(Stage.PLACE);
+                }
+            }
+            case BOARD->{boat=(AtlasSmokeBoat)reply.join();waitForScene(false);}
+            case SETTLE->settle();
+            case WRITE->saved();
+            case ARM->{reply.join();previous=mc.player.position();maxStride=0;stops=0;next(Stage.WALK);}
+            case WALK->drive();
+            case BRAKE->{
+                release();
+                if(age>=14)server(Stage.CHECK,p->{
+                    if(boat!=null)return boat.finish(p);
+                    var measured=walk;walk=null;
+                    check(measured!=null&&measured.walker==p,"walker changed");
+                    return measured.finish();
+                });
+            }
+            case CHECK->{
+                routes++;
+                boolean pass=(Boolean)reply.join()&&maxStride<1.05;
+                if(!pass)errors++;
+                log("INPUT view="+mark.view().name()+" pass="+pass+" maxClientStep="+maxStride+" jumps="+stops);
+                waitForScene(true);
+            }
+            case LEAVE->{
+                check(live()&&age<80,"cannot leave boat with shift");
+                if(mc.player.isPassenger())mc.options.keyShift.setDown(true);
+                else{
+                    release();
+                    server(Stage.CLEAR,p->{boat.leave(p);return true;});
+                }
+            }
+            case CLEAR->{reply.join();boat=null;index++;next(Stage.PLACE);}
+            default->{}
+        }
+    }
+    private void finish(){
+        next(Stage.END);disabled=true;
+        release();
+        log("ATLAS_END errors="+errors+" world="+scratch+" views="+plan.size()+" walks="+routes+
+                " shots="+pictures+" ticks="+total+" skipped="+skipped);
+        mc.stop();
+    }
+    private static void fail(Minecraft mc,Throwable error){
+        disabled=true;
+        log("ATLAS_END errors=1 stage="+(run==null?"INIT":run.stage)+" reason="+error);
+        error.printStackTrace();
+        if(run!=null&&run.ours())run.release();
+        if((mc.level==null&&mc.getSingleplayerServer()==null)||(run!=null&&run.ours()))mc.stop();
+    }
+    @SubscribeEvent(priority=EventPriority.LOWEST)
+    public static void playerTick(TickEvent.PlayerTickEvent e){
+        if(!ENABLED||e.phase!=TickEvent.Phase.END||!(e.player instanceof ServerPlayer))return;
+        var current=run;
+        var measure=current==null?null:current.walk;
+        if(measure!=null&&e.player==measure.walker)measure.step();
+        var voyage=current==null?null:current.boat;
+        if(voyage!=null)voyage.step((ServerPlayer)e.player);
+    }
+    @SubscribeEvent(priority=EventPriority.LOWEST)
+    public static void renderTick(TickEvent.RenderTickEvent e){
+        if(!ENABLED||disabled||run==null||e.phase!=TickEvent.Phase.END)return;
+        try{run.render();}catch(RuntimeException|AssertionError ex){fail(Minecraft.getInstance(),ex);}
+    }
+    @SubscribeEvent
+    public static void clientTick(TickEvent.ClientTickEvent e){
+        if(!ENABLED||disabled||e.phase!=TickEvent.Phase.END)return;
+        Minecraft mc=Minecraft.getInstance();
+        try{
+            if(run==null){
+                var location=mc.gameDirectory.toPath().toAbsolutePath().normalize();
+                if(!folder(location)||!folder(location.toRealPath())||mc.level!=null||
+                        mc.getSingleplayerServer()!=null||mc.getCurrentServer()!=null){
+                    disabled=true;log("REFUSED smoke must start in an isolated .localbuild/atlas-qa directory");return;
+                }
+                run=new AtlasSmoke(mc,location.toRealPath());
+            }
+            run.tick();
+        }catch(IOException|RuntimeException|AssertionError ex){fail(mc,ex);}
+    }
+}

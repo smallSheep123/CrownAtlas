@@ -1,0 +1,15 @@
+# Matched positions with pack disabled / enabled in fresh profiles.
+taproom -12.5 82.125 19.5 90 6 1800 F1 0 60
+eave_red -70.5 177.125 -1499.5 40 -7 1990 F1 0 68
+gate -70.5 ground -1341.5 180 -25 1350 F1 115 60
+street_red -43.5 ground -1503.5 -180 -10 1774 F1 96 52
+ward_red -54.5 222.0 -1556.5 45.0 32 2250 F1 0 60
+row_red -194.5 ground -1448.5 163 -14 2250 F1 0 51
+tier_red -85.5 223 -1242.5 180 16 1720 F1 0 62
+row_iron -3942.5 ground -5447.5 -17 -14 1660 F1 0 58
+row_maple -11665.5 ground 8244.5 -107 -14 2170 F1 0 58
+ward_fir -818.5 152.0 -6044.5 45 32 2250 F1 0 73
+row_bay 9391.5 ground -2782.5 -17 -14 1570 F1 0 58
+crypt -697.5 96 487.5 90 8 1800 F1 105 64
+sanctum -718.5 82 487.5 90 -12 1800 F1 0 55
+library -84.5 175.125 -1581.5 180 12 2200 F1 0 55
