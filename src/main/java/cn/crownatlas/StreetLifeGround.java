@@ -138,15 +138,22 @@ final class StreetLifeGround {
         return false;
     }
 
-    private boolean sidestep(ServerLevel level,Vec3 here,Vec3 heading){
+    private boolean sidestep(ServerLevel level,Vec3 here,Vec3 heading,double width,boolean street){
         for(int sign:new int[]{1,-1}){
-            Vec3 side=here.add(-heading.z*1.35*sign,0,heading.x*1.35*sign);
+            Vec3 side=here.add(-heading.z*width*sign,0,heading.x*width*sign);
             Vec3 far=side.add(heading.scale(2.9));
-            if(!open(level,here,side)||!open(level,side,far))continue;
             boolean taken=false;
-            for(var p:level.players())if(!p.isSpectator()&&
-                    (p.distanceToSqr(side)<.95||p.distanceToSqr(far)<.95))taken=true;
-            if(taken)continue;
+            for(var p:level.players())if(!p.isSpectator()){
+                if(p.distanceToSqr(side)<.95||p.distanceToSqr(far)<.95){taken=true;break;}
+                if(street&&Math.abs(p.getY()-side.y)<1.65){
+                    var offset=p.position().subtract(side);
+                    double along=heading.dot(offset);
+                    if(along>0&&along<2.9&&offset.horizontalDistanceSqr()-along*along<.90){
+                        taken=true;break;
+                    }
+                }
+            }
+            if(taken||!open(level,here,side)||!open(level,side,far))continue;
             around=side;after=far;
             return true;
         }
@@ -155,7 +162,12 @@ final class StreetLifeGround {
 
     // False asks the schedule to backtrack after sustained obstruction.
     boolean advance(ServerLevel level,Wayfarer mob,StreetLifeRoutes.Stop stop,boolean urgent){
-        return advance(level,mob,stop.x()+.5,stop.z()+.5,urgent,false);
+        // Long errands share the highway's pedestrian yield. Keep the
+        // final approach local so a sidestep never overshoots a shop door.
+        double x=stop.x()+.5,z=stop.z()+.5;
+        boolean through=FootTraffic.job(mob.identity())!=null&&
+                (around!=null||mob.distanceToSqr(x,mob.getY(),z)>12);
+        return advance(level,mob,x,z,urgent,through);
     }
     boolean travel(ServerLevel level,Wayfarer mob,PilgrimWay.Point point){
         return advance(level,mob,point.x(),point.z(),false,true);
@@ -176,7 +188,12 @@ final class StreetLifeGround {
             retry=5;
             peer=-1;glance=0;
             if(blocked(level,here,heading,road?3:diff.length())||stalled>=18||road&&pedestrian(level,mob,heading)){
-                if(!sidestep(level,here,heading)){
+                // A broad turn can touch a courtyard wall even with a clear
+                // lane beside the visitor. Retry on the narrower line only
+                // for city errands, with the same body and floor checks.
+                boolean street=FootTraffic.job(mob.identity())!=null;
+                if(!sidestep(level,here,heading,1.35,street)&&
+                        !(street&&sidestep(level,here,heading,1.02,true))){
                     if(road)yieldTicks=5;
                     else retry=0;
                 }

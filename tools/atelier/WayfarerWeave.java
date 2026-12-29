@@ -68,7 +68,16 @@ public final class WayfarerWeave {
         new Person(new Dyes("redwork",0xc78961,0x2c2528,0x65472e,0xd2c29f,0x405568,0xaf6d32,0xa46031,0),Brow.ARCH,"9653333223334569",2,true),
         new Person(new Dyes("redwork",0xd1a482,0x796b5d,0x50565b,0xdfcfa8,0x51445a,0x924936,0x43374a,0),Brow.GREY,"8544332112344567",1,true)
     };
+    // Visitors on the south street. Same cloth traders, different professions.
+    private static final Person[] SOUTH={
+        new Person(new Dyes("southwalk",0xdb9970,0xb98b4e,0x486378,0xd8c8a4,0x465f73,0x92392e,0x304457,0),Brow.HIGH,"6423445432324457",1,false),
+        new Person(new Dyes("southwalk",0xc07f59,0x4a2f24,0x50653e,0xe3cf91,0x7f9170,0xa63d32,0xc19954,0),Brow.ARCH,"8644333342323467",2,false),
+        new Person(new Dyes("southwalk",0xb9875f,0x29231f,0x583922,0xd8c8a4,0x2f6664,0xbe8d35,0x5c3832,1),Brow.LOW,"7534333334444557",1,true),
+        new Person(new Dyes("southwalk",0xe4ae90,0x7a4a32,0x684331,0xdec899,0x70465c,0x77736d,0x57717e,0),Brow.LEVEL,"8654332211223457",2,false),
+        new Person(new Dyes("southwalk",0xb97049,0x33261f,0x4a3e36,0xd8c8a4,0xa8643f,0x59605f,0x6b4630,3),Brow.DOWN,"4322222222322234",1,true)
+    };
     private static Person person(String role,int index){
+        if(role.equals("southwalk"))return SOUTH[index];
         if(role.equals("redwork"))return RIDGE[index];
         return switch(role){
             case "courier" -> PEOPLE[index==4?23:index];
@@ -443,8 +452,61 @@ public final class WayfarerWeave {
         if(!ImageIO.write(chart.img,"png",DIR.resolve(d.id+v+".png").toFile()))
             throw new IllegalStateException("Missing PNG writer");
     }
+    private void street(int n,Dyes d){
+        int almond=0xeee3cc,mark=0xa63d32,leather=0x6b4630;
+        if(n==0){
+            for(int x:new int[]{17,19,20,22,25,28,29,31})put(x,26+x%3,0xaa6840);
+            stripe(80,48,32,d.coat);stripe(0,48,32,d.linen);
+            for(int y=43;y<56;y+=4)bar(47,y,2,1,BRASS);
+        }else if(n==1){
+            for(int x:new int[]{17,27})bar(x,26,4,2,0xc97557);
+            weave(80,32,32,19,d.linen);stripe(80,48,32,d.coat);
+            for(int x:new int[]{42,52})bar(x,41,2,16,leather);
+            for(int y=50;y<=58;y+=3){bar(46,y,4,1,almond);put(48,y,d.coat);}
+        }else if(n==2){
+            for(int x:new int[]{16,30})bar(x,26,2,1,shift(d.skin,-26));
+            weave(32,44,48,13,d.coat);
+            for(int y=44;y<57;y++)bar(46,y,4,1,shift(d.coat,-23));
+            for(int y=45;y<57;y+=4)bar(47,y,2,1,BRASS);
+            stripe(32,57,48,d.trim);
+            stripe(80,51,32,d.trim);
+        }else if(n==3){
+            put(28,27,0x74452e);
+            for(int x:new int[]{16,30})bar(x,20,2,7,d.hair);
+            for(int y=0;y<14;y++){bar(53-y,42+y,2,1,leather);put(53-y,42+y,shift(leather,18));}
+            stripe(80,49,32,d.linen);stripe(32,58,48,leather);
+            bar(42,58,3,2,BRASS);
+        }else{
+            // Reserved surface of the water carrier's pail.
+            weave(84,184,84,40,0x4f8184);
+            for(int x:new int[]{95,97,104})bar(x,187+x%4,3,1,0x92b5b0);
+            bar(27,20,1,3,d.skin);
+            for(int x:new int[]{17,27})bar(x,26,4,2,shift(d.skin,-13));
+            weave(80,32,32,24,d.skin);
+            stripe(80,50,32,leather);stripe(80,37,32,d.linen);
+            weave(0,32,32,19,d.trim);stripe(0,49,32,d.linen);
+        }
+        // Two-colour ridge motif, at the waist, sleeve, coat or collar.
+        int x0=n==2?66:n==1?88:n==3?42:n==4?96:44;
+        int y0=n==0?55:n==1?42:n==2?51:n==3?42:38;
+        for(int i=0;i<8;i++){
+            int y=y0+Math.min(Math.abs(2-i),Math.abs(5-i));
+            bar(x0+i,y,1,2,mark);put(x0+i,y+2,almond);
+        }
+    }
+    private static void writeStreet(int v)throws Exception{
+        var chart=new WayfarerWeave(3059+v);
+        var d=SOUTH[v].dyes;
+        chart.face(d,v);chart.suit(d,v);chart.street(v,d);
+        if(!ImageIO.write(chart.img,"png",DIR.resolve(d.id+v+".png").toFile()))
+            throw new IllegalStateException("Missing PNG writer");
+    }
+
     public static void main(String[] args)throws Exception{
         Files.createDirectories(DIR);
+        boolean streetOnly=args.length==1&&args[0].equals("--southwalk");
+        if(args.length==0||streetOnly)for(int i=0;i<SOUTH.length;i++)writeStreet(i);
+        if(streetOnly)return;
         for(int i=0;i<RIDGE.length;i++)writeRidge(i);
         if(args.length==1&&args[0].equals("--redwork"))return;
         for(int i=0;i<JOBS.length;i++){

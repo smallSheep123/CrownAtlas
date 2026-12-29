@@ -16,6 +16,7 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
     private final WayfarerTailor tailor;
     private final RainWrap weather;
     private final RedWorkGear guild;
+    private final SouthWalkGear south;
     private final ModelPart parcel,lids,voice,locks,cap,hood,helmet,scarf,roll,pack,
             apron,belt,cord,rightShoulder,leftShoulder,bonnet,mantle,
             rightCuff,leftCuff,rightBoot,leftBoot;
@@ -24,6 +25,7 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         tailor=new WayfarerTailor(head,body);
         weather=new RainWrap(root);
         guild=new RedWorkGear(root);
+        south=new SouthWalkGear(root);
         parcel=body.getChild("parcel");
         lids=head.getChild("lids");voice=head.getChild("voice");
         locks=head.getChild("locks");cap=head.getChild("cap");hood=head.getChild("hood");
@@ -104,6 +106,7 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         WayfarerTailor.cut(head,body);
         RainWrap.define(root);
         RedWorkGear.define(root);
+        SouthWalkGear.define(root);
         return LayerDefinition.create(mesh,128,128);
     }
     private void dress(Wayfarer.Role job,int n,boolean bare,boolean shirt,boolean boots){
@@ -144,6 +147,7 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
     @Override public void setupAnim(Wayfarer npc,float stride,float speed,float age,float yaw,float pitch){
         pose(npc,stride,speed,age,yaw,pitch);
         guild.move(this,npc,age);
+        south.move(this,npc,age);
         if(RoadLanternLayer.carried(npc))RoadLanternLayer.pose(this,npc,stride,speed,age);
     }
     private void practice(Wayfarer.Activity action,float breath){
@@ -194,7 +198,7 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
                 !npc.identity().startsWith("deck/escort/");
         boolean glass=job==WATCH&&npc.getMainHandItem().is(net.minecraft.world.item.Items.SPYGLASS);
         head.zRot=0;
-        body.yRot=0;
+        body.yRot=body.zRot=0;
         crouching=npc.isCrouching();
         rightArmPose=npc.getMainHandItem().isEmpty()?ArmPose.EMPTY:ArmPose.ITEM;
         leftArmPose=npc.getOffhandItem().isEmpty()?ArmPose.EMPTY:ArmPose.ITEM;
@@ -217,7 +221,8 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
                 npc.getItemBySlot(EquipmentSlot.FEET).isEmpty());
         float t=age+(key&127),breath=Mth.sin(t*.083f);
         var city=MarketLife.job(npc.identity());
-        if(city!=null){
+        var passer=FootTraffic.job(npc.identity());
+        if(city!=null||passer!=null){
             tailor.select(job,npc.variant(),false,false);
             cap.visible=bonnet.visible=mantle.visible=hood.visible=helmet.visible=scarf.visible=false;
             locks.visible=pack.visible=roll.visible=cord.visible=apron.visible=false;
@@ -226,6 +231,7 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         }
         boolean rainCap=weather.set(npc,pack.visible,t,speed);
         guild.select(npc,city,rainCap);
+        south.select(npc,passer,rainCap);
         if(rainCap){
             cap.visible=hood.visible=scarf.visible=bonnet.visible=false;
             mantle.visible=roll.visible=false;
@@ -249,6 +255,7 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
             return;
         }
         if(npc.isDeadOrDying()||npc.isSwimming())return;
+        if(passer!=null&&(action==Wayfarer.Activity.WORK||action==Wayfarer.Activity.WALK))return;
         if(casting){
             CutterPose.apply(this,action,npc.actingFor(age),breath);
             return;

@@ -8,39 +8,13 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EquipmentSlot;
 import static cn.crownatlas.MarketLife.Job.*;
 
-/** The street outfits ride the regular humanoid bones. No extra actors or draw pass. */
-final class RedWorkGear {
-    private static final String[] BONES={"head","body","right_arm","left_arm","right_leg","left_leg"};
-    private static final int HEAD=0,BODY=1,RIGHT=2,LEFT=3,RLEG=4,LLEG=5;
-    private static final int CAP=0,DARK=1,HAIR=2,COAT=3,LINEN=4,HIDE=5,
-            IRON=6,EDGE=7,GILT=8,STEEL=9,WOOD=12,RED=13;
-    private static final MarketLife.Job[] JOBS=MarketLife.Job.values();
-    private final ModelPart[][] kit=new ModelPart[JOBS.length][BONES.length];
-    private MarketLife.Job last;
+/** The six trades stationed along Redridge's smiths' street. */
+final class RedWorkGear extends OutfitParts<MarketLife.Job> {
+    private static final String KEY="ridge";
+    RedWorkGear(ModelPart root){super(root,KEY,MarketLife.Job.values());}
 
-    RedWorkGear(ModelPart root){
-        for(var j:JOBS)for(int n=0;n<BONES.length;n++){
-            var parent=root.getChild(BONES[n]);
-            String name="ridge"+j.ordinal();
-            if(parent.hasChild(name)){
-                var part=parent.getChild(name);
-                kit[j.ordinal()][n]=part;
-                part.visible=false;
-            }
-        }
-    }
-    private static CubeListBuilder dye(CubeListBuilder parts,int tile){
-        return switch(tile){
-            case WOOD -> parts.texOffs(92,8);
-            case RED -> parts.texOffs(60,8);
-            default -> parts.texOffs(tile%3*42,32+tile/3*20);
-        };
-    }
-    private static CubeListBuilder fabric(int tile){
-        return dye(CubeListBuilder.create(),tile);
-    }
     private static void fit(PartDefinition root,MarketLife.Job job,int joint,CubeListBuilder cubes){
-        root.getChild(BONES[joint]).addOrReplaceChild("ridge"+job.ordinal(),cubes,PartPose.ZERO);
+        fit(root,KEY,job,joint,cubes);
     }
     static void define(PartDefinition root){
         var band=fabric(HAIR).addBox(-4.18f,-8.15f,-4.09f,8.36f,1.4f,8.28f);
@@ -150,9 +124,7 @@ final class RedWorkGear {
         }
     }
     void select(Wayfarer npc,MarketLife.Job job,boolean rainCap){
-        if(last!=null&&last!=job)for(var p:kit[last.ordinal()])if(p!=null)p.visible=false;
-        last=job;
-        if(job==null)return;
+        if(!change(job))return;
         boolean coat=npc.getItemBySlot(EquipmentSlot.CHEST).isEmpty();
         boolean legs=npc.getItemBySlot(EquipmentSlot.LEGS).isEmpty();
         boolean tools=npc.isAlive()&&!npc.isSwimming()&&npc.activity()!=Wayfarer.Activity.REST;

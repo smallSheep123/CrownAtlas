@@ -24,18 +24,33 @@ final class StreetLife extends SavedData {
         var workday=PortWorkday.workers();
         var village=GreenWay.locals();
         var market=MarketLife.workers();
-        var people=new Resident[3+ports.length+workday.length+village.length+market.length];
+        var visitors=FootTraffic.routes();
+        var people=new Resident[3+ports.length+workday.length+village.length+market.length+visitors.length];
         people[0]=new Resident(NETS);
         people[1]=new Resident(QUAY);
         people[2]=new Resident(RIDGE);
         for(int i=0;i<ports.length;i++)people[i+3]=new Resident(ports[i]);
         for(int i=0;i<workday.length;i++)people[i+3+ports.length]=new Resident(workday[i]);
         for(int i=0;i<village.length;i++)people[i+3+ports.length+workday.length]=new Resident(village[i]);
-        for(int i=0;i<market.length;i++)people[people.length-market.length+i]=new Resident(market[i]);
+        int at=people.length-market.length-visitors.length;
+        for(var r:market)people[at++]=new Resident(r);
+        for(var r:visitors)people[at++]=new Resident(r);
         return people;
     }
     private final Resident[] people=roster();
     private boolean supported=true;
+
+    record Calls(int probes,int scans){}
+    // Cumulative, read only when requested. No profiling clock or per-tick allocation.
+    static Calls streetCalls(ServerLevel level){
+        var ledger=level.getDataStorage().get(StreetLife::load,KEY);
+        int probes=0,scans=0;
+        if(ledger!=null)for(var r:ledger.people)if(r.errand!=null){
+            probes+=r.gait.probes;
+            scans+=r.gait.scans;
+        }
+        return new Calls(probes,scans);
+    }
 
     // A fast settlement may release the ship before the worker's next tick.
     // Queue only a gesture on the existing resident, without spawning a body.
@@ -58,6 +73,7 @@ final class StreetLife extends SavedData {
             // Spread dormant shopfronts across one second. Only one is
             // considered on its slot; unobserved locations never need a chunk.
             if(resident.duty!=null&&resident.body==null&&slot!=resident.duty.slot)continue;
+            if(resident.errand!=null&&resident.body==null&&slot!=resident.errand.slot)continue;
             if(resident.tick(level))data.setDirty();
         }
     }
@@ -77,6 +93,7 @@ final class StreetLife extends SavedData {
     }
 
     private static final class Resident {
+        final FootTraffic.Purpose errand;
         final Route route;
         final MarketLife.Job duty;
         final ShoreHaul shore;
@@ -90,6 +107,7 @@ final class StreetLife extends SavedData {
         boolean yielding;
 
         Resident(Route route){
+            errand=FootTraffic.job(route.id());
             this.route=route;
             duty=MarketLife.job(route.id());
             shore=ShoreHaul.forRoute(route);
@@ -154,7 +172,7 @@ final class StreetLife extends SavedData {
                 var retired=body==null?null:body.get();
                 body=null;
                 if(retired!=null&&!retired.isRemoved())retired.discard();
-                return !level.players().isEmpty()&&now>=absentUntil&&(duty!=null||now%20==0)&&restore(level);
+                return !level.players().isEmpty()&&now>=absentUntil&&(duty!=null||errand!=null||now%20==0)&&restore(level);
             }
             if(!(entity instanceof Wayfarer mob)||!route.id().equals(mob.identity()))return false;
             if(!mob.isAlive()){
@@ -210,6 +228,10 @@ final class StreetLife extends SavedData {
                     return true;
                 }
             }
+            // A bucket goes out empty. Filling and putting it down follow
+            // the surveyed cistern and porch stops, including a resumed walk.
+            if(errand==FootTraffic.Purpose.WATER)mob.setHauling(shift==Shift.DAY&&
+                    (goal==0&&node!=0||goal==route.outward()&&node==goal&&wait<=route.pause(node)-20));
             boolean hauler=route.role()==Wayfarer.Role.PORTER&&route!=QUAY;
             if(hauler&&shift!=Shift.DAY)mob.setHauling(false);
             Stop target=route.stops()[leg];
@@ -320,6 +342,9 @@ final class StreetLife extends SavedData {
                 if(duty!=null&&shift==Shift.DAY){
                     goal=origin;
                     wait=origin==0?duty.first:duty.pause(origin);
+                }else if(errand!=null&&shift==Shift.DAY){
+                    goal=origin;
+                    wait=origin==0?errand.first:errand.away;
                 }
                 yielding=false;
             }

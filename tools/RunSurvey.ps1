@@ -6,7 +6,8 @@ param(
     [switch]$Plain,
     [switch]$Film,
     [string]$Assets='../../.minecraft/assets',
-    [ValidatePattern('^[a-z0-9_]+$')][string]$Then
+    [ValidatePattern('^[a-z0-9_]+$')][string]$Then,
+    [ValidatePattern('^[a-z0-9_]+(,[a-z0-9_]+){0,2}$')][string]$NextWorld
 )
 # Independent ForgeGradle output is important when two clients are open.
 $ErrorActionPreference='Stop'
@@ -17,6 +18,21 @@ try {
     $views=Join-Path $PSScriptRoot "$Route.tsv"
     if (!(Test-Path -LiteralPath $views -PathType Leaf)) {throw "No such survey $Route"}
     if (!(Test-Path -LiteralPath $Assets -PathType Container)) {throw "No local asset library at $Assets"}
+    # Unlike -Then, each route starts its own server with a fresh save.
+    # All rows stay in order. The JVM, packs, distance and report are shared.
+    $jobs=@($Route)
+    if ($NextWorld) {
+        if ($Then -or $Film) {throw 'Use -NextWorld without -Then or -Film'}
+        $jobs+=$NextWorld.Split(',')
+        $safe='streetfaces','greenway','greenrain','marketlife','lanternroad','foottraffic','port_workday','port_workday_outer','port_workday_loop'
+        if (@($jobs | Select-Object -Unique).Count -ne $jobs.Count) {throw 'Duplicate route'}
+        foreach ($job in $jobs) {
+            if ($job -cnotin $safe) {throw "Run $job by itself"}
+            if (!(Test-Path -LiteralPath (Join-Path $PSScriptRoot "$job.tsv") -PathType Leaf)) {
+                throw "No such survey $job"
+            }
+        }
+    }
     $dest=".localbuild/atlas-qa-$Profile"
     $log=".localbuild/$Profile.log"
     if ((Test-Path -LiteralPath $dest) -or (Test-Path -LiteralPath $log)) {throw "Use a fresh profile name"}
@@ -24,7 +40,7 @@ try {
     if ($Film -and $Route -notin 'trek','wholetrek','lakepass') {throw 'Capture is restricted to the three travel tests'}
     $recording=if ($Film) {'true'} else {'false'}
     if ($Then -and ($Route -in 'trek','wholetrek','lakepass' -or $Then -in 'trek','wholetrek','lakepass')) {throw 'The spawn-to-water walk needs its own world'}
-    if ($Then -and ($Then -in 'marketlife','lanternroad','greenway','greenrain','roadbudget','roadreturn' -or $Route -in 'marketlife','lanternroad','greenway','greenrain','roadbudget','roadreturn')) {
+    if ($Then -and ($Then -in 'streetfaces','foottraffic','marketlife','lanternroad','greenway','greenrain','roadbudget','roadreturn' -or $Route -in 'streetfaces','foottraffic','marketlife','lanternroad','greenway','greenrain','roadbudget','roadreturn')) {
         throw "Road timetables are sampled from a fresh world. Run this route by itself."
     }
     if ($Then) {
@@ -60,7 +76,7 @@ try {
         Set-Content -Encoding ascii -LiteralPath "$dest/options.txt"
     # Let the child exit before evaluating stderr. Warnings go in the report.
     $ErrorActionPreference='Continue'
-    & .\gradlew.bat --project-cache-dir ".localbuild/qa-cache-$slot" --offline --max-workers=2 "-Dorg.gradle.daemon.idletimeout=180000" runClient -PsmokeWorld "-PsurveySlot=$slot" "-PsurveyId=$Profile" "-PexistingAssets=$Assets" "-Datlas.distance=$Distance" "-Datlas.weave=$weave" "-Datlas.film=$recording" "-Datlas.views=$views" -x downloadAssets *> $log
+    & .\gradlew.bat --project-cache-dir ".localbuild/qa-cache-$slot" --offline --max-workers=2 "-Dorg.gradle.daemon.idletimeout=180000" runClient -PsmokeWorld "-PsurveySlot=$slot" "-PsurveyId=$Profile" "-PexistingAssets=$Assets" "-Datlas.distance=$Distance" "-Datlas.weave=$weave" "-Datlas.film=$recording" "-Datlas.views=$views" "-Datlas.nextWorld=$NextWorld" -x downloadAssets *> $log
     $exit=$LASTEXITCODE
     $ErrorActionPreference='Stop'
     $lines=Get-Content -LiteralPath $log
@@ -70,6 +86,30 @@ try {
         $failures|Select-Object -First 12
         $lines|Select-Object -Last 10
         throw "Check $log"
+    }
+    if ($NextWorld) {
+        $starts=@($lines -match '^\[ATLAS\] SERIES_BEGIN ')
+        $closed=@($lines -match '^\[ATLAS\] SERIES_CLOSED ')
+        $ends=@($lines -match '^\[ATLAS\] ATLAS_END ')
+        if ($starts.Count -ne $jobs.Count -or $ends.Count -ne $jobs.Count -or
+            $closed.Count -ne $jobs.Count-1 -or
+            @($lines -match "^\[ATLAS\] WEAVE available=true active=$weave ").Count -ne $jobs.Count -or
+            @($lines -match "^\[ATLAS\] SERIES_END worlds=$($jobs.Count)$").Count -ne 1) {
+            throw "Incomplete world series in $log"
+        }
+        $used=@{}
+        for ($i=0; $i -lt $jobs.Count; $i++) {
+            $label=$jobs[$i]
+            if ($starts[$i] -cnotmatch "^\[ATLAS\] SERIES_BEGIN route=$label world=(AtlasQA-[a-f0-9-]{36})$") {
+                throw "Unexpected world order for $label in $log"
+            }
+            $world=$Matches[1]
+            if ($used.ContainsKey($world) -or $ends[$i] -cnotmatch "^\[ATLAS\] ATLAS_END errors=0 world=$world .* skipped=0$" -or
+                ($i -lt $closed.Count -and $closed[$i] -cne "[ATLAS] SERIES_CLOSED world=$world")) {
+                throw "Missing, reused or unsuccessful world for $label in $log"
+            }
+            $used[$world]=$true
+        }
     }
     $end
     Write-Output "Report $log"
