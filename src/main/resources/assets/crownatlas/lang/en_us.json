@@ -812,5 +812,19 @@
   "journey.crownatlas.guest.home.question": "How do you tell a good candle wick?",
   "journey.crownatlas.guest.home.talk": "Roll it tight and even, with no fuzz. A loose braid drinks too much wax and smokes. An uneven one drips.",
   "journey.crownatlas.guest.home.rain": "The rain brings heavy damp and slick footing. You had best find some shelter.",
-  "journey.crownatlas.guest.home.night": "Good evening. The sea wind turns cold after dark, so watch your step."
+  "journey.crownatlas.guest.home.night": "Good evening. The sea wind turns cold after dark, so watch your step.",
+  "journey.crownatlas.saltstreet.salter.name": "Stephen",
+  "journey.crownatlas.saltstreet.salter.title": "Salter",
+  "journey.crownatlas.saltstreet.salter.greet": "The sea wind brings a sharp brine smell. First time in Saltcliff?",
+  "journey.crownatlas.saltstreet.salter.question": "How can you tell when the salt in the pans is ready to rake?",
+  "journey.crownatlas.saltstreet.salter.talk": "When the brine crusts white and grits under my rake, it's ready.",
+  "journey.crownatlas.saltstreet.salter.rain": "Once rain falls, the coarse salt in the pans melts away. All that effort wasted.",
+  "journey.crownatlas.saltstreet.salter.night": "The night damp makes the stones along the pans slick. Watch your step near the water.",
+  "journey.crownatlas.saltstreet.factor.name": "Clara",
+  "journey.crownatlas.saltstreet.factor.title": "Cargo Clerk",
+  "journey.crownatlas.saltstreet.factor.greet": "This dock has many forks, and it is easy to take a detour. Looking for directions?",
+  "journey.crownatlas.saltstreet.factor.question": "Could you tell me the way to the West Jetty?",
+  "journey.crownatlas.saltstreet.factor.talk": "Pass the stone steps by the pale blue awning to the east, and you'll reach the West Jetty fork.",
+  "journey.crownatlas.saltstreet.factor.rain": "Damp air makes ink bleed, and ledger paper hates this weather.",
+  "journey.crownatlas.saltstreet.factor.night": "The lanterns are dim after dark, and the public stone steps are hard to see. Take it slow."
 }

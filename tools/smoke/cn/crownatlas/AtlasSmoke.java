@@ -271,6 +271,13 @@ public final class AtlasSmoke {
             }
             return;
         }
+        if(AtlasSmokeSaltStreet.matches(mark.view())){
+            if(AtlasSmokeSaltStreet.drive(mc,mark)){
+                release();
+                server(Stage.ARRIVE,AtlasSmokeSaltStreet::arrive);
+            }
+            return;
+        }
         if(AtlasSmokeRejoin.matches(mark.view())){
             if(AtlasSmokeRejoin.drive(mc,mark,save,scratch,seed)){
                 release();

@@ -76,11 +76,20 @@ public final class WayfarerWeave {
         new Person(new Dyes("southwalk",0xe4ae90,0x7a4a32,0x684331,0xdec899,0x70465c,0x77736d,0x57717e,0),Brow.LEVEL,"8654332211223457",2,false),
         new Person(new Dyes("southwalk",0xb97049,0x33261f,0x4a3e36,0xd8c8a4,0xa8643f,0x59605f,0x6b4630,3),Brow.DOWN,"4322222222322234",1,true)
     };
+    // The salt pans and the tally booth share a narrow sea-blue selvedge.
+    private static final Person[] COAST={
+        new Person(new Dyes("salter",0x9a5b3c,0x3b261c,0x594626,0xd8c7a5,0xb59566,0x3f8f98,0xd9b66e,3),
+                Brow.DOWN,"5422222233223457",1,true),
+        new Person(new Dyes("factor",0xeac1a3,0xb98f61,0x486473,0xeee5d5,0x718894,0x3f8f98,0x536873,0),
+                Brow.ARCH,"8744321223344568",2,false)
+    };
     private static final Person CHANDLER=new Person(
             new Dyes("chandler",0xc98a65,0x47322b,0x524b39,0xc8b58f,0x75606a,0x4b4140,0xb99655,0),
             Brow.LEVEL,"7433332332233467",2,false);
     private static Person person(String role,int index){
         if(role.equals("chandler"))return CHANDLER;
+        if(role.equals("salter"))return COAST[0];
+        if(role.equals("factor"))return COAST[1];
         if(role.equals("southwalk"))return SOUTH[index];
         if(role.equals("redwork"))return RIDGE[index];
         return switch(role){
@@ -344,7 +353,7 @@ public final class WayfarerWeave {
         if(named!=null){
             int[] personal={d.hair,d.trim,d.hat,leather,d.linen,BRASS,0x9d5d36,0x808451,0x584336,0x9eaaad};
             for(int i=0;i<personal.length;i++)weave(88+32*(i%5),16*(i/5),32,16,personal[i]);
-            if(d.id.equals("porter")||d.id.equals("foreman")||d.id.equals("redwork")&&index==0){
+            if(d.id.equals("porter")||d.id.equals("foreman")||d.id.equals("salter")||d.id.equals("redwork")&&index==0){
                 // Crate sides occupy a separate 64 x 32 patch of the chart.
                 int board=index%2==0?0x905934:0x734326;
                 weave(128,32,68,32,board);
@@ -506,6 +515,64 @@ public final class WayfarerWeave {
             throw new IllegalStateException("Missing PNG writer");
     }
 
+    private void coast(int v,Dyes d){
+        int white=0xe9ded6,cord=0xb79b6c;
+        // Reserved working palette. In the lower squares the knot repeats
+        // at the same interval on both ends of the belt.
+        weave(168,184,84,40,cord);
+        for(int y=184;y<224;y++)for(int x=168;x<252;x++)if((x+2*y)%7<2)put(x,y,0x846345);
+        weave(84,144,84,40,d.trim);
+        weave(84,104,84,40,d.linen);
+        stripe(84,116,84,d.trim);
+        stripe(84,118,84,white);
+        stripe(80,47,32,d.trim);
+        if(v==0){
+            for(int x:new int[]{17,18,20,27,29,30})put(x,26+x%3,0x814032);
+            weave(32,42,48,19,d.linen);
+            stripe(32,60,48,white);
+            weave(80,48,32,16,d.skin);
+            // A plaited flat crown, waxed apron and salt on the bare forearms.
+            for(int y=64;y<104;y++)for(int x=0;x<84;x++){
+                if(y%4==0)put(x,y,0xac8643);
+                else if((x+(y/4)*3)%8==0)put(x,y,0xf4d692);
+            }
+            weave(168,104,84,40,0x70452f);
+            bar(168,119,84,1,0xb89368);
+            for(int x:new int[]{12,29,42,56,65,70}){
+                bar(168+x,111+x%4,1,6+x%6,0x89593a);
+            }
+            for(int i=0;i<22;i++){
+                int x=(i*17+7)%32,y=(i*5+9)%9;
+                put(80+x,49+y,white);
+                put(84+x,114+(y%3),white);
+            }
+        }else{
+            for(int x:new int[]{17,28})bar(x,27,3,1,0xd79372);
+            weave(80,32,32,21,d.linen);
+            weave(32,42,48,22,0x536873);
+            for(int y=43;y<63;y+=4){
+                bar(44,y,7,1,cord);
+                put(44,y,BRASS);put(50,y,BRASS);
+            }
+            weave(0,104,84,40,d.coat);
+            for(int x=1;x<84;x+=6){
+                bar(x,104,1,40,0x536873);
+                bar(x+1,104,1,40,0x869eaa);
+            }
+            stripe(0,122,84,d.trim);
+            stripe(0,124,84,white);
+            stripe(0,126,84,white);
+            weave(0,32,32,19,0x536873);
+        }
+    }
+    private static void writeCoast(int v)throws Exception{
+        var chart=new WayfarerWeave(3329+v);
+        var d=COAST[v].dyes;
+        chart.face(d,0);chart.suit(d,0);chart.coast(v,d);
+        if(!ImageIO.write(chart.img,"png",DIR.resolve(d.id+".png").toFile()))
+            throw new IllegalStateException("Missing PNG writer");
+    }
+
     private void chandler(Dyes d){
         // A dull flax apron with drips of tallow. Keep face, blink and mouth
         // samples in their normal locations on the shared face chart.
@@ -543,6 +610,9 @@ public final class WayfarerWeave {
 
     public static void main(String[] args)throws Exception{
         Files.createDirectories(DIR);
+        boolean coastOnly=args.length==1&&args[0].equals("--saltstreet");
+        if(args.length==0||coastOnly)for(int i=0;i<COAST.length;i++)writeCoast(i);
+        if(coastOnly)return;
         boolean guestOnly=args.length==1&&args[0].equals("--chandler");
         if(args.length==0||guestOnly)writeChandler();
         if(guestOnly)return;

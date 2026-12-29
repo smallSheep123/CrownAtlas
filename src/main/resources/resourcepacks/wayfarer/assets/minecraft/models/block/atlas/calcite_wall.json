@@ -1,0 +1,16 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {"particle": "#all"},
+  "elements": [{
+    "from": [0, 0, 0],
+    "to": [16, 16, 16],
+    "faces": {
+      "up": {"texture": "#all", "cullface": "up"},
+      "down": {"texture": "#all", "cullface": "down"},
+      "north": {"texture": "#all", "cullface": "north", "uv": [0.5, 0.5, 15.5, 15.5]},
+      "south": {"texture": "#all", "cullface": "south", "uv": [0.5, 0.5, 15.5, 15.5]},
+      "east": {"texture": "#all", "cullface": "east", "uv": [0.5, 0.5, 15.5, 15.5]},
+      "west": {"texture": "#all", "cullface": "west", "uv": [0.5, 0.5, 15.5, 15.5]}
+    }
+  }]
+}

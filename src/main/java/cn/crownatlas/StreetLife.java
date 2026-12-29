@@ -25,16 +25,18 @@ final class StreetLife extends SavedData {
         var village=GreenWay.locals();
         var market=MarketLife.workers();
         var visitors=FootTraffic.routes();
-        var people=new Resident[3+ports.length+workday.length+village.length+market.length+visitors.length];
+        var people=new Resident[3+ports.length+workday.length+village.length+market.length+visitors.length+2];
         people[0]=new Resident(NETS);
         people[1]=new Resident(QUAY);
         people[2]=new Resident(RIDGE);
         for(int i=0;i<ports.length;i++)people[i+3]=new Resident(ports[i]);
         for(int i=0;i<workday.length;i++)people[i+3+ports.length]=new Resident(workday[i]);
         for(int i=0;i<village.length;i++)people[i+3+ports.length+workday.length]=new Resident(village[i]);
-        int at=people.length-market.length-visitors.length;
+        int at=3+ports.length+workday.length+village.length;
         for(var r:market)people[at++]=new Resident(r);
         for(var r:visitors)people[at++]=new Resident(r);
+        people[at++]=new Resident(salt(SaltStreet.PAN));
+        people[at]=new Resident(salt(SaltStreet.CRANE));
         return people;
     }
     private final Resident[] people=roster();
@@ -104,7 +106,7 @@ final class StreetLife extends SavedData {
         long absentUntil,fleeUntil,lastPresent;
         Vec3 saved;
         Shift shift=Shift.DAY;
-        boolean yielding;
+        boolean yielding,saltBag;
 
         Resident(Route route){
             errand=FootTraffic.job(route.id());
@@ -122,6 +124,7 @@ final class StreetLife extends SavedData {
             tag.putInt("pause",wait);
             tag.putString("shift",shift.name());
             tag.putBoolean("obstructed",yielding);
+            if(saltBag)tag.putBoolean("saltBag",true);
             tag.putLong("absentUntil",absentUntil);
             tag.putLong("fleeUntil",fleeUntil);
             tag.putLong("lastPresent",lastPresent);
@@ -142,6 +145,7 @@ final class StreetLife extends SavedData {
             absentUntil=t.getLong("absentUntil");fleeUntil=t.getLong("fleeUntil");
             lastPresent=t.getLong("lastPresent");
             yielding=t.getBoolean("obstructed");
+            saltBag=SaltStreet.SALTER.equals(route.id())&&t.getBoolean("saltBag");
             if(t.contains("x",Tag.TAG_DOUBLE)){
                 var a=new Vec3(t.getDouble("x"),t.getDouble("y"),t.getDouble("z"));
                 Stop s=route.stops()[node];
@@ -180,7 +184,7 @@ final class StreetLife extends SavedData {
                 // Death must not be mistaken for a routine unload. Leave at
                 // least a day before a recovery, and only return out of sight.
                 absentUntil=now+24000;
-                saved=null;node=leg=wait=0;goal=route.outward();shift=Shift.DAY;
+                saved=null;node=leg=wait=0;goal=route.outward();shift=Shift.DAY;saltBag=false;
                 gait.stop(mob);
                 return true;
             }
@@ -233,7 +237,8 @@ final class StreetLife extends SavedData {
             if(errand==FootTraffic.Purpose.WATER)mob.setHauling(shift==Shift.DAY&&
                     (goal==0&&node!=0||goal==route.outward()&&node==goal&&wait<=route.pause(node)-20));
             boolean hauler=route.role()==Wayfarer.Role.PORTER&&route!=QUAY;
-            if(hauler&&shift!=Shift.DAY)mob.setHauling(false);
+            boolean salt=SaltStreet.SALTER.equals(route.id());
+            if(hauler&&shift!=Shift.DAY&&(!salt||shift==Shift.DANGER))mob.setHauling(false);
             Stop target=route.stops()[leg];
             boolean reached=close(mob,target);
             if(reached){
@@ -249,7 +254,11 @@ final class StreetLife extends SavedData {
                 yielding=false;
                 if(node==goal){
                     if(shift!=Shift.DAY||wait>0){
-                        if(hauler)mob.setHauling(shift==Shift.DAY&&(node==0?wait<=18:
+                        if(salt){
+                            saltBag=shift==Shift.DAY&&SaltStreet.bundleAt(node,wait,saltBag);
+                            mob.setHauling(saltBag);
+                        }
+                        else if(hauler)mob.setHauling(shift==Shift.DAY&&(node==0?wait<=18:
                                 node==route.outward()&&wait>(duty==null?route.pause(node):duty.pause(node))-16));
                         rest(level,mob,target);
                         if(wait>0)wait--;
@@ -262,9 +271,13 @@ final class StreetLife extends SavedData {
                 leg=route.next(node,goal);
                 target=route.stops()[leg];
             }
-            // Only the outward leg carries a warehouse crate. A worker
-            // brings empty hands back and rests the load during a talk.
-            if(hauler)mob.setHauling(shift==Shift.DAY&&goal==route.outward());
+            // Salt comes back from the beds. When it rains, finish carrying
+            // any real bundle to the warehouse before taking shelter.
+            if(salt){
+                if(node==0||shift==Shift.DANGER||shift==Shift.DAY&&goal!=0)saltBag=false;
+                mob.setHauling(saltBag);
+            }
+            else if(hauler)mob.setHauling(shift==Shift.DAY&&goal==route.outward());
             if(!gait.advance(level,mob,target,shift==Shift.DANGER)){
                 // A blocked doorstep is not permission to warp. Return to the
                 // previous stop and retry after a short pause.
@@ -335,6 +348,7 @@ final class StreetLife extends SavedData {
             body=new WeakReference<>(mob);
             gait.stop(mob);
             if(resume==null){
+                saltBag=false;
                 node=leg=origin;
                 shift=shift(level);
                 goal=shift==Shift.DAY&&origin==0?route.outward():origin;
@@ -348,6 +362,7 @@ final class StreetLife extends SavedData {
                 }
                 yielding=false;
             }
+            if(saltBag)mob.setHauling(true);
             saved=at;
             lastPresent=level.getGameTime();
             return true;

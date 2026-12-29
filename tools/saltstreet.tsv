@@ -1,0 +1,8 @@
+# First row only places the player at the dock. W onto and off the White Gull,
+# past the treadwheel, up the public steps, through the pans and to the market.
+# Subsequent rows are separate weather/visibility probes, not part of the walk.
+sky_saltstreet_route -16394.5 66 11973.5 -90 0 1200 F1 0 32
+rain_saltstreet_cover -16423.5 67 11903.5 148 0 6100 F1 0 32
+sky_saltstreet_night -16383.5 67 11919.5 -90 0 15400 F1 0 32
+sky_saltstreet_away -16368.5 ground 11810.5 180 0 15400 F1 0 32
+sky_saltstreet_return -16383.5 67 11919.5 0 0 15400 F1 0 32

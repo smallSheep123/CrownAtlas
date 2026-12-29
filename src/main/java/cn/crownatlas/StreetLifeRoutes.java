@@ -25,15 +25,19 @@ final class StreetLifeRoutes {
             return stops[here].parent;
         }
         int dayGoal(int last){
-            if(role==TRAVELLER&&last==outward&&FootTraffic.job(id)==null)return stops.length-1;
+            if(role==TRAVELLER&&last==outward&&FootTraffic.job(id)==null&&SaltStreet.job(id)==null)
+                return stops.length-1;
             return last==0?outward:0;
         }
         Wayfarer.Activity atWork(int node){
+            if(SaltStreet.job(id)!=null)return WORK;
             if(FootTraffic.job(id)!=null)return node==0?IDLE:WORK;
             if(role==TRAVELLER)return node==0?REST:IDLE;
             return WORK;
         }
         int pause(int node){
+            var coast=SaltStreet.job(id);
+            if(coast!=null)return node==0?coast.homePause():coast.awayPause();
             var visitor=FootTraffic.job(id);
             if(visitor!=null)return node==0?visitor.home:visitor.away;
             return switch(role){
@@ -44,6 +48,16 @@ final class StreetLifeRoutes {
                 default -> 100;
             };
         }
+    }
+
+    static Route salt(SaltStreet.Job job){
+        var h=HarbourPlan.ALL[6];
+        Stop[] stops=new Stop[job.night()+1];
+        for(int i=0;i<stops.length;i++){
+            var p=job.point(i);
+            stops[i]=new Stop(h.x(p.u(),p.v()),p.y(),h.z(p.u(),p.v()),job.parent(i),p.yaw());
+        }
+        return new Route(job.id(),job==SaltStreet.PAN?PORTER:TRAVELLER,stops,job.night(),job.away());
     }
 
     // Reed Bay has a covered well south of the junction, no dock. The

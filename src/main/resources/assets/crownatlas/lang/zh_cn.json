@@ -810,5 +810,19 @@
   "journey.crownatlas.guest.home.question": "制烛的棉芯怎么挑才合用？",
   "journey.crownatlas.guest.home.talk": "捻着紧实匀称、不起毛的才好。股线松了吃蜡重易冒烟，不匀会淌蜡。",
   "journey.crownatlas.guest.home.rain": "雨天路滑潮气重，你也找处避避雨吧。",
-  "journey.crownatlas.guest.home.night": "晚上好，海边入夜风凉，走路多留神。"
+  "journey.crownatlas.guest.home.night": "晚上好，海边入夜风凉，走路多留神。",
+  "journey.crownatlas.saltstreet.salter.name": "斯蒂芬",
+  "journey.crownatlas.saltstreet.salter.title": "晒盐匠",
+  "journey.crownatlas.saltstreet.salter.greet": "海风一吹，盐卤味就重。头一回走盐崖港？",
+  "journey.crownatlas.saltstreet.salter.question": "你是怎么看出池子里的盐可以收了的？",
+  "journey.crownatlas.saltstreet.salter.talk": "卤水泛白起薄壳，木耙刮过嘎吱响，那就能收了。",
+  "journey.crownatlas.saltstreet.salter.rain": "雨一落，池里的粗盐就全化了，真叫人白费工夫。",
+  "journey.crownatlas.saltstreet.salter.night": "夜里潮气重，池沿石头打滑，走水边得多留神。",
+  "journey.crownatlas.saltstreet.factor.name": "克拉拉",
+  "journey.crownatlas.saltstreet.factor.title": "货栈书记",
+  "journey.crownatlas.saltstreet.factor.greet": "这片码头岔口多，不熟的人容易绕远。要问路吗？",
+  "journey.crownatlas.saltstreet.factor.question": "请问去西栈桥该怎么走？",
+  "journey.crownatlas.saltstreet.factor.talk": "走过东边浅蓝布棚前的石阶，往前就到西栈桥岔口了。",
+  "journey.crownatlas.saltstreet.factor.rain": "雨气一重，墨迹就容易洇开，账纸最怕这种天气。",
+  "journey.crownatlas.saltstreet.factor.night": "入夜后灯火暗，公共石阶那头看不清脚下，慢些走。"
 }
