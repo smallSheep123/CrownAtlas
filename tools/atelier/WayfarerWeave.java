@@ -331,7 +331,7 @@ public final class WayfarerWeave {
         if(named!=null){
             int[] personal={d.hair,d.trim,d.hat,leather,d.linen,BRASS,0x9d5d36,0x808451,0x584336,0x9eaaad};
             for(int i=0;i<personal.length;i++)weave(88+32*(i%5),16*(i/5),32,16,personal[i]);
-            if(d.id.equals("porter")||d.id.equals("redwork")&&index==0){
+            if(d.id.equals("porter")||d.id.equals("foreman")||d.id.equals("redwork")&&index==0){
                 // Crate sides occupy a separate 64 x 32 patch of the chart.
                 int board=index%2==0?0x905934:0x734326;
                 weave(128,32,68,32,board);

@@ -101,7 +101,10 @@ public final class Wayfarer extends PathfinderMob {
     float actingFor(float age){return Math.max(0,age-activityStart);}
     public boolean hauling(){return entityData.get(HAULING);}
     void setHauling(boolean loaded){
-        if(!level().isClientSide&&loaded!=hauling())entityData.set(HAULING,loaded);
+        if(level().isClientSide||loaded==hauling())return;
+        entityData.set(HAULING,loaded);
+        if(role()==Role.FOREMAN&&(activity()==Activity.WORK||activity()==Activity.WALK))
+            setItemSlot(EquipmentSlot.MAINHAND,loaded?ItemStack.EMPTY:new ItemStack(Items.WRITABLE_BOOK));
     }
     public void setActivity(Activity value){
         if(value==activity()||speaker!=null&&value!=Activity.TALK)return;
@@ -113,7 +116,7 @@ public final class Wayfarer extends PathfinderMob {
             case PORTER -> harbour()==0&&!identity().equals(GreenWay.GREEN)
                     &&(value==Activity.WORK||value==Activity.WALK)?Items.CHEST:Items.AIR;
             case TRAVELLER -> value==Activity.WALK?Items.STICK:Items.AIR;
-            case FOREMAN -> value==Activity.WORK||value==Activity.WALK?Items.WRITABLE_BOOK:Items.AIR;
+            case FOREMAN -> !hauling()&&(value==Activity.WORK||value==Activity.WALK)?Items.WRITABLE_BOOK:Items.AIR;
             case COURIER -> value==Activity.WORK?Items.PAPER:value==Activity.WALK?Items.LEATHER:Items.AIR;
             case HERB -> value==Activity.WORK?Items.CORNFLOWER:value==Activity.WALK?Items.STICK:Items.AIR;
             case HAND -> value==Activity.WORK?Items.LEAD:Items.AIR;

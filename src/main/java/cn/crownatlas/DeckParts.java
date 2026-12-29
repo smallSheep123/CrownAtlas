@@ -25,6 +25,7 @@ final class DeckParts {
     // 27 slices, 34 gunwale segments, 16 tapered segments, two end caps,
     // two masts, wheel, helm post and six crates.
     final Piece[] parts=new Piece[89];
+    private final DeckFloor floor=new DeckFloor();
     private int cursor;
     private double y;
     private ShipFrame frame;
@@ -49,28 +50,20 @@ final class DeckParts {
     private void helm(HelmShape shape){
         upright(true,0,shape.v(),shape.halfWidth(),shape.halfDepth(),shape.height());
     }
-    /** Intersect a horizontal strip with the eight sides of the hull.
-     * This avoids collision on the empty corners of a rotated bounding box. */
+    boolean touchesFloor(double x,double y,double z){
+        if(frame==null)return false;
+        int part=DeckFloor.strip(frame,x,z);
+        if(part<0||!parts[part].canBeCollidedWith())return false;
+        var b=parts[part].getBoundingBox();
+        return DeckFloor.touches(x,y,z,b.maxY,b.minX,b.minZ,b.maxX,b.maxZ);
+    }
     void place(ShipFrame frame,double y,int openSide,int cargo){
         this.frame=frame;
         this.y=y;
         cursor=0;
-        double c=frame.c(),s=frame.s();
-        for(int i=-13;i<=13;i++){
-            double lo=-13,hi=13;
-            for(int k=0;k<4;k++){
-                double a=switch(k){case 0->c;case 1->-s;case 2->c-s;default->c+s;};
-                double b=i*switch(k){case 0->s;case 1->c;case 2->s+c;default->s-c;};
-                double w=k==0?4.5:k==1?12.5:12.52;
-                if(abs(a)<1e-7){
-                    if(abs(b)>w){lo=1;hi=-1;break;}
-                }else{
-                    double p=(-w-b)/a,q=(w-b)/a;
-                    lo=max(lo,min(p,q));
-                    hi=min(hi,max(p,q));
-                }
-            }
-            box(hi>lo,frame.x()+lo,-4.85,frame.z()+i-.501,frame.x()+max(lo,hi),0,frame.z()+i+.501);
+        for(int i=-DeckFloor.RADIUS;i<=DeckFloor.RADIUS;i++){
+            boolean solid=floor.slice(frame,i);
+            box(solid,floor.minX,-4.85,floor.minZ,floor.maxX,0,floor.maxZ);
         }
         for(int side=-1;side<=1;side+=2){
             for(int j=-8;j<=8;j++)

@@ -1,10 +1,10 @@
 # 盐崖港的第一趟船
 
-这是 0.7.0-alpha.8 的单人试玩说明。模组沿用 Minecraft Java 版 1.20.1、Forge 47.4.10 和 Java 17。航行、落水、靠岸、甲板工作、居民和远行者都在主世界进行。旧项目和额外船舶模组均非必需。
+这是 0.7.0-alpha.9 的单人试玩说明。模组沿用 Minecraft Java 版 1.20.1、Forge 47.4.10 和 Java 17。航行、落水、靠岸、甲板工作、居民和远行者都在主世界进行。旧项目和额外船舶模组均非必需。
 
 ## 直接从码头出发
 
-1. 在独立游戏实例的 `mods` 文件夹里只放一份 `crownatlas-0.7.0-alpha.8.jar`。用新世界保留原有存档。旧区块不会长出新跳板。
+1. 在独立游戏实例的 `mods` 文件夹里只放一份 `crownatlas-0.7.0-alpha.9.jar`。用新世界保留原有存档。旧区块不会长出新跳板。
 2. 创建世界选择「山河行记 盐崖港」，建议冒险模式、和平难度，视距 8 至 12，模拟距离 6 至 8。可启用内置资源包「山河行记 · 石灰与亚麻」。普通「山河行记」仍从青禾村出发，白帆港在内湖边。
 3. 沿木栈桥走过有灯的台阶。白鸥号靠稳后，三格宽的栅门一起打开。走进船舷开口，走到甲板中间按 **B**。海边供参观的固定商船仍在，认准能打开航务板的双桅船。
 4. 第一趟可选「受雇为船工」。在两根桅杆之间空出货位，装一箱，再选「解缆启航」。航行时可自由走动。到港后回两桅之间卸货，领完工钱再从临岸侧走下船。
@@ -12,6 +12,12 @@
 近距离可对准岗位右键。准星指着船员时优先和本人说话。B 打开的航务板也有相同的工作入口，位置仍要走到。菜单不会搬动玩家或替船跳过航程。
 
 海上按 M 可展开[行旅地图](travel-map.md)。船继续前进。铜箭头是视线，船头方向另有短线。
+
+## 货箱与船尾的浪
+
+盐崖、双桅、琥珀、北岬和霜帆五处海港有接货的工头。按 **B** 装货后，工头从堆场抱箱走向跳板，放下货后空手返回。靠港卸货时，留意跳板另一头。他会去接箱子，送回堆场。你可以跟着他走，也可以领完钱直接上岸。
+
+工头忙的时候，几箱货会合在一趟搬。箱数以航务板为准，交接动作不会额外增减货物、重复发薪或让你等工头回来。船工装卸一箱基础收入为 7 银。出港后能在船尾看到两道渐淡的浪痕，转弯时内外侧弯度不同。降低粒子效果可减少绘制量，调到最低可关闭浪花。
 
 ## 选择身份
 
@@ -129,6 +135,11 @@
 .\tools\RunSurvey.ps1 -Profile RainPlain -Route wetroads -Distance 5 -Plain -Compiler Two
 .\tools\RunSurvey.ps1 -Profile Census -Route roadbudget -Distance 5 -Compiler Three
 .\tools\RunSurvey.ps1 -Profile ReturnTrip -Route roadreturn -Distance 5 -Compiler One
+.\tools\RunSurvey.ps1 -Profile ShoreLoad -Route voyage_haul -Distance 6 -Compiler One
+.\tools\RunSurvey.ps1 -Profile ShorePay -Route haul_landing -Distance 6 -Compiler Two
+.\tools\RunSurvey.ps1 -Profile ShoreSun -Route clearscope -Distance 6 -Compiler One
+.\tools\RunSurvey.ps1 -Profile ShoreRain -Route wakescope -Distance 6 -Compiler Two
+.\tools\RunSurvey.ps1 -Profile ShoreEdge -Route stormedge -Distance 6 -Compiler One
 .\tools\RunSurvey.ps1 -Profile CraftStreet -Route marketlife -Distance 5 -Compiler One
 .\tools\RunSurvey.ps1 -Profile NightBridge -Route lanternroad -Distance 5 -Compiler One
 .\tools\RunSurvey.ps1 -Profile Practice -Route voyage_watch -Distance 6 -Compiler Two
@@ -141,6 +152,8 @@
 .\tools\RunSurvey.ps1 -Profile WalkOff -Route arrivals -Distance 5 -Compiler Three
 ```
 
+- `voyage_haul` 验证装货时的工头和箱数。`haul_landing` 从双桅驶向盐崖，退出隔离档后离线推演到剩下 44 米。重新登录后卸一箱，马上领钱，检查工头继续把箱子送回堆场，玩家能走下跳板。只计出港与到港交接。
+- `clearwake` 和 `stormwake` 用玩家视角观察船尾与船首。`clearscope` 和 `wakescope` 的舷外机位只用于测试。`stormedge` 在风雨中走过狭窄的船尾、长走道和船头，四次停步核对滑移和碰撞。
 - `crew_rejoin` 模拟实际 V 键输入，走离、重试、反复按键、原档重新加载，检查应付工钱。`crew_landing` 用离线存档夹具把测试船推进到最后 44 米，确认卸货和支薪。`crew_pay` 按正常船速跑完双桅至盐崖。
 - `deck_bends` 用同一隔离存档连续通过两个急弯。人为延迟客户端船身更新，保留正常网络与原版移动判定，检查脚底支撑和舵轮碰撞。
 - `white_sail_relay` 等驿道行人自然抵港，接下工作、退回、重接，开图后沿台阶步行交付，检查钱袋和背包。

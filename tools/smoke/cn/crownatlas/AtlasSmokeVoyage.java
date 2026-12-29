@@ -3,6 +3,7 @@ package cn.crownatlas;
 import cn.crownatlas.AtlasSmokeField.Mark;
 import cn.crownatlas.AtlasSmokeViews.View;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.CameraType;
 import net.minecraft.client.Screenshot;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -31,7 +32,8 @@ import static java.lang.Math.*;
 public final class AtlasSmokeVoyage {
     private static volatile AtlasSmokeVoyage active;
     static boolean matches(View view){return switch(view.name()){
-        case "voyage_salt","voyage_board","voyage_full","voyage_return","voyage_drift","crew_pay",
+        case "voyage_salt","voyage_board","voyage_full","voyage_return","voyage_drift","crew_pay","voyage_haul",
+             "rain_voyage_edge","rain_voyage_wash","sky_voyage_wash","rain_voyage_scope","sky_voyage_scope",
              "voyage_passage","voyage_watch","rain_voyage_salt","storm_voyage_watch","voyage_north",
              "voyage_frost","voyage_amber","voyage_escort","voyage_recall","voyage_hooks","voyage_rails" -> true;
         default -> false;
@@ -43,7 +45,12 @@ public final class AtlasSmokeVoyage {
             active=new AtlasSmokeVoyage(mc,mark.view().name());
         }
         try{return active.advance(mc);}
-        catch(RuntimeException e){mc.options.keyShift.setDown(false);active.idle.release();throw e;}
+        catch(RuntimeException e){
+            if(active.frames!=null)active.frames.finish("client");
+            active.observed=null;
+            if(active.wash)mc.options.setCameraType(CameraType.FIRST_PERSON);
+            mc.options.keyShift.setDown(false);active.idle.release();throw e;
+        }
     }
     static int arrive(ServerPlayer player){
         var run=active;
@@ -60,7 +67,10 @@ public final class AtlasSmokeVoyage {
     public static void sample(TickEvent.ServerTickEvent event){
         var run=active;
         if(run==null||event.phase!=TickEvent.Phase.END||run.host!=event.getServer()||run.failure!=null)return;
-        try{run.record();}catch(RuntimeException e){run.failure=e;}
+        try{run.record();}catch(RuntimeException e){
+            if(run.frames!=null)run.frames.finish("server");
+            run.failure=e;
+        }
     }
 
     private enum Leg { PIER, BOARD, DECK, DESTINATION, SIGN, FREIGHT, LAUNCH, CREW, TO_ESCORT, ESCORT_VIEW,
@@ -81,6 +91,14 @@ public final class AtlasSmokeVoyage {
     private final ShipWatchProbe watchProbe=new ShipWatchProbe();
     private final AtlasSmokeCrew extra;
     private final AtlasSmokeEscort escort;
+    private final boolean wash,scope,edge;
+    private final AtlasSmokeLegFrame frames;
+    private double edgeU,edgeZ,stillDrift;
+    private Windship observed;
+    private int rendered;
+    private static java.lang.reflect.Method positionCamera;
+    private int shotPose,held,still;
+    private final AtlasSmokeHaul haul;
     private final ShipRecord.Job job;
     private final int from,to;
     private int landing,quarter=1;
@@ -107,7 +125,12 @@ public final class AtlasSmokeVoyage {
     private CompletableFuture<Boolean> saved;
 
     private AtlasSmokeVoyage(Minecraft mc,String mode){
+        scope=mode.endsWith("_voyage_scope");
+        edge=mode.equals("rain_voyage_edge");
+        wash=scope||edge||mode.endsWith("_voyage_wash");
+        frames=wash?new AtlasSmokeLegFrame():null;
         boardOnly=mode.equals("voyage_board");
+        haul=mode.equals("voyage_haul")?new AtlasSmokeHaul():null;
         storm=mode.equals("storm_voyage_watch");
         frost=mode.equals("voyage_frost");
         amber=mode.equals("voyage_amber");
@@ -145,6 +168,7 @@ public final class AtlasSmokeVoyage {
         var ship=(Windship)level.getEntity(shipId);
         var v=VoyageBook.get(level).find(shipId);
         check(v!=null,"missing ship record");
+        if(frames!=null&&v.onDuty())frames.end(p,ship,v.course,shotPose);
         var frame=ship.frame();
         double u=frame.u(p.getX(),p.getZ()),z=frame.v(p.getX(),p.getZ());
         boolean deck=ship.aboard(p);
@@ -176,6 +200,7 @@ public final class AtlasSmokeVoyage {
                 w->!w.identity().startsWith("deck/escort/")&&ship.aboard(w));
         crew=people.size();
         watchProbe.sample(v,ship,people);
+        if(haul!=null)haul.sample(p,ship,v);
         if(extra!=null)extra.sample(p,ship,v,VoyageBook.get(level),false);
         if(escort!=null&&v.onDuty())escort.sample(p,ship,v,pocket,crew);
         if(crew==4){
@@ -275,7 +300,8 @@ public final class AtlasSmokeVoyage {
         return false;
     }
     private boolean photo(Minecraft mc,String name){
-        if(escort!=null)name=escort.prefix()+name;
+        if(haul!=null)name="haul_"+name;
+        else if(escort!=null)name=escort.prefix()+name;
         else if(amber)name="amber_"+name;
         else if(frost)name="frost_"+name;
         else if(north)name="north_"+name;
@@ -296,6 +322,109 @@ public final class AtlasSmokeVoyage {
         captures++;saved=null;
         log("VOYAGE_SHOT "+name+" at="+mc.player.position()+" t="+ticks);
         return true;
+    }
+    // Inspect the real client history without moving the vessel or writing its state.
+    private void checkWake(Windship ship,boolean underWay){
+        try{
+            var field=StormSail.class.getDeclaredField("vessels");
+            field.setAccessible(true);
+            var wake=(StormWake)((java.util.Map<?,?>)field.get(null)).get(ship);
+            check(wake!=null&&wake.count()>=18,"no ship presentation history");
+            check(underWay?wake.power()>.14:wake.power()==0,"speed response "+wake.power());
+            check(rain?wake.wet()>.91:wake.wet()==0,"precipitation response "+wake.wet());
+            int[] count=new int[6];
+            wake.emit((x,y,z,tone,alpha)->{if(alpha>.005)count[tone]++;},
+                    StormWake.FULL,1,8,ship.getX(),ship.getZ(),ship.getYRot());
+            check(underWay?count[StormWake.CREST]>0&&count[StormWake.FROTH]>0:
+                    count[StormWake.FROTH]+count[StormWake.CREST]+count[StormWake.SPRAY]==0,"wake state");
+            check((count[StormWake.SHEEN]>0)==rain,"wet deck");
+            log("VOYAGE_WASH pose="+shotPose+" moving="+underWay+" drive="+wake.power()+
+                    " wet="+wake.wet()+" heading="+ship.getYRot()+" vertices="+java.util.Arrays.toString(count));
+        }catch(ReflectiveOperationException e){throw new IllegalStateException(e);}
+    }
+    private boolean angle(Minecraft mc,Windship ship,float yaw,float pitch,boolean over,String name){
+        mc.options.setCameraType(over?CameraType.THIRD_PERSON_BACK:CameraType.FIRST_PERSON);
+        face(mc,ship.getYRot()+yaw,pitch);
+        if(edge){
+            // Detect a correction even when the avatar never actually fell in.
+            var p=mc.player;
+            var f=ship.frame();
+            double u=f.u(p.getX(),p.getZ()),z=f.v(p.getX(),p.getZ());
+            if(held==6){edgeU=u;edgeZ=z;}
+            if(held>6){
+                stillDrift=max(stillDrift,hypot(u-edgeU,z-edgeZ));
+                check(stillDrift<.081,"stationary slide next to rail "+name+" drift="+stillDrift);
+            }
+        }
+        if(++held<(edge?36:14)||!photo(mc,name))return false;
+        if(edge)log("EDGE_HOLD "+name+" u="+edgeU+" v="+edgeZ+" drift="+stillDrift);
+        checkWake(ship,true);
+        mc.options.setCameraType(CameraType.FIRST_PERSON);
+        held=0;return true;
+    }
+    // QA-only free camera, after Camera.setup. Vanilla restores the camera
+    // at the beginning of the next frame. No proxy entity or position packet.
+    @SubscribeEvent public static void inspect(net.minecraftforge.client.event.ViewportEvent.ComputeCameraAngles e){
+        var run=active;
+        if(run==null||!run.scope||run.observed==null||run.leg!=Leg.SEA)return;
+        var ship=run.observed;
+        float t=(float)e.getPartialTick();
+        float yaw=Mth.rotLerp(t,ship.yRotO,ship.getYRot());
+        var frame=ShipFrame.of(Mth.lerp(t,ship.xOld,ship.getX()),Mth.lerp(t,ship.zOld,ship.getZ()),yaw);
+        double u,v,y,du,dv,dy;
+        switch(run.shotPose){
+            case 0 -> {u=-19.75;v=-11.8;y=78.35;du=19.75;dv=6.9;dy=4.85;}
+            case 2 -> {u=-8.3;v=-19;y=72.1;du=8.3;dv=4;dy=7.5;}
+            case 4 -> {u=-8;v=12.9;y=69.6;du=7;dv=-4.1;dy=4.95;}
+            case 6 -> {u=-10.4;v=1;y=71.35;du=5.7;dv=-2;dy=6.6;}
+            default -> {return;}
+        }
+        try{
+            if(positionCamera==null){
+                positionCamera=net.minecraft.client.Camera.class.getDeclaredMethod("setPosition",Vec3.class);
+                positionCamera.setAccessible(true);
+            }
+            Vec3 eye=new Vec3(frame.wx(u,v),y,frame.wz(u,v));
+            positionCamera.invoke(e.getCamera(),eye);
+            check(e.getCamera().getPosition().distanceToSqr(eye)<.001,"free camera misplaced");
+            e.setYaw(yaw+(float)toDegrees(atan2(-du,dv)));
+            e.setPitch((float)toDegrees(atan2(dy,hypot(du,dv))));
+            run.rendered++;
+        }catch(ReflectiveOperationException ex){throw new IllegalStateException("QA camera",ex);}
+    }
+    private boolean scopeTour(Minecraft mc,Windship ship){
+        if(shotPose==8)return true;
+        observed=ship;
+        mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+        String name=switch(shotPose){
+            case 0 -> "scope_hull";case 2 -> "scope_tail";
+            case 4 -> "scope_bow";case 6 -> "scope_side";
+            default -> throw new IllegalStateException("camera sequence");
+        };
+        if(++held<14||rendered<4||!photo(mc,name))return false;
+        checkWake(ship,true);
+        log("VOYAGE_SCOPE "+name+" frames="+rendered+" at="+mc.gameRenderer.getMainCamera().getPosition());
+        observed=null;shotPose+=2;held=rendered=0;
+        if(shotPose==8)mc.options.setCameraType(CameraType.FIRST_PERSON);
+        return false;
+    }
+    // Keep to the same aisle used by the voyage QA. All poses are ordinary
+    // first- or third-person views reached by walking the moving deck.
+    private boolean washTour(Minecraft mc,Windship ship){
+        if(scope)return scopeTour(mc,ship);
+        boolean done=switch(shotPose){
+            case 0 -> edge?walk(mc,ship,-3.53,-7.2):walk(mc,ship,-1.50,-4.15);
+            case 1 -> edge?angle(mc,ship,-132,42,true,"wash_side"):walk(mc,ship,-3.48,-4.15);
+            case 2 -> edge?walk(mc,ship,-1.55,-9.84):angle(mc,ship,-112,43,true,"wash_side");
+            case 3 -> edge?angle(mc,ship,164,24,false,"wash_tail"):angle(mc,ship,-155,39,true,"wash_tail");
+            case 4 -> walk(mc,ship,-1.50,7.16);
+            case 5 -> walk(mc,ship,-3.57,7.16);
+            case 6 -> angle(mc,ship,-62,44,true,"wash_bow");
+            case 7 -> angle(mc,ship,-50,52,false,"wash_deck");
+            default -> false;
+        };
+        if(done){shotPose++;return false;}
+        return shotPose==8;
     }
     private boolean advance(Minecraft mc){
         if(failure!=null)throw failure;
@@ -388,7 +517,10 @@ public final class AtlasSmokeVoyage {
                 }
             }
             case FREIGHT -> {if(age>=8)ask(LOAD,Leg.LAUNCH);}
-            case LAUNCH -> {if(age>=8&&ship.cargo()>0)ask(CAST,extra!=null?Leg.CREW:hand?Leg.TO_RIG:Leg.WALK);}
+            case LAUNCH -> {
+                if(haul!=null)return haul.observe(mc,age,this::photo);
+                if(age>=8&&ship.cargo()>0)ask(CAST,extra!=null?Leg.CREW:hand?Leg.TO_RIG:Leg.WALK);
+            }
             case CREW -> {if(extra.drive(mc,ship,from,this::photo))next(Leg.TO_RIG);}
             case WALK -> {if(age>=18&&walk(mc,ship,-1.5,-7.5))next(Leg.PILOT);}
             case PILOT -> {
@@ -402,6 +534,10 @@ public final class AtlasSmokeVoyage {
             case BRAKE -> {if(c.progress()>178&&!c.manual())ask(HOLD,Leg.STOP);}
             case STOP -> {
                 face(mc,ship.getYRot()-25,8);
+                if(wash){
+                    if(c.speed()!=0||!c.anchor()||++still<26)break;
+                    if(still==26)checkWake(ship,false);
+                }
                 if(c.speed()==0&&c.anchor()&&photo(mc,"anchor"))next(Leg.CONTINUE);
             }
             case CONTINUE -> ask(RESUME,Leg.RETAKE);
@@ -409,8 +545,9 @@ public final class AtlasSmokeVoyage {
             case RETURN -> {if(age>=14&&c.manual())ask(RELEASE,Leg.TRAVEL);}
             case TRAVEL -> {if(c.progress()>265&&!c.manual())next(Leg.SEA);}
             case SEA -> {
+                if(wash&&!washTour(mc,ship))break;
                 face(mc,ship.getYRot()+20,-6);
-                if(age>12&&crew==4&&photo(mc,"sea")){
+                if(age>12&&(!wash||++held>12)&&crew==4&&photo(mc,"sea")){
                     if(!full)return true;
                     next(Leg.TO_RIG);
                 }
@@ -496,13 +633,17 @@ public final class AtlasSmokeVoyage {
         return false;
     }
     private int verify(ServerPlayer p){
+        if(frames!=null)frames.finish("complete");
         if(failure!=null)throw failure;
-        watchProbe.verify(boardOnly,full&&!drift,storm);
+        // The dock porter returns before cast-off. Sailing watch tasks begin at sea.
+        watchProbe.verify(boardOnly||haul!=null,full&&!drift,storm);
         if(extra!=null)extra.verify(false);
         var v=VoyageBook.get(p.serverLevel()).find(id);
         boolean pass=p.getUUID().equals(player)&&gangway&&dry>aboard*.95&&blocked==0&&peak<1.55&&crew==4&&v!=null;
         if(rain)pass&=p.serverLevel().isRaining();
         if(boardOnly)pass&=aboard>15&&captures==2&&orders==0&&v!=null&&v.free();
+        else if(haul!=null)pass&=haul.verify(v)&&orders==2&&captures==4&&firstCargo==1&&
+                VoyageBook.get(p.serverLevel()).coins(player)==pocket;
         else if(escort!=null)pass&=escort.verify(p,v)&&orders==4&&retired&&steering==0&&!drilled&&v.onDuty()&&
                 v.job==ShipRecord.Job.WATCH&&v.load==0&&VoyageBook.get(p.serverLevel()).coins(player)==pocket;
         else if(north)pass&=v!=null&&v.free()&&v.port()==to&&offloaded&&paidOnce&&quarter==4&&wages==0&&
@@ -526,9 +667,10 @@ public final class AtlasSmokeVoyage {
                 abs(arrivedDistance-SailingLane.between(from,to).length())<.01&&
                 (hand?orders==7&&captures==9+(extra!=null?AtlasSmokeCrew.SHOTS:0)&&steering==0&&
                         (extra==null||wages==17):orders==16&&captures==12&&steering>=30&&stopped&&turned&&drilled);
-        else pass&=aboard>500&&deckWalk>6&&nearWheel<2.5&&steering>=30&&turned&&stopped&&orders==11&&captures==4
+        else pass&=aboard>500&&deckWalk>6&&nearWheel<2.5&&steering>=30&&turned&&stopped&&orders==11&&
+                (wash?shotPose==8&&captures==8&&still>=26:captures==4)
                 &&v!=null&&v.onDuty()&&v.load==firstCargo&&v.atWheel>20&&v.course.progress()>=265
-                &&v.course.progress()<350&&v.course.speed()>0&&!v.course.anchor()&&!v.course.manual();
+                &&v.course.progress()<(wash?490:350)&&v.course.speed()>0&&!v.course.anchor()&&!v.course.manual();
         if(full)pass&=idle.verify(drift);
         if(escort==null&&(guard||full&&!hand&&!north))pass&=spar.verify(guard&&!storm);
         log("VOYAGE_END pass="+pass+" along="+course.progress()+" ticks="+ticks+" gate="+gangway+

@@ -71,6 +71,7 @@ public final class AtlasSmokeRejoin {
     private final AtlasSmokeMapVoyage chart;
     private final AtlasSmokeCrew work;
     private final AtlasSmokeHookReturn hook;
+    private final AtlasSmokeHaulLanding haul;
     private final ShipWatchProbe crewProbe;
     private int clearFrames;
     private final int from,to;
@@ -103,11 +104,12 @@ public final class AtlasSmokeRejoin {
     private AtlasSmokeRejoin(Minecraft mc,Path save,String scratch,long seed,String test) throws IOException{
         int endpoint=AtlasSmokeArrival.destination(test);
         hook=test.equals("hook_return")?new AtlasSmokeHookReturn():null;
+        haul=test.equals("haul_landing")?new AtlasSmokeHaulLanding():null;
         death=test.equals("voyage_death")?new AtlasSmokeDeath():null;
         chart=test.equals("map_voyage")?new AtlasSmokeMapVoyage():null;
         work=test.equals("crew_rejoin")||test.equals("crew_landing")?new AtlasSmokeCrew():null;
         crewProbe=work==null?null:new ShipWatchProbe();
-        arrival=endpoint==0?null:new AtlasSmokeArrival(endpoint,work!=null);
+        arrival=endpoint==0?null:new AtlasSmokeArrival(endpoint,work!=null,haul);
         study=AtlasSmokeDeckStudy.matches(test)?new AtlasSmokeDeckStudy(test):null;
         from=study!=null?7:arrival==null?6:AtlasSmokeArrival.origin(endpoint);
         to=study!=null?8:arrival==null?7:endpoint;
@@ -278,6 +280,7 @@ public final class AtlasSmokeRejoin {
         var book=VoyageBook.get(level);
         var v=book.find(shipId);
         check(v!=null,"no voyage");
+        if(haul!=null&&!reloading())money=haul.departure(p,ship,v,book);
         if(hook!=null){
             hook.sample(p,ship,v,book,reloading(),samples);
             if(reloading()){
@@ -382,7 +385,7 @@ public final class AtlasSmokeRejoin {
         if(failed!=null)throw failed;
         int age=++tick-changed;
         mc.options.keyUp.setDown(false);mc.options.keyJump.setDown(false);
-        mc.options.hideGui=chart==null&&work==null&&hook==null;
+        mc.options.hideGui=chart==null&&work==null&&hook==null&&haul==null;
         check(age<(hook!=null&&phase==Phase.OUT?3800:2400),"rejoin timeout "+phase+" screen="+mc.screen+" progress="+progress);
         if(death!=null&&death.pending())return death.client(mc,this::photo);
         if(phase==Phase.QUIT)return false;
@@ -431,7 +434,7 @@ public final class AtlasSmokeRejoin {
             }
             if(age%100==0)log("REJOIN_WAIT "+phase+" screen="+mc.screen+" frames="+clientFrames+" server="+samples);
             if(mc.screen!=null&&!(chart!=null&&phase==Phase.RETURNED&&mc.screen instanceof ChartScreen)
-                    &&!(hook!=null&&phase==Phase.RETURNED&&mc.screen instanceof SailClientPanel))return false;
+                    &&!((hook!=null||haul!=null)&&phase==Phase.RETURNED&&mc.screen instanceof SailClientPanel))return false;
             if(mc.player==null||mc.level==null||mc.getOverlay()!=null||host==null)return false;
             if(phase==Phase.REOPEN){
                 identity(mc);
@@ -456,7 +459,7 @@ public final class AtlasSmokeRejoin {
         }
         if(chart!=null&&phase==Phase.OUT&&order==null&&!chart.advance(mc,shipId,progress,false,this::photo))
             return false;
-        if(mc.screen!=null&&!(hook!=null&&phase==Phase.OUT&&mc.screen instanceof SailClientPanel)
+        if(mc.screen!=null&&!((hook!=null||haul!=null)&&phase==Phase.OUT&&mc.screen instanceof SailClientPanel)
                 ||mc.player==null||mc.level==null||order!=null)return false;
         var p=mc.player;
         Windship vessel=null;
@@ -485,13 +488,14 @@ public final class AtlasSmokeRejoin {
             case BOARD -> {
                 double side=from%2==0?-1:1;
                 if(side*vessel.frame().u(p.getX(),p.getZ())>1.8)mc.options.keyUp.setDown(true);
-                else if(aboard&&p.onGround())next(hook!=null?Phase.OUT:to==8?Phase.ROUTE:Phase.SIGN);
+                else if(aboard&&p.onGround())next(hook!=null||haul!=null?Phase.OUT:to==8?Phase.ROUTE:Phase.SIGN);
             }
             case ROUTE -> {if(age>8){order=SailOrder.TO8;next(Phase.SIGN);}}
             case SIGN -> {if(age>12){order=study==null?SailOrder.HAND:SailOrder.PASSAGE;next(study==null?Phase.LOAD:Phase.CAST);}}
             case LOAD -> {if(age>8){order=SailOrder.LOAD;next(Phase.CAST);}}
             case CAST -> {if(age>8&&vessel.cargo()==(study==null?1:0)){order=SailOrder.CAST;next(Phase.OUT);}}
             case OUT -> {
+                if(haul!=null&&!haul.launch(mc,vessel))return false;
                 if(work!=null&&(!work.drive(mc,vessel,from,this::photo)||++clearFrames<12))return false;
                 if(hook!=null){if(!hook.first(mc,vessel,this::photo))return false;}
                 else if(progress<(chart!=null?265:arrival==null&&study==null?150:5)||!photo(mc,"before"))return false;
@@ -539,7 +543,8 @@ public final class AtlasSmokeRejoin {
                 " serverY="+lowest+" clientY="+clientLow+" firstShip="+firstShip+" support="+firstGround+
                 " firstClientShip="+firstClientShip+" firstClientSupport="+firstClientSupport+
                 " maxClientStep="+clientStep+" sampleTicks="+samples+" hp="+p.getHealth());
-        int expected=(chart!=null?4:study!=null&&study.paired()?3:arrival==null?2:3)+(work==null?0:AtlasSmokeCrew.SHOTS);
+        int expected=(chart!=null?4:study!=null&&study.paired()?3:arrival==null?2:3)+(work==null?0:AtlasSmokeCrew.SHOTS)
+                +(haul==null?0:3);
         check(photos==expected&&lostSupport==0&&clientFalls==0&&firstClientSupport>=0&&clientStep<1.55&&
                 resumed&&crossed&&p.getUUID().equals(owner)&&
                 progress>savedProgress+35&&p.isAlive()&&p.getHealth()>=hp,"partial rejoin");

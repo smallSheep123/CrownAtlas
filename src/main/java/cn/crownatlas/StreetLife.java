@@ -37,6 +37,17 @@ final class StreetLife extends SavedData {
     private final Resident[] people=roster();
     private boolean supported=true;
 
+    // A fast settlement may release the ship before the worker's next tick.
+    // Queue only a gesture on the existing resident, without spawning a body.
+    static void unloaded(ServerLevel level,int port,UUID ship,long run,int delivered){
+        var data=level.getDataStorage().computeIfAbsent(StreetLife::load,StreetLife::new,KEY);
+        if(!data.supported)return;
+        for(var r:data.people)if(r.shore!=null&&r.shore.port==port){
+            r.shore.shift.received(ship,run,delivered);
+            return;
+        }
+    }
+
     static void tick(ServerLevel level){
         boolean empty=level.players().isEmpty();
         var data=level.getDataStorage().computeIfAbsent(StreetLife::load,StreetLife::new,KEY);
@@ -68,6 +79,7 @@ final class StreetLife extends SavedData {
     private static final class Resident {
         final Route route;
         final MarketLife.Job duty;
+        final ShoreHaul shore;
         final StreetLifeGround gait=new StreetLifeGround();
         UUID uuid;
         WeakReference<Wayfarer> body;
@@ -80,6 +92,7 @@ final class StreetLife extends SavedData {
         Resident(Route route){
             this.route=route;
             duty=MarketLife.job(route.id());
+            shore=ShoreHaul.forRoute(route);
             goal=route.outward();
         }
 
@@ -164,11 +177,15 @@ final class StreetLife extends SavedData {
             if(mob.onGround()&&!mob.isInWaterOrBubble())saved=mob.position();
             if(mob.hurtTime>0||mob.isOnFire())fleeUntil=now+140;
             if(mob.busy()&&now>=fleeUntil){
+                if(shore!=null)mob.setHauling(false);
                 gait.stop(mob);
                 mob.setActivity(TALK);
                 return false;
             }
             var current=shift(level);
+            boolean called=shore!=null&&shore.needed(level,mob)&&current!=Shift.DANGER;
+            if(called)current=Shift.DAY;
+            else if(shore!=null)mob.setHauling(false);
             if(shift!=current){
                 shift=current;
                 goal=switch(current){
@@ -180,6 +197,18 @@ final class StreetLife extends SavedData {
                 if(route.next(node,goal)!=leg)leg=node;
                 wait=0;yielding=false;
                 gait.stop(mob);
+            }
+            if(called){
+                if(goal!=route.outward()){
+                    goal=route.outward();
+                    if(route.next(node,goal)!=leg)leg=node;
+                    wait=0;yielding=false;
+                    gait.stop(mob);
+                }
+                if(node==goal&&leg==node){
+                    shore.advance(level,mob,gait);
+                    return true;
+                }
             }
             boolean hauler=route.role()==Wayfarer.Role.PORTER&&route!=QUAY;
             if(hauler&&shift!=Shift.DAY)mob.setHauling(false);
