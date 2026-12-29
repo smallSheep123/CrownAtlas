@@ -2,7 +2,7 @@
 
 一张可以在 Minecraft 里亲自走完的原创大陆。出青禾村往东，过苇湾，翻过山脊到白帆港。远处的山、城墙、宅邸和桥都由世界中的方块构成。
 
-[开发顺序](../docs/roadmap.md) · [第二台电脑从这里开始](../CONTRIBUTING.md) · [任务](https://github.com/smallSheep123/CrownAtlas/issues) · [代码评审](https://github.com/smallSheep123/CrownAtlas/pulls)
+[开发顺序](../docs/roadmap.md) · [双机分工与旧版对照](../docs/parallel.md) · [第二台电脑从这里开始](../CONTRIBUTING.md) · [任务](https://github.com/smallSheep123/CrownAtlas/issues) · [代码评审](https://github.com/smallSheep123/CrownAtlas/pulls)
 
 ## 试玩
 
