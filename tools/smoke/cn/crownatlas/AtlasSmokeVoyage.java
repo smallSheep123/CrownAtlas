@@ -350,7 +350,7 @@ public final class AtlasSmokeVoyage {
             case REFUND_AGAIN -> {if(age>=10)ask(CANCEL,Leg.ENLIST);}
             case ENLIST -> {if(age>=10)ask(SailOrder.WATCH,Leg.CAST_LIGHT);}
             case CAST_LIGHT -> {if(age>=10)ask(CAST,escort!=null?Leg.TO_ESCORT:guard?Leg.TO_DRILL:Leg.PASSENGER);}
-            case TO_ESCORT -> {if(age>10&&walk(mc,ship,-1.7,7.8))next(Leg.ESCORT_VIEW);}
+            case TO_ESCORT -> {if(age>10&&walk(mc,ship,-1.46,8.54))next(Leg.ESCORT_VIEW);}
             case ESCORT_VIEW -> {
                 boolean moving=escort.stepBack()&&!walk(mc,ship,-1.55,1);
                 var vessel=ship;

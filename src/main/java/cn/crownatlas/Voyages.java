@@ -144,7 +144,7 @@ final class Voyages {
         for(var ship:l.getEntitiesOfClass(Windship.class,p.getBoundingBox().inflate(16))){
             var v=book.find(ship.getUUID());
             if(v==null||!v.owns(p)||!v.training()||!v.crew.opponent(foe)||!ship.aboard(p))continue;
-            if(v.lastStrike>=0&&v.sailingTicks-v.lastStrike<12)return;
+            if(!v.crew.clearStrike(ship,p)||v.lastStrike>=0&&v.sailingTicks-v.lastStrike<12)return;
             v.lastStrike=v.sailingTicks;
             if(!DeckHands.facing(p,foe))return;
             if(v.counter<=0){

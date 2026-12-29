@@ -8,6 +8,7 @@ import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.HumanoidMobRenderer;
 import net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.EntityRenderersEvent;
@@ -42,6 +43,11 @@ public final class WayfarerRenderer extends HumanoidMobRenderer<Wayfarer,Wayfare
         addLayer(new HumanoidArmorLayer<>(this,
                 new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER_INNER_ARMOR)),
                 new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER_OUTER_ARMOR)),context.getModelManager()));
+        addLayer(new RoadLanternLayer(this,context.getBlockRenderDispatcher()));
+    }
+    @Override protected int getBlockLightLevel(Wayfarer actor,BlockPos at){
+        int light=super.getBlockLightLevel(actor,at);
+        return RoadLanternLayer.carried(actor)?Math.max(8,light):light;
     }
     @Override public ResourceLocation getTextureLocation(Wayfarer npc){
         var row=SKINS[npc.role().ordinal()];

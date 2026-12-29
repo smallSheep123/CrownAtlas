@@ -166,14 +166,14 @@ final class RoadFolk extends SavedData {
             var here=road.locate(phase);
             if(here.pause()>0){
                 gait.stop(npc);
-                long clock=Math.floorMod(level.getDayTime(),24000);
-                boolean late=clock>=12500&&clock<23000;
+                boolean late=LanternRoad.dark(level.getDayTime());
                 boolean dry=level.isRaining()&&!level.canSeeSky(npc.blockPosition().above());
                 boolean reading=here.next()==road.sign();
                 if(reading){
                     float yaw=Mth.approachDegrees(npc.getYRot(),180,12);
                     npc.setYRot(yaw);npc.setYHeadRot(yaw);npc.setYBodyRot(yaw);
-                }
+                }else if(late&&number>=PilgrimWay.COUNT&&here.next()==road.last())
+                    LanternRoad.rest(level,npc,here.pause(),rate);
                 npc.setActivity(late?REST:dry?SHELTER:reading&&role!=Wayfarer.Role.COURIER?IDLE:WORK);
                 if(npc.activity()==WORK&&(now+number*11)%80==0)npc.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
                 phase=road.cycle(phase+rate);
