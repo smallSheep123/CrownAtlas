@@ -13,10 +13,11 @@ public final class AttackWindowCheck {
     public static void main(String[] args) {
         timing();
         shield();
+        shieldReadiness();
         movement();
         bow();
         invalid();
-        System.out.println("AttackWindowCheck OK: visibility, contact, guard, retreat, arrows, replay");
+        System.out.println("AttackWindowCheck OK: visibility, contact, guard readiness, retreat, arrows, replay");
     }
 
     private static AttackWindow begin(Profile profile) {
@@ -61,6 +62,25 @@ public final class AttackWindowCheck {
         check(guarded(11, 1) == BLOCK);
         check(guarded(5, .48) == HIT && guarded(5, Math.nextUp(.48)) == PARRY);
         check(guarded(5, -1) == HIT);
+    }
+
+    private static void shieldReadiness() {
+        // Server observations from a shield user, alongside the two-tick historical fixture.
+        for (int held = 0; held <= 12; held++) {
+            var guard = new Guard(108 - held, 1, held >= 5);
+            var sample = new Contact(2, 1, true, Optional.of(guard));
+            Result expected = held < 5 ? HIT : held <= 10 ? PARRY : BLOCK;
+            var result = reload(begin(CUT)).sample(11, 108, sample);
+            check(result.result() == expected);
+            var unavailable = new Contact(2, 1, true, Optional.of(new Guard(108 - held, 1, false)));
+            check(begin(CUT).sample(11, 108, unavailable).result() == HIT);
+            var alreadyReady = new Contact(2, 1, true, Optional.of(new Guard(108 - held, 1, true)));
+            check(reload(result).sample(11, 108, alreadyReady).result() == expected);
+        }
+        check(begin(CUT).sample(11, 108,
+                new Contact(2, 1, true, Optional.of(new Guard(83, -1, true)))).result() == HIT);
+        reject(() -> begin(CUT).sample(11, 108,
+                new Contact(2, 1, true, Optional.of(new Guard(109, 1, false)))));
     }
 
     private static void movement() {

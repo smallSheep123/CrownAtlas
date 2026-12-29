@@ -18,7 +18,13 @@ public record AttackWindow(long eventId, long start, Profile profile, Result res
         }
     }
 
-    public record Guard(long raisedAt, double facing) {
+    /** Sample readiness at contact. An equipped shield or a recent input alone is insufficient. */
+    public record Guard(long raisedAt, double facing, boolean ready) {
+        /** For an already confirmed, active guard. */
+        public Guard(long raisedAt, double facing) {
+            this(raisedAt, facing, true);
+        }
+
         public Guard {
             if (raisedAt < 0) throw new IllegalArgumentException("Negative guard time");
             requireCosine(facing);
@@ -77,7 +83,9 @@ public record AttackWindow(long eventId, long start, Profile profile, Result res
             Guard guard = contact.guard.get();
             long held = now - guard.raisedAt;
             if (held < 0) throw new IllegalArgumentException("Future guard");
-            if (guard.facing > .48 && held >= 2) return finish(held <= 10 ? Result.PARRY : Result.BLOCK);
+            if (guard.ready && guard.facing > .48 && held >= 2) {
+                return finish(held <= 10 ? Result.PARRY : Result.BLOCK);
+            }
         }
         return finish(Result.HIT);
     }
