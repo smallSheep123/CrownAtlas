@@ -230,6 +230,10 @@ final class StreetLifeGround {
                 // lane beside the visitor. Retry on the narrower line only
                 // for city errands, with the same body and floor checks.
                 boolean visitor=ShipGuest.street(mob.identity());
+                // On the narrow plank and at the stall, waiting for a
+                // player is deliberate. Keep retrying the same leg while
+                // occupied. A missing floor still counts as a real stall.
+                if(visitor&&!road&&visitorAhead)stalled=0;
                 boolean street=FootTraffic.job(mob.identity())!=null||SaltStreet.job(mob.identity())!=null||visitor;
                 if(visitor&&!road||!sidestep(level,here,heading,1.35,street,passing)&&
                         !(street&&sidestep(level,here,heading,1.02,true,0))){

@@ -12,6 +12,21 @@ import static java.lang.Math.*;
  * centre height. This also detects a silently substituted missing model. */
 final class AtlasSmokeGrades {
     static void inspect(Minecraft mc){
+        var water=mc.getTextureAtlas(net.minecraft.world.inventory.InventoryMenu.BLOCK_ATLAS)
+                .apply(net.minecraft.resources.ResourceLocation.tryParse("minecraft:block/water_still"));
+        var waterFile=net.minecraft.resources.ResourceLocation.tryParse("minecraft:textures/block/water_still.png");
+        var origin=mc.getResourceManager().getResource(waterFile).orElseThrow().sourcePackId();
+        boolean margin=water instanceof StillWater.Surface;
+        long frames=water.contents().getUniqueFrames().count();
+        float border=water instanceof StillWater.Surface w?w.border():0;
+        log("SEA_SAMPLING source="+origin+" padded="+margin+" border="+border+
+                " mip="+mc.options.mipmapLevels().get()+" frames="+frames);
+        if("vanilla".equals(origin)) {
+            check(frames==32&&margin==Boolean.getBoolean("atlas.weave")&&
+                    water.contents().width()==(margin?32:16)&&abs(border-(margin?8:0))<.002&&
+                    water.getU0()==water.getU(0)&&water.getU1()==water.getU(16)&&
+                    water.getV0()==water.getV(0)&&water.getV1()==water.getV(16),"still water animation or UV bounds");
+        }
         int count=0,quads=0,tops=0,miss=0;
         var random=RandomSource.create(73);
         for(var b:BuiltInRegistries.BLOCK)if(b instanceof SlopingStreet){

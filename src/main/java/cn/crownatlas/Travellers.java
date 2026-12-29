@@ -42,7 +42,7 @@ final class Travellers {
             EntityType.Builder.<Wayfarer>of(Wayfarer::new,MobCategory.MISC)
                     .sized(.6f,1.83f).clientTrackingRange(6).updateInterval(2).noSave().noSummon()
                     .build("crownatlas:wayfarer"));
-    private static final String VERSION="2";
+    private static final String VERSION="3";
     private static final SimpleChannel WIRE=NetworkRegistry.newSimpleChannel(
             ResourceLocation.tryParse("crownatlas:journey"),()->VERSION,VERSION::equals,VERSION::equals);
     record Hello(int id,UUID uuid,int session,WhiteSailRelay.Offer offer){}

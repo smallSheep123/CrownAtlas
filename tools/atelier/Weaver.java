@@ -42,6 +42,8 @@ public class Weaver {
         earth();
         quarry();
         stoneEdges();
+        String still=P+"water_still.png.mcmeta";
+        json(still,"{\"forge\":{\"loader\":\"crownatlas:still_water\"}}");
         rafters();
         detail();
         lamps();
@@ -55,6 +57,8 @@ public class Weaver {
                 Files.createDirectories(out.getParent());
                 byte[] b=entry.getValue();
                 if(!Files.exists(out)||!Arrays.equals(b,Files.readAllBytes(out)))Files.write(out,b);
+                // The standalone texture-only zip has no Forge sprite loader.
+                if(path.equals(still))continue;
                 ZipEntry e=new ZipEntry(path);e.setTime(1610000000000L);zip.putNextEntry(e);
                 zip.write(b);zip.closeEntry();
             }

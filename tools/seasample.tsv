@@ -1,0 +1,6 @@
+# Camera at the White Gull's deck height, aimed along the outer sea lane.
+# Static frames at one angle and a short forward shift make edge shimmer measurable.
+sky_seasample_offing      -16355.81876 67 12237.40966 -28.2 3 1500 F1 0 32
+sky_seasample_again       -16355.81876 67 12237.40966 -28.2 3 1500 F1 0 16
+sky_seasample_shift       -16355.65224 67 12237.88098 -28.2 3 1500 F1 0 16
+sky_seasample_near        -16355.65224 67 12237.88098 -28.2 24 1500 F1 0 16
