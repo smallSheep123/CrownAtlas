@@ -17,6 +17,9 @@ final class StreetLifeGround {
     private Vec3 around,after,previous;
     private int stalled,retry,yieldTicks;
     private int peer=-1,glance;
+    private int visitor=-1;
+    private double visitorX,visitorZ;
+    private long visitTick;
     int probes,scans;
     Vec3 probe(ServerLevel level,double x,double y,double z){
         probes++;
@@ -48,7 +51,7 @@ final class StreetLifeGround {
     }
 
     void stop(Wayfarer mob){
-        peer=-1;glance=0;
+        peer=visitor=-1;glance=0;
         around=after=previous=null;
         stalled=retry=yieldTicks=0;
         mob.getNavigation().stop();
@@ -68,13 +71,21 @@ final class StreetLifeGround {
     // Resolve the actual collision top, including half-blocks and slanted
     // CrownAtlas paving. Read a narrow vertical window around the route.
     static Vec3 footing(ServerLevel level,double x,double nearY,double z){
+        return footing(level,x,nearY,z,R);
+    }
+    // Use the exact saved body width when resuming on a stair. The normal
+    // scout's extra centimetre could otherwise reach a higher half-step.
+    static Vec3 resume(ServerLevel level,Vec3 p){
+        return footing(level,p.x,p.y,p.z,Travellers.ACTOR.get().getWidth()*.5);
+    }
+    private static Vec3 footing(ServerLevel level,double x,double nearY,double z,double r){
         if(!loaded(level,x,z,x,z))return null;
-        var sole=new AABB(x-R,nearY-1.12,z-R,x+R,nearY+1.12,z+R);
+        var sole=new AABB(x-r,nearY-1.12,z-r,x+r,nearY+1.12,z+r);
         double feet=Double.NEGATIVE_INFINITY;
         for(var shape:level.getBlockCollisions(null,sole))for(var box:shape.toAabbs())
             if(box.intersects(sole))feet=Math.max(feet,box.maxY);
         if(Math.abs(feet-nearY)>1.1)return null;
-        var space=new AABB(x-R,feet+.001,z-R,x+R,feet+1.92,z+R);
+        var space=new AABB(x-r,feet+.001,z-r,x+r,feet+1.92,z+r);
         if(level.getBlockCollisions(null,space).iterator().hasNext()||level.containsAnyLiquid(space))return null;
         return new Vec3(x,feet,z);
     }
@@ -96,13 +107,13 @@ final class StreetLifeGround {
         return false;
     }
 
-    private boolean open(ServerLevel level,Vec3 origin,Vec3 to){
+    private boolean open(ServerLevel level,Vec3 origin,Vec3 to,boolean passing){
         double y=origin.y;
         int n=Math.max(1,Mth.ceil(origin.distanceTo(to)*2));
         for(int i=1;i<=n;i++){
             var p=origin.lerp(to,(double)i/n);
             Vec3 s=probe(level,p.x,y,p.z);
-            if(s==null||Math.abs(s.y-y)>.601)return false;
+            if(s==null||Math.abs(s.y-y)>.601||passing&&Math.abs(s.y-origin.y)>.601)return false;
             y=s.y;
         }
         return true;
@@ -119,6 +130,27 @@ final class StreetLifeGround {
                 return true;
         }
         return false;
+    }
+
+    // Only RoadFolk use this longer lookahead. Measure the player's own
+    // motion over the existing five-tick scan, excluding the walker's speed.
+    private int meeting(ServerLevel level,Vec3 here,Vec3 heading){
+        net.minecraft.server.level.ServerPlayer nearest=null;
+        double ahead=RoadPassing.LOOK,side=0;
+        for(var p:level.players()){
+            if(p.isSpectator()||Math.abs(p.getY()-here.y)>1.65)continue;
+            double dx=p.getX()-here.x,dz=p.getZ()-here.z;
+            double along=heading.x*dx+heading.z*dz,across=heading.x*dz-heading.z*dx;
+            if(along<=.02||along>=ahead||Math.abs(across)>=.90)continue;
+            nearest=p;ahead=along;side=across;
+        }
+        if(nearest==null){visitor=-1;return 0;}
+        long elapsed=level.getGameTime()-visitTick;
+        double approach=visitor!=nearest.getId()||elapsed<=0||elapsed>6?0:
+                ((visitorX-nearest.getX())*heading.x+(visitorZ-nearest.getZ())*heading.z)/elapsed;
+        visitTick=level.getGameTime();
+        visitor=nearest.getId();visitorX=nearest.getX();visitorZ=nearest.getZ();
+        return RoadPassing.choose(ahead,side,approach);
     }
 
     // Only through traffic looks for pedestrians. Existing residents keep
@@ -138,14 +170,17 @@ final class StreetLifeGround {
         return false;
     }
 
-    private boolean sidestep(ServerLevel level,Vec3 here,Vec3 heading,double width,boolean street){
-        for(int sign:new int[]{1,-1}){
+    private boolean sidestep(ServerLevel level,Vec3 here,Vec3 heading,double width,boolean street,int passing){
+        int first=passing<0?-1:1;
+        int sides=RoadPassing.sides(passing);
+        for(int attempt=0;attempt<sides;attempt++){
+            int sign=attempt==0?first:-first;
             Vec3 side=here.add(-heading.z*width*sign,0,heading.x*width*sign);
             Vec3 far=side.add(heading.scale(2.9));
             boolean taken=false;
             for(var p:level.players())if(!p.isSpectator()){
                 if(p.distanceToSqr(side)<.95||p.distanceToSqr(far)<.95){taken=true;break;}
-                if(street&&Math.abs(p.getY()-side.y)<1.65){
+                if((street||passing!=0)&&Math.abs(p.getY()-side.y)<1.65){
                     var offset=p.position().subtract(side);
                     double along=heading.dot(offset);
                     if(along>0&&along<2.9&&offset.horizontalDistanceSqr()-along*along<.90){
@@ -153,7 +188,7 @@ final class StreetLifeGround {
                     }
                 }
             }
-            if(taken||!open(level,here,side)||!open(level,side,far))continue;
+            if(taken||!open(level,here,side,passing!=0)||!open(level,side,far,passing!=0))continue;
             around=side;after=far;
             return true;
         }
@@ -165,14 +200,15 @@ final class StreetLifeGround {
         // Long errands share the highway's pedestrian yield. Keep the
         // final approach local so a sidestep never overshoots a shop door.
         double x=stop.x()+.5,z=stop.z()+.5;
-        boolean through=(FootTraffic.job(mob.identity())!=null||SaltStreet.job(mob.identity())!=null)&&
+        boolean through=(FootTraffic.job(mob.identity())!=null||SaltStreet.job(mob.identity())!=null||
+                ShipGuest.street(mob.identity())&&!ChandlerWay.ramp(stop))&&
                 (around!=null||mob.distanceToSqr(x,mob.getY(),z)>12);
-        return advance(level,mob,x,z,urgent,through);
+        return advance(level,mob,x,z,urgent,through,false);
     }
     boolean travel(ServerLevel level,Wayfarer mob,PilgrimWay.Point point){
-        return advance(level,mob,point.x(),point.z(),false,true);
+        return advance(level,mob,point.x(),point.z(),false,true,true);
     }
-    private boolean advance(ServerLevel level,Wayfarer mob,double x,double z,boolean urgent,boolean road){
+    private boolean advance(ServerLevel level,Wayfarer mob,double x,double z,boolean urgent,boolean road,boolean traveller){
         var here=mob.position();
         if(previous!=null&&previous.distanceToSqr(here)<.0004)stalled++;
         else stalled=0;
@@ -187,13 +223,16 @@ final class StreetLifeGround {
         if(around==null&&--retry<=0){
             retry=5;
             peer=-1;glance=0;
-            if(blocked(level,here,heading,road?3:diff.length())||stalled>=18||road&&pedestrian(level,mob,heading)){
+            int passing=traveller?meeting(level,here,heading):0;
+            boolean visitorAhead=traveller?passing!=0:blocked(level,here,heading,road?3:diff.length());
+            if(visitorAhead||stalled>=18||road&&pedestrian(level,mob,heading)){
                 // A broad turn can touch a courtyard wall even with a clear
                 // lane beside the visitor. Retry on the narrower line only
                 // for city errands, with the same body and floor checks.
-                boolean street=FootTraffic.job(mob.identity())!=null||SaltStreet.job(mob.identity())!=null;
-                if(!sidestep(level,here,heading,1.35,street)&&
-                        !(street&&sidestep(level,here,heading,1.02,true))){
+                boolean visitor=ShipGuest.street(mob.identity());
+                boolean street=FootTraffic.job(mob.identity())!=null||SaltStreet.job(mob.identity())!=null||visitor;
+                if(visitor&&!road||!sidestep(level,here,heading,1.35,street,passing)&&
+                        !(street&&sidestep(level,here,heading,1.02,true,0))){
                     if(road)yieldTicks=5;
                     else retry=0;
                 }

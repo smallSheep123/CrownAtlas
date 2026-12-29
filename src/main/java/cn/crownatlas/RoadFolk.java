@@ -40,7 +40,7 @@ final class RoadFolk extends SavedData {
         int probes=0,scans=0;
         group.live=0;
         for(var person:group.people){
-            if(person.body==null&&(empty||(time+person.number*3)%20!=0))continue;
+            if(person.body==null&&(empty||!person.approach.due(time,person.number)))continue;
             var before=person.body;
             person.gait.probes=person.gait.scans=0;
             if(person.tick(level,time))group.setDirty();
@@ -83,6 +83,7 @@ final class RoadFolk extends SavedData {
         final String id;
         final Wayfarer.Role role;
         final StreetLifeGround gait=new StreetLifeGround();
+        final RoadApproach approach=new RoadApproach();
         final PilgrimWay road;
         final double rate;
         WeakReference<Wayfarer> body;
@@ -147,7 +148,7 @@ final class RoadFolk extends SavedData {
             }
             time=now;
             if(npc.onGround()&&!npc.isInWaterOrBubble())position=npc.position();
-            if(!near(level,npc.getX(),npc.getZ(),100)||!level.isPositionEntityTicking(npc.blockPosition())){
+            if(!near(level,npc.getX(),npc.getZ(),RoadApproach.ACTIVE)||!level.isPositionEntityTicking(npc.blockPosition())){
                 // Keep the last known dry footing as a short, exact resume point.
                 npc.discard();
                 body=null;
@@ -224,7 +225,17 @@ final class RoadFolk extends SavedData {
             double projected=resume?phase:road.cycle(phase+rate*elapsed);
             var at=road.locate(projected);
             double x=resume?position.x:at.x(),z=resume?position.z:at.z();
-            if(!near(level,x,z,88))return false;
+            double nearest=Double.POSITIVE_INFINITY,spectator=Double.POSITIVE_INFINITY;
+            for(var p:level.players()){
+                double dx=p.getX()-x,dz=p.getZ()-z,d2=dx*dx+dz*dz;
+                if(p.isSpectator())spectator=min(spectator,d2);
+                else nearest=min(nearest,d2);
+            }
+            var server=level.getServer();
+            int track=min(server.getScaledTrackingDistance(Travellers.ACTOR.get().clientTrackingRange()*16),
+                    server.getPlayerList().getViewDistance()*16);
+            var entry=approach.entry(now,nearest,spectator,track);
+            if(entry==RoadApproach.Entry.WAIT)return false;
             int ix=Mth.floor(x),iz=Mth.floor(z);
             // Never inspect a far chunk or generate terrain for a passer-by.
             if(!level.isPositionEntityTicking(BlockPos.containing(x,70,z)))return false;
@@ -234,7 +245,8 @@ final class RoadFolk extends SavedData {
             // into the scene. This exception is only for the exact old foot
             // position, never a predicted new encounter or an occupied spot.
             boolean reload=resume&&after==0&&elapsed<=40;
-            if(feet==null||(reload?near(level,x,z,1):StreetLifeGround.visible(level,feet)))return false;
+            if(feet==null||(reload?near(level,x,z,1):
+                    entry==RoadApproach.Entry.NORMAL_VIEW&&StreetLifeGround.visible(level,feet)))return false;
             var uuid=Wayfarer.stableId(level,id);
             if(level.getEntity(uuid)!=null)return false;
             var npc=Wayfarer.create(level,role,id);

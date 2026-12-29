@@ -43,6 +43,7 @@ import static java.lang.Math.*;
 public final class AtlasSmokeRejoin {
     private static volatile AtlasSmokeRejoin active;
     static boolean matches(View v){
+        if(v.name().equals("guest_market")||v.name().equals("guest_round"))return true;
         return v.name().equals("guest_home")||v.name().equals("guest_landing")||v.name().equals("hook_return")||v.name().equals("rejoin_salt")||v.name().equals("voyage_death")||
                 v.name().equals("map_voyage")||v.name().equals("crew_rejoin")||
                 AtlasSmokeDeckStudy.matches(v.name())||AtlasSmokeArrival.destination(v.name())!=0;
@@ -74,6 +75,10 @@ public final class AtlasSmokeRejoin {
     private final AtlasSmokeHaulLanding haul;
     private final ShipWatchProbe crewProbe;
     private final GuestProbe guest;
+    private final AtlasSmokeChandler market;
+    private CompletableFuture<Void> shore;
+    private final AtlasSmokeChandlerReturn round;
+    private CompletableFuture<Void> returnTrip;
     private final boolean home;
     private int clearFrames;
     private final int from,to;
@@ -105,7 +110,9 @@ public final class AtlasSmokeRejoin {
 
     private AtlasSmokeRejoin(Minecraft mc,Path save,String scratch,long seed,String test) throws IOException{
         home=test.equals("guest_home");
-        guest=home||test.equals("guest_landing")?new GuestProbe(home):null;
+        round=test.equals("guest_round")?new AtlasSmokeChandlerReturn():null;
+        market=round!=null||test.equals("guest_market")?new AtlasSmokeChandler():null;
+        guest=home||test.equals("guest_landing")||market!=null?new GuestProbe(home):null;
         int endpoint=guest==null?AtlasSmokeArrival.destination(test):home?6:7;
         hook=test.equals("hook_return")?new AtlasSmokeHookReturn():null;
         haul=test.equals("haul_landing")?new AtlasSmokeHaulLanding():null;
@@ -272,6 +279,8 @@ public final class AtlasSmokeRejoin {
                 p.gameMode.getGameModeForPlayer()==GameType.ADVENTURE&&!p.getAbilities().flying&&!p.isPassenger(),
                 "invalid QA traveller");
         var level=p.serverLevel();
+        if(round!=null&&round.active()){round.sample(p);return;}
+        if(market!=null&&market.active()){market.sample(p);return;}
         if(death!=null)death.prepare(p);
         if(chart!=null)chart.sample(p);
         if(shipId==null)return;
@@ -394,6 +403,25 @@ public final class AtlasSmokeRejoin {
         int age=++tick-changed;
         mc.options.keyUp.setDown(false);mc.options.keyJump.setDown(false);
         mc.options.hideGui=chart==null&&work==null&&hook==null&&haul==null;
+        if(shore!=null){
+            if(!shore.isDone())return false;
+            shore.join();
+            if(returnTrip!=null){
+                if(!returnTrip.isDone())return false;
+                returnTrip.join();
+                return round.client(mc,this::photo);
+            }
+            if(!market.client(mc,this::photo))return false;
+            if(round==null)return true;
+            identity(mc);
+            check(valid(host),"not the scratch visit");
+            returnTrip=host.submit(()->{
+                var visitor=host.getPlayerList().getPlayer(owner);
+                int firstPhotos=market.verify(visitor,photos);
+                round.start(visitor,guest.ashore(),firstPhotos,shipId);
+            });
+            return false;
+        }
         check(age<(hook!=null&&phase==Phase.OUT?3800:2400),"rejoin timeout "+phase+" screen="+mc.screen+" progress="+progress);
         if(death!=null&&death.pending())return death.client(mc,this::photo);
         if(phase==Phase.QUIT)return false;
@@ -467,6 +495,14 @@ public final class AtlasSmokeRejoin {
                 if(!guest.atExit())return false;
                 if(photos==3){photo(mc,"guest_exit");return false;}
                 if(!guest.landed())return false;
+            }
+            if(market!=null){
+                if(arrival.client(mc,this::photo))shore=host.submit(()->{
+                    var visitor=host.getPlayerList().getPlayer(owner);
+                    int originalPhotos=verify(visitor);
+                    market.start(visitor,guest.ashore(),originalPhotos);
+                });
+                return false;
             }
             return arrival==null?photo(mc,"after"):arrival.client(mc,this::photo);
         }
@@ -545,6 +581,8 @@ public final class AtlasSmokeRejoin {
     }
     private int verify(ServerPlayer p){
         if(failed!=null)throw failed;
+        if(round!=null&&round.active())return round.verify(p,photos);
+        if(market!=null&&market.active())return market.verify(p,photos);
         if(death!=null)return death.verify(p,photos);
         if(hook!=null){
             check(lostSupport==0&&clientFalls==0&&firstClientSupport>=0&&clientStep<1.55&&

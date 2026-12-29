@@ -19,12 +19,13 @@ try {
     if (!(Test-Path -LiteralPath $views -PathType Leaf)) {throw "No such survey $Route"}
     if (!(Test-Path -LiteralPath $Assets -PathType Container)) {throw "No local asset library at $Assets"}
     # Unlike -Then, each route starts its own server with a fresh save.
-    # All rows stay in order. The JVM, packs, distance and report are shared.
+    # All rows stay in order. The roadface_short world sets its own 5/5 view and simulation distances.
     $jobs=@($Route)
     if ($NextWorld) {
         if ($Then -or $Film) {throw 'Use -NextWorld without -Then or -Film'}
         $jobs+=$NextWorld.Split(',')
         $safe='streetfaces','greenway','greenrain','marketlife','lanternroad','foottraffic','port_workday','port_workday_outer','port_workday_loop'
+        $safe+='roadface','roadface_short'
         if (@($jobs | Select-Object -Unique).Count -ne $jobs.Count) {throw 'Duplicate route'}
         foreach ($job in $jobs) {
             if ($job -cnotin $safe) {throw "Run $job by itself"}
@@ -40,7 +41,7 @@ try {
     if ($Film -and $Route -notin 'trek','wholetrek','lakepass') {throw 'Capture is restricted to the three travel tests'}
     $recording=if ($Film) {'true'} else {'false'}
     if ($Then -and ($Route -in 'trek','wholetrek','lakepass' -or $Then -in 'trek','wholetrek','lakepass')) {throw 'The spawn-to-water walk needs its own world'}
-    if ($Then -and ($Then -in 'streetfaces','foottraffic','marketlife','lanternroad','greenway','greenrain','roadbudget','roadreturn' -or $Route -in 'streetfaces','foottraffic','marketlife','lanternroad','greenway','greenrain','roadbudget','roadreturn')) {
+    if ($Then -and ($Then -in 'streetfaces','foottraffic','marketlife','lanternroad','greenway','greenrain','roadbudget','roadreturn','roadface','roadface_short' -or $Route -in 'streetfaces','foottraffic','marketlife','lanternroad','greenway','greenrain','roadbudget','roadreturn','roadface','roadface_short')) {
         throw "Road timetables are sampled from a fresh world. Run this route by itself."
     }
     if ($Then) {

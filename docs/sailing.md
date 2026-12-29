@@ -1,10 +1,10 @@
 # 盐崖港的第一趟船
 
-这是 0.7.0-alpha.12 的单人试玩说明。模组沿用 Minecraft Java 版 1.20.1、Forge 47.4.10 和 Java 17。航行、落水、靠岸、甲板工作、居民和远行者都在主世界进行。旧项目和额外船舶模组均非必需。
+这是 0.7.0-alpha.13 的单人试玩说明。模组沿用 Minecraft Java 版 1.20.1、Forge 47.4.10 和 Java 17。航行、落水、靠岸、甲板工作、居民和远行者都在主世界进行。旧项目和额外船舶模组均非必需。
 
 ## 直接从码头出发
 
-1. 在独立游戏实例的 `mods` 文件夹里只放一份 `crownatlas-0.7.0-alpha.12.jar`。用新世界保留原有存档。旧区块不会长出新跳板。
+1. 在独立游戏实例的 `mods` 文件夹里只放一份 `crownatlas-0.7.0-alpha.13.jar`。用新世界保留原有存档。旧区块不会长出新跳板。
 2. 创建世界选择「山河行记 盐崖港」，建议冒险模式、和平难度，视距 8 至 12，模拟距离 6 至 8。可启用内置资源包「山河行记 · 石灰与亚麻」。普通「山河行记」仍从青禾村出发，白帆港在内湖边。
 3. 沿木栈桥走过有灯的台阶。白鸥号靠稳后，三格宽的栅门一起打开。走进船舷开口，走到甲板中间按 **B**。海边供参观的固定商船仍在，认准能打开航务板的双桅船。
 4. 第一趟可选「受雇为船工」。在两根桅杆之间空出货位，装一箱，再选「解缆启航」。航行时可自由走动。到港后回两桅之间卸货，领完工钱再从临岸侧走下船。
@@ -12,6 +12,14 @@
 近距离可对准岗位右键。准星指着船员时优先和本人说话。B 打开的航务板也有相同的工作入口，位置仍要走到。菜单不会搬动玩家或替船跳过航程。
 
 海上按 M 可展开[行旅地图](travel-map.md)。船继续前进。铜箭头是视线，船头方向另有短线。
+
+## 双桅港的制烛匠
+
+从盐崖去双桅，解缆前先看看右舷，等梅布尔把木匣抱上船。靠岸后她从临岸的缺口下船。自己领完工钱也能跟上她，过栈桥向左，沿街走过石阶和柜台，最后到布棚下。栈桥到摊位约一百多格。想听听她在港里忙什么，走近右键。谈完她会接着走。
+
+晴天她照看摊子，下雨在棚里避雨，夜里休息。从抵达算起过满一个游戏日，天好、码头有空船时她会从摊位回栈桥候船。去盐崖的航程签好后，她才会再上船。提前开走不必等她，她以后另找机会。退票后她会沿跳板回岸，票款照还。她办自己的事，乘船和领工钱都无需接任务。
+
+**走一段青禾东路**　从青禾村往东走。对面赶来的行人会挑能站稳的一侧错身，路沿被堵会再看另一侧。低模拟距离、骑马飞奔或中途掉头会缩短相遇时间。远处不为行人强载区块。
 
 ## 从盐田到货栈
 
@@ -163,6 +171,9 @@
 .\tools\RunSurvey.ps1 -Profile RainPlain -Route wetroads -Distance 5 -Plain -Compiler Two
 .\tools\RunSurvey.ps1 -Profile Census -Route roadbudget -Distance 5 -Compiler Three
 .\tools\RunSurvey.ps1 -Profile ReturnTrip -Route roadreturn -Distance 5 -Compiler One
+.\tools\RunSurvey.ps1 -Profile CandleWalk -Route guest_market -Distance 6 -Compiler One
+.\tools\RunSurvey.ps1 -Profile CandleAgain -Route guest_round -Distance 6 -Compiler Two
+.\tools\RunSurvey.ps1 -Profile EastRoad -Route roadface -Distance 12 -Compiler Three -NextWorld roadface_short
 .\tools\RunSurvey.ps1 -Profile SaltWalk -Route saltstreet -Distance 12 -Compiler One
 .\tools\RunSurvey.ps1 -Profile LimeWash -Route streetseam -Then whitewalls -Distance 6 -Compiler One
 .\tools\RunSurvey.ps1 -Profile CandleBox -Route guest -Distance 6 -Compiler One
@@ -187,6 +198,8 @@
 .\tools\RunSurvey.ps1 -Profile WalkOff -Route arrivals -Distance 5 -Compiler Three
 ```
 
+- `guest_market` 以隔离档推演航程中段，重登走完最后 44 米，再跟着梅布尔走完上岸、台阶、柜台、摊位。玩家故意挡路 18 刻后移开，检查她继续前进及在棚下停留。`guest_round` 还把日历调到次日，原地跟她走回码头，查验脚下的半级台阶、等待、上船、取消与走回岸上。测试没有加速玩家世界的选项。
+- `roadface` 与 `roadface_short` 分别在两个新世界从同一起点按前进键，记录对向行人第一次进入客户端的位置、错身距离和回正。后者的视距和模拟距离都降至 5。
 - `saltstreet` 从盐崖港步行上白鸥号再走下去，经起重机、石阶、盐田、白仓，最后到书记的棚下。人物的交接位置、持物、身份和是否踩水都有检查。雨天、入夜、离开和返回分开取样。用 `streetseam` 接 `whitewalls` 可从固定角度复拍赤脊城三处接缝。
 - `guest` 从盐崖开船，跟到右舷实际交谈，检查相对脚位、头身朝向、回答和告别，再去掌舵、停船和复航。只检查头一段。另两条路线用隔离档，`guest_landing` 去双桅，`guest_home` 预置她已到双桅并住过一天再去盐崖。中段离线推演，实机重登后走完最后 44 米。检查船员、旅客、跳板和工钱。完整的行船验证另用 `voyage_full`。
 - `voyage_haul` 验证装货时的工头和箱数。`haul_landing` 从双桅驶向盐崖，退出隔离档后离线推演到剩下 44 米。重新登录后卸一箱，马上领钱，检查工头继续把箱子送回堆场，玩家能走下跳板。只计出港与到港交接。

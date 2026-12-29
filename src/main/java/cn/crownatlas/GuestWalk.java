@@ -24,16 +24,34 @@ final class GuestWalk {
     double u(){return feet.u;}
     double v(){return feet.v;}
     double y(){
+        return height(u());
+    }
+    static double height(double u){
         // The front edge of the 0.60 m footprint reaches each half step first.
-        double toe=abs(u())-.30;
+        double toe=abs(u)-.30;
         return toe>=11.5?66:toe>=11?66.5:67;
     }
     int searches(){return lane.searches;}
     Phase phase(){return phase;}
+    static GuestWalk embark(double u,double v){
+        return onRamp(Phase.BOARD,u,v);
+    }
+    static GuestWalk onRamp(Phase stage,double u,double v){
+        var path=new GuestWalk();
+        path.phase=stage;path.feet.u=u;path.feet.v=v;
+        path.yaw=stage==Phase.MISSED?90:-90;
+        return path;
+    }
     boolean aboard(){return phase==Phase.DECK||phase==Phase.BOARD&&u()>=-4.0||
             phase==Phase.LEAVE&&u()<=4;}
     boolean outbound(){return phase==Phase.LEAVE||phase==Phase.LANDED;}
     boolean ended(){return phase==Phase.END;}
+    // The open gate is centred five metres from the hull centre.
+    // Transfer only when the entire body is clear on the dock side.
+    boolean beyondGate(int origin){
+        return origin==6&&(phase==Phase.LEAVE||phase==Phase.LANDED)&&u()>=5.5||
+                origin==7&&phase==Phase.MISSED&&u()<=-5.5;
+    }
     void clear(){lane.clear();}
     void avoid(double u,double v){lane.avoid(u,v);}
     boolean room(){return lane.free(feet,u(),v());}
@@ -54,7 +72,7 @@ final class GuestWalk {
         return g;
     }
     private void approach(double target){
-        double x=target-u(),z=phase==Phase.LEAVE?exitLane-v():0;
+        double x=target-u(),z=phase==Phase.LEAVE?exitLane-v():phase==Phase.BOARD?1-v():0;
         double stride=min(1,STEP/hypot(x,z));
         double next=u()+x*stride,b=v()+z*stride;
         if(lane.free(feet,next,b)){feet.u=next;feet.v=b;}
