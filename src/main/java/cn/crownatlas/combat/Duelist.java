@@ -30,10 +30,25 @@ public record Duelist(long tick, Optional<Memory> memory, long readyAt) {
         }
     }
 
-    public record Memory(Cue cue, long since) {
+    private static final long NONE = -1;
+
+    /** Continuous observation of the current action, its owner and unresolved close-range feints. */
+    public record Memory(Cue cue, long since, long visibleSince, long uncertainSince) {
         public Memory {
             Objects.requireNonNull(cue);
-            if (since < 0) throw new IllegalArgumentException("Negative time");
+            if (visibleSince < 0 || since < visibleSince
+                    || (uncertainSince != NONE && uncertainSince < visibleSince)) {
+                throw new IllegalArgumentException("Invalid observation times");
+            }
+        }
+
+        private boolean validAt(long tick, long readyAt) {
+            return since <= tick && (uncertainSince == NONE || readyAt <= uncertainSince && uncertainSince <= tick);
+        }
+
+        /** With no separate visibility history, count only the observed action. */
+        public Memory(Cue cue, long since) {
+            this(cue, since, since, NONE);
         }
     }
 
@@ -50,7 +65,7 @@ public record Duelist(long tick, Optional<Memory> memory, long readyAt) {
 
     public Duelist {
         Objects.requireNonNull(memory);
-        if (tick < -1 || readyAt < 0 || memory.isPresent() && memory.get().since > tick) {
+        if (tick < -1 || readyAt < 0 || memory.isPresent() && !memory.get().validAt(tick, readyAt)) {
             throw new IllegalArgumentException("Inconsistent observation");
         }
     }
@@ -70,14 +85,26 @@ public record Duelist(long tick, Optional<Memory> memory, long readyAt) {
         }
 
         Sight opponent = visible.get();
-        Memory seen = memory.filter(m -> now - 1 == tick && m.cue.equals(opponent.cue))
-                .orElseGet(() -> new Memory(opponent.cue, now));
-        Intent intent;
-        if (busy || now < readyAt || now - seen.since < tactics.reaction) {
-            intent = Intent.WAIT;
-        } else {
+        // Tracking a person, recognizing a move and waiting for an opening use different clocks.
+        Memory prior = memory.filter(m -> now - 1 == tick && m.cue.opponent.equals(opponent.cue.opponent))
+                .orElse(null);
+        long visibleSince = prior == null ? now : prior.visibleSince;
+        long since = prior != null && prior.cue.equals(opponent.cue) ? prior.since : now;
+        boolean far = opponent.distance > tactics.reach;
+        boolean ready = !busy && now >= readyAt;
+        long uncertainSince = NONE;
+        Intent intent = Intent.WAIT;
+        if (ready && now - (far ? visibleSince : since) >= tactics.reaction) {
             intent = choose(opponent, tactics, stamina);
+        } else if (ready && !far && opponent.facing && stamina >= tactics.strikeCost) {
+            // Repeated feints may delay a reaction, but cannot suppress an ordinary swing forever.
+            uncertainSince = prior == null || prior.uncertainSince == NONE ? now : prior.uncertainSince;
+            if (now - uncertainSince >= Math.max(tactics.commitment, tactics.reaction)) {
+                intent = Intent.ATTACK;
+                uncertainSince = NONE;
+            }
         }
+        Memory seen = new Memory(opponent.cue, since, visibleSince, uncertainSince);
         long next = switch (intent) {
             case ATTACK, COUNTER -> Math.addExact(now, tactics.commitment);
             default -> readyAt;
