@@ -23,13 +23,15 @@ final class StreetLife extends SavedData {
         var ports=PortLifeRoutes.workers();
         var workday=PortWorkday.workers();
         var village=GreenWay.locals();
-        var people=new Resident[3+ports.length+workday.length+village.length];
+        var market=MarketLife.workers();
+        var people=new Resident[3+ports.length+workday.length+village.length+market.length];
         people[0]=new Resident(NETS);
         people[1]=new Resident(QUAY);
         people[2]=new Resident(RIDGE);
         for(int i=0;i<ports.length;i++)people[i+3]=new Resident(ports[i]);
         for(int i=0;i<workday.length;i++)people[i+3+ports.length]=new Resident(workday[i]);
         for(int i=0;i<village.length;i++)people[i+3+ports.length+workday.length]=new Resident(village[i]);
+        for(int i=0;i<market.length;i++)people[people.length-market.length+i]=new Resident(market[i]);
         return people;
     }
     private final Resident[] people=roster();
@@ -39,13 +41,17 @@ final class StreetLife extends SavedData {
         boolean empty=level.players().isEmpty();
         var data=level.getDataStorage().computeIfAbsent(StreetLife::load,StreetLife::new,KEY);
         if(!data.supported)return;
+        long slot=level.getGameTime()%20;
         for(var resident:data.people){
             if(empty&&resident.body==null)continue;
+            // Spread dormant shopfronts across one second. Only one is
+            // considered on its slot; unobserved locations never need a chunk.
+            if(resident.duty!=null&&resident.body==null&&slot!=resident.duty.slot)continue;
             if(resident.tick(level))data.setDirty();
         }
     }
 
-    private static StreetLife load(CompoundTag tag){
+    static StreetLife load(CompoundTag tag){
         StreetLife data=new StreetLife();
         data.supported=tag.getInt("version")==VERSION;
         if(data.supported)for(var resident:data.people)
@@ -61,6 +67,7 @@ final class StreetLife extends SavedData {
 
     private static final class Resident {
         final Route route;
+        final MarketLife.Job duty;
         final StreetLifeGround gait=new StreetLifeGround();
         UUID uuid;
         WeakReference<Wayfarer> body;
@@ -72,6 +79,7 @@ final class StreetLife extends SavedData {
 
         Resident(Route route){
             this.route=route;
+            duty=MarketLife.job(route.id());
             goal=route.outward();
         }
 
@@ -113,7 +121,7 @@ final class StreetLife extends SavedData {
         Shift shift(ServerLevel level){
             if(level.getGameTime()<fleeUntil)return Shift.DANGER;
             long clock=Math.floorMod(level.getDayTime(),24000);
-            if(clock>=12500&&clock<23000)return Shift.NIGHT;
+            if(duty==null?clock>=12500&&clock<23000:duty.closed(clock))return Shift.NIGHT;
             return level.isRaining()?Shift.RAIN:Shift.DAY;
         }
 
@@ -133,7 +141,7 @@ final class StreetLife extends SavedData {
                 var retired=body==null?null:body.get();
                 body=null;
                 if(retired!=null&&!retired.isRemoved())retired.discard();
-                return !level.players().isEmpty()&&now>=absentUntil&&now%20==0&&restore(level);
+                return !level.players().isEmpty()&&now>=absentUntil&&(duty!=null||now%20==0)&&restore(level);
             }
             if(!(entity instanceof Wayfarer mob)||!route.id().equals(mob.identity()))return false;
             if(!mob.isAlive()){
@@ -181,7 +189,7 @@ final class StreetLife extends SavedData {
                 if(node!=leg){
                     node=leg;
                     if(route==QUAY&&node==route.outward())WhiteSailRelay.porter(level,mob,node);
-                    if(node==goal)wait=route.pause(node);
+                    if(node==goal)wait=duty==null?route.pause(node):duty.pause(node);
                 }
                 if(yielding&&wait>0){
                     mob.setActivity(IDLE);wait--;
@@ -191,7 +199,7 @@ final class StreetLife extends SavedData {
                 if(node==goal){
                     if(shift!=Shift.DAY||wait>0){
                         if(hauler)mob.setHauling(shift==Shift.DAY&&(node==0?wait<=18:
-                                node==route.outward()&&wait>route.pause(node)-16));
+                                node==route.outward()&&wait>(duty==null?route.pause(node):duty.pause(node))-16));
                         rest(level,mob,target);
                         if(wait>0)wait--;
                         return wait>0||now%20==0;
@@ -224,10 +232,12 @@ final class StreetLife extends SavedData {
             gait.stop(mob);
             mob.setActivity(switch(shift){
                 case RAIN -> SHELTER;
-                case NIGHT -> REST;
+                case NIGHT -> duty==MarketLife.Job.WATCH?GUARD:REST;
                 case DANGER -> IDLE;
-                case DAY -> route.atWork(node);
+                case DAY -> duty==null?route.atWork(node):duty.atWork(node);
             });
+            if(duty!=null&&mob.activity()==WORK&&duty.beat()>0&&wait%duty.beat()==12)
+                mob.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
             // The loom faces west, but the lane opens north. At the hill
             // refuge the trail is north too. The stall opens to the east.
             float facing=shift==Shift.RAIN&&(route==NETS||route==RIDGE)?172:stop.facing();
@@ -235,7 +245,7 @@ final class StreetLife extends SavedData {
             mob.setYRot(look);mob.setYBodyRot(look);
             // A short glance at someone passing by, without turning the
             // whole body, tracking through walls or interrupting work.
-            if(shift==Shift.RAIN&&Math.floorMod(mob.tickCount+route.id().hashCode(),95)<28){
+            if((shift==Shift.RAIN||mob.activity()==GUARD)&&Math.floorMod(mob.tickCount+route.id().hashCode(),95)<28){
                 for(var player:level.players())if(!player.isSpectator()&&player.distanceToSqr(mob)<49
                         &&mob.hasLineOfSight(player)){
                     mob.getLookControl().setLookAt(player,12,10);
@@ -278,6 +288,10 @@ final class StreetLife extends SavedData {
                 shift=shift(level);
                 goal=shift==Shift.DAY&&origin==0?route.outward():origin;
                 wait=origin==0?0:route.pause(origin);
+                if(duty!=null&&shift==Shift.DAY){
+                    goal=origin;
+                    wait=origin==0?duty.first:duty.pause(origin);
+                }
                 yielding=false;
             }
             saved=at;

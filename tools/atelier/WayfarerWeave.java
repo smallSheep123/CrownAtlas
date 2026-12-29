@@ -59,7 +59,17 @@ public final class WayfarerWeave {
         new Person(new Dyes("porter",0xb37b5c,0x312522,0x544232,0xc4b08b,0x584561,0xc08e54,0x4c3643,4),Brow.DOWN,"7443332112345579",2,true),
         new Person(new Dyes("herb",0xc98a69,0x653721,0x3c4948,0xeacda4,0x315b69,0xbb834f,0xe0cfaa,0),Brow.HIGH,"8655443322333458",1,true)
     };
+    // Redridge. Skin, hair, iris, linen, wool, edging, hat and beard.
+    private static final Person[] RIDGE={
+        new Person(new Dyes("redwork",0xb6784f,0x50301e,0x53412c,0xe4cf9c,0xb79b6c,0x943d2b,0x964535,3),Brow.HIGH,"6543332233433457",1,false),
+        new Person(new Dyes("redwork",0xbd8061,0x433c37,0x554535,0xcdb089,0x3d3a38,0x70452f,0x6a4332,2),Brow.DOWN,"3200000000000024",1,true),
+        new Person(new Dyes("redwork",0xe3ae85,0x884225,0x526640,0xdbc795,0x5f6b43,0x884431,0x834930,0),Brow.ARCH,"9655433223344568",2,false),
+        new Person(new Dyes("redwork",0xbb8464,0x493626,0x565440,0xe2d2b2,0x943727,0xb99454,0x74797d,4),Brow.LEVEL,"7643433223333368",1,false),
+        new Person(new Dyes("redwork",0xc78961,0x2c2528,0x65472e,0xd2c29f,0x405568,0xaf6d32,0xa46031,0),Brow.ARCH,"9653333223334569",2,true),
+        new Person(new Dyes("redwork",0xd1a482,0x796b5d,0x50565b,0xdfcfa8,0x51445a,0x924936,0x43374a,0),Brow.GREY,"8544332112344567",1,true)
+    };
     private static Person person(String role,int index){
+        if(role.equals("redwork"))return RIDGE[index];
         return switch(role){
             case "courier" -> PEOPLE[index==4?23:index];
             case "traveller" -> index==2?PEOPLE[24]:null;
@@ -321,7 +331,7 @@ public final class WayfarerWeave {
         if(named!=null){
             int[] personal={d.hair,d.trim,d.hat,leather,d.linen,BRASS,0x9d5d36,0x808451,0x584336,0x9eaaad};
             for(int i=0;i<personal.length;i++)weave(88+32*(i%5),16*(i/5),32,16,personal[i]);
-            if(d.id.equals("porter")){
+            if(d.id.equals("porter")||d.id.equals("redwork")&&index==0){
                 // Crate sides occupy a separate 64 x 32 patch of the chart.
                 int board=index%2==0?0x905934:0x734326;
                 weave(128,32,68,32,board);
@@ -368,8 +378,75 @@ public final class WayfarerWeave {
         bar(219,233,2,5,shift(leather,25));
         for(int y=233;y<237;y+=2)bar(218,y,4,1,0xc69d5d);
     }
+    private void ridge(int index,Dyes d){
+        int chalk=0xe2ceb1,rust=0x983e2e;
+        if(index==0){
+            // Break in one brow, turned sleeves and a broad sash.
+            bar(20,20,1,3,d.skin);
+            for(int i=0;i<32;i++)bar(80+i,49,1,5,shift(d.skin,fleck(i,49)));
+            stripe(80,46,32,d.linen);stripe(32,58,48,rust);
+            for(int x:new int[]{41,52})weave(x,40,3,17,HIDE);
+        }else if(index==1){
+            // Bald crown with hair behind the ears, ash on cheek and sleeves.
+            weave(16,0,16,16,d.skin);
+            for(int x=0;x<16;x++){
+                int edge=3+(int)(Math.abs(x-7.5)*.54);
+                for(int y=0;y<edge;y++)put(48+x,16+y,shift(d.skin,-10+fleck(x,y)));
+                for(int j=0;j<2;j++){
+                    int side=j==0?x:15-x;
+                    int depth=side<3?3:side<9?5:7;
+                    for(int y=0;y<depth;y++)put(j*32+x,16+y,shift(d.skin,-7+fleck(x,y)));
+                }
+            }
+            for(int x:new int[]{16,17,19,20,28,29})put(x,26+(x%2),0x895e48);
+            stripe(80,49,32,HIDE);
+            for(int x=0;x<32;x++)for(int y=52;y<63;y++)
+                if(fleck(x,y)<-2)put(80+x,y,shift(d.skin,-54));
+            for(int x:new int[]{41,52})weave(x,40,3,21,d.trim);
+        }else if(index==2){
+            for(int x:new int[]{17,19,21,26,27,29,30})put(x,26+(x*13%3),0xb46f50);
+            stripe(80,51,32,HIDE);bar(16,19,1,8,d.hair);
+            for(int y=48;y<59;y+=3)bar(47,y,3,1,BRASS);
+        }else if(index==3){
+            // The livery continues over the back and hem.
+            weave(32,40,16,24,d.coat);weave(48,40,16,24,d.linen);
+            weave(64,40,8,24,d.coat);weave(72,40,8,24,d.linen);
+            for(int i=0;i<16;i++){
+                int y=47+Math.abs(7-i)/2;
+                bar(40+i,y,1,3,i<8?chalk:rust);
+                bar(64+i,y,1,3,i<8?chalk:rust);
+            }
+            for(int y=40;y<54;y+=2)for(int x=0;x<31;x+=3)
+                bar(80+x+(y%4)/2,y,2,1,0x858782);
+        }else if(index==4){
+            put(18,27,0x965534);stripe(80,49,32,d.trim);
+            for(int x:new int[]{41,53})bar(x,40,2,22,d.linen);
+            for(int y=45;y<57;y+=3)bar(46,y,4,1,d.linen);
+        }else{
+            bar(17,21,1,6,shift(d.hair,21));bar(30,21,1,5,shift(d.hair,21));
+            for(int x:new int[]{19,26})bar(x,26,3,1,shift(d.skin,-25));
+            stripe(80,50,32,d.linen);stitch(80,49,32,BRASS);
+            for(int y=46;y<60;y++)bar(46,y,4,1,shift(d.coat,-20));
+            for(int y=46;y<60;y+=3)bar(47,y,2,1,0xc3995c);
+        }
+        // Red and chalk ridge stitch at the sleeve or the sash.
+        if(index!=3){
+            int y=index==0?59:43;
+            for(int x=0;x<8;x++)bar((index==0?44:88)+x,y+Math.abs(3-x)/2,1,2,x<4?rust:chalk);
+        }
+    }
+
+    private static void writeRidge(int v)throws Exception{
+        var chart=new WayfarerWeave(2501+v);
+        var d=RIDGE[v].dyes;
+        chart.face(d,v);chart.suit(d,v);chart.ridge(v,d);
+        if(!ImageIO.write(chart.img,"png",DIR.resolve(d.id+v+".png").toFile()))
+            throw new IllegalStateException("Missing PNG writer");
+    }
     public static void main(String[] args)throws Exception{
         Files.createDirectories(DIR);
+        for(int i=0;i<RIDGE.length;i++)writeRidge(i);
+        if(args.length==1&&args[0].equals("--redwork"))return;
         for(int i=0;i<JOBS.length;i++){
             int count=switch(JOBS[i].id){
                 case "foreman","courier" -> 5;

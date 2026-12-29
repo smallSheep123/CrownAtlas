@@ -58,6 +58,8 @@ public final class TravellerClient {
             this.offer=offer;
             note=offer==null?null:WhiteSailClient.line(offer.action()==WhiteSailRelay.Action.RETURN
                     ?"carrying":actor.role()==Wayfarer.Role.PORTER?"porter":"offer",offer.kind());
+            var city=MarketLife.job(actor.identity());
+            if(city!=null)saying=MarketLife.opening(city,actor);
             if(actor.harbour()!=0){
                 if(actor.level().isRaining())saying="rain";
                 else if(actor.level().isNight())saying="night";
@@ -88,6 +90,8 @@ public final class TravellerClient {
             x=(width-w)/2;
             y=height-h-Math.max(8,(height-h)/7);
             String local=GreenWay.ask(actor.identity());
+            var city=MarketLife.job(actor.identity());
+            if(city!=null)local=city.stem+".question";
             String ask=local!=null?local:actor.harbour()!=0?actor.portJob()+".question":switch(actor.role()){
                 case NETTER -> "askPort";
                 case PORTER -> "askReed";

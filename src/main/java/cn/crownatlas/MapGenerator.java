@@ -20,13 +20,15 @@ import static net.minecraft.world.level.block.Blocks.*;
 public final class MapGenerator extends ChunkGenerator {
     static final Codec<MapGenerator> CODEC=RecordCodecBuilder.create(instance->instance.group(
             BiomeSource.CODEC.fieldOf("biome_source").forGetter(MapGenerator::getBiomeSource),
-            Codec.BOOL.optionalFieldOf("quay_start",false).forGetter(g->g.quayStart)
+            Codec.BOOL.optionalFieldOf("quay_start",false).forGetter(g->g.quayStart),
+            Codec.BOOL.optionalFieldOf("redridge_start",false).forGetter(g->g.redridgeStart)
     ).apply(instance,MapGenerator::new));
-    final boolean quayStart;
-    public MapGenerator(BiomeSource source){this(source,false);}
-    private MapGenerator(BiomeSource source,boolean quayStart){
+    final boolean quayStart,redridgeStart;
+    public MapGenerator(BiomeSource source){this(source,false,false);}
+    private MapGenerator(BiomeSource source,boolean quayStart,boolean redridgeStart){
         super(source,h->BiomeGenerationSettings.EMPTY);
         this.quayStart=quayStart;
+        this.redridgeStart=redridgeStart&&!quayStart;
     }
     @Override protected Codec<? extends ChunkGenerator> codec(){return CODEC;}
     @Override public ChunkGeneratorStructureState createState(HolderLookup<StructureSet> structures,RandomState state,long seed){
@@ -116,6 +118,7 @@ public final class MapGenerator extends ChunkGenerator {
             FenLanding.paint(p);
             ReedLane.paint(p);
             RidgeRefuge.paint(p);
+            RedWorkshops.paint(p);
             Heightmap.primeHeightmaps(chunk,EnumSet.of(Heightmap.Types.OCEAN_FLOOR_WG,Heightmap.Types.WORLD_SURFACE_WG));
             return chunk;
         },Util.backgroundExecutor());

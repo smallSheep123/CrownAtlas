@@ -107,7 +107,8 @@ public final class Wayfarer extends PathfinderMob {
         if(value==activity()||speaker!=null&&value!=Activity.TALK)return;
         entityData.set(ACT,value.ordinal());
         if(level().isClientSide)return;
-        var item=switch(role()){
+        var city=MarketLife.job(identity());
+        var item=city!=null?city.prop(value):switch(role()){
             case NETTER -> value==Activity.WORK?Items.SHEARS:value==Activity.WALK?Items.STRING:Items.AIR;
             case PORTER -> harbour()==0&&!identity().equals(GreenWay.GREEN)
                     &&(value==Activity.WORK||value==Activity.WALK)?Items.CHEST:Items.AIR;
@@ -139,6 +140,8 @@ public final class Wayfarer extends PathfinderMob {
         String local=identity();
         if(local.startsWith("deck/escort/")&&(field.equals("name")||field.equals("title")))
             return Component.translatable("journey.crownatlas.escort."+(field.equals("name")?"relief":"rank"));
+        var city=MarketLife.job(local);
+        if(city!=null)return Component.translatable("journey.crownatlas."+city.stem+"."+field);
         if(GreenWay.ask(local)!=null&&(!field.equals("title")||!local.startsWith("greenroad/")))
             return Component.translatable("journey.crownatlas."+local.replace('/','.')+"."+field);
         int port=harbour();
