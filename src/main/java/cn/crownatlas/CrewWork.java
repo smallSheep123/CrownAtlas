@@ -63,7 +63,7 @@ final class CrewWork {
     }
     void reset(DeckHands crew){clear(crew);credits=0;section=0;}
     private boolean free(ShipRecord v){
-        return v.onDuty()&&v.job!=ShipRecord.Job.PASSAGE&&!v.training()&&!v.course.manual()&&
+        return v.onDuty()&&v.job!=ShipRecord.Job.PASSAGE&&!v.training()&&!v.escort.active()&&!v.course.manual()&&
                 !v.course.anchor()&&(v.clearance==PassageClearance.Status.CLEAR||
                 elapsed>0&&v.clearance==PassageClearance.Status.UNLOADED);
     }

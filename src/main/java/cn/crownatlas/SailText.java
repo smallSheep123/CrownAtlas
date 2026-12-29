@@ -14,6 +14,7 @@ final class SailText {
             case FULL->"full";case HALF->"half";case REEF->"reef";case LEFT->"turnL";case RIGHT->"turnR";
             case STRAIGHT->"straight";case HOLD->"hold";case RESUME->"resume";case LOOKOUT->"lookout";
             case REPAIR->"repair";case DRILL->"training";case RETIRE->"retire";case SETTLE->"pay";
+            case ESCORT->"escort.begin";case RECALL->"escort.end";case UNHOOK->"escort.grab";
             case CANCEL->"cancel";case RESCUE->"rescue";case ABANDON->"abandon";default->"openChart";
         });
     }

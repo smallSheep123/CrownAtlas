@@ -93,6 +93,12 @@ public final class Wayfarer extends PathfinderMob {
     public Role role(){return ROLES[entityData.get(ROLE)];}
     public String identity(){return entityData.get(ID);}
     public Activity activity(){return ACTS[entityData.get(ACT)];}
+    private int activityStart;
+    @Override public void onSyncedDataUpdated(EntityDataAccessor<?> data){
+        super.onSyncedDataUpdated(data);
+        if(ACT.equals(data))activityStart=tickCount;
+    }
+    float actingFor(float age){return Math.max(0,age-activityStart);}
     public boolean hauling(){return entityData.get(HAULING);}
     void setHauling(boolean loaded){
         if(!level().isClientSide&&loaded!=hauling())entityData.set(HAULING,loaded);
@@ -110,8 +116,12 @@ public final class Wayfarer extends PathfinderMob {
             case COURIER -> value==Activity.WORK?Items.PAPER:value==Activity.WALK?Items.LEATHER:Items.AIR;
             case HERB -> value==Activity.WORK?Items.CORNFLOWER:value==Activity.WALK?Items.STICK:Items.AIR;
             case HAND -> value==Activity.WORK?Items.LEAD:Items.AIR;
-            case WATCH,RAIDER -> value==Activity.GUARD||value==Activity.FIGHT||
-                    value==Activity.WINDUP||value==Activity.OPENING?Items.WOODEN_SWORD:Items.AIR;
+            case WATCH,RAIDER -> {
+                if(role()==Role.RAIDER&&identity().startsWith("deck/escort/"))
+                    yield value==Activity.WINDUP||value==Activity.FIGHT?Items.LEAD:Items.AIR;
+                yield value==Activity.GUARD||value==Activity.FIGHT||
+                        value==Activity.WINDUP||value==Activity.OPENING?Items.WOODEN_SWORD:Items.AIR;
+            }
             case PILOT,MATE -> value==Activity.WORK?Items.COMPASS:Items.AIR;
         };
         if(!getMainHandItem().is(item))setItemSlot(EquipmentSlot.MAINHAND,item==Items.AIR?ItemStack.EMPTY:new ItemStack(item));
@@ -127,6 +137,8 @@ public final class Wayfarer extends PathfinderMob {
     String portJob(){return role()==Role.NETTER?"netshop":"quayload";}
     Component line(String field){
         String local=identity();
+        if(local.startsWith("deck/escort/")&&(field.equals("name")||field.equals("title")))
+            return Component.translatable("journey.crownatlas.escort."+(field.equals("name")?"relief":"rank"));
         if(GreenWay.ask(local)!=null&&(!field.equals("title")||!local.startsWith("greenroad/")))
             return Component.translatable("journey.crownatlas."+local.replace('/','.')+"."+field);
         int port=harbour();

@@ -54,6 +54,7 @@ public final class WindshipRenderer extends EntityRenderer<Windship> {
         int lod=entityRenderDispatcher.distanceToSqr(ship)<88*88?0:1;
         var out=buffers.getBuffer(SHEET);
         draw(out,stack,light,lod==0?NEAR:FAR);
+        if(lod==0)HookRenderer.render(ship,stack,out,partial,light);
         if(ship.openSide()!=-1)draw(out,stack,light,LEFT_GATE);
         if(ship.openSide()!=1)draw(out,stack,light,RIGHT_GATE);
         int crates=Mth.clamp(ship.cargo(),0,CARGO.length);

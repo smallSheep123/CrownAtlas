@@ -38,6 +38,8 @@ final class ShipWatch {
     private final Hand[] crew=new Hand[4];
     private int shift,round,sailingSide=-1,elapsed,active,help,rest,wind,lastSail,gearTime;
     private Stage stage;
+    private int flank;
+    void flank(int side){flank=Integer.signum(side);}
     private Task job=Task.NONE,offer=Task.NONE;
     private boolean stoodBy,reefed,rigChanged;
     ShipWatch(){for(int i=0;i<crew.length;i++)crew[i]=new Hand(deck.feet(i));}
@@ -111,6 +113,14 @@ final class ShipWatch {
         int side=(port&1)==0?-1:1;
         switch(stage){
             case DRILL -> {
+                if(flank!=0){
+                    // Clear the entire working rail before the cutter draws
+                    // alongside. Keep the crew facing the approaching boat.
+                    post(MATE,-flank*1.75,-5.75,Pose.GUARD,Gear.COMPASS,-flank*81,6);
+                    post(HAND,-flank*2.75,.25,Pose.IDLE,Gear.LINE,-flank*87,8);
+                    post(WATCH,-flank*2.25,5.25,Pose.GUARD,Gear.GLASS,-flank*98,2);
+                    break;
+                }
                 // Yield to the nearest gunwale instead of crossing a running bout.
                 post(MATE,2.75,crew[MATE].v()>-.5?.5:-6.5,Pose.IDLE,Gear.EMPTY,33,0);
                 int a=crew[HAND].u()<=0?-1:1,b=crew[WATCH].u()<0?-1:1;
@@ -193,7 +203,10 @@ final class ShipWatch {
         // A line hand passes aft of the mast. A lookout passes ahead of it.
         if((i==HAND||i==WATCH)&&x*u<0){
             double cross=i==HAND?3.25:6.75;
-            if(abs(v-cross)>.001&&abs(u)>=1.25)x=copySign(1.5,u);
+            // While yielding to the working rail, commit to the centre
+            // crossing even if avoiding a visitor takes us off this row.
+            if(stage==Stage.DRILL&&flank!=0)x=0;
+            else if(abs(v-cross)>.001&&abs(u)>=1.25)x=copySign(1.5,u);
             z=cross;
         }
         boolean moved=deck.move(i,x,z);
