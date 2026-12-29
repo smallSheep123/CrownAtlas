@@ -232,13 +232,18 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         }
         lids.visible=npc.isDeadOrDying()||Math.floorMod(npc.tickCount+(key&255),69+((key>>>8)&31))<3;
         voice.visible=false;
-        parcel.visible=job==PORTER&&npc.hauling()&&!npc.isDeadOrDying()&&!npc.isSwimming();
+        parcel.visible=(job==PORTER||job==FOREMAN)&&npc.hauling()&&!npc.isDeadOrDying()&&!npc.isSwimming();
         if(parcel.visible){
             float lift=action==Wayfarer.Activity.WORK?Mth.sin(t*.16f)*.38f:Mth.sin(stride*1.33f)*speed*.14f;
             parcel.y=lift;
-            float elbow=-.95f+.09f*lift;
-            rightArm.setRotation(elbow,-.064f,.036f);
-            leftArm.setRotation(elbow,.064f,-.036f);
+            // The foreman's tally board projects to -3.35. Keep the rear
+            // strap clear of it and hold the cuffs outside the box.
+            boolean tally=job==FOREMAN;
+            parcel.z=tally?-1.38f:0;
+            float elbow=(tally?-1.01f:-.95f)+.09f*lift;
+            float grip=tally?.035f:-.064f,spread=tally?.055f:.036f;
+            rightArm.setRotation(elbow,grip,spread);
+            leftArm.setRotation(elbow,-grip,-spread);
             head.xRot+=.065f;
             if(action==Wayfarer.Activity.TALK)voice.visible=Mth.sin(t*.33f)>.12f;
             return;

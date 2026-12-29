@@ -241,6 +241,7 @@ final class Voyages {
             v.revision++;
             book.setDirty();
             ship.present(v.course,v.load,v.docked(),v.training());
+            if(op==UNLOAD)StreetLife.unloaded(p.serverLevel(),v.port(),v.id,v.run,v.delivered);
             if(op==CAST)VoyageBook.gate(p.serverLevel(),v.course.from(),false);
         }
         String message=fail!=null?fail:switch(op){

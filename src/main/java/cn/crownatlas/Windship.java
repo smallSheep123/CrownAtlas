@@ -88,7 +88,11 @@ public final class Windship extends Entity {
     ShipFrame frame(){return frame==null?ShipFrame.of(getX(),getZ(),getYRot()):frame;}
     boolean aboard(Entity rider){
         return rider.level()==level()&&!rider.isPassenger()&&rider.isAlive()&&!rider.isSpectator()&&
-                rider.getY()>=getY()-.08&&rider.getY()<getY()+2.85&&frame().covers(rider.getX(),rider.getZ(),.08);
+                rider.getY()>=getY()-.08&&rider.getY()<getY()+2.85&&
+                (frame().covers(rider.getX(),rider.getZ(),.08)||
+                        rider instanceof net.minecraft.server.level.ServerPlayer player&&player.onGround()&&
+                        !player.getAbilities().flying&&!player.isInWaterOrBubble()&&!mooring()&&entityData.get(DRIVE)!=0&&
+                        deck.touchesFloor(player.getX(),player.getY(),player.getZ()));
     }
     void present(VesselCourse state,int loads,boolean open,boolean drill){
         entityData.set(HEADING,state.yaw());
@@ -141,7 +145,7 @@ public final class Windship extends Entity {
     @Override public void tick(){
         super.tick();
         if(level().isClientSide){
-            boolean carry=motion.advance(entityData.get(HEADING));
+            boolean carry=motion.advance(entityData.get(HEADING),mooring()?0:entityData.get(DRIVE)/200f);
             if(!carry&&tickCount>3)delayFrames++;
             position(motion.x(),motion.z(),motion.yaw(),carry);
             air.tick(this,entityData.get(DRIVE)/200f,entityData.get(WHEEL)/100f,entityData.get(ANCHOR));

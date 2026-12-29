@@ -1,6 +1,5 @@
 package cn.crownatlas;
 
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
@@ -16,6 +15,8 @@ final class ShipAir {
     float sheet(float t){return Mth.lerp(t,oldSheet,sheet);}
     float wheel(float t){return Mth.lerp(t,oldWheel,wheel);}
     float wind(){return wind;}
+    float speed(){return signedSpeed;}
+    boolean anchored(){return anchored;}
 
     void tick(Windship ship,float speed,float rudder,boolean anchor){
         var level=ship.level();
@@ -40,24 +41,6 @@ final class ShipAir {
         if(!level.hasNearbyAlivePlayer(f.x(),67,f.z(),44)){
             nearPier=ship.mooring();anchored=anchor;
             return;
-        }
-        double direction=signedSpeed<0?-1:1;
-        if(drive>.08f&&now%2==0){
-            // Work at water height, not on the elevated deck. Only short
-            // wakes near the viewer, with a little irregular lateral spray.
-            for(int side=-1;side<=1;side+=2){
-                double u=side*(3.78+random.nextDouble()*.35),v=direction*(9.05+random.nextDouble()*.18);
-                double dx=f.c()*side*.056+f.s()*direction*.12;
-                double dz=f.s()*side*.056-f.c()*direction*.12;
-                level.addParticle(ParticleTypes.SPLASH,f.wx(u,v),64.025,f.wz(u,v),
-                        dx*drive,.065+random.nextDouble()*.048*drive,dz*drive);
-                if(drive>.45&&now%4==0){
-                    u=side*(1.85+random.nextDouble()*.7);
-                    v=-direction*(11.2+random.nextDouble()*1.1);
-                    level.addParticle(ParticleTypes.FISHING,f.wx(u,v),64.0,f.wz(u,v),
-                            dx*.67,0,dz*.67);
-                }
-            }
         }
         if(now>6&&(nearPier!=ship.mooring()||anchor!=anchored)){
             level.playLocalSound(f.wx(-2,-7),67.2,f.wz(-2,-7),SoundEvents.CHAIN_PLACE,

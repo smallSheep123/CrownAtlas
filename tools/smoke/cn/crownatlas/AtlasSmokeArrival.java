@@ -21,7 +21,7 @@ final class AtlasSmokeArrival {
         return switch(name){
             case "arrival_4" -> 4;
             case "arrival_5" -> 5;
-            case "arrival_6","crew_landing" -> 6;
+            case "arrival_6","crew_landing","haul_landing" -> 6;
             case "arrival_7" -> 7;
             case "arrival_8" -> 8;
             default -> 0;
@@ -50,8 +50,12 @@ final class AtlasSmokeArrival {
     private long purse;
 
     private final boolean assisted;
+    private final AtlasSmokeHaulLanding haul;
     AtlasSmokeArrival(int to){this(to,false);}
-    AtlasSmokeArrival(int to,boolean assisted){this.to=to;this.from=origin(to);this.assisted=assisted;}
+    AtlasSmokeArrival(int to,boolean assisted){this(to,assisted,null);}
+    AtlasSmokeArrival(int to,boolean assisted,AtlasSmokeHaulLanding haul){
+        this.to=to;this.from=origin(to);this.assisted=assisted;this.haul=haul;
+    }
 
     static void gates(Level level,int port,boolean open){
         var gate=SeaBerth.gate(port);
@@ -87,7 +91,8 @@ final class AtlasSmokeArrival {
         var a=ShipFrame.of(v.course.x(),v.course.z(),v.course.yaw());
         pos.set(0,DoubleTag.valueOf(a.wx(u,w)));
         pos.set(2,DoubleTag.valueOf(a.wz(u,w)));
-        entry.merge(v.write());
+        if(haul==null)entry.merge(v.write());
+        else haul.stage(entry,v);
         var again=new ShipRecord(entry);
         check(again.id.equals(hull)&&again.assist.pay()==(assisted?1:0),"fixture roundtrip failed");
         log("ARRIVAL_FIXTURE endpointOnly=true from="+from+" to="+to+" simulated="+prepareTicks+
@@ -115,6 +120,9 @@ final class AtlasSmokeArrival {
     void sample(ServerPlayer p,Windship ship,ShipRecord v,VoyageBook book,long money){
         check(hull.equals(ship.getUUID())&&v.id.equals(hull),"changed hull on final approach");
         track(p);
+        if(haul!=null&&haul.sample(p,ship,v,book)){
+            wage=7;purse=money+wage;paid=true;
+        }
         if(paid){
             check(v.free()&&v.port()==to&&book.coins(p.getUUID())==purse,"settled voyage changed");
             return;
@@ -171,6 +179,10 @@ final class AtlasSmokeArrival {
         var state=mc.level.getBlockState(gate);
         if(!state.is(Blocks.SPRUCE_FENCE_GATE)||!state.getValue(BlockStateProperties.OPEN))return false;
         gates(mc.level,to,true);
+        if(haul!=null&&stage==0){
+            if(haul.landing(mc,photo))stage=2;
+            return false;
+        }
         if(stage==0){
             if(p.onGround()&&ship.aboard(p)&&photo.test(mc,"moored")){
                 order=SailOrder.UNLOAD;stage++;
@@ -200,6 +212,7 @@ final class AtlasSmokeArrival {
         return false;
     }
     void verify(ServerPlayer p,Windship w){
+        if(haul!=null)haul.verify(p);
         boolean pass=landed&&paid&&stage==3&&moving&&crossed&&closed&&opened&&p.onGround()&&!w.aboard(p)&&
                 abs(p.getY()-66)<.05&&clientStep<1.55&&w.cargo()==0&&w.mooring();
         log("ARRIVAL_END pass="+pass+" endpointOnly=true from="+from+" to="+to+" crossed="+crossed+
