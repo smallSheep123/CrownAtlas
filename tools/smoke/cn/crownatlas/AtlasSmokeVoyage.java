@@ -1,0 +1,487 @@
+package cn.crownatlas;
+
+import cn.crownatlas.AtlasSmokeField.Mark;
+import cn.crownatlas.AtlasSmokeViews.View;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import static cn.crownatlas.AtlasSmoke.*;
+import static cn.crownatlas.SailOrder.*;
+import static java.lang.Math.*;
+
+/** Real forward input from the quay. The only service calls are ordinary
+ * versioned orders, delivered on separate integrated-server ticks. */
+@Mod.EventBusSubscriber(modid="crownatlas",value=Dist.CLIENT)
+public final class AtlasSmokeVoyage {
+    private static volatile AtlasSmokeVoyage active;
+    static boolean matches(View view){return switch(view.name()){
+        case "voyage_salt","voyage_board","voyage_full","voyage_return","voyage_drift",
+             "voyage_passage","voyage_watch","rain_voyage_salt","storm_voyage_watch","voyage_north" -> true;
+        default -> false;
+    };}
+
+    static boolean drive(Minecraft mc,Mark mark){
+        if(active==null){
+            if(!mc.player.onGround()||mc.player.position().distanceToSqr(mark.position())>.04)return false;
+            active=new AtlasSmokeVoyage(mc,mark.view().name());
+        }
+        try{return active.advance(mc);}
+        catch(RuntimeException e){mc.options.keyShift.setDown(false);active.idle.release();throw e;}
+    }
+    static int arrive(ServerPlayer player){
+        var run=active;
+        active=null;
+        return run.verify(player);
+    }
+    @SubscribeEvent(priority=EventPriority.LOWEST)
+    public static void sample(TickEvent.ServerTickEvent event){
+        var run=active;
+        if(run==null||event.phase!=TickEvent.Phase.END||run.host!=event.getServer()||run.failure!=null)return;
+        try{run.record();}catch(RuntimeException e){run.failure=e;}
+    }
+
+    private enum Leg { PIER, BOARD, DECK, SIGN, FREIGHT, LAUNCH, WALK, PILOT, TAKE, TURN, CENTRE,
+        HANDOVER, BRAKE, STOP, CONTINUE, RETAKE, RETURN, TRAVEL, SEA,
+        TO_RIG, PATCH, TO_BOW, WATCH, TO_DRILL, EXERCISE, SPAR, CROSSING, STORE, DELIVER,
+        CLAIM, AGAIN, DISCHARGE, LAND, REFUND, REBOOK, REFUND_AGAIN, ENLIST, CAST_LIGHT,
+        PASSENGER, STROLL, OUTLOOK, START_TRIAL, BREAK_TRIAL, ABORTED, DEFEAT, TO_POST, SENTRY }
+    private final MinecraftServer host;
+    private final UUID player;
+    private final float hp;
+    private final boolean boardOnly,full,hand,passenger,guard,rain,drift,storm,north;
+    private int strolls;
+    private double strollMetres,priorV;
+    private int stormTicks;
+    private final AtlasSmokeDrift idle=new AtlasSmokeDrift();
+    private final AtlasSmokeSpar spar=new AtlasSmokeSpar();
+    private final ShipRecord.Job job;
+    private final int from,to;
+    private int landing,quarter=1;
+    private boolean offloaded,paidOnce,drillPhoto,defeatPhoto;
+    private volatile boolean drilled;
+    private double arrivedDistance;
+    private long wages;
+    private long pocket=-1;
+    private int paid,refunds;
+    private boolean retired;
+    private volatile UUID id;
+    private volatile SailOrder request;
+    private volatile RuntimeException failure;
+    private volatile VesselCourse course;
+    private volatile int crew;
+    private Vec3 serverLast,clientLast;
+    private double peak,serverPeak,nearWheel=99,deckWalk;
+    private double deckOrigin;
+    private int ticks,captures,started,blocked,aboard,steering,orders,dry,stuck;
+    private int firstCargo;
+    private boolean gangway,stopped,turned;
+    private float bearing;
+    private Leg leg=Leg.PIER;
+    private CompletableFuture<Boolean> saved;
+
+    private AtlasSmokeVoyage(Minecraft mc,String mode){
+        boardOnly=mode.equals("voyage_board");
+        storm=mode.equals("storm_voyage_watch");
+        north=mode.equals("voyage_north");
+        passenger=north||mode.equals("voyage_passage");guard=storm||mode.equals("voyage_watch");rain=storm||mode.startsWith("rain_");
+        drift=mode.equals("voyage_drift");
+        hand=mode.equals("voyage_return")||drift;
+        full=mode.equals("voyage_full")||hand||storm||north;
+        job=hand?ShipRecord.Job.HAND:guard?ShipRecord.Job.WATCH:passenger?ShipRecord.Job.PASSAGE:ShipRecord.Job.CAPTAIN;
+        from=north?4:storm?8:hand?7:6;to=north?5:hand?6:7;
+        host=mc.getSingleplayerServer();player=mc.player.getUUID();hp=mc.player.getHealth();
+        clientLast=mc.player.position();
+        log("VOYAGE_START feet="+clientLast+" berth="+SailingLane.berth(from)+" service="+from+"->"+to);
+    }
+
+    private void record(){
+        var p=host.getPlayerList().getPlayer(player);
+        check(p!=null&&p.serverLevel()==host.overworld()&&p.gameMode.getGameModeForPlayer()==GameType.ADVENTURE
+                &&!p.isPassenger()&&!p.getAbilities().flying&&p.isAlive()&&p.getHealth()>=hp,"invalid traveller");
+        var level=p.serverLevel();
+        if(serverLast!=null)serverPeak=max(serverPeak,p.position().subtract(serverLast).horizontalDistance());
+        serverLast=p.position();
+        check(!p.isInWaterOrBubble()&&p.getY()>=65.95,"fell from pier/deck "+serverLast);
+        if(level.getBlockCollisions(p,p.getBoundingBox().deflate(.015)).iterator().hasNext())blocked++;
+        if(SeaBerth.gate(from).equals(p.blockPosition())&&p.onGround()&&p.getBlockStateOn().is(Blocks.STRIPPED_SPRUCE_LOG))
+            gangway=true;
+        if(landing>0&&SeaBerth.gate(landing).equals(p.blockPosition())&&p.onGround()&&p.getBlockStateOn().is(Blocks.STRIPPED_SPRUCE_LOG))
+            offloaded=true;
+        var shipId=id;
+        if(shipId==null)return;
+        check(level.getEntity(shipId) instanceof Windship,"server lost ship");
+        var ship=(Windship)level.getEntity(shipId);
+        var v=VoyageBook.get(level).find(shipId);
+        check(v!=null,"missing ship record");
+        var frame=ship.frame();
+        double u=frame.u(p.getX(),p.getZ()),z=frame.v(p.getX(),p.getZ());
+        boolean deck=ship.aboard(p);
+        if(deck){
+            aboard++;
+            if(v.onDuty())deckWalk=max(deckWalk,deckOrigin-z);
+            if(p.onGround()&&abs(p.getY()-SailingLane.DECK_Y)<.04)dry++;
+        }
+        check(!v.onDuty()||deck,"lost support at "+p.position()+" u="+u+" v="+z+" progress="+v.course.progress());
+        if(v.onDuty()){
+            if(north)check(VoyageBook.get(level).coins(player)==pocket-VoyageBook.FARE,"fare changed at sea");
+            if(storm){
+                check(level.isRaining()&&level.getThunderLevel(1)>.98f,"storm ended mid-passage");
+                stormTicks++;
+            }
+            check(v.owns(p)&&v.job==job&&((passenger||guard)?v.load==0:v.load>0)
+                    &&ship.cargo()==v.load,"lost contract or cargo");
+            nearWheel=min(nearWheel,hypot(u,z+8));
+            if(v.course.manual())steering++;
+            if(v.course.manual()&&v.course.rudder()!=0)turned|=abs(Mth.wrapDegrees(v.course.yaw()-bearing))>1;
+            if(v.course.anchor()&&v.course.speed()==0&&v.course.progress()>150)stopped=true;
+        }
+        if(course!=null&&v.course.from()==course.from()){
+            check(hypot(v.course.x()-course.x(),v.course.z()-course.z())<.51,"ship jumped between frames");
+            check(abs(v.course.progress()-course.progress())<1.1,"voyage progress jumped");
+        }
+        var people=level.getEntitiesOfClass(Wayfarer.class,ship.getBoundingBox().inflate(16),ship::aboard);
+        crew=people.size();
+        if(crew==4){
+            var posts=java.util.EnumSet.noneOf(Wayfarer.Role.class);
+            for(var npc:people)if(v.crew.owns(npc))posts.add(npc.role());
+            check(posts.equals(java.util.EnumSet.of(Wayfarer.Role.MATE,Wayfarer.Role.PILOT,
+                    Wayfarer.Role.HAND,Wayfarer.Role.WATCH)),"missing crew posts "+posts);
+        }
+        if(level.getGameTime()%100==0)log("VOYAGE_TRACE along="+v.course.progress()+" speed="+v.course.speed()+
+                " crew="+crew+" u="+u+" v="+z+" grounded="+p.onGround()+" clearance="+v.clearance+" manual="+v.course.manual());
+        var action=request;
+        if(action!=null){
+            check(deck,"order issued off deck "+action);
+            long revision=v.revision;
+            if(action==RIGHT)bearing=v.course.yaw();
+            if(action==CAST)deckOrigin=z;
+            long before=VoyageBook.get(level).coins(player);
+            if(pocket<0)pocket=before;
+            int wage=v.wage();
+            if(north&&action==SETTLE){
+                check(v.stage==ShipRecord.Stage.ARRIVAL&&v.course.arrived()&&v.port()==to&&
+                        v.job==ShipRecord.Job.PASSAGE&&v.load==0&&wage==0&&before==pocket-VoyageBook.FARE,
+                        "passenger charged at destination");
+                landing=v.port();
+                arrivedDistance=v.course.progress();
+            }
+            if(storm&&action==SETTLE){
+                check(v.stage==ShipRecord.Stage.ARRIVAL&&v.course.arrived()&&v.port()==to&&v.stations==1&&
+                        v.drillPassed&&v.job==ShipRecord.Job.WATCH&&v.load==0&&wage==23,"unfinished guard duty");
+                landing=v.port();
+                arrivedDistance=v.course.progress();
+            }
+            if(action==UNLOAD){
+                check(v.stage==ShipRecord.Stage.ARRIVAL&&v.course.arrived()&&v.port()==to&&v.stations==3
+                                &&(hand||v.drillPassed&&v.atWheel>20)&&v.load==firstCargo,
+                        "not ready to unload "+v.course);
+                landing=v.port();
+                arrivedDistance=v.course.progress();
+            }
+            Voyages.order(p,ship,action,revision,false);
+            check(v.revision==revision+1,"rejected "+action+" revision="+revision+" u="+u+" v="+z+" state="+v.course);
+            if(action==LOAD){firstCargo=v.load;check(firstCargo>0,"no cargo loaded");}
+            if(action==PASSAGE||action==CANCEL){
+                boolean buy=action==PASSAGE;
+                long expected=buy?pocket-VoyageBook.FARE:pocket;
+                check(before==(buy?pocket:pocket-VoyageBook.FARE)&&v.free()!=buy,"invalid fare or job");
+                if(buy)paid++;else refunds++;
+                long signed=v.revision;
+                Voyages.order(p,ship,action,revision,false);
+                check(v.revision==signed&&VoyageBook.get(level).coins(player)==expected,"fare replay");
+                log("VOYAGE_FARE paid="+paid+" refunds="+refunds+" balance="+expected+" replayRejected=true");
+            }
+            if(action==RETIRE){
+                check(!v.training()&&!v.drillPassed,"retired exercise still active or marked won");
+                retired=true;
+            }
+            if(action==UNLOAD)check(v.delivered==firstCargo&&v.load==0,"cargo mismatch");
+            if(action==SETTLE){
+                check(v.free()&&(north?wage==0:wage>0)&&VoyageBook.get(level).coins(player)==before+wage,"wages mismatch");
+                wages+=wage;
+                // A repeated packet and a fresh second request must both be
+                // rejected once the contract has been discharged.
+                long settled=v.revision;
+                Voyages.order(p,ship,SETTLE,revision,false);
+                Voyages.order(p,ship,SETTLE,settled,false);
+                check(v.revision==settled&&VoyageBook.get(level).coins(player)==before+wage,"duplicate wage");
+                paidOnce=true;
+                log("VOYAGE_PAID before="+before+" wage="+wage+" after="+(before+wage)+" duplicateRejected=true");
+            }
+            orders++;
+            log("VOYAGE_ORDER "+action+" rev="+v.revision+" t="+level.getGameTime()+" along="+v.course.progress()+
+                    " cargo="+v.load+" crew="+crew+" state="+v.stage);
+        }
+        if(guard||full&&!hand&&!north)spar.sample(v,action);
+        if(v.drillPassed)drilled=true;
+        course=v.course;
+        if(action!=null)request=null;
+    }
+
+    private void next(Leg stage){leg=stage;started=ticks;stuck=0;}
+    private void ask(SailOrder action,Leg next){request=action;next(next);}
+    private static void face(Minecraft mc,float yaw,float pitch){
+        mc.player.setYRot(yaw);mc.player.setYHeadRot(yaw);mc.player.setXRot(pitch);
+    }
+    private boolean walk(Minecraft mc,Windship ship,double u,double v){
+        var at=mc.player.position();
+        var frame=ship.frame();
+        double dx=frame.wx(u,v)-at.x,dz=frame.wz(u,v)-at.z;
+        if(hypot(dx,dz)<.34)return true;
+        face(mc,(float)toDegrees(atan2(-dx,dz)),11);
+        mc.options.keyUp.setDown(true);
+        stuck=mc.player.horizontalCollision?stuck+1:0;
+        check(stuck<35,"walk blocked "+at+" target="+u+","+v);
+        return false;
+    }
+    private boolean photo(Minecraft mc,String name){
+        if(north)name="north_"+name;
+        else if(storm)name="storm_"+name;
+        else if(drift)name="drift_"+name;
+        else if(hand)name="return_"+name;
+        if(saved==null){
+            var dir=mc.gameDirectory.toPath().resolve("screenshots").toAbsolutePath().normalize();
+            var path=dir.resolve("atlas-voyage_"+name+".png");
+            check(!Files.isSymbolicLink(dir)&&Files.notExists(path,LinkOption.NOFOLLOW_LINKS),"unsafe or existing photo "+path);
+            var task=new CompletableFuture<Boolean>();
+            saved=task;
+            Screenshot.grab(mc.gameDirectory,path.getFileName().toString(),mc.getMainRenderTarget(),
+                    message->task.complete(Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS)&&path.toFile().length()>100));
+        }
+        if(!saved.isDone())return false;
+        check(saved.join(),"missing "+name);
+        captures++;saved=null;
+        log("VOYAGE_SHOT "+name+" at="+mc.player.position()+" t="+ticks);
+        return true;
+    }
+    private boolean advance(Minecraft mc){
+        if(failure!=null)throw failure;
+        mc.options.hideGui=leg!=Leg.SPAR&&leg!=Leg.DEFEAT;
+        mc.options.keyShift.setDown(false);
+        mc.options.keyUp.setDown(false);mc.options.keyJump.setDown(false);
+        var p=mc.player;
+        peak=max(peak,p.position().subtract(clientLast).horizontalDistance());clientLast=p.position();
+        int age=++ticks-started;
+        check(age<(leg==Leg.CROSSING?76000:1800),"timeout "+leg+" at "+clientLast+" crew="+crew+" course="+course);
+        check(p.getY()>65.94&&!p.isPassenger()&&!p.isInWaterOrBubble(),"client lost deck "+clientLast);
+        Windship ship=null;
+        for(var e:mc.level.entitiesForRendering())if(e instanceof Windship vessel&&vessel.distanceToSqr(p)<40*40){
+            check(ship==null,"duplicate vessels");ship=vessel;
+        }
+        if(ship==null){check(id==null&&age<360,"missing hull");return false;}
+        if(id==null)id=ship.getUUID();
+        check(id.equals(ship.getUUID()),"vessel changed");
+        if(request!=null||course==null)return false;
+        var c=course;
+        switch(leg){
+            case PIER -> {
+                face(mc,SailingLane.gangway(from).yaw(),-6);
+                var gate=mc.level.getBlockState(SeaBerth.gate(from));
+                if(crew==4&&age>60&&(!rain||mc.level.getRainLevel(1)>.98f)&&(!storm||mc.level.getThunderLevel(1)>.98f)&&gate.is(Blocks.SPRUCE_FENCE_GATE)
+                        &&gate.getValue(BlockStateProperties.OPEN)&&photo(mc,"pier"))next(Leg.BOARD);
+            }
+            case BOARD -> {if(walk(mc,ship,-1.5,0))next(Leg.DECK);}
+            case DECK -> {
+                face(mc,0,-8);
+                if(age>=24&&ship.aboard(p)&&p.onGround()&&photo(mc,"deck")){
+                    if(boardOnly)return true;
+                    next(Leg.SIGN);
+                }
+            }
+            case SIGN -> {
+                if(storm)ask(SailOrder.WATCH,Leg.CAST_LIGHT);
+                else if(guard||passenger)ask(PASSAGE,Leg.REFUND);
+                else ask(hand?HAND:CAPTAIN,Leg.FREIGHT);
+            }
+            case REFUND -> {if(age>=10)ask(CANCEL,Leg.REBOOK);}
+            case REBOOK -> {if(age>=10)ask(PASSAGE,guard?Leg.REFUND_AGAIN:Leg.CAST_LIGHT);}
+            case REFUND_AGAIN -> {if(age>=10)ask(CANCEL,Leg.ENLIST);}
+            case ENLIST -> {if(age>=10)ask(SailOrder.WATCH,Leg.CAST_LIGHT);}
+            case CAST_LIGHT -> {if(age>=10)ask(CAST,guard?Leg.TO_DRILL:Leg.PASSENGER);}
+            case PASSENGER -> {
+                face(mc,ship.getYRot()+33,4);
+                if(north){
+                    if(c.progress()>=145&&crew==4){
+                        priorV=ship.frame().v(p.getX(),p.getZ());
+                        next(Leg.STROLL);
+                    }
+                }else if(c.progress()>=140&&crew==4&&photo(mc,guard?"watch":"passage"))return true;
+            }
+            case STROLL -> {
+                if(walk(mc,ship,-1.5,strolls==1?-6.2:7.5))next(Leg.OUTLOOK);
+            }
+            case OUTLOOK -> {
+                face(mc,ship.getYRot()+(strolls==1?165:30),4);
+                if(age>=20&&p.onGround()&&photo(mc,"stroll"+(strolls+1))){
+                    double v=ship.frame().v(p.getX(),p.getZ());
+                    check(strolls==1?v<-5.4:v>6.7,"missed deck destination "+v);
+                    strollMetres+=abs(v-priorV);
+                    priorV=v;
+                    log("VOYAGE_STROLL stop="+(++strolls)+" along="+c.progress()+" v="+v+" metres="+strollMetres);
+                    next(Leg.CROSSING);
+                }
+            }
+            case FREIGHT -> {if(age>=8)ask(LOAD,Leg.LAUNCH);}
+            case LAUNCH -> {if(age>=8&&ship.cargo()>0)ask(CAST,hand?Leg.TO_RIG:Leg.WALK);}
+            case WALK -> {if(age>=18&&walk(mc,ship,-1.5,-7.5))next(Leg.PILOT);}
+            case PILOT -> {
+                face(mc,ship.getYRot(),-2);
+                if(c.progress()>137&&!c.pilotage())next(Leg.TAKE);
+            }
+            case TAKE -> ask(HELM,Leg.TURN);
+            case TURN -> {if(age>=6&&c.manual())ask(RIGHT,Leg.CENTRE);}
+            case CENTRE -> {if(age>=18)ask(STRAIGHT,Leg.HANDOVER);}
+            case HANDOVER -> {if(age>=23)ask(RELEASE,Leg.BRAKE);}
+            case BRAKE -> {if(c.progress()>178&&!c.manual())ask(HOLD,Leg.STOP);}
+            case STOP -> {
+                face(mc,ship.getYRot()-25,8);
+                if(c.speed()==0&&c.anchor()&&photo(mc,"anchor"))next(Leg.CONTINUE);
+            }
+            case CONTINUE -> ask(RESUME,Leg.RETAKE);
+            case RETAKE -> {if(c.progress()>215&&!c.anchor())ask(HELM,Leg.RETURN);}
+            case RETURN -> {if(age>=14&&c.manual())ask(RELEASE,Leg.TRAVEL);}
+            case TRAVEL -> {if(c.progress()>265&&!c.manual())next(Leg.SEA);}
+            case SEA -> {
+                face(mc,ship.getYRot()+20,-6);
+                if(age>12&&crew==4&&photo(mc,"sea")){
+                    if(!full)return true;
+                    next(Leg.TO_RIG);
+                }
+            }
+            case TO_RIG -> {if(age>=16&&walk(mc,ship,-1.5,4.8))next(Leg.PATCH);}
+            case PATCH -> {
+                face(mc,ship.getYRot()-85,-16);
+                if(age>12&&photo(mc,"rig"))ask(REPAIR,Leg.TO_BOW);
+            }
+            case TO_BOW -> {if(walk(mc,ship,-1.5,7.8))next(Leg.WATCH);}
+            case WATCH -> {
+                face(mc,ship.getYRot(),7);
+                if(age>16&&photo(mc,"lookout"))ask(LOOKOUT,hand?Leg.CROSSING:Leg.TO_DRILL);
+            }
+            case TO_DRILL -> {if(age>=8&&walk(mc,ship,-2.8,5.25))next(guard&&!storm?Leg.START_TRIAL:Leg.EXERCISE);}
+            case START_TRIAL -> {if(age>=12)ask(DRILL,Leg.BREAK_TRIAL);}
+            case BREAK_TRIAL -> {
+                face(mc,ship.getYRot(),6);
+                if(age>=12&&crew==5&&photo(mc,"withdraw"))ask(RETIRE,Leg.ABORTED);
+            }
+            case ABORTED -> {if(age>=14&&crew==4)ask(DRILL,Leg.DEFEAT);}
+            case DEFEAT -> {
+                check(age<450&&!drilled,"unopposed drill did not end in defeat");
+                spar.controls(mc,ship,ticks,false);
+                if(!defeatPhoto&&(spar.charged()||saved!=null))defeatPhoto=photo(mc,"exposed");
+                if(spar.lost()&&crew==4){
+                    check(defeatPhoto&&saved==null,"missed enemy windup");
+                    next(Leg.EXERCISE);
+                }
+            }
+            case EXERCISE -> {
+                face(mc,ship.getYRot(),5);
+                if(age>=15)ask(DRILL,Leg.SPAR);
+            }
+            case SPAR -> {
+                if(drilled){check(saved==null&&drillPhoto,"missed exercise picture");next(guard?Leg.TO_POST:Leg.CROSSING);break;}
+                check(age<450,"failed to defend the deck");
+                spar.controls(mc,ship,ticks,true);
+                if(!drillPhoto&&(spar.opened()||saved!=null))drillPhoto=photo(mc,"drill");
+            }
+            case TO_POST -> {if(crew==4&&walk(mc,ship,-1.5,7.8))next(Leg.SENTRY);}
+            case SENTRY -> {
+                if(storm)face(mc,ship.getYRot(),4);
+                if(age>=10&&(!storm||photo(mc,"lookout")))ask(LOOKOUT,storm?Leg.CROSSING:Leg.PASSENGER);
+            }
+            case CROSSING -> {
+                face(mc,ship.getYRot(),4);
+                check(!c.anchor()||c.arrived(),"stranded ship "+c);
+                idle.observe(mc,ship,c,drift);
+                if(north&&strolls<3&&c.progress()>=SailingLane.between(from,to).length()*strolls/3.0){
+                    idle.leavePost();
+                    next(Leg.STROLL);
+                    break;
+                }
+                if(drift){
+                    if(c.progress()>=700&&crew==4&&photo(mc,"sea"))return true;
+                    break;
+                }
+                if(quarter<4&&c.progress()>=SailingLane.between(from,to).length()*quarter*.25){
+                    if(photo(mc,"passage"+quarter))quarter++;
+                    break;
+                }
+                if(c.arrived()&&ship.mooring()&&crew==4&&photo(mc,"moored"))next(Leg.STORE);
+            }
+            case STORE -> {if(walk(mc,ship,-1.5,0))next(storm||north?Leg.CLAIM:Leg.DELIVER);}
+            case DELIVER -> {if(age>=16)ask(UNLOAD,Leg.CLAIM);}
+            case CLAIM -> {if(age>=8)ask(SETTLE,Leg.AGAIN);}
+            case AGAIN -> {
+                if(age<12)break;
+                next(Leg.DISCHARGE);
+            }
+            case DISCHARGE -> {
+                var gate=mc.level.getBlockState(SeaBerth.gate(landing));
+                double side=landing%2==1?1:-1;
+                if(gate.is(Blocks.SPRUCE_FENCE_GATE)&&gate.getValue(BlockStateProperties.OPEN)
+                        &&walk(mc,ship,side*13,0))next(Leg.LAND);
+            }
+            case LAND -> {
+                face(mc,SailingLane.gangway(landing).yaw(),-5);
+                if(age>=28&&!ship.aboard(p)&&p.onGround()&&photo(mc,"ashore"))return true;
+            }
+        }
+        return false;
+    }
+    private int verify(ServerPlayer p){
+        if(failure!=null)throw failure;
+        var v=VoyageBook.get(p.serverLevel()).find(id);
+        boolean pass=p.getUUID().equals(player)&&gangway&&dry>aboard*.95&&blocked==0&&peak<1.55&&crew==4&&v!=null;
+        if(rain)pass&=p.serverLevel().isRaining();
+        if(boardOnly)pass&=aboard>15&&captures==2&&orders==0&&v!=null&&v.free();
+        else if(north)pass&=v!=null&&v.free()&&v.port()==to&&offloaded&&paidOnce&&quarter==4&&wages==0&&
+                VoyageBook.get(p.serverLevel()).coins(player)==pocket-VoyageBook.FARE&&paid==2&&refunds==1&&
+                abs(arrivedDistance-SailingLane.between(from,to).length())<.01&&
+                orders==5&&captures==10&&strolls==3&&strollMetres>=32&&steering==0;
+        else if(storm)pass&=v!=null&&v.free()&&v.port()==to&&offloaded&&paidOnce&&quarter==4&&wages==23&&
+                VoyageBook.get(p.serverLevel()).coins(player)==pocket+wages&&
+                abs(arrivedDistance-SailingLane.between(from,to).length())<.01&&
+                orders==5&&captures==9&&steering==0&&stormTicks>24000&&drilled;
+        else if(passenger||guard){
+            long money=VoyageBook.get(p.serverLevel()).coins(player);
+            pass&=paid==2&&steering==0&&v!=null&&v.onDuty()&&v.course.progress()>=140&&v.job==job&&
+                    (guard?retired&&drilled&&v.drillPassed&&v.stations==1&&refunds==2&&money==pocket&&orders==11&&captures==6&&defeatPhoto
+                    :refunds==1&&money==pocket-VoyageBook.FARE&&orders==4&&captures==3);
+        }
+        else if(drift)pass&=v!=null&&v.onDuty()&&v.job==ShipRecord.Job.HAND&&v.stations==3&&
+                v.load==firstCargo&&orders==5&&captures==5&&steering==0&&v.course.progress()>=700&&
+                v.course.speed()>0&&!v.course.anchor()&&!v.course.manual();
+        else if(full)pass&=v!=null&&v.free()&&v.port()==to&&offloaded&&paidOnce&&quarter==4&&wages>0&&
+                abs(arrivedDistance-SailingLane.between(from,to).length())<.01&&
+                (hand?orders==7&&captures==9&&steering==0:orders==16&&captures==12&&steering>=30&&stopped&&turned&&drilled);
+        else pass&=aboard>500&&deckWalk>6&&nearWheel<2.5&&steering>=30&&turned&&stopped&&orders==11&&captures==4
+                &&v!=null&&v.onDuty()&&v.load==firstCargo&&v.atWheel>20&&v.course.progress()>=265
+                &&v.course.progress()<350&&v.course.speed()>0&&!v.course.anchor()&&!v.course.manual();
+        if(full)pass&=idle.verify(drift);
+        if(guard||full&&!hand&&!north)pass&=spar.verify(guard&&!storm);
+        log("VOYAGE_END pass="+pass+" along="+course.progress()+" ticks="+ticks+" gate="+gangway+
+                " grounded="+dry+"/"+aboard+" blocked="+blocked+" clientStep="+peak+" serverStep="+serverPeak+
+                " deckWalk="+deckWalk+" wheel="+nearWheel+" crew="+crew+" cargo="+firstCargo+" orders="+orders+
+                " steering="+steering+" turned="+turned+" anchored="+stopped+" shots="+captures+
+                " voyageMetres="+arrivedDistance+" wages="+wages+" disembarked="+offloaded+" job="+job+
+                " rain="+p.serverLevel().isRaining()+" stormTicks="+stormTicks+" paid="+paid+" refunds="+refunds+" strolls="+strolls+" strollMetres="+strollMetres+" retired="+retired+" drill="+drilled);
+        check(pass,"incomplete voyage");
+        return captures;
+    }
+}

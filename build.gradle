@@ -1,7 +1,7 @@
 plugins {
     id 'net.minecraftforge.gradle' version '[6.0.24,6.2)'
 }
-version = '0.6.5'
+version = '0.7.0-alpha.1'
 group = 'cn.crownatlas'
 base { archivesName = 'crownatlas' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
@@ -10,7 +10,9 @@ def profile = project.findProperty('surveyId') ?: 'a'
 if (!(profile ==~ /[a-zA-Z0-9]+/)) throw new GradleException('Invalid profile')
 // A userdev client keeps loading classes while the player travels. A second
 // compile must never remove a first client's worldgen classes mid-flight.
-if (survey) layout.buildDirectory.set(layout.projectDirectory.dir(".localbuild/qa-bin-${profile}"))
+def slot = project.findProperty('surveySlot') ?: profile
+if (!(slot ==~ /[a-zA-Z0-9]{1,32}/)) throw new GradleException('Invalid compiler slot')
+if (survey) layout.buildDirectory.set(layout.projectDirectory.dir(".localbuild/qa-bin-${slot}"))
 minecraft {
     mappings channel: 'official', version: '1.20.1'
     runs {
@@ -21,7 +23,10 @@ minecraft {
             if(survey) {
                 // Applies only to the isolated survey client. Leave room for
                 // the desktop, Gradle and the integrated server's native data.
-                jvmArgs '-Xmx3200m','-XX:ActiveProcessorCount=6'
+                // A close-up run with 5-6 chunks can share the machine with
+                // another client. Keep the full allowance for the wider atlas.
+                def near = Integer.parseInt(System.getProperty('atlas.distance','12')) <= 6
+                jvmArgs(near ? '-Xmx2160m' : '-Xmx3200m', near ? '-XX:ActiveProcessorCount=4' : '-XX:ActiveProcessorCount=6')
                 args '--width','1600','--height','900'
                 property 'atlas.smoke','true'
                 ['views','seed','distance','weave','film'].each { k ->
@@ -83,7 +88,7 @@ tasks.named('processResources') {
 sourceSets {
     surveyTools {
         java.srcDir 'tools'
-        java.include 'RoadAirCheck.java'
+        java.include 'RoadAirCheck.java','SailingLaneCheck.java','VesselCourseCheck.java','PassageClearanceCheck.java','SeaLedgerCheck.java','PilgrimWayCheck.java','DeckMotionCheck.java','PortWorkdayCheck.java'
         java.include 'Survey.java','Chart.java','Directory.java','CityPlates.java','SeatViews.java','DistrictViews.java','FieldViews.java','SignViews.java','StallViews.java','Wayfinder.java','AlbumFiles.java','BakeBanks.java','BakeVillageBanks.java','BakeCoppices.java','BakeInfill.java','LaneViews.java','HarbourViews.java','PassageBook.java',
             'SkiffLines.java','RoadSurvey.java','RoadNotesCheck.java','FenRoadCheck.java','verification/VoyageAudit.java','verification/LandfallAudit.java','verification/LakeAudit.java','verification/LegacyFleetAudit.java','verification/ShippingChart.java','SpanViews.java'
         compileClasspath = sourceSets.main.output + sourceSets.main.compileClasspath
@@ -118,7 +123,17 @@ tasks.register('shippingChart',JavaExec) {
     args project.file("build/reports/shipping.json").absolutePath
     maxHeapSize = '288m'
 }
-tasks.named('check') { dependsOn 'surveyMap' }
+// Per-tick geometry and stream checks run independently from the game client.
+['SailingLaneCheck','VesselCourseCheck','PassageClearanceCheck','SeaLedgerCheck','PilgrimWayCheck','DeckMotionCheck','PortWorkdayCheck'].each { probe ->
+    tasks.register(probe.uncapitalize(),JavaExec) {
+        dependsOn 'surveyToolsClasses'
+        classpath = sourceSets.surveyTools.runtimeClasspath + sourceSets.main.compileClasspath
+        mainClass = 'cn.crownatlas.' + probe
+        maxHeapSize = '384m'
+    }
+}
+tasks.register('sailingChecks') { dependsOn 'sailingLaneCheck','vesselCourseCheck','passageClearanceCheck','seaLedgerCheck','deckMotionCheck' }
+tasks.named('check') { dependsOn 'surveyMap','vesselCourseCheck','seaLedgerCheck','pilgrimWayCheck','portWorkdayCheck' }
 jar {
     // SpurSurvey supplies the actual junction signs. Survey is in a
     // separate source set and cannot be included in the distribution.

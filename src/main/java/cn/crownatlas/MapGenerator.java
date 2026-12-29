@@ -1,6 +1,7 @@
 package cn.crownatlas;
 
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.Util;
 import net.minecraft.core.*;
 import net.minecraft.server.level.WorldGenRegion;
@@ -17,9 +18,16 @@ import java.util.stream.Stream;
 import static net.minecraft.world.level.block.Blocks.*;
 
 public final class MapGenerator extends ChunkGenerator {
-    static final Codec<MapGenerator> CODEC=BiomeSource.CODEC.fieldOf("biome_source")
-            .xmap(MapGenerator::new,MapGenerator::getBiomeSource).codec();
-    public MapGenerator(BiomeSource source){super(source,h->BiomeGenerationSettings.EMPTY);}
+    static final Codec<MapGenerator> CODEC=RecordCodecBuilder.create(instance->instance.group(
+            BiomeSource.CODEC.fieldOf("biome_source").forGetter(MapGenerator::getBiomeSource),
+            Codec.BOOL.optionalFieldOf("quay_start",false).forGetter(g->g.quayStart)
+    ).apply(instance,MapGenerator::new));
+    final boolean quayStart;
+    public MapGenerator(BiomeSource source){this(source,false);}
+    private MapGenerator(BiomeSource source,boolean quayStart){
+        super(source,h->BiomeGenerationSettings.EMPTY);
+        this.quayStart=quayStart;
+    }
     @Override protected Codec<? extends ChunkGenerator> codec(){return CODEC;}
     @Override public ChunkGeneratorStructureState createState(HolderLookup<StructureSet> structures,RandomState state,long seed){
         return ChunkGeneratorStructureState.createForFlat(state,seed,biomeSource,Stream.empty());

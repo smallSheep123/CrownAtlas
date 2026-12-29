@@ -40,15 +40,17 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 
 /**
- * Development-only singleplayer QA. Never loads a saved game. World creation
- * goes through the normal preset registry; do not fall back to vanilla.
+ * Development-only singleplayer QA. Only the same run's authenticated scratch
+ * save may be reopened. World creation uses the normal preset registry.
  */
 @Mod.EventBusSubscriber(modid="crownatlas",value=Dist.CLIENT)
 public final class AtlasSmoke {
     private static final boolean ENABLED=Boolean.getBoolean("atlas.smoke");
     private static volatile AtlasSmoke run;
     private static boolean disabled;
-    private static final ResourceLocation PRESET=ResourceLocation.tryParse("crownatlas:main");
+    private final ResourceLocation presetKey;
+    private final boolean quayStart;
+    private int quayFrames;
     private enum Stage { TITLE, LOAD, PLAN, TREK, ARRIVE, PLACE, LAND, BOARD, SETTLE, CAPTURE, WRITE, ARM, WALK, BRAKE, CHECK, LEAVE, CLEAR, END }
     static void log(String s){System.out.println("[ATLAS] "+s);}
     static void check(boolean test,String why){if(!test)throw new IllegalStateException(why);}
@@ -62,7 +64,7 @@ public final class AtlasSmoke {
     private final boolean auto;
     private Stage stage=Stage.TITLE;
     private int index,age,total,errors,pictures,routes,skipped,frames,settled,ready,ssFrames,stops;
-    private int hoverRetries;
+    private int hoverRetries,extraShots;
     private int lastSections=-1,steady,drained,loaded,expected;
     private double maxStride;
     private Vec3 previous;
@@ -99,7 +101,12 @@ public final class AtlasSmoke {
         check(listed&&active==Boolean.getBoolean("atlas.weave")&&active==source.equals(CrownAtlas.WEAVE),
                 "optional resource pack mismatch");
         plan=new ArrayList<>(AtlasSmokeViews.read(System.getProperty("atlas.views")));
-        auto=plan.stream().noneMatch(v->v.walk()>0||v.trek());
+        quayStart=plan.size()==1&&switch(plan.get(0).name()){
+            case "helm_posts","voyage_death","rejoin_salt" -> true;
+            default -> false;
+        };
+        presetKey=ResourceLocation.tryParse(quayStart?"crownatlas:salt":"crownatlas:main");
+        auto=!quayStart&&plan.stream().noneMatch(v->v.walk()>0||v.trek());
         mc.options.onboardAccessibility=false;
         mc.options.pauseOnLostFocus=false;
         mc.options.tutorialStep=TutorialSteps.NONE;
@@ -110,7 +117,7 @@ public final class AtlasSmoke {
         if(plan.stream().anyMatch(View::trek))mc.options.autoJump().set(false);
         mc.options.setCameraType(CameraType.FIRST_PERSON);
         org.lwjgl.glfw.GLFW.glfwHideWindow(mc.getWindow().getWindow());
-        log("BEGIN world="+scratch+" seed="+seed+" preset="+PRESET+" distance="+distance+
+        log("BEGIN world="+scratch+" seed="+seed+" preset="+presetKey+" distance="+distance+
                 " simulation="+mc.options.simulationDistance().get()+" autoJump="+mc.options.autoJump().get()+
                 " table="+plan.size()+" probe="+auto+" game="+folder);
     }
@@ -130,8 +137,8 @@ public final class AtlasSmoke {
                 new GameRules(),WorldDataConfiguration.DEFAULT);
         next(Stage.LOAD);
         mc.createWorldOpenFlows().createFreshLevel(scratch,settings,new WorldOptions(seed,false,false),access->{
-            var preset=access.registryOrThrow(Registries.WORLD_PRESET).get(PRESET);
-            check(preset!=null,"missing preset "+PRESET);
+            var preset=access.registryOrThrow(Registries.WORLD_PRESET).get(presetKey);
+            check(preset!=null,"missing preset "+presetKey);
             var dimensions=preset.createWorldDimensions();
             Class<?> type=dimensions.overworld().getClass();
             check(type.getSimpleName().equals("MapGenerator"),"unexpected preset generator "+type.getName());
@@ -157,12 +164,17 @@ public final class AtlasSmoke {
         next(awaiting);
     }
     private void begin(){
+        if(quayStart){
+            check(quayFrames>0,"salt spawn never reached the client");
+            log("SALT_VIEW initial="+mc.player.getYRot()+" pitch="+mc.player.getXRot()+
+                    " unsteeredFrames="+quayFrames);
+        }
         String prefix="spawn-probe";
         int k=0;
         for(var v:plan)if(v.name().startsWith(prefix))k++;
         String key=k==0?prefix:prefix+"-"+scratch.substring(8,16);
         server(Stage.PLAN,p->{
-            log("PRESET confirmed="+PRESET+" class="+generator.getName());
+            log("PRESET confirmed="+presetKey+" class="+generator.getName());
             AtlasSmokeField.configure(p);
             if(plan.size()==1&&plan.get(0).trek()){
                 trek=new AtlasSmokeTrek(p);
@@ -173,14 +185,26 @@ public final class AtlasSmoke {
     }
     private void place(){
         if(index>=plan.size()){
-            check((routes>0||skipped>0)&&pictures==plan.size()-skipped+routes,"incomplete walk or photo count");
+            check((routes>0||skipped>0)&&pictures==plan.size()-skipped+routes+extraShots,"incomplete walk or photo count");
             finish();return;
         }
         hoverRetries=0;
         View view=plan.get(index);
         mc.options.hideGui=view.hide();
         release();
-        server(Stage.LAND,p->AtlasSmokeField.place(p,view));
+        server(Stage.LAND,p->{
+            if(!quayStart)return AtlasSmokeField.place(p,AtlasSmokeRoadFolk.choose(p,view));
+            var level=p.serverLevel();
+            var expected=SeaBerth.start();
+            check(Math.abs(p.getYRot()+90)<.5,"unexpected unsteered salt server yaw="+p.getYRot());
+            check(level.getSharedSpawnPos().equals(expected)&&p.blockPosition().equals(expected)&&
+                    p.position().distanceToSqr(view.x(),66,view.z())<.01&&p.onGround()&&
+                    !p.getAbilities().flying&&p.getBlockStateOn().is(net.minecraft.world.level.block.Blocks.SPRUCE_PLANKS),
+                    "unexpected original salt start "+p.position()+" expected "+expected);
+            level.setDayTime(view.time());
+            log("SALT_START original="+p.position()+" yaw="+p.getYRot()+" ground="+p.getBlockStateOn());
+            return new Mark(view,p.position(),AtlasSmokeField.ground(level,p.getX(),p.getZ()),false);
+        });
     }
     private void release(){
         mc.options.keyUp.setDown(false);
@@ -223,8 +247,36 @@ public final class AtlasSmoke {
         }
     }
     private void settle(){
+        if(AtlasSmokeRejoin.matches(mark.view())){
+            if(AtlasSmokeRejoin.drive(mc,mark,save,scratch,seed)){
+                release();
+                server(Stage.ARRIVE,AtlasSmokeRejoin::arrive);
+            }
+            return;
+        }
         if(AtlasSmokeTalk.settle(mc,mark.view()))return;
+        if(AtlasSmokeHelm.matches(mark.view())){
+            if(AtlasSmokeHelm.drive(mc,mark)){
+                release();
+                server(Stage.ARRIVE,AtlasSmokeHelm::arrive);
+            }
+            return;
+        }
         if(!live())return;
+        if(AtlasSmokeRescue.matches(mark.view())){
+            if(AtlasSmokeRescue.drive(mc,mark)){
+                release();
+                server(Stage.ARRIVE,AtlasSmokeRescue::arrive);
+            }
+            return;
+        }
+        if(AtlasSmokeVoyage.matches(mark.view())){
+            if(AtlasSmokeVoyage.drive(mc,mark)){
+                release();
+                server(Stage.ARRIVE,AtlasSmokeVoyage::arrive);
+            }
+            return;
+        }
         face();
         int sections=mc.levelRenderer.countRenderedChunks();
         int effective=mc.options.getEffectiveRenderDistance();
@@ -262,7 +314,8 @@ public final class AtlasSmoke {
                 " chunks="+loaded+"/"+expected+" sections="+sections+" stable="+steady+" ready="+ready+
                 " idle="+drained+" "+mc.levelRenderer.getChunkStatistics());
         if(!place||!flight||!sky||!full||sections<1||!AtlasSmokeWeather.ready(mc,mark.view())||
-                !AtlasSmokeLife.ready(mark.view())){
+                !AtlasSmokeLife.ready(mark.view())||!AtlasSmokePorts.ready(mark.view())||!AtlasSmokePortWorkday.ready(mark.view())||
+                !AtlasSmokeRoadFolk.ready(mc,mark.view())){
             ready=steady=drained=0;ssFrames=frames;return;
         }
         if(mark.view().boat()&&boat==null){
@@ -358,7 +411,7 @@ public final class AtlasSmoke {
     }
     private void tick() throws IOException {
         age++;total++;
-        check(age<(stage==Stage.TREK||crossing!=null?18000:7200)+(stage==Stage.SETTLE?settled:0),"timeout "+stage+" row="+index+" screen="+mc.screen);
+        check(age<(mark!=null&&AtlasSmokeVoyage.matches(mark.view())?160000:stage==Stage.TREK||crossing!=null?18000:7200)+(stage==Stage.SETTLE?settled:0),"timeout "+stage+" row="+index+" screen="+mc.screen);
         if(stage==Stage.TITLE){
             if(mc.screen instanceof AccessibilityOnboardingScreen)mc.setScreen(new TitleScreen());
             if(age>=35&&mc.screen instanceof TitleScreen&&mc.getOverlay()==null)world();
@@ -370,6 +423,13 @@ public final class AtlasSmoke {
         if(reply!=null&&!reply.isDone())return;
         switch(stage){
             case LOAD->{
+                // Check every frame at the actual pier before any survey walk,
+                // camera placement, or controller can rotate the player.
+                if(quayStart&&mc.player!=null&&SeaBerth.start().equals(mc.player.blockPosition())){
+                    check(Math.abs(mc.player.getYRot()+90)<.5,
+                            "unexpected unsteered salt client yaw="+mc.player.getYRot()+" frame="+quayFrames);
+                    quayFrames++;
+                }
                 if(live()&&mc.player.tickCount>=100)begin();
                 else if(age%200==0)log("LOADING age="+age+" screen="+mc.screen);
             }
@@ -389,12 +449,21 @@ public final class AtlasSmoke {
                 }
             }
             case ARRIVE->{
-                // The walk has its own photos and server checks. Never send
-                // the player through the camera placement or rowing stages.
-                pictures=(Integer)reply.join();
-                routes=1;
-                trek=null;
-                finish();
+                // A continuous spawn trek owns its whole world. Individual
+                // ship/interaction rows must not swallow later survey rows.
+                int count=(Integer)reply.join();
+                check(count>=1,"missing survey evidence");
+                pictures+=count;
+                extraShots+=count-2;
+                routes++;
+                if(trek!=null){
+                    trek=null;
+                    finish();
+                }else{
+                    log("ROW_DONE row="+(index+1)+" view="+mark.view().name());
+                    index++;
+                    next(Stage.PLACE);
+                }
             }
             case PLACE->place();
             case LAND->{

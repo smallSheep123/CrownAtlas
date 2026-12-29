@@ -28,9 +28,10 @@ import net.minecraft.world.level.Level;
 /** Short-lived body for a named resident or crew member. Street and voyage
  * records, rather than individual chunks, own people's durable identities. */
 public final class Wayfarer extends PathfinderMob {
-    public enum Role { NETTER, PORTER, TRAVELLER, PILOT, HAND, WATCH, RAIDER, MATE }
-    public enum Activity { IDLE, WALK, WORK, SHELTER, TALK, GUARD, FIGHT, REST, HELM }
+    public enum Role { NETTER, PORTER, TRAVELLER, PILOT, HAND, WATCH, RAIDER, MATE, FOREMAN, COURIER, HERB }
+    public enum Activity { IDLE, WALK, WORK, SHELTER, TALK, GUARD, FIGHT, REST, HELM, WINDUP, OPENING }
     private static final EntityDataAccessor<Integer> ROLE=SynchedEntityData.defineId(Wayfarer.class,EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Boolean> HAULING=SynchedEntityData.defineId(Wayfarer.class,EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Integer> ACT=SynchedEntityData.defineId(Wayfarer.class,EntityDataSerializers.INT);
     private static final EntityDataAccessor<String> ID=SynchedEntityData.defineId(Wayfarer.class,EntityDataSerializers.STRING);
     private static final Role[] ROLES=Role.values();
@@ -61,7 +62,7 @@ public final class Wayfarer extends PathfinderMob {
     static Wayfarer create(ServerLevel level,Role role,String id){
         if(id.isBlank()||id.length()>96)throw new IllegalArgumentException("resident identity");
         var actor=new Wayfarer(Travellers.ACTOR.get(),level);
-        if(role==Role.NETTER||role==Role.PORTER||role==Role.TRAVELLER)
+        if(!id.startsWith("deck/"))
             actor.moveControl=StreetLifeGround.control(actor);
         actor.setUUID(stableId(level,id));
         actor.entityData.set(ROLE,role.ordinal());
@@ -74,9 +75,16 @@ public final class Wayfarer extends PathfinderMob {
         super.defineSynchedData();
         entityData.define(ROLE,0);
         entityData.define(ACT,0);
+        entityData.define(HAULING,false);
         entityData.define(ID,"");
     }
     @Override protected void registerGoals(){goalSelector.addGoal(0,new FloatGoal(this));}
+    // Deck crew are controlled in hull space. A client-side push from an
+    // interpolated crewmember would otherwise slide a stationary passenger.
+    @Override public boolean isPushable(){return !identity().startsWith("deck/")&&super.isPushable();}
+    @Override public void push(net.minecraft.world.entity.Entity other){
+        if(!identity().startsWith("deck/"))super.push(other);
+    }
     @Override public boolean shouldBeSaved(){return false;}
     @Override public boolean canBeLeashed(Player player){return false;}
     @Override public boolean removeWhenFarAway(double distance){return false;}
@@ -85,22 +93,58 @@ public final class Wayfarer extends PathfinderMob {
     public Role role(){return ROLES[entityData.get(ROLE)];}
     public String identity(){return entityData.get(ID);}
     public Activity activity(){return ACTS[entityData.get(ACT)];}
+    public boolean hauling(){return entityData.get(HAULING);}
+    void setHauling(boolean loaded){
+        if(!level().isClientSide&&loaded!=hauling())entityData.set(HAULING,loaded);
+    }
     public void setActivity(Activity value){
         if(value==activity()||speaker!=null&&value!=Activity.TALK)return;
         entityData.set(ACT,value.ordinal());
         if(level().isClientSide)return;
         var item=switch(role()){
             case NETTER -> value==Activity.WORK?Items.SHEARS:value==Activity.WALK?Items.STRING:Items.AIR;
-            case PORTER -> value==Activity.WORK||value==Activity.WALK?Items.CHEST:Items.AIR;
+            case PORTER -> harbour()==0&&(value==Activity.WORK||value==Activity.WALK)?Items.CHEST:Items.AIR;
             case TRAVELLER -> value==Activity.WALK?Items.STICK:Items.AIR;
+            case FOREMAN -> value==Activity.WORK||value==Activity.WALK?Items.WRITABLE_BOOK:Items.AIR;
+            case COURIER -> value==Activity.WORK?Items.PAPER:value==Activity.WALK?Items.LEATHER:Items.AIR;
+            case HERB -> value==Activity.WORK?Items.CORNFLOWER:value==Activity.WALK?Items.STICK:Items.AIR;
             case HAND -> value==Activity.WORK?Items.LEAD:Items.AIR;
-            case WATCH,RAIDER -> value==Activity.GUARD||value==Activity.FIGHT?Items.WOODEN_SWORD:Items.AIR;
+            case WATCH,RAIDER -> value==Activity.GUARD||value==Activity.FIGHT||
+                    value==Activity.WINDUP||value==Activity.OPENING?Items.WOODEN_SWORD:Items.AIR;
             case PILOT,MATE -> value==Activity.WORK?Items.COMPASS:Items.AIR;
         };
         if(!getMainHandItem().is(item))setItemSlot(EquipmentSlot.MAINHAND,item==Items.AIR?ItemStack.EMPTY:new ItemStack(item));
     }
+    int harbour(){
+        String id=identity();
+        if(role()!=Role.NETTER&&role()!=Role.PORTER)return 0;
+        String prefix=role()==Role.NETTER?"netshop/":"quayload/";
+        if(id.length()!=prefix.length()+1||!id.startsWith(prefix))return 0;
+        int port=id.charAt(id.length()-1)-'0';
+        return port<4||port>8?0:port;
+    }
+    String portJob(){return role()==Role.NETTER?"netshop":"quayload";}
     Component line(String field){
+        int port=harbour();
+        if(port!=0&&!field.equals("title"))
+            return Component.translatable("journey.crownatlas."+portJob()+"."+port+"."+field);
+        if(field.equals("greet")&&role()==Role.FOREMAN)field+=variant();
+        if(field.equals("name")&&(role()==Role.COURIER||role()==Role.HERB||role()==Role.FOREMAN)){
+            int variant=variant();
+            if(variant!=0)field+=variant;
+        }
         return Component.translatable("journey.crownatlas."+role().name().toLowerCase(Locale.ROOT)+"."+field);
+    }
+    int variant(){
+        String id=identity();
+        if(role()==Role.NETTER||role()==Role.PORTER){
+            int port=harbour();
+            return port==0?id.hashCode()&1:port-2;
+        }
+        int end=id.length()-1;
+        if(role()==Role.FOREMAN&&end>=1&&id.charAt(end)>='4'&&id.charAt(end)<='8')return id.charAt(end)-'4';
+        if(end>=1&&id.charAt(end-1)=='/'&&id.charAt(end)>='0'&&id.charAt(end)<='9')return (id.charAt(end)-'0')&3;
+        return Math.floorMod(id.hashCode(),4);
     }
     boolean busy(){return speaker!=null;}
     boolean speakingTo(Player player){return player.getUUID().equals(speaker);}
@@ -115,6 +159,7 @@ public final class Wayfarer extends PathfinderMob {
         return hurt;
     }
     @Override public void tick(){
+        if(level().isClientSide&&identity().startsWith("deck/"))noPhysics=true;
         super.tick();
         if(level().isClientSide||speaker==null)return;
         var other=level().getPlayerByUUID(speaker);
@@ -130,7 +175,7 @@ public final class Wayfarer extends PathfinderMob {
     @Override protected InteractionResult mobInteract(Player player,InteractionHand hand){
         if(hand!=InteractionHand.MAIN_HAND||player.isSpectator()||!isAlive())return InteractionResult.PASS;
         if(player instanceof ServerPlayer visitor){
-            if(visitor.distanceToSqr(this)>25||!hasLineOfSight(visitor)||activity()==Activity.FIGHT)
+            if(visitor.distanceToSqr(this)>25||!hasLineOfSight(visitor)||role()==Role.RAIDER||activity()==Activity.FIGHT)
                 return InteractionResult.PASS;
             if(busy()&&!speakingTo(visitor)){
                 visitor.displayClientMessage(Component.translatable("journey.crownatlas.inUse"),true);

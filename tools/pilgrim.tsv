@@ -1,0 +1,4 @@
+# The actual camera follows predicted road progress at each row, not a fixed hour.
+sky_pilgrim_east   1030.5 ground 38.5 -90 4 morning F1 0 12
+sky_pilgrim_west   1680.5 ground 38.5  90 4 noon F1 0 12
+sky_pilgrim_return 1100.5 ground 38.5 -90 4 sunset F1 0 12

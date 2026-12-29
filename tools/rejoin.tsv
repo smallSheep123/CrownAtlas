@@ -1,0 +1,3 @@
+# Fresh QA world only. Walk on at Salt Cliff, leave at sea and reload
+# the same unmodified save with ordinary singleplayer world loading.
+rejoin_salt -16394.5 66 11973.5 -90 -5 morning F1 0 32

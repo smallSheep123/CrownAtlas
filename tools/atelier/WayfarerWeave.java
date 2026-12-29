@@ -19,8 +19,105 @@ public final class WayfarerWeave {
         new Dyes("hand",0xc28b5f,0x4e3021,0x365b5a,0xcbbb91,0x486e81,0xe0cb99,0x925339,0),
         new Dyes("watch",0xe0ac85,0x56301c,0x5b6332,0xbaad8e,0x34485e,0x9d4429,0x57606c,3),
         new Dyes("raider",0xb87d57,0x392622,0x573e31,0xad9c77,0x573f39,0xb35239,0x803327,1),
-        new Dyes("mate",0xb67950,0x55413a,0x547c72,0xd5c29e,0x642e34,0xd3a44e,0x7b343e,2)
+        new Dyes("mate",0xb67950,0x55413a,0x547c72,0xd5c29e,0x642e34,0xd3a44e,0x7b343e,2),
+        new Dyes("foreman",0xba7456,0x522b22,0x6c4330,0xd2b989,0x315357,0xe1a947,0x9f482c,0),
+        new Dyes("courier",0xc89979,0x462b1e,0x385e70,0xd3c194,0x86372e,0xd7a853,0x532b24,1),
+        new Dyes("herb",0xd59f76,0x7a3427,0x565d2c,0xc6aa81,0x516342,0xc09251,0x3b4721,0)
     };
+    // Rows follow the name order in the traveller catalogue. These are
+    // portraits, so a road actor cannot change face after an unload.
+    private enum Brow { LEVEL, HIGH, DOWN, LOW, ARCH, GREY }
+    private record Person(Dyes dyes,Brow brow,String fringe,int eyeDepth,boolean aged){}
+    private static final Person[] PEOPLE={
+        new Person(new Dyes("courier",0xb87151,0x633526,0x473427,0xb69e7e,0x395873,0xb49660,0x29435c,2),Brow.LEVEL,"6433333222233357",1,true),
+        new Person(new Dyes("courier",0xe0a87b,0xb87e3e,0x3c4e59,0xd6bd90,0xa86f2b,0xd9bd78,0x865421,0),Brow.HIGH,"8665554332233357",2,false),
+        new Person(new Dyes("courier",0xcda78c,0xada08b,0x57534d,0xc6ae8b,0x5d4335,0x966848,0x6a5140,4),Brow.DOWN,"9754333223334579",1,true),
+        new Person(new Dyes("courier",0x945535,0x241b19,0x342520,0xb89e77,0x86362e,0xbf804a,0x723021,0),Brow.LOW,"7554543445434358",2,false),
+        new Person(new Dyes("herb",0xbf8969,0xc9bca1,0x534038,0xe1cfa6,0x546039,0x937541,0x48532d,0),Brow.GREY,"8744432112345578",1,true),
+        new Person(new Dyes("herb",0xedb38c,0x934229,0x4b5331,0xeee1c5,0xcdbc97,0x607350,0x5a673b,0),Brow.ARCH,"8554332223345568",2,false),
+        new Person(new Dyes("herb",0xd48e68,0x77624f,0x392b20,0xcbb798,0x66422f,0xb07a41,0x644c32,2),Brow.DOWN,"9610000000000169",1,true),
+        new Person(new Dyes("herb",0xaf7954,0x2c211d,0x43332c,0xbaac85,0x35586a,0xbc915a,0x345665,3),Brow.LEVEL,"7555444454444557",2,false),
+        new Person(new Dyes("foreman",0xa66648,0x8d8173,0x4d3429,0xd4bc92,0x883d35,0xbc8251,0x6b3930,0),Brow.LEVEL,"7432221111222347",1,true),
+        new Person(new Dyes("foreman",0xe5ab84,0xbd924e,0x404f5c,0xead5a5,0xb17b33,0x7e432e,0xc79c58,0),Brow.HIGH,"8554433222345558",2,false),
+        new Person(new Dyes("foreman",0xd8ad96,0x302526,0x514036,0xe4c9ad,0x314d69,0xa67c4d,0x26394c,0),Brow.ARCH,"8654322112234568",1,true),
+        new Person(new Dyes("foreman",0x854b34,0x22191a,0x382721,0xbfa681,0x53613c,0xc18746,0x8d482c,0),Brow.LOW,"8654543454344558",2,false),
+        new Person(new Dyes("foreman",0xbd8258,0xd8c8a7,0x443327,0xe0caab,0xc7b390,0x943329,0x95362e,0),Brow.GREY,"8654333222334568",1,true),
+        new Person(new Dyes("netter",0xc99476,0x8a6448,0x56463a,0xcbbf9d,0x384d65,0xd0be8e,0x6a3740,0),Brow.DOWN,"7543321222334557",1,true),
+        new Person(new Dyes("netter",0xcf936d,0x84644b,0x584138,0xbfa784,0x506246,0xae6e31,0x774835,2),Brow.HIGH,"7554122233334567",2,true),
+        new Person(new Dyes("netter",0xba714f,0x432524,0x4a392b,0xf1d3a4,0x3b716d,0xd59d50,0xb9884d,0),Brow.ARCH,"8654434321222357",2,false),
+        new Person(new Dyes("netter",0xa6654b,0x412421,0x634029,0xc29365,0x68352f,0xae7741,0x354f66,3),Brow.LOW,"8455453433424457",2,false),
+        new Person(new Dyes("netter",0xab7051,0xd2bf98,0x58402c,0xc7b796,0x6b5031,0xbf9d3e,0x405d41,4),Brow.GREY,"8632221112223557",1,true),
+        new Person(new Dyes("porter",0xce8c6a,0x51332a,0x40535b,0xcab798,0x82432d,0xb79068,0x76422d,3),Brow.HIGH,"7543343323454447",2,false),
+        new Person(new Dyes("porter",0xe3b084,0xa86b3a,0x66472c,0xd8c9a8,0x335365,0xb48546,0x284558,0),Brow.ARCH,"8665534322233457",2,false),
+        new Person(new Dyes("porter",0xa96646,0x3c2821,0x4a3428,0xdec292,0x995033,0xe3b962,0x3b5e51,2),Brow.LEVEL,"7544343323323347",1,false),
+        new Person(new Dyes("porter",0xb87558,0x9c8468,0x664530,0xc9aa87,0x5d6252,0x9f5638,0x74342b,4),Brow.DOWN,"7422333443233347",1,true),
+        new Person(new Dyes("porter",0x8c513a,0x34231e,0x3c2a22,0xc5ab7a,0x445349,0xbb7837,0x9e712f,2),Brow.LOW,"7653432543434357",2,false)
+    };
+    private static Person person(String role,int index){
+        return switch(role){
+            case "courier" -> PEOPLE[index];
+            case "herb" -> PEOPLE[index+4];
+            case "foreman" -> PEOPLE[index+8];
+            case "netter" -> index<2?null:PEOPLE[index+11];
+            case "porter" -> index<2?null:PEOPLE[index+16];
+            default -> null;
+        };
+    }
+    private void portrait(Person p,int id){
+        var d=p.dyes;
+        int skin=d.skin,hair=d.hair;
+        if(p.aged){
+            for(int x:new int[]{17,29}){
+                bar(x,26,2,1,shift(skin,-26));put(x+1,27,shift(skin,-19));
+            }
+            if(!d.id.equals("courier")){
+                bar(19,28,1,2,shift(skin,-20));bar(28,28,1,2,shift(skin,-20));
+            }
+        }
+        if(d.id.equals("herb")&&id==1){
+            for(int x:new int[]{17,19,21,26,27,29,30})put(x,26+(x*7%3),0xae674d);
+            bar(17,20,2,3,shift(hair,8));
+        }
+        if(d.id.equals("foreman")&&id==1){
+            for(int x:new int[]{18,27})bar(x,26,3,1,0xd88366);
+            bar(23,26,2,1,0xd68465);
+        }
+        if(d.id.equals("foreman")&&id==2){
+            bar(20,16,2,3,0xbeb7a8);bar(19,19,1,2,0x8c8379);
+        }
+        if(d.beard==4){
+            bar(20,28,8,1,shift(hair,34));bar(19,29,3,1,hair);bar(26,29,3,1,hair);
+            put(19,30,hair);put(28,30,hair);
+        }
+        // The eyelid layer is sampled before the eyes, including freckles.
+        for(int x=0;x<16;x++)for(int y=0;y<4;y++)put(64+x,y,img.getRGB(16+x,23+y));
+        for(int i=0;i<2;i++){
+            int outer=i==0?18:29,dx=i==0?1:-1;
+            int brow=p.brow==Brow.GREY?shift(hair,-16):shift(hair,-23);
+            if(p.brow==Brow.GREY||d.beard==4)brow=shift(hair,19);
+            for(int u=0;u<4;u++){
+                int off=switch(p.brow){
+                    case HIGH -> u<2?-1:0;
+                    case DOWN -> u<2?1:0;
+                    case GREY -> u==0?1:0;
+                    case LOW -> u>1?1:0;
+                    case ARCH -> u==1||u==2?-1:0;
+                    default -> 0;
+                };
+                if(p.brow!=Brow.GREY||u<3)put(outer+dx*u,21+off,brow);
+                if((p.brow==Brow.LEVEL&&p.aged||p.brow==Brow.LOW)&&u<3)
+                    put(outer+dx*u,20+off,shift(brow,9));
+            }
+            int x=i==0?18:26,top=25-p.eyeDepth;
+            int pupil=x+1;
+            bar(x,top-1,4,1,shift(skin,p.aged?-48:-35));
+            bar(x,top,4,26-top,0xe4cfac);
+            bar(pupil,top,2,26-top,d.eyes);
+            bar(pupil,top,2,1,0x332421);
+            if(p.aged)bar(x+1,26,3,1,shift(skin,-20));
+            bar(x+48,2,4,1,shift(hair,-20));
+        }
+    }
     private static final int HIDE=0x66412c,BRASS=0xdca855,IRON=0x66707a;
     private final BufferedImage img=new BufferedImage(256,256,BufferedImage.TYPE_INT_ARGB);
     private final int salt;
@@ -51,7 +148,9 @@ public final class WayfarerWeave {
         for(int i=1;i<w;i+=3)bar(i+x,y,2,1,c);
     }
     private void face(Dyes d,int variant){
-        int skin=shift(d.skin,-variant*15),hair=shift(d.hair,variant*15),iris=variant==0?d.eyes:0x67442e;
+        Person p=person(d.id,variant);
+        int tint=p==null?variant:0;
+        int skin=shift(d.skin,-tint*15),hair=shift(d.hair,tint*15),iris=variant==0?d.eyes:0x67442e;
         // Top, underside, and a darker back with a stepped nape.
         weave(0,0,64,32,hair);
         weave(32,0,16,16,shift(skin,-29));
@@ -65,13 +164,16 @@ public final class WayfarerWeave {
             bar(x+1,25,1,2,shift(skin,-39));
         }
         int[] fringe=switch(d.id){
+            case "courier" -> new int[]{6,4,4,3,2,2,2,3,4,3,3,3,2,3,4,7};
+            case "foreman" -> new int[]{8,6,4,3,4,3,3,2,2,2,2,2,3,4,6,9};
+            case "herb" -> new int[]{8,5,4,3,2,2,3,3,3,3,3,2,3,4,7,8};
             case "hand" -> new int[]{7,6,4,4,3,3,4,5,4,2,2,3,4,4,4,7};
             case "watch" -> new int[]{6,4,3,3,2,2,2,2,2,2,2,2,3,3,4,6};
             case "mate" -> new int[]{7,6,3,2,2,1,1,1,1,2,2,2,3,4,5,7};
             default -> new int[]{6,5,4,4,3,3,2,2,3,2,3,3,4,4,5,7};
         };
         for(int x=0;x<16;x++){
-            int f=fringe[variant==0?x:15-x];
+            int f=p==null?fringe[variant==0?x:15-x]:p.fringe.charAt(x)-'0';
             for(int y=f;y<16;y++){
                 int light=(x==0||x==15?-15:0)+(y==f?-21:0)+(y==15?-23:0)+fleck(x,y)/3;
                 put(x+16,y+16,shift(skin,light));
@@ -84,7 +186,7 @@ public final class WayfarerWeave {
         bar(23,24,2,3,shift(skin,8));bar(24,25,1,2,shift(skin,-13));
         bar(23,27,2,1,shift(skin,-29));
         int beard=d.beard;
-        if(beard>0){
+        if(beard>0&&beard!=4){
             for(int x=0;x<16;x++){
                 int row=Math.min(x,15-x);
                 int edge=beard==2?8+Math.min(6,row*2):11+Math.min(4,row);
@@ -131,12 +233,17 @@ public final class WayfarerWeave {
             bar(22,20,5,1,shift(skin,-22));
             for(int x:new int[]{21,22,25,26})put(x,31,0xa09179);
         }
+        if(p!=null){
+            portrait(p,variant);
+            bar(64,6,4,2,0x45252a);bar(65,7,2,1,0x9d584a);
+            return;
+        }
         // The closing lids reuse the underlying cheek and temple colours.
         for(int x=0;x<16;x++)for(int y=0;y<4;y++)put(64+x,y,img.getRGB(16+x,23+y));
         for(int i=0;i<2;i++){
             int x=i==0?18:26;
             boolean low=d.id.equals("watch")||d.id.equals("raider")||d.id.equals("mate")&&i==0;
-            boolean wide=d.id.equals("hand")||d.id.equals("traveller");
+            boolean wide=d.id.equals("hand")||d.id.equals("traveller")||d.id.equals("herb");
             int corner=i==0?x+3:x;
             int brow=shift(hair,d.id.equals("pilot")?-39:-8);
             bar(x,21,4,1,brow);
@@ -153,7 +260,9 @@ public final class WayfarerWeave {
         }
         bar(64,6,4,2,0x45252a);bar(65,7,2,1,0x9d584a);
     }
-    private void suit(Dyes d,int variant){
+    private void suit(Dyes d,int index){
+        var named=person(d.id,index);
+        int variant=named!=null?0:index;
         int coat=shift(d.coat,variant*12),trim=shift(d.trim,-variant*18);
         int leather=shift(HIDE,variant*12),metal=d.id.equals("raider")?0x62564b:IRON;
         // Standard humanoid chart, including mirrored limbs.
@@ -170,7 +279,7 @@ public final class WayfarerWeave {
         }
         for(int x:new int[]{40,54})bar(x,42,2,20,shift(coat,-17));
         stripe(32,61,48,trim);
-        boolean pack=d.id.equals("traveller")||d.id.equals("porter");
+        boolean pack=d.id.equals("traveller")||d.id.equals("porter")||d.id.equals("courier")||d.id.equals("herb");
         if(pack)for(int x:new int[]{41,52}){
             bar(x,40,3,19,leather);bar(x,40,1,19,shift(leather,23));bar(x,47,3,2,BRASS);
         }
@@ -202,7 +311,31 @@ public final class WayfarerWeave {
             weave(x,64+40*row,col==2?88:84,40,swatches[i]);
         }
         // Mud-darkened apron, braided waist-belt, iron clasp.
-        weave(0,224,28,22,0x935f3d);
+        if(named!=null){
+            int[] personal={d.hair,d.trim,d.hat,leather,d.linen,BRASS,0x9d5d36,0x808451,0x584336,0x9eaaad};
+            for(int i=0;i<personal.length;i++)weave(88+32*(i%5),16*(i/5),32,16,personal[i]);
+            if(d.id.equals("porter")){
+                // Crate sides occupy a separate 64 x 32 patch of the chart.
+                int board=index%2==0?0x905934:0x734326;
+                weave(128,32,68,32,board);
+                for(int y=44;y<64;y+=5){
+                    bar(128,y,68,1,shift(board,-41));
+                    bar(128,y+1,68,1,shift(board,22));
+                }
+                for(int x:new int[]{143,154,175,186}){
+                    bar(x,46,2,13,0x44352a);
+                    for(int y:new int[]{47,56})put(x,y,0xb9a37b);
+                }
+                bar(148,50,4,4,d.trim);bar(150,50,1,4,d.coat);bar(148,52,4,1,d.coat);
+            }
+            if(d.id.equals("herb")&&index==2){
+                // Bald crown with a horseshoe of hair at the back and sides.
+                weave(19,2,10,14,d.skin);
+                weave(17,8,14,8,d.skin);
+                bar(17,16,1,6,d.hair);bar(30,16,1,6,d.hair);
+            }
+        }
+        weave(0,224,28,22,named!=null?shift(d.coat,-16):0x935f3d);
         bar(2,226,1,20,0x674529);bar(13,226,1,20,0x674529);
         bar(3,226,10,1,0xe0ac77);bar(4,234,8,6,0x745035);
         bar(4,234,8,1,0xbd8a58);stitch(3,243,10,0xdec18d);
@@ -214,6 +347,10 @@ public final class WayfarerWeave {
             bar(x,232,2,18,leather);bar(x,239,2,2,BRASS);
         }
         bar(108,246,12,1,leather);stitch(108,244,12,0xe4b87b);
+        if(named!=null&&d.id.equals("courier")&&index==2){
+            bar(111,239,5,5,0x896243);
+            stitch(111,239,5,0xcfb58a);stitch(111,244,5,0xcfb58a);
+        }
         weave(128,224,32,14,metal);
         stripe(128,235,32,shift(metal,-25));bar(136,232,8,1,shift(metal,49));
         for(int x:new int[]{136,143})put(x,235,BRASS);
@@ -226,11 +363,22 @@ public final class WayfarerWeave {
     }
     public static void main(String[] args)throws Exception{
         Files.createDirectories(DIR);
-        for(int i=0;i<JOBS.length;i++)for(int v=0;v<2;v++){
-            var chart=new WayfarerWeave(i*113+v);
-            var data=JOBS[i];chart.face(data,v);chart.suit(data,v);
-            if(!ImageIO.write(chart.img,"png",DIR.resolve(data.id+v+".png").toFile()))
-                throw new IllegalStateException("Missing PNG writer");
+        for(int i=0;i<JOBS.length;i++){
+            int count=switch(JOBS[i].id){
+                case "foreman" -> 5;
+                case "netter","porter" -> 7;
+                case "courier","herb" -> 4;
+                default -> 2;
+            };
+            for(int v=0;v<count;v++)write(i,v);
         }
+    }
+    private static void write(int i,int v)throws Exception{
+        var chart=new WayfarerWeave(i*113+v);
+        var person=person(JOBS[i].id,v);
+        var data=person==null?JOBS[i]:person.dyes;
+        chart.face(data,v);chart.suit(data,v);
+        if(!ImageIO.write(chart.img,"png",DIR.resolve(data.id+v+".png").toFile()))
+            throw new IllegalStateException("Missing PNG writer");
     }
 }

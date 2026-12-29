@@ -62,6 +62,7 @@ final class Port {
         WaterStairs.landing(this);
         DockNotices.paint(this);
         PortVerge.dress(this);
+        SeaBerth.paint(this);
     }
     private void waterfront(int u,int v,SettlementPlan.Use use,int floors){
         if(!near(u,119,11,16))return;

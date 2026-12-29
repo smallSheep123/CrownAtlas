@@ -64,5 +64,7 @@ final class Travellers {
         if(event.phase!=TickEvent.Phase.END||!(event.level instanceof ServerLevel level)||
                 !(level.getChunkSource().getGenerator() instanceof MapGenerator))return;
         StreetLife.tick(level);
+        RoadFolk.tick(level);
+        VoyageBook.get(level).tick(level);
     }
 }

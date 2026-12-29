@@ -1,0 +1,437 @@
+package cn.crownatlas;
+
+import cn.crownatlas.AtlasSmokeField.Mark;
+import cn.crownatlas.AtlasSmokeViews.View;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.ConfirmScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.network.chat.CommonComponents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.Tag;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.storage.LevelResource;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import static cn.crownatlas.AtlasSmoke.*;
+import static java.lang.Math.*;
+
+/** One normal disconnect and one normal load of the exact, newly created
+ * scratch world. No selection from the saves list, no path argument from
+ * the test table, no player placement or support corrections after reload. */
+@Mod.EventBusSubscriber(modid="crownatlas",value=Dist.CLIENT)
+public final class AtlasSmokeRejoin {
+    private static volatile AtlasSmokeRejoin active;
+    static boolean matches(View v){return v.name().equals("rejoin_salt")||v.name().equals("voyage_death")||AtlasSmokeArrival.destination(v.name())!=0;}
+    static boolean drive(Minecraft mc,Mark mark,Path save,String scratch,long seed){
+        try{
+            if(active==null){
+                if(mc.player==null||mc.level==null||mc.screen!=null||!mc.player.onGround()||
+                        mc.player.position().distanceToSqr(mark.position())>.04)return false;
+                active=new AtlasSmokeRejoin(mc,save,scratch,seed,mark.view().name());
+            }
+            return active.advance(mc);
+        }catch(IOException failure){throw new UncheckedIOException(failure);}
+    }
+    static int arrive(ServerPlayer p){
+        var r=active;
+        active=null;
+        return r.verify(p);
+    }
+    private enum Phase { PIER, BOARD, ROUTE, SIGN, LOAD, CAST, OUT, QUIT, MENU, REOPEN, RETURNED }
+    private final Path save,marker;
+    private final AtlasSmokeArrival arrival;
+    private final AtlasSmokeDeath death;
+    private final int from,to;
+    private final String scratch,token;
+    private final long seed;
+    private final UUID owner;
+    private final float hp;
+    private final int original;
+    private volatile MinecraftServer host;
+    private volatile RuntimeException failed;
+    private volatile Phase phase=Phase.PIER;
+    private volatile UUID shipId;
+    private volatile SailOrder order;
+    private volatile double progress;
+    private int tick,changed,photos;
+    private boolean crossed;
+    private volatile boolean aboard;
+    private CompletableFuture<Boolean> picture;
+    private long money,run,sailing;
+    private double savedProgress;
+    private Vec3 savedPlayer;
+    private float leaveYaw,leavePitch;
+    private int samples,firstShip=-1,firstGround=-1,clientFrames,firstClientShip=-1;
+    private int lostSupport,clientFalls,firstClientSupport=-1;
+    private double lowest=67,clientLow=67,clientStep;
+    private Vec3 lastFeet;
+    private volatile boolean resumed;
+    private boolean acceptedPreset;
+
+    private AtlasSmokeRejoin(Minecraft mc,Path save,String scratch,long seed,String test) throws IOException{
+        int endpoint=AtlasSmokeArrival.destination(test);
+        death=test.equals("voyage_death")?new AtlasSmokeDeath():null;
+        arrival=endpoint==0?null:new AtlasSmokeArrival(endpoint);
+        from=arrival==null?6:AtlasSmokeArrival.origin(endpoint);
+        to=arrival==null?7:endpoint;
+        this.save=save;this.scratch=scratch;this.seed=seed;
+        owner=mc.player.getUUID();hp=mc.player.getHealth();
+        host=mc.getSingleplayerServer();
+        original=System.identityHashCode(host);
+        check(scratch.startsWith("AtlasQA-")&&("AtlasQA-"+UUID.fromString(scratch.substring(8))).equals(scratch),
+                "invalid QA scratch name");
+        check(valid(host)&&mc.isLocalServer()&&mc.getCurrentServer()==null,"not the fresh QA host");
+        marker=save.resolve(death!=null?".atlas-death":arrival==null?".atlas-rejoin":".atlas-arrival-"+to);
+        token=scratch+" "+owner+" "+UUID.randomUUID();
+        directory(mc);
+        Files.writeString(marker,token,StandardOpenOption.CREATE_NEW);
+        log("REJOIN_BEGIN world="+scratch+" owner="+owner);
+    }
+    private boolean valid(MinecraftServer server){
+        return server!=null&&server.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize().equals(save)
+                &&server.getWorldData().getLevelName().equals(scratch)&&server.overworld().getSeed()==seed
+                &&server.overworld().getChunkSource().getGenerator() instanceof MapGenerator;
+    }
+    private void directory(Minecraft mc) throws IOException{
+        Path game=mc.gameDirectory.toPath().toAbsolutePath().normalize();
+        check(game.getFileName().toString().matches("atlas-qa(?:-[a-zA-Z0-9]+)?")&&
+                game.getParent().endsWith(".localbuild")&&game.toRealPath().equals(game)&&
+                mc.getLevelSource().getBaseDir().toRealPath().equals(game.resolve("saves"))&&
+                save.equals(game.resolve("saves").resolve(scratch))&&Files.isDirectory(save,LinkOption.NOFOLLOW_LINKS)
+                &&save.equals(save.toRealPath()),"refusing external save");
+    }
+    private void identity(Minecraft mc) throws IOException{
+        directory(mc);
+        check(Files.isRegularFile(marker,LinkOption.NOFOLLOW_LINKS)&&Files.size(marker)==token.length()
+                &&Files.readString(marker).equals(token),"lost this run's scratch marker");
+    }
+    private void fixtureTag(Minecraft mc,Path path,net.minecraft.nbt.CompoundTag tag) throws IOException{
+        identity(mc);
+        check(arrival!=null&&host==null&&mc.getSingleplayerServer()==null&&mc.player==null&&mc.level==null&&
+                mc.getCurrentServer()==null&&mc.screen instanceof TitleScreen,"live world cannot be staged");
+        check((path.equals(save.resolve("level.dat"))||path.equals(save.resolve("data/crownatlas_voyages_v1.dat")))&&
+                Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS)&&path.toRealPath().equals(path),"invalid fixture path");
+        Path tmp=Files.createTempFile(path.getParent(),".atlas-test-",".tmp");
+        check(Files.isRegularFile(tmp,LinkOption.NOFOLLOW_LINKS)&&tmp.toRealPath().equals(tmp),"redirected fixture");
+        NbtIo.writeCompressed(tag,tmp.toFile());
+        check(NbtIo.readCompressed(tmp.toFile()).equals(tag),"invalid fixture round trip");
+        Files.move(tmp,path,java.nio.file.StandardCopyOption.ATOMIC_MOVE,java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+    }
+    private void checkDisk(Minecraft mc) throws IOException{
+        identity(mc);
+        try(var entries=Files.walk(save)){
+            check(entries.noneMatch(Files::isSymbolicLink),"redirected entry in scratch world");
+        }
+        var file=save.resolve("level.dat");
+        var data=save.resolve("data/crownatlas_voyages_v1.dat");
+        for(var path:new Path[]{file,data})check(Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS)
+                &&path.toRealPath().equals(path),"missing or redirected "+path);
+        var worldTag=NbtIo.readCompressed(file.toFile());
+        var world=worldTag.getCompound("Data");
+        check(scratch.equals(world.getString("LevelName"))&&world.getCompound("WorldGenSettings").getLong("seed")==seed,
+                "wrong world on disk");
+        var player=world.getCompound("Player");
+        var pos=player.getList("Pos",Tag.TAG_DOUBLE);
+        check(pos.size()==3&&player.getUUID("UUID").equals(owner),"missing saved local owner");
+        savedPlayer=new Vec3(pos.getDouble(0),pos.getDouble(1),pos.getDouble(2));
+        var rotation=player.getList("Rotation",Tag.TAG_FLOAT);
+        check(rotation.size()==2,"missing saved camera");
+        verifyLook(rotation.getFloat(0),rotation.getFloat(1),"disk");
+        var ledgerTag=NbtIo.readCompressed(data.toFile());
+        var ledger=ledgerTag.getCompound("data");
+        var vessels=ledger.getList("vessels",Tag.TAG_COMPOUND);
+        check(ledger.getInt("version")==1&&vessels.size()==1,"missing or duplicate voyage on disk");
+        var entry=vessels.getCompound(0);
+        savedProgress=entry.getDouble("along");
+        check(shipId.equals(entry.getUUID("ship"))&&owner.equals(entry.getUUID("crew"))
+                &&entry.getString("job").equals("HAND")&&entry.getString("stage").equals("SAILING")
+                &&entry.getInt("load")==1&&savedProgress>=(arrival==null?130:4)&&abs(savedProgress-progress)<5
+                &&abs(savedPlayer.y-67)<.02,"wrong saved voyage "+entry);
+        if(arrival!=null){
+            arrival.prepare(entry,player);
+            fixtureTag(mc,data,ledgerTag);
+            fixtureTag(mc,file,worldTag);
+            savedPlayer=new Vec3(pos.getDouble(0),pos.getDouble(1),pos.getDouble(2));
+            savedProgress=entry.getDouble("along");
+        }
+        run=entry.getLong("run");sailing=entry.getLong("time");
+        log("REJOIN_DISK ship="+shipId+" feet="+savedPlayer+" cargo=1 along="+savedProgress+" run="+run+
+                " sailingTicks="+sailing+" yaw="+rotation.getFloat(0)+" pitch="+rotation.getFloat(1));
+    }
+    private void verifyLook(float yaw,float pitch,String side){
+        check(abs(net.minecraft.util.Mth.wrapDegrees(yaw-leaveYaw))<.05&&abs(pitch-leavePitch)<.05,
+                "view changed at "+side+" expected="+leaveYaw+","+leavePitch+" actual="+yaw+","+pitch);
+    }
+    @SubscribeEvent(priority=EventPriority.HIGHEST)
+    public static void respawn(PlayerEvent.PlayerRespawnEvent e){
+        var r=active;
+        if(r!=null&&r.death!=null&&!e.isEndConquered()&&e.getEntity() instanceof ServerPlayer p&&
+                p.serverLevel().getServer()==r.host)r.death.respawn(p);
+    }
+    @SubscribeEvent(priority=EventPriority.HIGHEST)
+    public static void login(PlayerEvent.PlayerLoggedInEvent e){
+        var r=active;
+        if(r==null||r.phase!=Phase.REOPEN||!(e.getEntity() instanceof ServerPlayer p))return;
+        try{
+            var h=p.serverLevel().getServer();
+            check(System.identityHashCode(h)!=r.original&&r.valid(h)&&r.owner.equals(p.getUUID())&&
+                    h.isSingleplayerOwner(p.getGameProfile()),"unrelated login");
+            check(p.position().distanceToSqr(r.savedPlayer)<.0004,"saved feet changed at login");
+            r.host=h;
+            r.trace(p,"LOGIN");
+        }catch(RuntimeException problem){r.failed=problem;}
+    }
+    @SubscribeEvent(priority=EventPriority.HIGHEST)
+    public static void beforePhysics(TickEvent.PlayerTickEvent e){
+        var r=active;
+        if(r==null||r.failed!=null||e.phase!=TickEvent.Phase.START||!(e.player instanceof ServerPlayer p)
+                ||p.serverLevel().getServer()!=r.host||!r.reloading())return;
+        try{r.trace(p,"START");}catch(RuntimeException problem){r.failed=problem;}
+    }
+    @SubscribeEvent(priority=EventPriority.LOWEST)
+    public static void sample(TickEvent.ServerTickEvent e){
+        var r=active;
+        if(r==null||r.failed!=null||e.phase!=TickEvent.Phase.END||e.getServer()!=r.host||
+                r.phase==Phase.QUIT||r.phase==Phase.MENU)return;
+        try{r.observe();}catch(RuntimeException problem){r.failed=problem;}
+    }
+    private boolean reloading(){return phase==Phase.REOPEN||phase==Phase.RETURNED;}
+    private void trace(ServerPlayer p,String label){
+        if(arrival!=null&&arrival.paid())return;
+        if(arrival==null||samples<36)verifyLook(p.getYRot(),p.getXRot(),label);
+        var entity=p.serverLevel().getEntity(shipId);
+        boolean deck=entity instanceof Windship ship&&ship.aboard(p);
+        boolean support=deck&&!p.level().getEntityCollisions(p,p.getBoundingBox().move(0,-.035,0)).isEmpty();
+        lowest=min(lowest,p.getY());
+        if(entity!=null&&firstShip<0)firstShip=samples;
+        if(support&&firstGround<0)firstGround=samples;
+        if(p.isInWaterOrBubble()||abs(p.getY()-67)>.02||p.getHealth()<hp||p.fallDistance>.03)lostSupport++;
+        if(samples<28||samples%50==0)log("REJOIN_"+label+" i="+samples+" feet="+p.position()+" dy="+p.getDeltaMovement().y+
+                " ship="+(entity!=null)+" support="+support+" ground="+p.onGround()+" fall="+p.fallDistance+" hp="+p.getHealth());
+    }
+    private void observe(){
+        if(death!=null&&death.pending()){death.sample(host,owner,shipId,money);return;}
+        var p=host.getPlayerList().getPlayer(owner);
+        check(p!=null&&p.isAlive()&&p.level()==host.overworld()&&host.getPlayerCount()==1&&
+                p.gameMode.getGameModeForPlayer()==GameType.ADVENTURE&&!p.getAbilities().flying&&!p.isPassenger(),
+                "invalid QA traveller");
+        var level=p.serverLevel();
+        if(death!=null)death.prepare(p);
+        if(shipId==null)return;
+        if(reloading()){
+            trace(p,"END");
+            samples++;
+            if(samples>36)check(lostSupport==0&&firstGround>=0,"support lost after login minY="+lowest+" firstHull="+firstShip);
+        }else if(SeaBerth.gate(from).equals(p.blockPosition())&&p.onGround())crossed=true;
+        var entity=level.getEntity(shipId);
+        if(reloading()&&entity==null&&samples<36)return;
+        check(entity instanceof Windship,"missing original vessel "+shipId);
+        var ship=(Windship)entity;
+        var book=VoyageBook.get(level);
+        var v=book.find(shipId);
+        check(v!=null,"no voyage");
+        if(reloading()&&arrival!=null){
+            arrival.sample(p,ship,v,book,money);
+            if(arrival.paid()||!v.onDuty())return;
+        }
+        check(v.course.from()==from&&(v.course.to()==to||!reloading()&&from==7&&v.free()),
+                "route or owner changed");
+        boolean deck=ship.aboard(p)&&abs(p.getY()-67)<.02;
+        if(reloading()){
+            check(v.onDuty()&&v.owns(p)&&v.job==ShipRecord.Job.HAND&&v.load==1&&v.run==run&&
+                    v.sailingTicks>=sailing&&book.coins(owner)==money&&v.course.progress()>=savedProgress-.001,
+                    "stale or altered voyage");
+            if(deck&&v.course.progress()>=savedProgress+36&&ship.cargo()==1&&abs(v.course.speed())>0&&p.onGround())resumed=true;
+        }else{
+            if(crossed&&deck&&p.onGround())aboard=true;
+            check(!p.isInWaterOrBubble()&&(!aboard||deck),"left deck before logout "+p.position());
+            var action=order;
+            if(action!=null){
+                check(deck&&aboard,"not aboard");
+                long rev=v.revision;
+                Voyages.order(p,ship,action,rev,false);
+                check(v.revision==rev+1,"rejected "+action);
+                money=book.coins(owner);
+                log("REJOIN_ORDER "+action+" actor="+shipId+" cargo="+v.load);
+                order=null;
+            }
+        }
+        progress=v.course.progress();
+    }
+    private void next(Phase value){phase=value;changed=tick;}
+    private boolean photo(Minecraft mc,String name){
+        if(death!=null)name="loss_"+name;
+        if(arrival!=null)name="arrival"+to+"_"+name;
+        if(picture==null){
+            var dir=mc.gameDirectory.toPath().resolve("screenshots").toAbsolutePath().normalize();
+            var file=dir.resolve("atlas-rejoin_"+name+".png");
+            check(!Files.isSymbolicLink(dir)&&Files.notExists(file,LinkOption.NOFOLLOW_LINKS),"unsafe rejoin photo");
+            var result=new CompletableFuture<Boolean>();picture=result;
+            Screenshot.grab(mc.gameDirectory,file.getFileName().toString(),mc.getMainRenderTarget(),
+                    message->result.complete(Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS)&&file.toFile().length()>100));
+        }
+        if(!picture.isDone())return false;
+        check(picture.join(),"missing rejoin screenshot");
+        picture=null;photos++;
+        return true;
+    }
+    private boolean advance(Minecraft mc) throws IOException{
+        if(failed!=null)throw failed;
+        int age=++tick-changed;
+        mc.options.keyUp.setDown(false);mc.options.keyJump.setDown(false);
+        mc.options.hideGui=true;
+        check(age<2400,"rejoin timeout "+phase+" screen="+mc.screen+" progress="+progress);
+        if(death!=null&&death.pending())return death.client(mc,this::photo);
+        if(phase==Phase.QUIT)return false;
+        if(phase==Phase.MENU){
+            if(age<15||mc.getSingleplayerServer()!=null||mc.level!=null||mc.player!=null||mc.getOverlay()!=null)return false;
+            check(mc.screen instanceof TitleScreen&&mc.getCurrentServer()==null,"unexpected screen after save");
+            checkDisk(mc);
+            next(Phase.REOPEN);
+            mc.createWorldOpenFlows().loadLevel(mc.screen,scratch);
+            return false;
+        }
+        if(reloading()){
+            // Forge may warn once on reopening a custom preset. Only the
+            // exact experimental-preset prompt for this marked scratch save
+            // can be acknowledged; other screens are never accepted here.
+            if(phase==Phase.REOPEN&&!acceptedPreset&&mc.getSingleplayerServer()==null&&mc.getCurrentServer()==null
+                    &&mc.screen instanceof ConfirmScreen prompt&&prompt.getTitle().equals(
+                            Component.translatable("selectWorld.backupQuestion.experimental"))){
+                identity(mc);
+                for(var child:prompt.children())if(child instanceof Button b&&b.active&&b.visible
+                        &&b.getMessage().equals(CommonComponents.GUI_PROCEED)){
+                    acceptedPreset=true;
+                    b.onPress();
+                    return false;
+                }
+            }
+            if((arrival==null||!arrival.paid())&&mc.player!=null&&mc.level!=null&&owner.equals(mc.player.getUUID())&&
+                    mc.player.position().subtract(savedPlayer).horizontalDistance()<60){
+                var p=mc.player;
+                if(arrival==null||clientFrames<36)verifyLook(p.getYRot(),p.getXRot(),"client");
+                if(clientFrames==0)log("REJOIN_VIEW yaw="+p.getYRot()+" pitch="+p.getXRot());
+                Windship body=null;
+                for(var e:mc.level.entitiesForRendering())if(e instanceof Windship ship&&e.getUUID().equals(shipId))body=ship;
+                if(body!=null&&firstClientShip<0)firstClientShip=clientFrames;
+                boolean support=body!=null&&body.aboard(p)&&!mc.level.getEntityCollisions(
+                        p,p.getBoundingBox().move(0,-.035,0)).isEmpty();
+                if(support&&firstClientSupport<0)firstClientSupport=clientFrames;
+                clientStep=max(clientStep,p.position().distanceTo(lastFeet==null?savedPlayer:lastFeet));
+                lastFeet=p.position();
+                clientLow=min(clientLow,p.getY());
+                if(abs(p.getY()-67)>.02||p.isInWaterOrBubble()||p.fallDistance>.03||
+                        p.isPassenger()||p.getAbilities().flying||p.isNoGravity())clientFalls++;
+                if(clientFrames<28)log("REJOIN_CLIENT i="+clientFrames+" feet="+p.position()+" dy="+p.getDeltaMovement().y+
+                        " ship="+(body!=null)+" support="+support+" ground="+p.onGround()+" fall="+p.fallDistance+" hp="+p.getHealth());
+                clientFrames++;
+            }
+            if(age%100==0)log("REJOIN_WAIT "+phase+" screen="+mc.screen+" frames="+clientFrames+" server="+samples);
+            if(mc.screen!=null||mc.player==null||mc.level==null||mc.getOverlay()!=null||host==null)return false;
+            if(phase==Phase.REOPEN){
+                identity(mc);
+                check(mc.getSingleplayerServer()==host&&valid(host),"world changed during rejoin");
+                next(Phase.RETURNED);
+            }
+            if(clientFrames>36)check(clientFalls==0&&firstClientShip>=0,"client unsupported minY="+clientLow);
+            if(!resumed||clientFrames<50)return false;
+            return arrival==null?photo(mc,"after"):arrival.client(mc,this::photo);
+        }
+        if(mc.screen!=null||mc.player==null||mc.level==null||order!=null)return false;
+        var p=mc.player;
+        Windship vessel=null;
+        for(var e:mc.level.entitiesForRendering())if(e instanceof Windship s&&p.distanceToSqr(s)<400){
+            check(vessel==null,"duplicate vessel before rejoin");vessel=s;
+        }
+        if(vessel==null)return false;
+        if(shipId==null)shipId=vessel.getUUID();
+        check(vessel.getUUID().equals(shipId),"hull changed before disconnect");
+        if(phase==Phase.PIER||phase==Phase.BOARD){
+            float yaw=SailingLane.gangway(from).yaw();
+            if(arrival==null)check(abs(p.getYRot()-yaw)<.5,"unexpected natural boarding yaw="+p.getYRot());
+            else{p.setYRot(yaw);p.setYHeadRot(yaw);p.setXRot(6);}
+        }else{
+            float yaw=SailingLane.berth(from).yaw()+10;
+            p.setYRot(yaw);p.setYHeadRot(yaw);p.setXRot(-7);
+        }
+        switch(phase){
+            case PIER -> {
+                var gate=mc.level.getBlockState(SeaBerth.gate(from));
+                if(age>45&&gate.is(Blocks.SPRUCE_FENCE_GATE)&&gate.getValue(BlockStateProperties.OPEN)){
+                    if(arrival!=null)AtlasSmokeArrival.gates(mc.level,from,true);
+                    next(Phase.BOARD);
+                }
+            }
+            case BOARD -> {
+                double side=from%2==0?-1:1;
+                if(side*vessel.frame().u(p.getX(),p.getZ())>1.8)mc.options.keyUp.setDown(true);
+                else if(aboard&&p.onGround())next(to==8?Phase.ROUTE:Phase.SIGN);
+            }
+            case ROUTE -> {if(age>8){order=SailOrder.TO8;next(Phase.SIGN);}}
+            case SIGN -> {if(age>12){order=SailOrder.HAND;next(Phase.LOAD);}}
+            case LOAD -> {if(age>8){order=SailOrder.LOAD;next(Phase.CAST);}}
+            case CAST -> {if(age>8&&vessel.cargo()==1){order=SailOrder.CAST;next(Phase.OUT);}}
+            case OUT -> {
+                if(progress<(arrival==null?150:5)||!photo(mc,"before"))return false;
+                if(arrival!=null)AtlasSmokeArrival.gates(mc.level,from,false);
+                identity(mc);
+                check(mc.isLocalServer()&&mc.getCurrentServer()==null&&valid(host)&&mc.getSingleplayerServer()==host&&
+                        p.getUUID().equals(owner)&&p.onGround()&&vessel.aboard(p),"unsafe disconnect");
+                if(death!=null){death.start();return false;}
+                leaveYaw=p.getYRot();leavePitch=p.getXRot();
+                log("REJOIN_LEAVE at="+p.position()+" progress="+progress+" vessel="+shipId+
+                        " yaw="+leaveYaw+" pitch="+leavePitch);
+                next(Phase.QUIT);
+                mc.level.disconnect();
+                mc.clearLevel();
+                mc.setScreen(new TitleScreen());
+                host=null;
+                next(Phase.MENU);
+            }
+            default -> {}
+        }
+        return false;
+    }
+    private int verify(ServerPlayer p){
+        if(failed!=null)throw failed;
+        if(death!=null)return death.verify(p,photos);
+        var level=p.serverLevel();
+        if(arrival!=null){
+            check(level.getEntity(shipId) instanceof Windship,"lost arriving vessel");
+            arrival.verify(p,(Windship)level.getEntity(shipId));
+        }
+        check(level.getEntity(shipId) instanceof Windship vessel&&(arrival!=null||vessel.aboard(p))&&
+                level.getEntitiesOfClass(Windship.class,p.getBoundingBox().inflate(32)).size()==1&&
+                level.getEntitiesOfClass(Wayfarer.class,p.getBoundingBox().inflate(24),vessel::aboard).size()==4,
+                "reloaded vessel or crew mismatch");
+        log("REJOIN_END ship="+shipId+" before="+savedProgress+" after="+progress+" money="+money+
+                " serverY="+lowest+" clientY="+clientLow+" firstShip="+firstShip+" support="+firstGround+
+                " firstClientShip="+firstClientShip+" firstClientSupport="+firstClientSupport+
+                " maxClientStep="+clientStep+" sampleTicks="+samples+" hp="+p.getHealth());
+        check(photos==(arrival==null?2:3)&&lostSupport==0&&clientFalls==0&&firstClientSupport>=0&&clientStep<1.55&&
+                resumed&&crossed&&p.getUUID().equals(owner)&&
+                progress>savedProgress+35&&p.isAlive()&&p.getHealth()>=hp,"partial rejoin");
+        return photos;
+    }
+}

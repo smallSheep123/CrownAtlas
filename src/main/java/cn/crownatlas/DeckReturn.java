@@ -1,0 +1,59 @@
+package cn.crownatlas;
+
+import java.lang.ref.WeakReference;
+import java.util.UUID;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
+/** A narrow bridge between the join packet and normal entity tracking. The
+ * server has already checked that the saved feet actually rest on this deck.
+ * Do not teleport, set flying, set noGravity or alter any saved attribute. */
+@Mod.EventBusSubscriber(modid="crownatlas",value=Dist.CLIENT)
+public final class DeckReturn {
+    private DeckReturn(){}
+    private static WeakReference<LocalPlayer> awaiting=new WeakReference<>(null);
+    private static UUID vessel;
+    private static Vec3 origin;
+    private static int until;
+    private static boolean atOrigin;
+
+    static void begin(Voyages.Boarding msg){
+        var player=Minecraft.getInstance().player;
+        if(player==null||!player.getUUID().equals(msg.owner())||player.tickCount>120)return;
+        vessel=msg.ship();
+        origin=new Vec3(msg.x(),msg.y(),msg.z());
+        awaiting=new WeakReference<>(player);
+        until=player.tickCount+140;
+        atOrigin=false;
+    }
+    @SubscribeEvent(priority=EventPriority.HIGHEST)
+    public static void beforeGravity(TickEvent.PlayerTickEvent e){
+        if(e.phase!=TickEvent.Phase.START||e.player!=awaiting.get()||!(e.player instanceof LocalPlayer p))return;
+        if(p.tickCount>until||!p.isAlive()||p.isSpectator()||p.isPassenger()||p.getAbilities().flying){
+            awaiting.clear();return;
+        }
+        if(p.position().distanceToSqr(origin)>1.0||Math.abs(origin.y-p.getY())>.09){
+            // Vanilla has not necessarily placed the local player yet.
+            // Once they have walked away this request cannot be re-used.
+            if(atOrigin)awaiting.clear();
+            return;
+        }
+        atOrigin=true;
+        // Entity data and its multipart collisions may arrive a tick apart.
+        for(var ship:p.level().getEntitiesOfClass(Windship.class,p.getBoundingBox().inflate(16))){
+            if(ship.getUUID().equals(vessel)&&ship.aboard(p)&&
+                    !p.level().getEntityCollisions(p,p.getBoundingBox().move(0,-.035,0)).isEmpty()){
+                awaiting.clear();
+                return;
+            }
+        }
+        p.setDeltaMovement(Vec3.ZERO);
+        p.resetFallDistance();
+    }
+}

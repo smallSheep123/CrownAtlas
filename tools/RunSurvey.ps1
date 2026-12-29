@@ -2,6 +2,7 @@ param(
     [Parameter(Mandatory=$true)][ValidatePattern('^[A-Za-z0-9]{1,32}$')][string]$Profile,
     [Parameter(Mandatory=$true)][ValidatePattern('^[a-z0-9_]+$')][string]$Route,
     [ValidateRange(5,20)][int]$Distance=12,
+    [ValidateSet('One','Two','Three','Fresh')][string]$Compiler='Fresh',
     [switch]$Plain,
     [switch]$Film,
     [string]$Assets='../../.minecraft/assets',
@@ -10,6 +11,7 @@ param(
 # Independent ForgeGradle output is important when two clients are open.
 $ErrorActionPreference='Stop'
 $project=Split-Path -Parent $PSScriptRoot
+$lease=$null
 Push-Location -LiteralPath $project
 try {
     $views=Join-Path $PSScriptRoot "$Route.tsv"
@@ -40,13 +42,22 @@ try {
         $views=Join-Path $project "$dest/survey.tsv"
         [IO.File]::WriteAllLines($views,[string[]]$poses.Values,[Text.UTF8Encoding]::new($false))
     }
+    # Keep the save, options, screenshots and report unique. A named compiler
+    # reuses only outputs + Gradle state. Never rebuild classes under a live JVM.
+    $slot=$Profile
+    if ($Profile -match '^Worker(One|Two|Three)$') {throw 'Reserved compiler name'}
+    if ($Compiler -ne 'Fresh') {
+        $slot="Worker$Compiler"
+        $lease=[IO.File]::Open((Join-Path $project ".localbuild/$slot.lock"),
+            [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+    }
     $weave=if ($Plain) {'false'} else {'true'}
     $packs=if ($Plain) {'[]'} else {'["crownatlas:wayfarer"]'}
     @('version:3465','lang:zh_cn',"resourcePacks:$packs",'incompatibleResourcePacks:[]') |
         Set-Content -Encoding ascii -LiteralPath "$dest/options.txt"
     # Let the child exit before evaluating stderr. Warnings go in the report.
     $ErrorActionPreference='Continue'
-    & .\gradlew.bat --project-cache-dir ".localbuild/qa-cache-$Profile" --offline runClient -PsmokeWorld "-PsurveyId=$Profile" "-PexistingAssets=$Assets" "-Datlas.distance=$Distance" "-Datlas.weave=$weave" "-Datlas.film=$recording" "-Datlas.views=$views" -x downloadAssets *> $log
+    & .\gradlew.bat --project-cache-dir ".localbuild/qa-cache-$slot" --offline --max-workers=2 "-Dorg.gradle.daemon.idletimeout=180000" runClient -PsmokeWorld "-PsurveySlot=$slot" "-PsurveyId=$Profile" "-PexistingAssets=$Assets" "-Datlas.distance=$Distance" "-Datlas.weave=$weave" "-Datlas.film=$recording" "-Datlas.views=$views" -x downloadAssets *> $log
     $exit=$LASTEXITCODE
     $ErrorActionPreference='Stop'
     $lines=Get-Content -LiteralPath $log
@@ -59,4 +70,7 @@ try {
     }
     $end
     Write-Output "Report $log"
-} finally {Pop-Location}
+} finally {
+    if ($null -ne $lease) {$lease.Dispose()}
+    Pop-Location
+}

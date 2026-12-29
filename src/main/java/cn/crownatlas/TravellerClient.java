@@ -16,6 +16,7 @@ public final class TravellerClient {
     private TravellerClient(){}
     @SubscribeEvent public static void renderers(EntityRenderersEvent.RegisterRenderers event){
         event.registerEntityRenderer(Travellers.ACTOR.get(),WayfarerRenderer::new);
+        event.registerEntityRenderer(Voyages.SHIP.get(),WindshipRenderer::new);
     }
     static void open(Travellers.Hello hello){
         var mc=Minecraft.getInstance();
@@ -35,8 +36,17 @@ public final class TravellerClient {
             super(actor.line("name"));
             this.actor=actor;
             this.session=session;
-            if(actor.level().isNight())saying="night";
-            else if(actor.level().isRaining())saying="rain";
+            if(actor.harbour()!=0){
+                if(actor.level().isRaining())saying="rain";
+                else if(actor.level().isNight())saying="night";
+            }
+            if(actor.role()==Wayfarer.Role.PILOT){
+                var nearby=actor.level().getEntitiesOfClass(Windship.class,actor.getBoundingBox().inflate(14));
+                for(var ship:nearby)if(ship.aboard(actor)){
+                    saying=actor.level().isRaining()?"storm":actor.level().isNight()?"dusk":ship.mooring()?"board":"sea";
+                    break;
+                }
+            }
         }
         @Override public boolean isPauseScreen(){return false;}
         @Override public void removed(){
@@ -53,10 +63,13 @@ public final class TravellerClient {
             x=(width-w)/2;
             y=height-h-Math.max(8,(height-h)/7);
             portrait=w/3;
-            String ask=switch(actor.role()){
+            String ask=actor.harbour()!=0?actor.portJob()+".question":switch(actor.role()){
                 case NETTER -> "askPort";
                 case PORTER -> "askReed";
                 case TRAVELLER -> "askRidge";
+                case HERB,COURIER -> "askJourney";
+                case FOREMAN -> "askWharf";
+                case PILOT,HAND,WATCH,MATE -> actor.role().name().toLowerCase(java.util.Locale.ROOT)+".question";
                 default -> "askSea";
             };
             int a=x+portrait+13,available=w-portrait-26;
@@ -85,11 +98,16 @@ public final class TravellerClient {
                     Math.max(-20,Math.min(20,center-mouseX)),Math.max(-11,Math.min(11,feet-size*1.6f-mouseY)),actor);
             int left=x+portrait+13,right=x+w-13;
             g.drawString(font,title,left,y+14,0xfff4d49a,false);
-            var trade=actor.line("title");
+            var trade=actor.role()==Wayfarer.Role.MATE&&SailClient.commanding(actor)
+                    ?text("officerOnDuty"):actor.line("title");
             if(font.width(title)+font.width(trade)<right-left-8)
                 g.drawString(font,trade,right-font.width(trade),y+14,0xffb7bbaa,false);
             g.fill(left,y+30,right,y+31,0xff715c40);
-            g.drawWordWrap(font,actor.line(saying),left,y+42,right-left,0xfff0e9d8);
+            Component line=actor.line(saying);
+            if(saying.equals("talk")&&actor.role()==Wayfarer.Role.FOREMAN)
+                line=Component.translatable("journey.crownatlas.foreman.to"+(4+actor.variant()),
+                        SailClient.Keys.BOARD.getTranslatedKeyMessage());
+            g.drawWordWrap(font,line,left,y+42,right-left,0xfff0e9d8);
             super.render(g,mouseX,mouseY,delta);
         }
     }

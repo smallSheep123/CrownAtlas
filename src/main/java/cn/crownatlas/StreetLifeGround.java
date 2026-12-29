@@ -15,7 +15,12 @@ import net.minecraft.world.phys.Vec3;
 final class StreetLifeGround {
     private static final double R=.31;
     private Vec3 around,after,previous;
-    private int stalled,retry;
+    private int stalled,retry,yieldTicks;
+    int probes,scans;
+    Vec3 probe(ServerLevel level,double x,double y,double z){
+        probes++;
+        return footing(level,x,y,z);
+    }
 
     /** Vanilla MOVE_TO compares a foot with the highest corner of its whole
      * block and jumps on ordinary graded paving. Street steps have already
@@ -43,7 +48,7 @@ final class StreetLifeGround {
 
     void stop(Wayfarer mob){
         around=after=previous=null;
-        stalled=retry=0;
+        stalled=retry=yieldTicks=0;
         mob.getNavigation().stop();
         mob.getMoveControl().setWantedPosition(mob.getX(),mob.getY(),mob.getZ(),0);
         mob.setZza(0);
@@ -89,12 +94,12 @@ final class StreetLifeGround {
         return false;
     }
 
-    private static boolean open(ServerLevel level,Vec3 origin,Vec3 to){
+    private boolean open(ServerLevel level,Vec3 origin,Vec3 to){
         double y=origin.y;
         int n=Math.max(1,Mth.ceil(origin.distanceTo(to)*2));
         for(int i=1;i<=n;i++){
             var p=origin.lerp(to,(double)i/n);
-            Vec3 s=footing(level,p.x,y,p.z);
+            Vec3 s=probe(level,p.x,y,p.z);
             if(s==null||Math.abs(s.y-y)>.601)return false;
             y=s.y;
         }
@@ -110,6 +115,20 @@ final class StreetLifeGround {
             double ahead=direction.dot(delta);
             if(ahead>.02&&ahead<Math.min(2.35,distance+.35)&&delta.horizontalDistanceSqr()-ahead*ahead<.81)
                 return true;
+        }
+        return false;
+    }
+
+    // Only through traffic looks for pedestrians. Existing residents keep
+    // their surveyed short legs, including busy workshop queues and piers.
+    private boolean pedestrian(ServerLevel level,Wayfarer mob,Vec3 heading){
+        scans++;
+        var here=mob.position();
+        for(var other:level.getEntitiesOfClass(Wayfarer.class,mob.getBoundingBox().inflate(3,1,3))){
+            if(other==mob||!other.isAlive()||Math.abs(other.getY()-here.y)>1.6)continue;
+            double dx=other.getX()-here.x,dz=other.getZ()-here.z;
+            double ahead=dx*heading.x+dz*heading.z;
+            if(ahead>.02&&ahead<2.95&&Math.abs(dx*heading.z-dz*heading.x)<.90)return true;
         }
         return false;
     }
@@ -131,6 +150,12 @@ final class StreetLifeGround {
 
     // False asks the schedule to backtrack after sustained obstruction.
     boolean advance(ServerLevel level,Wayfarer mob,StreetLifeRoutes.Stop stop,boolean urgent){
+        return advance(level,mob,stop.x()+.5,stop.z()+.5,urgent,false);
+    }
+    boolean travel(ServerLevel level,Wayfarer mob,PilgrimWay.Point point){
+        return advance(level,mob,point.x(),point.z(),false,true);
+    }
+    private boolean advance(ServerLevel level,Wayfarer mob,double x,double z,boolean urgent,boolean road){
         var here=mob.position();
         if(previous!=null&&previous.distanceToSqr(here)<.0004)stalled++;
         else stalled=0;
@@ -139,13 +164,16 @@ final class StreetLifeGround {
         if(around!=null&&around.subtract(here).horizontalDistanceSqr()<.18){
             around=after;after=null;
         }
-        Vec3 goal=new Vec3(stop.x()+.5,here.y,stop.z()+.5);
+        Vec3 goal=new Vec3(x,here.y,z);
         var diff=goal.subtract(here);
         var heading=diff.normalize();
         if(around==null&&--retry<=0){
             retry=5;
-            if(blocked(level,here,heading,diff.length())||stalled>=18){
-                if(!sidestep(level,here,heading))retry=0;
+            if(blocked(level,here,heading,road?3:diff.length())||stalled>=18||road&&pedestrian(level,mob,heading)){
+                if(!sidestep(level,here,heading)){
+                    if(road)yieldTicks=5;
+                    else retry=0;
+                }
             }
         }
         var point=around==null?goal:around;
@@ -153,9 +181,10 @@ final class StreetLifeGround {
         Vec3 forward=here.add(v.scale(.5));
         // The mob remains on its last support when the next chunk is not
         // ticking or the route has lost its footing. No snapping to a node.
-        boolean wait=retry==0||!level.isPositionEntityTicking(BlockPos.containing(forward));
+        boolean wait=retry==0||yieldTicks>0||!level.isPositionEntityTicking(BlockPos.containing(forward));
+        if(yieldTicks>0)yieldTicks--;
         if(!wait&&mob.onGround()){
-            var under=footing(level,forward.x,here.y,forward.z);
+            var under=probe(level,forward.x,here.y,forward.z);
             wait=under==null||Math.abs(under.y-here.y)>.601;
         }
         if(wait){
@@ -163,7 +192,12 @@ final class StreetLifeGround {
             mob.getMoveControl().setWantedPosition(here.x,here.y,here.z,0);
         }else{
             mob.setActivity(Wayfarer.Activity.WALK);
-            mob.getMoveControl().setWantedPosition(point.x,here.y,point.z,urgent?1.16:.72);
+            double pace=switch(mob.role()){
+                case COURIER -> .82;
+                case HERB -> .56;
+                default -> .72;
+            };
+            mob.getMoveControl().setWantedPosition(point.x,here.y,point.z,urgent?1.16:pace);
         }
         return true;
     }

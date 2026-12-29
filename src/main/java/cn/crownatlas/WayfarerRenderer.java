@@ -17,11 +17,14 @@ import net.minecraftforge.fml.common.Mod;
 @Mod.EventBusSubscriber(modid="crownatlas",bus=Mod.EventBusSubscriber.Bus.MOD,value=Dist.CLIENT)
 public final class WayfarerRenderer extends HumanoidMobRenderer<Wayfarer,WayfarerModel> {
     private static final ModelLayerLocation LAYER=new ModelLayerLocation(ResourceLocation.fromNamespaceAndPath("crownatlas","wayfarer"),"main");
-    private static final ResourceLocation[][] SKINS=new ResourceLocation[Wayfarer.Role.values().length][2];
+    private static final ResourceLocation[][] SKINS=new ResourceLocation[Wayfarer.Role.values().length][];
     static {
-        for(var r:Wayfarer.Role.values())for(int index=0;index<2;index++){
+        for(var r:Wayfarer.Role.values()){
+            int count=switch(r){case FOREMAN -> 5;case HERB,COURIER -> 4;case PORTER,NETTER -> 7;default -> 2;};
+            var row=SKINS[r.ordinal()]=new ResourceLocation[count];
             String name=r.name().toLowerCase(Locale.ROOT);
-            SKINS[r.ordinal()][index]=ResourceLocation.fromNamespaceAndPath("crownatlas","textures/entity/wayfarer/"+name+index+".png");
+            for(int i=0;i<count;i++)
+                row[i]=ResourceLocation.fromNamespaceAndPath("crownatlas","textures/entity/wayfarer/"+name+i+".png");
         }
     }
     @SubscribeEvent public static void bake(EntityRenderersEvent.RegisterLayerDefinitions e){
@@ -34,7 +37,8 @@ public final class WayfarerRenderer extends HumanoidMobRenderer<Wayfarer,Wayfare
                 new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER_OUTER_ARMOR)),context.getModelManager()));
     }
     @Override public ResourceLocation getTextureLocation(Wayfarer npc){
-        return SKINS[npc.role().ordinal()][npc.identity().hashCode()&1];
+        var row=SKINS[npc.role().ordinal()];
+        return row[row.length==2?npc.identity().hashCode()&1:npc.variant()];
     }
     @Override protected void scale(Wayfarer npc,PoseStack pose,float partialTick){
         float height=switch(npc.role()){
