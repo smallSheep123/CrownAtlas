@@ -250,6 +250,13 @@ public final class AtlasSmoke {
         }
     }
     private void settle(){
+        if(AtlasSmokeRelay.matches(mark.view())){
+            if(AtlasSmokeRelay.drive(mc,mark,save,scratch,seed)){
+                release();
+                server(Stage.ARRIVE,AtlasSmokeRelay::arrive);
+            }
+            return;
+        }
         if(AtlasSmokeMap.matches(mark.view())){
             if(AtlasSmokeMap.drive(mc,mark,save,scratch,seed)){
                 release();

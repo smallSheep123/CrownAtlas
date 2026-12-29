@@ -8,6 +8,8 @@ import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.EntityRenderersEvent;
+import net.minecraftforge.client.event.RenderNameTagEvent;
+import net.minecraftforge.eventbus.api.Event;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
@@ -22,20 +24,39 @@ public final class TravellerClient {
         var mc=Minecraft.getInstance();
         if(mc.level==null||mc.player==null||!(mc.level.getEntity(hello.id()) instanceof Wayfarer actor)||
                 !actor.getUUID().equals(hello.uuid()))return;
-        if(mc.screen==null)mc.setScreen(new Conversation(actor,hello.session()));
+        if(mc.screen==null)mc.setScreen(new Conversation(actor,hello.session(),hello.offer()));
         else Travellers.close(actor,hello.session());
     }
 
     static Component text(String key){return Component.translatable("journey.crownatlas."+key);}
+
+    @Mod.EventBusSubscriber(modid="crownatlas",value=Dist.CLIENT)
+    public static final class DialogueNames {
+        private DialogueNames(){}
+        // The portrait and the background draw the same live entity. Suppress
+        // its two labels only while the title of this conversation is visible.
+        @SubscribeEvent public static void name(RenderNameTagEvent event){
+            var mc=Minecraft.getInstance();
+            if(mc.screen instanceof Conversation ui&&ui.actor==event.getEntity()&&ui.actor.level()==mc.level)
+                event.setResult(Event.Result.DENY);
+        }
+    }
+
     static final class Conversation extends Screen {
         private final Wayfarer actor;
         private String saying="greet";
         private int x,y,w,h,portrait,age;
         private final int session;
-        Conversation(Wayfarer actor,int session){
+        private final WhiteSailRelay.Offer offer;
+        private final Component note;
+        private int extra;
+        Conversation(Wayfarer actor,int session,WhiteSailRelay.Offer offer){
             super(actor.line("name"));
             this.actor=actor;
             this.session=session;
+            this.offer=offer;
+            note=offer==null?null:WhiteSailClient.line(offer.action()==WhiteSailRelay.Action.RETURN
+                    ?"carrying":actor.role()==Wayfarer.Role.PORTER?"porter":"offer",offer.kind());
             if(actor.harbour()!=0){
                 if(actor.level().isRaining())saying="rain";
                 else if(actor.level().isNight())saying="night";
@@ -58,11 +79,13 @@ public final class TravellerClient {
                     (++age>8&&actor.activity()!=Wayfarer.Activity.TALK))onClose();
         }
         @Override protected void init(){
-            w=Math.min(402,width-20);
-            h=Math.min(154,height-20);
+            w=Math.min(offer==null?402:446,width-20);
+            portrait=w/3;
+            int column=w-portrait-26;
+            extra=offer==null?0:font.wordWrapHeight(note,column)+35;
+            h=Math.min(154+extra,height-16);
             x=(width-w)/2;
             y=height-h-Math.max(8,(height-h)/7);
-            portrait=w/3;
             String ask=actor.harbour()!=0?actor.portJob()+".question":switch(actor.role()){
                 case NETTER -> "askPort";
                 case PORTER -> "askReed";
@@ -76,6 +99,13 @@ public final class TravellerClient {
             var level=actor.level();
             String third=level.isRaining()?"rain":level.isNight()?"night":null;
             int gap=4,half=(available-gap)/2;
+            if(offer!=null){
+                String verb=offer.action()==WhiteSailRelay.Action.TAKE?"take":"return";
+                addRenderableWidget(new Reply(a,y+h-70,available,WhiteSailClient.line(verb,offer.kind()),b->{
+                    WhiteSailWire.choose(actor,session,offer);
+                    onClose();
+                }));
+            }
             choice(ask,"talk",a,y+h-48,available);
             if(third!=null)choice(third.equals("rain")?"weatherTalk":"nightTalk",third,a,y+h-26,half);
             choice("stop",null,a+available-half,y+h-26,half);
@@ -108,6 +138,11 @@ public final class TravellerClient {
                 line=Component.translatable("journey.crownatlas.foreman.to"+(4+actor.variant()),
                         SailClient.Keys.BOARD.getTranslatedKeyMessage());
             g.drawWordWrap(font,line,left,y+42,right-left,0xfff0e9d8);
+            if(offer!=null){
+                int top=y+h-48-extra;
+                g.fill(left,top,right,top+1,0xff715c40);
+                g.drawWordWrap(font,note,left,top+6,right-left,0xffefcc8f);
+            }
             super.render(g,mouseX,mouseY,delta);
         }
     }

@@ -28,18 +28,21 @@ final class Travellers {
             EntityType.Builder.<Wayfarer>of(Wayfarer::new,MobCategory.MISC)
                     .sized(.6f,1.83f).clientTrackingRange(6).updateInterval(2).noSave().noSummon()
                     .build("crownatlas:wayfarer"));
-    private static final String VERSION="1";
+    private static final String VERSION="2";
     private static final SimpleChannel WIRE=NetworkRegistry.newSimpleChannel(
             ResourceLocation.tryParse("crownatlas:journey"),()->VERSION,VERSION::equals,VERSION::equals);
-    record Hello(int id,UUID uuid,int session){}
+    record Hello(int id,UUID uuid,int session,WhiteSailRelay.Offer offer){}
     private record Bye(int id,UUID uuid,int session){}
 
     static void register(IEventBus bus){
         TYPES.register(bus);
         bus.addListener(Travellers::attributes);
         MinecraftForge.EVENT_BUS.addListener(Travellers::endTick);
-        WIRE.registerMessage(0,Hello.class,(msg,buf)->buf.writeVarInt(msg.id).writeUUID(msg.uuid).writeVarInt(msg.session),
-                buf->new Hello(buf.readVarInt(),buf.readUUID(),buf.readVarInt()),(msg,source)->{
+        WIRE.registerMessage(0,Hello.class,(msg,buf)->{
+                    buf.writeVarInt(msg.id).writeUUID(msg.uuid).writeVarInt(msg.session);
+                    buf.writeNullable(msg.offer,WhiteSailWire::writeOffer);
+                },buf->new Hello(buf.readVarInt(),buf.readUUID(),buf.readVarInt(),
+                        buf.readNullable(WhiteSailWire::readOffer)),(msg,source)->{
                     var ctx=source.get();
                     ctx.enqueueWork(()->TravellerClient.open(msg));
                     ctx.setPacketHandled(true);
@@ -54,9 +57,11 @@ final class Travellers {
                     });
                     ctx.setPacketHandled(true);
                 },Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        WhiteSailWire.register(WIRE);
     }
     static void open(ServerPlayer player,Wayfarer actor){
-        WIRE.send(PacketDistributor.PLAYER.with(()->player),new Hello(actor.getId(),actor.getUUID(),actor.conversation()));
+        WIRE.send(PacketDistributor.PLAYER.with(()->player),new Hello(actor.getId(),actor.getUUID(),actor.conversation(),
+                WhiteSailRelay.view(player,actor)));
     }
     static void close(Wayfarer actor,int session){WIRE.sendToServer(new Bye(actor.getId(),actor.getUUID(),session));}
     private static void attributes(EntityAttributeCreationEvent event){event.put(ACTOR.get(),Wayfarer.stats());}

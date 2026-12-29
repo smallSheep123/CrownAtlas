@@ -23,12 +23,14 @@ final class VoyageBook extends SavedData {
     private final Map<UUID,Long> purses=new HashMap<>();
     private boolean locked;
     private CompoundTag unsupported;
+    QuayRelay whiteSail=new QuayRelay();
     VoyageBook(){}
     static VoyageBook get(ServerLevel level){
         return level.getDataStorage().computeIfAbsent(VoyageBook::read,VoyageBook::new,"crownatlas_voyages_v1");
     }
     static VoyageBook read(CompoundTag t){
         var book=new VoyageBook();
+        book.whiteSail=QuayRelay.read(t);
         try{
             if(!t.contains("version",Tag.TAG_INT)||t.getInt("version")!=1||!t.contains("purses",Tag.TAG_LIST)||!t.contains("vessels",Tag.TAG_LIST))
                 throw new IllegalArgumentException("unknown shipping ledger");
@@ -70,6 +72,7 @@ final class VoyageBook extends SavedData {
             var account=new CompoundTag();
             account.putUUID("player",player);account.putLong("silver",money);balances.add(account);
         });
+        whiteSail.write(t);
         t.putInt("version",1);t.put("vessels",vessels);t.put("purses",balances);
         return t;
     }

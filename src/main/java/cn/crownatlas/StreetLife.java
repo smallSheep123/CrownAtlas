@@ -175,6 +175,7 @@ final class StreetLife extends SavedData {
             if(reached){
                 if(node!=leg){
                     node=leg;
+                    if(route==QUAY&&node==route.outward())WhiteSailRelay.porter(level,mob,node);
                     if(node==goal)wait=route.pause(node);
                 }
                 if(yielding&&wait>0){
@@ -192,6 +193,8 @@ final class StreetLife extends SavedData {
                     }
                     goal=route.dayGoal(node);
                 }
+                if(route==QUAY&&node==0&&shift==Shift.DAY&&goal==route.outward())
+                    WhiteSailRelay.porter(level,mob,node);
                 leg=route.next(node,goal);
                 target=route.stops()[leg];
             }

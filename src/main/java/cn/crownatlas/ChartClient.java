@@ -110,7 +110,12 @@ public final class ChartClient {
         @Override public List<Symbol> symbols(){
             if(lastActors==level.getGameTime())return visible;
             lastActors=level.getGameTime();
-            visible.clear();visible.addAll(landmarks);
+            visible.clear();
+            var delivery=WhiteSailClient.destination();
+            if(delivery!=null&&known(delivery.getX(),delivery.getZ()))
+                visible.add(new Symbol(delivery.getX()+.5,delivery.getZ()+.5,
+                        Kind.LANDMARK,WhiteSailClient.objective(),0));
+            visible.addAll(landmarks);
             var p=mc.player;
             if(range<=0||p==null)return visible;
             int radius=Math.min(64,range);
