@@ -1,0 +1,138 @@
+package cn.crownatlas;
+
+import cn.crownatlas.exploration.ExplorationLedger;
+import cn.crownatlas.exploration.ExplorationLedger.Key;
+import cn.crownatlas.exploration.ExplorationLedger.Visit;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.function.Consumer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.saveddata.SavedData;
+
+/** One map per player per dimension in that level's own data storage.
+ * Keep unknown or damaged input intact. Opening the map is never a visit. */
+final class SurveyMap extends SavedData {
+    static final int FORMAT=1;
+    final SurveySheet sheet=new SurveySheet();
+    final SurveyWake wake=new SurveyWake();
+    private final UUID owner;
+    private final String dimension;
+    private ExplorationLedger visits=new ExplorationLedger();
+    private CompoundTag preserved;
+    private BlockPos pin;
+    SurveyMap(UUID owner,String dimension){
+        this.owner=owner; this.dimension=dimension;
+    }
+    static boolean available(ServerPlayer p){
+        return p!=null && p.serverLevel().getChunkSource().getGenerator() instanceof MapGenerator;
+    }
+    static SurveyMap get(ServerPlayer p){
+        var level=p.serverLevel();
+        UUID who=p.getUUID();
+        String key=level.dimension().location().toString();
+        return level.getDataStorage().computeIfAbsent(tag->read(tag,who,key),
+                ()->new SurveyMap(who,key),"crownatlas_chart_"+who);
+    }
+    static boolean known(ServerPlayer p,int x,int z){
+        return available(p)&&get(p).sheet.known(x,z);
+    }
+    static BlockPos pin(ServerPlayer p){
+        return available(p)?get(p).pin:null;
+    }
+    BlockPos pin(){return pin;}
+    boolean locked(){return preserved!=null;}
+    boolean mark(BlockPos at){
+        if(locked()||at!=null&&(at.getY()!=0||!sheet.known(at.getX(),at.getZ())))return false;
+        if(java.util.Objects.equals(pin,at))return true;
+        pin=at==null?null:at.immutable();
+        setDirty();
+        return true;
+    }
+    boolean visit(SurveySites.Site site,long tick){
+        if(locked()||!sheet.known(site.x(),site.z()))return false;
+        if(!visits.arrive(new Key(owner,dimension,site.id()),tick))return false;
+        setDirty();
+        return true;
+    }
+    void knownSites(Consumer<SurveySites.Site> out){
+        for(var visit:visits.snapshot().visits()){
+            var s=SurveySites.ALL.get(visit.key().placeId());
+            if(s!=null&&sheet.known(s.x(),s.z()))out.accept(s);
+        }
+    }
+    private static void require(boolean ok){
+        if(!ok)throw new IllegalArgumentException("Bad chart");
+    }
+    private static ListTag list(CompoundTag t,String key){
+        require(t.get(key) instanceof ListTag);
+        var entries=(ListTag)t.get(key);
+        require(entries.isEmpty()||entries.getElementType()==Tag.TAG_COMPOUND);
+        return entries;
+    }
+    static SurveyMap read(CompoundTag tag,UUID who,String dimension){
+        try {
+            require(tag.contains("format",Tag.TAG_INT)&&tag.getInt("format")==FORMAT&&
+                    tag.hasUUID("owner")&&tag.getUUID("owner").equals(who)&&
+                    tag.getString("world").equals(dimension));
+            SurveyMap m=new SurveyMap(who,dimension);
+            for(var value:list(tag,"pages")){
+                CompoundTag t=(CompoundTag)value;
+                require(t.contains("page",Tag.TAG_INT)&&t.contains("swatches",Tag.TAG_INT_ARRAY));
+                m.sheet.restore(t.getInt("page"),t.getIntArray("swatches"));
+            }
+            if(tag.contains("wake")){
+                require(tag.contains("wake",Tag.TAG_INT_ARRAY));
+                m.wake.restore(tag.getIntArray("wake"),m.sheet);
+            }
+            if(tag.contains("pin")){
+                require(tag.contains("pin",Tag.TAG_LONG));
+                m.pin=BlockPos.of(tag.getLong("pin"));
+                require(m.pin.getY()==0&&m.sheet.known(m.pin.getX(),m.pin.getZ()));
+            }
+            var history=new ArrayList<Visit>();
+            for(var e:list(tag,"visits")){
+                var t=(CompoundTag)e;
+                require(t.contains("place",Tag.TAG_STRING)&&t.contains("first",Tag.TAG_LONG));
+                history.add(new Visit(new Key(who,dimension,t.getString("place")),t.getLong("first")));
+            }
+            require(tag.contains("ledger",Tag.TAG_INT));
+            m.visits=ExplorationLedger.restore(new ExplorationLedger.Snapshot(tag.getInt("ledger"),history));
+            return m;
+        }catch(RuntimeException malformed){
+            var locked=new SurveyMap(who,dimension);
+            locked.preserved=tag.copy();
+            return locked;
+        }
+    }
+    @Override public CompoundTag save(CompoundTag t){
+        if(locked())return preserved.copy();
+        t.putInt("format",FORMAT);
+        t.putUUID("owner",owner);t.putString("world",dimension);
+        if(!wake.empty())t.putIntArray("wake",wake.snapshot());
+        if(pin!=null)t.putLong("pin",pin.asLong());
+        var pages=new ListTag();
+        for(var e:sheet.pages.entrySet()){
+            var entry=new CompoundTag();
+            entry.putInt("page",e.getKey());
+            // The IO worker may compress the returned tag on another thread.
+            entry.putIntArray("swatches",e.getValue().cells.clone());
+            pages.add(entry);
+        }
+        t.put("pages",pages);
+        var log=visits.snapshot();
+        t.putInt("ledger",log.version());
+        var records=new ListTag();
+        for(var v:log.visits()){
+            var entry=new CompoundTag();
+            entry.putString("place",v.key().placeId());entry.putLong("first",v.firstTick());
+            records.add(entry);
+        }
+        t.put("visits",records);
+        return t;
+    }
+}

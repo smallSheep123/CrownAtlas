@@ -49,7 +49,7 @@ public final class AtlasSmoke {
     private static volatile AtlasSmoke run;
     private static boolean disabled;
     private final ResourceLocation presetKey;
-    private final boolean quayStart;
+    private final boolean quayStart,ordinaryMap;
     private int quayFrames;
     private enum Stage { TITLE, LOAD, PLAN, TREK, ARRIVE, PLACE, LAND, BOARD, SETTLE, CAPTURE, WRITE, ARM, WALK, BRAKE, CHECK, LEAVE, CLEAR, END }
     static void log(String s){System.out.println("[ATLAS] "+s);}
@@ -102,11 +102,12 @@ public final class AtlasSmoke {
                 "optional resource pack mismatch");
         plan=new ArrayList<>(AtlasSmokeViews.read(System.getProperty("atlas.views")));
         quayStart=plan.size()==1&&switch(plan.get(0).name()){
-            case "helm_posts","voyage_death","rejoin_salt" -> true;
+            case "helm_posts","voyage_death","rejoin_salt","map_ground","map_voyage" -> true;
             default -> false;
         };
-        presetKey=ResourceLocation.tryParse(quayStart?"crownatlas:salt":"crownatlas:main");
-        auto=!quayStart&&plan.stream().noneMatch(v->v.walk()>0||v.trek());
+        ordinaryMap=plan.size()==1&&plan.get(0).name().equals("map_other");
+        presetKey=ResourceLocation.tryParse(ordinaryMap?"minecraft:normal":quayStart?"crownatlas:salt":"crownatlas:main");
+        auto=!quayStart&&!ordinaryMap&&plan.stream().noneMatch(v->v.walk()>0||v.trek());
         mc.options.onboardAccessibility=false;
         mc.options.pauseOnLostFocus=false;
         mc.options.tutorialStep=TutorialSteps.NONE;
@@ -141,7 +142,8 @@ public final class AtlasSmoke {
             check(preset!=null,"missing preset "+presetKey);
             var dimensions=preset.createWorldDimensions();
             Class<?> type=dimensions.overworld().getClass();
-            check(type.getSimpleName().equals("MapGenerator"),"unexpected preset generator "+type.getName());
+            check(type.getSimpleName().equals(ordinaryMap?"NoiseBasedChunkGenerator":"MapGenerator"),
+                    "unexpected preset generator "+type.getName());
             generator=type;
             return dimensions;
         });
@@ -193,6 +195,7 @@ public final class AtlasSmoke {
         mc.options.hideGui=view.hide();
         release();
         server(Stage.LAND,p->{
+            if(ordinaryMap)return new Mark(view,p.position(),AtlasSmokeField.ground(p.serverLevel(),p.getX(),p.getZ()),false);
             if(!quayStart)return AtlasSmokeField.place(p,AtlasSmokeRoadFolk.choose(p,view));
             var level=p.serverLevel();
             var expected=SeaBerth.start();
@@ -247,6 +250,13 @@ public final class AtlasSmoke {
         }
     }
     private void settle(){
+        if(AtlasSmokeMap.matches(mark.view())){
+            if(AtlasSmokeMap.drive(mc,mark,save,scratch,seed)){
+                release();
+                server(Stage.ARRIVE,AtlasSmokeMap::arrive);
+            }
+            return;
+        }
         if(AtlasSmokeRejoin.matches(mark.view())){
             if(AtlasSmokeRejoin.drive(mc,mark,save,scratch,seed)){
                 release();

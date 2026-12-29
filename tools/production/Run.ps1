@@ -35,7 +35,7 @@ if (Test-Path -LiteralPath $profile) { throw 'A new probe profile is required' }
 [void](New-Item -Path ($profile+'/mods') -ItemType Directory)
 'isolated world for the published jar'| Set-Content -Encoding ascii -Path ($profile+'/proof-only.txt')
 @('version:3465','resourcePacks:["crownatlas:wayfarer"]','incompatibleResourcePacks:[]','renderDistance:12','simulationDistance:6','lang:en_us','skipMultiplayerWarning:true','tutorialStep:none','onboardAccessibility:false')|Set-Content -Encoding ascii -Path ($profile+'/options.txt')
-$jar=Join-Path $project 'build/libs/crownatlas-0.7.0-alpha.1.jar'
+$jar=Join-Path $project 'build/libs/crownatlas-0.7.0-alpha.2.jar'
 if($Reel -eq 5){
   $jar=Join-Path $project 'release/crownatlas-0.5.0.jar'
   @('version:3465','resourcePacks:[]','incompatibleResourcePacks:[]','renderDistance:12','simulationDistance:6','lang:en_us','skipMultiplayerWarning:true','tutorialStep:none','onboardAccessibility:false')|Set-Content -Encoding ascii -Path ($profile+'/options.txt')
@@ -72,7 +72,7 @@ try{
        throw 'Client probe failed'
     }
     if ($Salt) {
-        if (!(Select-String -LiteralPath $record -SimpleMatch 'salt=true gates=3 hull=1 crew=4 ticket=true refund=true' -Quiet)) { throw 'Incomplete harbour checks' }
+        if (!(Select-String -LiteralPath $record -SimpleMatch 'salt=true gates=3 hull=1 crew=4 ticket=true refund=true stationaryMap=true' -Quiet)) { throw 'Incomplete harbour checks' }
     } elseif ($Reel -ne 5) {
         foreach ($id in 0..8) {
             $visits=@(Select-String -LiteralPath $record -Pattern ("ATLAS_PROOF port=$id passed lanes=6 channel=2401 "))

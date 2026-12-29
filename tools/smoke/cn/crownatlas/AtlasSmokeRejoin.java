@@ -42,7 +42,10 @@ import static java.lang.Math.*;
 @Mod.EventBusSubscriber(modid="crownatlas",value=Dist.CLIENT)
 public final class AtlasSmokeRejoin {
     private static volatile AtlasSmokeRejoin active;
-    static boolean matches(View v){return v.name().equals("rejoin_salt")||v.name().equals("voyage_death")||AtlasSmokeArrival.destination(v.name())!=0;}
+    static boolean matches(View v){
+        return v.name().equals("rejoin_salt")||v.name().equals("voyage_death")||
+                v.name().equals("map_voyage")||AtlasSmokeArrival.destination(v.name())!=0;
+    }
     static boolean drive(Minecraft mc,Mark mark,Path save,String scratch,long seed){
         try{
             if(active==null){
@@ -62,6 +65,7 @@ public final class AtlasSmokeRejoin {
     private final Path save,marker;
     private final AtlasSmokeArrival arrival;
     private final AtlasSmokeDeath death;
+    private final AtlasSmokeMapVoyage chart;
     private final int from,to;
     private final String scratch,token;
     private final long seed;
@@ -92,6 +96,7 @@ public final class AtlasSmokeRejoin {
     private AtlasSmokeRejoin(Minecraft mc,Path save,String scratch,long seed,String test) throws IOException{
         int endpoint=AtlasSmokeArrival.destination(test);
         death=test.equals("voyage_death")?new AtlasSmokeDeath():null;
+        chart=test.equals("map_voyage")?new AtlasSmokeMapVoyage():null;
         arrival=endpoint==0?null:new AtlasSmokeArrival(endpoint);
         from=arrival==null?6:AtlasSmokeArrival.origin(endpoint);
         to=arrival==null?7:endpoint;
@@ -148,6 +153,7 @@ public final class AtlasSmokeRejoin {
         for(var path:new Path[]{file,data})check(Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS)
                 &&path.toRealPath().equals(path),"missing or redirected "+path);
         var worldTag=NbtIo.readCompressed(file.toFile());
+        if(chart!=null)chart.verifyDisk(save,owner);
         var world=worldTag.getCompound("Data");
         check(scratch.equals(world.getString("LevelName"))&&world.getCompound("WorldGenSettings").getLong("seed")==seed,
                 "wrong world on disk");
@@ -238,6 +244,7 @@ public final class AtlasSmokeRejoin {
                 "invalid QA traveller");
         var level=p.serverLevel();
         if(death!=null)death.prepare(p);
+        if(chart!=null)chart.sample(p);
         if(shipId==null)return;
         if(reloading()){
             trace(p,"END");
@@ -300,7 +307,7 @@ public final class AtlasSmokeRejoin {
         if(failed!=null)throw failed;
         int age=++tick-changed;
         mc.options.keyUp.setDown(false);mc.options.keyJump.setDown(false);
-        mc.options.hideGui=true;
+        mc.options.hideGui=chart==null;
         check(age<2400,"rejoin timeout "+phase+" screen="+mc.screen+" progress="+progress);
         if(death!=null&&death.pending())return death.client(mc,this::photo);
         if(phase==Phase.QUIT)return false;
@@ -348,7 +355,8 @@ public final class AtlasSmokeRejoin {
                 clientFrames++;
             }
             if(age%100==0)log("REJOIN_WAIT "+phase+" screen="+mc.screen+" frames="+clientFrames+" server="+samples);
-            if(mc.screen!=null||mc.player==null||mc.level==null||mc.getOverlay()!=null||host==null)return false;
+            if(mc.screen!=null&&!(chart!=null&&phase==Phase.RETURNED&&mc.screen instanceof ChartScreen))return false;
+            if(mc.player==null||mc.level==null||mc.getOverlay()!=null||host==null)return false;
             if(phase==Phase.REOPEN){
                 identity(mc);
                 check(mc.getSingleplayerServer()==host&&valid(host),"world changed during rejoin");
@@ -356,8 +364,11 @@ public final class AtlasSmokeRejoin {
             }
             if(clientFrames>36)check(clientFalls==0&&firstClientShip>=0,"client unsupported minY="+clientLow);
             if(!resumed||clientFrames<50)return false;
+            if(chart!=null&&!chart.advance(mc,shipId,progress,true,this::photo))return false;
             return arrival==null?photo(mc,"after"):arrival.client(mc,this::photo);
         }
+        if(chart!=null&&phase==Phase.OUT&&order==null&&!chart.advance(mc,shipId,progress,false,this::photo))
+            return false;
         if(mc.screen!=null||mc.player==null||mc.level==null||order!=null)return false;
         var p=mc.player;
         Windship vessel=null;
@@ -393,7 +404,7 @@ public final class AtlasSmokeRejoin {
             case LOAD -> {if(age>8){order=SailOrder.LOAD;next(Phase.CAST);}}
             case CAST -> {if(age>8&&vessel.cargo()==1){order=SailOrder.CAST;next(Phase.OUT);}}
             case OUT -> {
-                if(progress<(arrival==null?150:5)||!photo(mc,"before"))return false;
+                if(progress<(chart!=null?265:arrival==null?150:5)||!photo(mc,"before"))return false;
                 if(arrival!=null)AtlasSmokeArrival.gates(mc.level,from,false);
                 identity(mc);
                 check(mc.isLocalServer()&&mc.getCurrentServer()==null&&valid(host)&&mc.getSingleplayerServer()==host&&
@@ -416,6 +427,7 @@ public final class AtlasSmokeRejoin {
     private int verify(ServerPlayer p){
         if(failed!=null)throw failed;
         if(death!=null)return death.verify(p,photos);
+        if(chart!=null)chart.verify(p);
         var level=p.serverLevel();
         if(arrival!=null){
             check(level.getEntity(shipId) instanceof Windship,"lost arriving vessel");
@@ -429,7 +441,7 @@ public final class AtlasSmokeRejoin {
                 " serverY="+lowest+" clientY="+clientLow+" firstShip="+firstShip+" support="+firstGround+
                 " firstClientShip="+firstClientShip+" firstClientSupport="+firstClientSupport+
                 " maxClientStep="+clientStep+" sampleTicks="+samples+" hp="+p.getHealth());
-        check(photos==(arrival==null?2:3)&&lostSupport==0&&clientFalls==0&&firstClientSupport>=0&&clientStep<1.55&&
+        check(photos==(chart!=null?4:arrival==null?2:3)&&lostSupport==0&&clientFalls==0&&firstClientSupport>=0&&clientStep<1.55&&
                 resumed&&crossed&&p.getUUID().equals(owner)&&
                 progress>savedProgress+35&&p.isAlive()&&p.getHealth()>=hp,"partial rejoin");
         return photos;
