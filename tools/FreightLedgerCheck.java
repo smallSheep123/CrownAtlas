@@ -136,7 +136,7 @@ public final class FreightLedgerCheck {
         b=reload(b);
         packed(b,A,List.of(),cash+pay+5);
         check((job!=PASSAGE||b.coins(A)==6)&&b.market().counter(SALT,7).units()==1&&
-                b.market().price(SALT,7)==4&&save(b).getInt("version")==2,"sale, repricing and persistence");
+                b.market().price(SALT,7)==4&&save(b).getInt("version")==3,"sale, repricing and persistence");
         refuse(b,A,b.market().revision,7,SALT,salt.serial(),STALE);
     }
     private static void wire(VoyageBook b,List<Bale> lots){

@@ -58,6 +58,7 @@ public final class WayfarerRenderer extends HumanoidMobRenderer<Wayfarer,Wayfare
                 new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER_INNER_ARMOR)),
                 new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER_OUTER_ARMOR)),context.getModelManager()));
         addLayer(new RoadLanternLayer(this,context.getBlockRenderDispatcher()));
+        addLayer(new ShoreParcelLayer(this));
     }
     @Override protected int getBlockLightLevel(Wayfarer actor,BlockPos at){
         int light=super.getBlockLightLevel(actor,at);

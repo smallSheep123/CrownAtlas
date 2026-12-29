@@ -225,7 +225,12 @@ final class StreetLifeGround {
             peer=-1;glance=0;
             int passing=traveller?meeting(level,here,heading):0;
             boolean visitorAhead=traveller?passing!=0:blocked(level,here,heading,road?3:diff.length());
-            if(visitorAhead||stalled>=18||road&&pedestrian(level,mob,heading)){
+            if(mob.shoreBundle()!=0&&(visitorAhead||pedestrian(level,mob,heading))){
+                // Do not swing a load off the plank or into the counter.
+                // Retry this leg as soon as the passer-by has cleared it.
+                yieldTicks=5;
+                stalled=0;
+            }else if(visitorAhead||stalled>=18||road&&pedestrian(level,mob,heading)){
                 // A broad turn can touch a courtyard wall even with a clear
                 // lane beside the visitor. Retry on the narrower line only
                 // for city errands, with the same body and floor checks.

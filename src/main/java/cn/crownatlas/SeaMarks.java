@@ -10,7 +10,7 @@ import static java.lang.Math.*;
  * amber groups identify the northern, southern and eastern arms in order. */
 final class SeaMarks {
     private SeaMarks(){}
-    enum Form { LIGHT, RIBS, SKERRIES, ROOST, NEEDLES, BLADE, WINDOW, TWINS, OFFING, SHOAL }
+    enum Form { LIGHT, RIBS, SKERRIES, ROOST, NEEDLES, BLADE, WINDOW, TWINS, OFFING, SHOAL, OUTLOOK }
     // Local u follows the long axis of the cliff or keel. Reverse it where
     // the higher buttress should meet the oncoming boat.
     record Site(int x,int z,int turn,Form form,int radius,int relief,int width){
@@ -28,6 +28,8 @@ final class SeaMarks {
             var result=new java.util.ArrayList<>(java.util.List.of(SITES));
             for(var s:Offing.ALL)result.add(new Site(s.x,s.z,s.turn,Form.OFFING,s.a,s.rise,s.b));
             for(var s:LakeSpot.ALL)result.add(new Site(s.x,s.z,s.turn,Form.SHOAL,LakeSpot.EDGE,0,LakeSpot.EDGE));
+            for(var s:SeaOutlook.sites())result.add(new Site(s.x(),s.z(),s.turn(),Form.OUTLOOK,
+                    SeaOutlook.R,SeaOutlookPlan.TOP,SeaOutlook.R));
             return java.util.List.copyOf(result);
         }
     }
@@ -64,6 +66,7 @@ final class SeaMarks {
     };
 
     static void paint(Painter p){
+        SeaOutlookPainter.paint(p);
         LakePlot.paint(p);
         LandfallPainter.paint(p);
         for(Site s:SITES){

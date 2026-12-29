@@ -22,6 +22,8 @@ final class VoyageBook extends SavedData {
     private final ArrayList<ShipRecord> ships=new ArrayList<>();
     private final Map<UUID,Long> purses=new HashMap<>();
     private Freight freight=Freight.open();
+    HarbourGoods goods=new HarbourGoods();
+    private long marketTime;
     private boolean locked;
     private CompoundTag unsupported;
     QuayRelay whiteSail=new QuayRelay();
@@ -34,7 +36,7 @@ final class VoyageBook extends SavedData {
         var book=new VoyageBook();
         book.whiteSail=QuayRelay.read(t);
         try{
-            if(!t.contains("version",Tag.TAG_INT)||(t.getInt("version")!=1&&t.getInt("version")!=2)||!t.contains("purses",Tag.TAG_LIST)||!t.contains("vessels",Tag.TAG_LIST))
+            if(!t.contains("version",Tag.TAG_INT)||(t.getInt("version")<1||t.getInt("version")>3)||!t.contains("purses",Tag.TAG_LIST)||!t.contains("vessels",Tag.TAG_LIST))
                 throw new IllegalArgumentException("unknown shipping ledger");
             var coins=(ListTag)t.get("purses");
             var vessels=(ListTag)t.get("vessels");
@@ -58,7 +60,9 @@ final class VoyageBook extends SavedData {
                     throw new IllegalArgumentException("duplicate itinerary");
                 book.ships.add(v);
             }
-            if(t.getInt("version")==2){
+            if(t.getInt("version")<3&&t.contains(HarbourGoods.KEY))
+                throw new IllegalArgumentException("unexpected dock jobs");
+            if(t.getInt("version")>=2){
                 var manifest=FreightSave.read(t.getCompound(FreightSave.KEY));
                 if(manifest.revision==0)throw new IllegalArgumentException("uncommitted ship market");
                 for(var row:manifest.packs.entrySet()){
@@ -66,6 +70,8 @@ final class VoyageBook extends SavedData {
                     if(!book.purses.containsKey(row.getKey())||vessel!=null&&
                             row.getValue().size()>allowance(vessel.job))throw new IllegalArgumentException("unclaimed goods");
                 }
+                if(t.getInt("version")==3)
+                    book.goods=HarbourGoods.read(t.getCompound(HarbourGoods.KEY),manifest);
                 book.freight=manifest;
             }else if(t.contains(FreightSave.KEY))throw new IllegalArgumentException("ambiguous freight");
         }catch(RuntimeException invalid){
@@ -95,7 +101,10 @@ final class VoyageBook extends SavedData {
         // will preserve this ledger instead of erasing the player's goods.
         if(freight.revision>0)t.put(FreightSave.KEY,FreightSave.write(freight));
         else t.remove(FreightSave.KEY);
-        t.putInt("version",freight.revision>0?2:1);t.put("vessels",vessels);t.put("purses",balances);
+        if(goods.empty())t.remove(HarbourGoods.KEY);
+        else t.put(HarbourGoods.KEY,goods.write());
+        t.putInt("version",goods.empty()?(freight.revision>0?2:1):3);
+        t.put("vessels",vessels);t.put("purses",balances);
         return t;
     }
     boolean locked(){return locked;}
@@ -111,11 +120,12 @@ final class VoyageBook extends SavedData {
     Freight market(){return freight;}
     Freight atMarket(long gameTime){
         if(locked)return freight;
+        marketTime=Math.max(0,gameTime);
         if(freight.revision==0){
             freight=freight.atOpening(gameTime);
             return freight;
         }
-        var next=freight.advance(gameTime);
+        var next=freight.advance(gameTime,goods::held);
         if(next!=freight){freight=next;setDirty();}
         return freight;
     }
@@ -125,6 +135,12 @@ final class VoyageBook extends SavedData {
         if(locked||who==null||contract(who)!=null)return Freight.Result.AWAY;
         var deal=freight.trade(who,coins(who),quote,port,good,serial,cord);
         if(deal.after()!=freight){
+            if(deal.result()==Freight.Result.SOLD&&good.buyer==port){
+                for(var bale:freight.pack(who))if(bale.serial()==serial){
+                    goods.accept(port,bale,marketTime);
+                    break;
+                }
+            }
             purses.put(who,deal.cash());
             freight=deal.after();
             setDirty();
@@ -288,6 +304,7 @@ final class VoyageBook extends SavedData {
     void tick(ServerLevel level){
         if(locked)return;
         long now=level.getGameTime();
+        if(goods.tick(level,now))setDirty();
         if(now%10==0&&!level.players().isEmpty()){
             for(var h:Tidewater.cities){
                 int port=h.style();

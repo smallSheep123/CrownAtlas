@@ -29,7 +29,7 @@ final class StreetLife extends SavedData {
         people[0]=new Resident(NETS);
         people[1]=new Resident(QUAY);
         people[2]=new Resident(RIDGE);
-        for(int i=0;i<ports.length;i++)people[i+3]=new Resident(ports[i]);
+        for(int i=0;i<ports.length;i++)people[i+3]=new Resident(ShoreDelivery.extend(ports[i],4+i));
         for(int i=0;i<workday.length;i++)people[i+3+ports.length]=new Resident(workday[i]);
         for(int i=0;i<village.length;i++)people[i+3+ports.length+workday.length]=new Resident(village[i]);
         int at=3+ports.length+workday.length+village.length;
@@ -124,6 +124,7 @@ final class StreetLife extends SavedData {
             tag.putInt("pause",wait);
             tag.putString("shift",shift.name());
             tag.putBoolean("obstructed",yielding);
+            if(shore!=null)shore.delivery.write(tag);
             if(saltBag)tag.putBoolean("saltBag",true);
             tag.putLong("absentUntil",absentUntil);
             tag.putLong("fleeUntil",fleeUntil);
@@ -145,6 +146,7 @@ final class StreetLife extends SavedData {
             absentUntil=t.getLong("absentUntil");fleeUntil=t.getLong("fleeUntil");
             lastPresent=t.getLong("lastPresent");
             yielding=t.getBoolean("obstructed");
+            if(shore!=null)shore.delivery.read(t);
             saltBag=SaltStreet.SALTER.equals(route.id())&&t.getBoolean("saltBag");
             if(t.contains("x",Tag.TAG_DOUBLE)){
                 var a=new Vec3(t.getDouble("x"),t.getDouble("y"),t.getDouble("z"));
@@ -199,16 +201,21 @@ final class StreetLife extends SavedData {
             if(mob.onGround()&&!mob.isInWaterOrBubble())saved=mob.position();
             if(mob.hurtTime>0||mob.isOnFire())fleeUntil=now+140;
             if(mob.busy()&&now>=fleeUntil){
-                if(shore!=null)mob.setHauling(false);
+                // Speaking suspends both kinds of transport. Keep the
+                // load in his hands until he can actually put it down.
                 gait.stop(mob);
                 mob.setActivity(TALK);
                 return false;
             }
             var current=shift(level);
-            boolean called=shore!=null&&shore.needed(level,mob)&&current!=Shift.DANGER;
-            if(called)current=Shift.DAY;
-            else if(shore!=null)mob.setHauling(false);
-            if(shift!=current){
+            // Finish the current carry before taking another assignment.
+            // The two jobs never share a bundle, a price or an unload count.
+            boolean handling=shore!=null&&shore.delivery.active();
+            boolean called=shore!=null&&!handling&&shore.needed(level,mob)&&current!=Shift.DANGER;
+            int destination=shore!=null&&!called&&current!=Shift.DANGER?shore.dispatch(level,mob,route):-1;
+            if(called||destination>=0)current=Shift.DAY;
+            else if(shore!=null){mob.shoreBundle(0);mob.setHauling(false);}
+            if(shift!=current||handling&&!shore.delivery.active()){
                 shift=current;
                 goal=switch(current){
                     case NIGHT -> route.night();
@@ -220,7 +227,15 @@ final class StreetLife extends SavedData {
                 wait=0;yielding=false;
                 gait.stop(mob);
             }
-            if(called){
+            if(destination>=0){
+                if(goal!=destination){
+                    goal=destination;
+                    if(route.next(node,goal)!=leg)leg=node;
+                    wait=0;yielding=false;
+                    gait.stop(mob);
+                }
+                if(shore.lift(mob,gait))return true;
+            }else if(called){
                 if(goal!=route.outward()){
                     goal=route.outward();
                     if(route.next(node,goal)!=leg)leg=node;
@@ -253,6 +268,12 @@ final class StreetLife extends SavedData {
                 }
                 yielding=false;
                 if(node==goal){
+                    if(destination>=0){
+                        if(shore.handoff(level,mob,gait,target)){
+                            goal=0;wait=0;
+                        }
+                        return true;
+                    }
                     if(shift!=Shift.DAY||wait>0){
                         if(salt){
                             saltBag=shift==Shift.DAY&&SaltStreet.bundleAt(node,wait,saltBag);
@@ -324,7 +345,8 @@ final class StreetLife extends SavedData {
             // After a long absence a changed shift may have brought them
             // indoors. Do not simulate that journey in unloaded chunks.
             var now=shift(level);
-            boolean resume=saved!=null&&(level.getGameTime()-lastPresent<1200||now==shift);
+            boolean resume=saved!=null&&(level.getGameTime()-lastPresent<1200||now==shift||
+                    shore!=null&&shore.delivery.active()&&HarbourGoods.pending(level,shore.port)!=null);
             int origin=resume?node:now==Shift.NIGHT?route.night():0;
             if(place(level,origin,resume?saved:null))return true;
             // A newcomer approaching the stall can already see the counter.

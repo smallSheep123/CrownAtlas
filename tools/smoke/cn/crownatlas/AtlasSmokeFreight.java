@@ -18,6 +18,8 @@ import static cn.crownatlas.FreightClient.name;
 final class AtlasSmokeFreight {
     private final AtlasSmokeWharf quay=AtlasSmokeWharf.salt(false),market=AtlasSmokeWharf.twin();
     private static final Good SALT=Good.SALT;
+    private final AtlasSmokePortDelivery delivery;
+    AtlasSmokeFreight(boolean follow){delivery=follow?new AtlasSmokePortDelivery():null;}
     private final AtlasSmokeParcelWalk walk=new AtlasSmokeParcelWalk();
     boolean parcelWalk(ServerPlayer p,Windship ship){return walk.server(p,ship);}
     private static final Cord BLUE=Cord.BLUE;
@@ -56,6 +58,7 @@ final class AtlasSmokeFreight {
     boolean front(){return step<9;}
     boolean selling(){return selling;}
     void sample(ServerPlayer p){
+        if(step==16){delivery.sample(p);return;}
         if(selling){market.observe(p);return;}
         if(step<9)quay.observe(p);
     }
@@ -141,6 +144,7 @@ final class AtlasSmokeFreight {
     }
     boolean sell(Minecraft mc,BiPredicate<Minecraft,String> photo){
         mc.options.hideGui=false;
+        if(step==16)return delivery.client(mc,photo);
         check(++n<2200,"no salt buyer "+step+" screen="+mc.screen);
         switch(step){
             case 11 -> {check(owned(mc),"no salt on arrival");if(market.open(mc))stage(12);}
@@ -155,13 +159,18 @@ final class AtlasSmokeFreight {
                     click(mc,"close");stage(15);
                 }
             }
-            case 15 -> {if(market.close(mc))return true;}
+            case 15 -> {if(market.close(mc)){
+                if(delivery==null)return true;
+                stage(16);
+            }}
         }
         return false;
     }
     int verify(ServerPlayer p,int photos){
         var book=VoyageBook.get(p.serverLevel());
-        check(selling&&photos==landed+2&&!book.locked()&&book.coins(p.getUUID())==16&&
+        int extra=delivery==null?0:delivery.verify(p,photos-landed-2);
+        check(delivery==null||delivery.serial()==serial,"different salt shipment");
+        check(selling&&photos==landed+2+extra&&!book.locked()&&book.coins(p.getUUID())==16&&
                 book.market().pack(p.getUUID()).isEmpty()&&book.contract(p.getUUID())==null&&
                 book.market().price(SALT,7)==4&&book.market().counter(SALT,7).units()==1&&
                 p.onGround()&&!p.isInWaterOrBubble(),"partial freight transaction");

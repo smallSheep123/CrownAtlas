@@ -19,6 +19,7 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
     private final SouthWalkGear south;
     private final ChandlerGear chandler;
     private final SaltWorkGear salt;
+    float parcelLift(){return parcel.y;}
     private final ModelPart parcel,lids,voice,locks,cap,hood,helmet,scarf,roll,pack,
             apron,belt,cord,rightShoulder,leftShoulder,bonnet,mantle,
             rightCuff,leftCuff,rightBoot,leftBoot;
@@ -253,7 +254,18 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         voice.visible=false;
         parcel.visible=(job==PORTER||job==FOREMAN)&&npc.hauling()&&!npc.isDeadOrDying()&&!npc.isSwimming();
         if(parcel.visible){
+            // Reuse the foreman's grasp but suppress the public wooden
+            // crate when the parcel layer is drawing the actual goods.
+            parcel.visible=npc.shoreBundle()==0;
             float lift=action==Wayfarer.Activity.WORK?Mth.sin(t*.16f)*.38f:Mth.sin(stride*1.33f)*speed*.14f;
+            if(npc.shoreBundle()!=0&&action==Wayfarer.Activity.WORK){
+                // Draw the parcel up into the crooks of his elbows, then
+                // lower it towards the worktop during the last half-second.
+                float elapsed=npc.actingFor(age);
+                float reach=Mth.clamp((19-elapsed)/10f,0,1)+Mth.clamp((elapsed-26)/11f,0,1);
+                lift=.96f*reach+.08f*breath;
+                head.xRot+=.21f*reach;
+            }
             parcel.y=lift;
             // The foreman's tally board projects to -3.35. Keep the rear
             // strap clear of it and hold the cuffs outside the box.
