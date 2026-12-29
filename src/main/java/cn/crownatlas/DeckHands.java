@@ -204,6 +204,7 @@ final class DeckHands {
                 mob.noPhysics=true;
                 mob.setInvulnerable(true);
                 mob.moveTo(f.wx(x[i],z[i]),67,f.wz(x[i],z[i]),ship.getYRot(),0);
+                if(i==4)mob.deckFoot(ship,x[i],z[i]);
                 if(!level.addFreshEntity(mob))continue;
                 actors[i]=mob;
             }
@@ -218,6 +219,7 @@ final class DeckHands {
                 action=exchange(level,trip,partner,mob,f.u(partner.getX(),partner.getZ()),f.v(partner.getX(),partner.getZ()));
                 x[i]=spar.floor.x;z[i]=spar.floor.z;
             }
+            mob.deckFoot(ship,x[i],z[i]);
             mob.setPos(f.wx(x[i],z[i]),67,f.wz(x[i],z[i]));
             mob.setDeltaMovement(Vec3.ZERO);
             if(mob.busy())continue;

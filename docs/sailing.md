@@ -1,10 +1,10 @@
 # 盐崖港的第一趟船
 
-这是 0.7.0-alpha.13 的单人试玩说明。模组沿用 Minecraft Java 版 1.20.1、Forge 47.4.10 和 Java 17。航行、落水、靠岸、甲板工作、居民和远行者都在主世界进行。旧项目和额外船舶模组均非必需。
+这是 0.7.0-alpha.14 的单人试玩说明。模组沿用 Minecraft Java 版 1.20.1、Forge 47.4.10 和 Java 17。航行、落水、靠岸、甲板工作、居民和远行者都在主世界进行。旧项目和额外船舶模组均非必需。
 
 ## 直接从码头出发
 
-1. 在独立游戏实例的 `mods` 文件夹里只放一份 `crownatlas-0.7.0-alpha.13.jar`。用新世界保留原有存档。旧区块不会长出新跳板。
+1. 在独立游戏实例的 `mods` 文件夹里只放一份 `crownatlas-0.7.0-alpha.14.jar`。用新世界保留原有存档。旧区块不会长出新跳板。
 2. 创建世界选择「山河行记 盐崖港」，建议冒险模式、和平难度，视距 8 至 12，模拟距离 6 至 8。可启用内置资源包「山河行记 · 石灰与亚麻」。普通「山河行记」仍从青禾村出发，白帆港在内湖边。
 3. 沿木栈桥走过有灯的台阶。白鸥号靠稳后，三格宽的栅门一起打开。走进船舷开口，走到甲板中间按 **B**。海边供参观的固定商船仍在，认准能打开航务板的双桅船。
 4. 第一趟可选「受雇为船工」。在两根桅杆之间空出货位，装一箱，再选「解缆启航」。航行时可自由走动。到港后回两桅之间卸货，领完工钱再从临岸侧走下船。
@@ -12,6 +12,14 @@
 近距离可对准岗位右键。准星指着船员时优先和本人说话。B 打开的航务板也有相同的工作入口，位置仍要走到。菜单不会搬动玩家或替船跳过航程。
 
 海上按 M 可展开[行旅地图](travel-map.md)。船继续前进。铜箭头是视线，船头方向另有短线。
+
+## 开阔水面的剑术课
+
+从盐崖港出发，选船工、护卫或船长。船驶离引航区后，到船首按 **B** 选对练。先留一只空手，面对巴克。抬剑时留意他的脚步，看准木剑快落下时按潜行，再松开，趁他收剑出拳。每一次都要重新架开。抢先出拳会被挡住。先得三分就结束。
+
+全速航行时，巴克的脚步随甲板同步。对手出招、格挡时机和胜负条件保持原样。双桅港的梅布尔在狭道等人让路后也会直接继续走。
+
+**看海**　在资源包里启用内置的「石灰与亚麻」。站在船首向远处平视，再低头看近处水纹。原版静水保留 32 帧，补边仅在载入材质时生成。独立纹理包没有这个 Forge 功能。若另一个包专门修改了水面动画，请把它排在内置包上方。不同显卡、光影与视距下表现会有差异。
 
 ## 双桅港的制烛匠
 
@@ -171,6 +179,9 @@
 .\tools\RunSurvey.ps1 -Profile RainPlain -Route wetroads -Distance 5 -Plain -Compiler Two
 .\tools\RunSurvey.ps1 -Profile Census -Route roadbudget -Distance 5 -Compiler Three
 .\tools\RunSurvey.ps1 -Profile ReturnTrip -Route roadreturn -Distance 5 -Compiler One
+.\tools\RunSurvey.ps1 -Profile PlainWater -Route seasample -Distance 6 -Compiler One -Plain
+.\tools\RunSurvey.ps1 -Profile SeaWater -Route seasample -Distance 6 -Compiler One
+.\tools\verification\CompareSea.ps1 -Before .localbuild/atlas-qa-PlainWater/screenshots -After .localbuild/atlas-qa-SeaWater/screenshots
 .\tools\RunSurvey.ps1 -Profile CandleWalk -Route guest_market -Distance 6 -Compiler One
 .\tools\RunSurvey.ps1 -Profile CandleAgain -Route guest_round -Distance 6 -Compiler Two
 .\tools\RunSurvey.ps1 -Profile EastRoad -Route roadface -Distance 12 -Compiler Three -NextWorld roadface_short
@@ -198,6 +209,7 @@
 .\tools\RunSurvey.ps1 -Profile WalkOff -Route arrivals -Distance 5 -Compiler Three
 ```
 
+- `seasample` 拍固定角度的两帧、向前半格和俯瞰四张图。两次只切换内置包。可用 `CompareSea.ps1` 比较指定水域的孤立亮暗点和前移帧差。数据受取样区域与视角影响，不能推算帧率。`deckFootCheck` 回放延迟、转舵和不同航速的出招，实机使用 `voyage_full` 全速对练。
 - `guest_market` 以隔离档推演航程中段，重登走完最后 44 米，再跟着梅布尔走完上岸、台阶、柜台、摊位。玩家故意挡路 18 刻后移开，检查她继续前进及在棚下停留。`guest_round` 还把日历调到次日，原地跟她走回码头，查验脚下的半级台阶、等待、上船、取消与走回岸上。测试没有加速玩家世界的选项。
 - `roadface` 与 `roadface_short` 分别在两个新世界从同一起点按前进键，记录对向行人第一次进入客户端的位置、错身距离和回正。后者的视距和模拟距离都降至 5。
 - `saltstreet` 从盐崖港步行上白鸥号再走下去，经起重机、石阶、盐田、白仓，最后到书记的棚下。人物的交接位置、持物、身份和是否踩水都有检查。雨天、入夜、离开和返回分开取样。用 `streetseam` 接 `whitewalls` 可从固定角度复拍赤脊城三处接缝。

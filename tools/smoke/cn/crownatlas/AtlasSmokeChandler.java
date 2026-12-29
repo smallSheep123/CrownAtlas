@@ -18,6 +18,7 @@ final class AtlasSmokeChandler {
     private volatile boolean release;
     private boolean clear,resumed;
     private int blocked;
+    private int clearTick,firstStep=-1,resumeTicks=-1;
     private Vec3 hold;
     private static final String[] VIEWS={"guest_walk","guest_steps","guest_counter","guest_exchange"};
     private volatile UUID id;
@@ -67,16 +68,26 @@ final class AtlasSmokeChandler {
                     w.distanceToSqr(p)<2.5*2.5&&w.activity()==Wayfarer.Activity.IDLE&&stride<.003){
                 if(++blocked==18){
                     hold=pos;release=true;
-                    log("GUEST_YIELD waited="+blocked+" actor="+pos+" observer="+foot);
+                    log("GUEST_YIELD tick="+ticks+" waited="+blocked+" actor="+pos+" observer="+foot);
                 }
             }else blocked=0;
         }else if(!clear&&p.distanceToSqr(door)>1.23){
-            clear=true;
-            log("GUEST_CLEAR actor="+pos+" observer="+foot);
-        }else if(clear&&!resumed&&way.leg()==1&&w.activity()==Wayfarer.Activity.WALK&&
-                pos.z<hold.z-.45&&stride>.025){
-            resumed=true;
-            log("GUEST_RESUMED actor="+pos+" observer="+foot);
+            clear=true;clearTick=ticks;
+            log("GUEST_CLEAR tick="+clearTick+" actor="+pos+" observer="+foot);
+        }
+        if(clear&&!resumed){
+            int after=ticks-clearTick;
+            check(way.node()==2&&way.leg()==1&&pos.z<=hold.z+.03,
+                    "backtracked after player stepped aside at "+pos);
+            boolean forward=w.activity()==Wayfarer.Activity.WALK&&stride>.025;
+            if(firstStep<0&&forward&&pos.z<hold.z-.02)firstStep=after;
+            check(firstStep>=0||after<4,"no forward step within four ticks after clearance");
+            if(forward&&pos.z<hold.z-.45){
+                resumed=true;resumeTicks=after;
+                log("GUEST_RESUMED tick="+ticks+" firstStep="+firstStep+" resumedIn="+resumeTicks+
+                        " actor="+pos+" observer="+foot);
+            }
+            check(resumed||after<12,"did not walk 0.45 m within twelve ticks after clearance");
         }
         if(ticks%10==1){
             int people=0;
@@ -150,7 +161,8 @@ final class AtlasSmokeChandler {
         log("GUEST_MARKET_END ticks="+ticks+" metres="+metres+" maxStride="+maxStride+
                 " stairs="+stair+" counter="+counter+" shelter="+rainproof+" seen="+settled+
                 " at="+guest.position()+" viewer="+p.position()+" coins="+purse+" photos="+photos);
-        check(release&&clear&&resumed&&blocked>=18,"incomplete pedestrian yield");
+        check(release&&clear&&resumed&&blocked>=18&&firstStep>=0&&firstStep<=4&&resumeTicks<=12,
+                "incomplete pedestrian yield or slow restart");
         check(photos==startingPhotos+VIEWS.length&&ShipGuest.SHOP.equals(guest.identity())&&
                 settled>=126&&ticks>500&&metres>96&&
                 stair&&counter&&rainproof&&p.onGround()&&p.hasLineOfSight(guest)&&p.distanceToSqr(guest)<30,

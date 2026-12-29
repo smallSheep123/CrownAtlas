@@ -35,6 +35,8 @@ public final class Wayfarer extends PathfinderMob {
     private static final EntityDataAccessor<Boolean> HAULING=SynchedEntityData.defineId(Wayfarer.class,EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Integer> ACT=SynchedEntityData.defineId(Wayfarer.class,EntityDataSerializers.INT);
     private static final EntityDataAccessor<String> ID=SynchedEntityData.defineId(Wayfarer.class,EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<Long> FOOT=SynchedEntityData.defineId(Wayfarer.class,EntityDataSerializers.LONG);
+    private DeckFoot foot;
     private static final Role[] ROLES=Role.values();
     private static final Activity[] ACTS=Activity.values();
     private UUID speaker;
@@ -78,6 +80,23 @@ public final class Wayfarer extends PathfinderMob {
         entityData.define(ACT,0);
         entityData.define(HAULING,false);
         entityData.define(ID,"");
+        entityData.define(FOOT,0L);
+    }
+    // Opt in only actors controlled entirely in one ship frame. Walking
+    // passengers and street identities continue using their world position.
+    void deckFoot(Windship ship,double u,double v){
+        entityData.set(FOOT,ship==null?0L:DeckFoot.pack(ship.getId(),u,v));
+    }
+    private void followDeck(){
+        long sample=entityData.get(FOOT);
+        if(sample==0||!(level().getEntity(DeckFoot.vessel(sample)) instanceof Windship ship)||ship.isRemoved()){
+            foot=null;
+            return;
+        }
+        if(foot==null)foot=new DeckFoot();
+        foot.follow(sample);
+        var f=ship.frame();
+        setPos(f.wx(foot.u(),foot.v()),ship.getY(),f.wz(foot.u(),foot.v()));
     }
     @Override protected void registerGoals(){goalSelector.addGoal(0,new FloatGoal(this));}
     // Deck crew are controlled in hull space. A client-side push from an
@@ -218,6 +237,7 @@ public final class Wayfarer extends PathfinderMob {
         }
         super.tick();
         if(level().isClientSide){
+            if(identity().startsWith("deck/"))followDeck();
             // Interpolate the server's facing. Vanilla infers travel direction
             // from world motion, even for people standing still on a turning ship.
             if(activity()==Activity.TALK&&identity().startsWith("deck/")){

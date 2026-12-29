@@ -30,7 +30,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
-$version = '0.7.0-alpha.13'
+$version = '0.7.0-alpha.14'
 $output = Join-Path $project "release/$version"
 $scratch = Join-Path $project '.localbuild'
 $cp = "$project/build/classes/java/surveyTools;$project/build/classes/java/main;$project/build/resources/main"
@@ -152,22 +152,8 @@ try {
     foreach ($required in (@('META-INF/mods.toml','cn/crownatlas/roadbanks.dat','cn/crownatlas/villagebanks.dat','cn/crownatlas/coppices.tsv','cn/crownatlas/infill.tsv','cn/crownatlas/hamlets.tsv','resourcepacks/wayfarer/pack.mcmeta','data/crownatlas/worldgen/world_preset/main.json','data/minecraft/tags/worldgen/world_preset/normal.json','assets/crownatlas/blockstates/pave_grass_block.json','assets/crownatlas/blockstates/drying_net.json','assets/crownatlas/models/block/drying_net_top.json','assets/crownatlas/models/block/drying_net_bottom.json')+@($classes|ForEach-Object {"cn/crownatlas/$_.class"}))) {
         if (-not $library.GetEntry($required)) { throw "Missing $required" }
     }
-    # Compare the choice in the mod with the stand-alone pack, in memory.
-    $textures = [IO.Compression.ZipFile]::OpenRead((Join-Path $output 'Atlas-Stone-and-Flax-1.1.zip'))
-    try {
-        if ($textures.Entries.Count -ne 491 -or @($textures.Entries | Where-Object Name -like '*.png').Count -ne 360) { throw 'Unexpected resource pack contents' }
-        if (@($library.Entries | Where-Object { $_.Name -and $_.FullName.StartsWith('resourcepacks/wayfarer/') }).Count -ne $textures.Entries.Count) { throw 'Embedded and standalone packs differ in size' }
-        foreach ($file in $textures.Entries) {
-            if (!$file.Name) {continue}
-            $loaded = $library.GetEntry('resourcepacks/wayfarer/'+$file.FullName)
-            if (!$loaded -or $loaded.Length -ne $file.Length) {throw "Pack mismatch at $($file.FullName)"}
-            $a=$file.Open()
-            $b=$loaded.Open()
-            try {
-                if ((Get-FileHash -InputStream $a).Hash -ne (Get-FileHash -InputStream $b).Hash) { throw "Different file $($file.FullName)" }
-            } finally { $a.Dispose();$b.Dispose() }
-        }
-    } finally { $textures.Dispose() }
+    & (Join-Path $PSScriptRoot 'verification/CheckWayfarer.ps1') -Jar $jar `
+        -Standalone (Join-Path $output 'Atlas-Stone-and-Flax-1.1.zip') -CreateIfMissing
 } finally { $library.Dispose() }
 # Rebuild with server-measured court heights rather than the planning diagram.
 & java -cp $cp cn.crownatlas.CityPlates $output $folders[$Crowns] $folders[$Boroughs]
@@ -229,7 +215,7 @@ foreach ($item in @(@(5,$OldReel,"$project/release/crownatlas-0.5.0.jar"),@(6,$N
     if ($item[0] -eq 6 -and $log -notmatch 'ATLAS_PROOF PASS preset=cn.crownatlas.MapGenerator signs=5 roofs=[1-9]\d* paving=[1-9]\d* well=minecraft:ochre_froglight') {
         throw "Map generator, board, street, roof or well test failed"
     }
-    if ($item[0] -eq 6 -and $log -notmatch 'ATLAS_PROOF shore boards=8 slips=9 lights=6 skiffs=9') {
+    if ($item[0] -eq 6 -and $log -notmatch 'ATLAS_PROOF shore boards=8 slips=9 lights=6\r?(?:\n|$)') {
         throw 'Missing release verification for notices, landing places, boats or rock lamps'
     }
     if ($item[0] -eq 6 -and $log -notmatch 'ATLAS_PROOF crossings=11 air=16 draft=4 netPanels=6') {
@@ -237,6 +223,14 @@ foreach ($item in @(@(5,$OldReel,"$project/release/crownatlas-0.5.0.jar"),@(6,$N
     }
     if ($item[0] -eq 6 -and $log -notmatch 'ATLAS_PROOF landfall=4 caldera=clear') {
         throw 'Offshore terrain missing from release JAR'
+    }
+    if ($item[0] -eq 6) {
+        foreach ($id in 0..8) {
+            $port=[regex]::Matches($log,"ATLAS_PROOF port=$id passed lanes=6 channel=2401 signs=3 skiffs=0 samples=([1-9]\d*) step=([\d.]+) ")
+            if ($port.Count -ne 1 -or [double]$port[0].Groups[2].Value -gt .6) {
+                throw "Incomplete gangway or harbour clearance at port $id"
+            }
+        }
     }
     $reel[$item[0]]=$log
     if ($item[0] -eq 6 -and $log -notmatch 'ATLAS_PROOF banks=clear trestle=minecraft:spruce_planks brackets=2') {

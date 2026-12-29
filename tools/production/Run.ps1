@@ -37,7 +37,7 @@ if (Test-Path -LiteralPath $profile) { throw 'A new probe profile is required' }
 [void](New-Item -Path ($profile+'/mods') -ItemType Directory)
 'isolated world for the published jar'| Set-Content -Encoding ascii -Path ($profile+'/proof-only.txt')
 @('version:3465','resourcePacks:["crownatlas:wayfarer"]','incompatibleResourcePacks:[]','renderDistance:12','simulationDistance:6','lang:en_us','skipMultiplayerWarning:true','tutorialStep:none','onboardAccessibility:false')|Set-Content -Encoding ascii -Path ($profile+'/options.txt')
-$jar=Join-Path $project 'build/libs/crownatlas-0.7.0-alpha.13.jar'
+$jar=Join-Path $project 'build/libs/crownatlas-0.7.0-alpha.14.jar'
 if($Reel -eq 5){
   $jar=Join-Path $project 'release/crownatlas-0.5.0.jar'
   @('version:3465','resourcePacks:[]','incompatibleResourcePacks:[]','renderDistance:12','simulationDistance:6','lang:en_us','skipMultiplayerWarning:true','tutorialStep:none','onboardAccessibility:false')|Set-Content -Encoding ascii -Path ($profile+'/options.txt')
