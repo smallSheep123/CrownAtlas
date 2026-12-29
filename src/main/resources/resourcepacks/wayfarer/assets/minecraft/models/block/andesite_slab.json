@@ -1,0 +1,19 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "stone": "minecraft:block/andesite",
+    "particle": "#stone"
+  },
+  "elements": [{
+    "from": [0, 0, 0],
+    "to": [16, 8, 16],
+    "faces": {
+      "up":    {"texture": "#stone", "uv": [0.25, 0.25, 15.75, 15.75]},
+      "down":  {"texture": "#stone", "cullface": "down"},
+      "north": {"texture": "#stone", "cullface": "north"},
+      "south": {"texture": "#stone", "cullface": "south"},
+      "west":  {"texture": "#stone", "cullface": "west"},
+      "east":  {"texture": "#stone", "cullface": "east"}
+    }
+  }]
+}

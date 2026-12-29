@@ -26,6 +26,19 @@ tasks.named(splitGeometry ? 'processSurveyGeometryResources' : 'processResources
     inputs.file(pavingTable)
     inputs.file(cliffTable)
     exclude 'assets/crownatlas/models/block/street/*.json'
+    // Forge OBJ UVs reach the exact border of the packed block sprite.
+    // Reserve half a texel at 32 px. Keep the centre fixed, all positions
+    // unchanged, and the separate steep bank meshes (159..172) untouched.
+    filesMatching('assets/crownatlas/models/block/street/*.obj') { details ->
+        if (details.name.dropRight(4).toInteger() <= 158) {
+            filter { String line ->
+                if (!line.startsWith('vt ')) return line
+                def uv = line.split(' ')
+                return 'vt ' + (0.015625d + 0.96875d * Double.parseDouble(uv[1])) +
+                        ' ' + (0.015625d + 0.96875d * Double.parseDouble(uv[2]))
+            }
+        }
+    }
     doLast {
         def data = new groovy.json.JsonSlurper().parse(pavingTable, "UTF-8")
         def models = new File(destinationDir, 'assets/crownatlas/models/block/street')

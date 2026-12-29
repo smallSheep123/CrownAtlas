@@ -18,6 +18,7 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
     private final RedWorkGear guild;
     private final SouthWalkGear south;
     private final ChandlerGear chandler;
+    private final SaltWorkGear salt;
     private final ModelPart parcel,lids,voice,locks,cap,hood,helmet,scarf,roll,pack,
             apron,belt,cord,rightShoulder,leftShoulder,bonnet,mantle,
             rightCuff,leftCuff,rightBoot,leftBoot;
@@ -28,6 +29,7 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         guild=new RedWorkGear(root);
         south=new SouthWalkGear(root);
         chandler=new ChandlerGear(root);
+        salt=new SaltWorkGear(root);
         parcel=body.getChild("parcel");
         lids=head.getChild("lids");voice=head.getChild("voice");
         locks=head.getChild("locks");cap=head.getChild("cap");hood=head.getChild("hood");
@@ -110,6 +112,7 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         RedWorkGear.define(root);
         SouthWalkGear.define(root);
         ChandlerGear.define(root);
+        SaltWorkGear.define(root);
         return LayerDefinition.create(mesh,128,128);
     }
     private void dress(Wayfarer.Role job,int n,boolean bare,boolean shirt,boolean boots){
@@ -152,6 +155,7 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         guild.move(this,npc,age);
         south.move(this,npc,age);
         chandler.move(this,npc,age);
+        salt.move(this,npc,age);
         if(RoadLanternLayer.carried(npc))RoadLanternLayer.pose(this,npc,stride,speed,age);
     }
     private void practice(Wayfarer.Activity action,float breath){
@@ -228,7 +232,8 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         var city=MarketLife.job(npc.identity());
         var passer=FootTraffic.job(npc.identity());
         boolean guest=ShipGuest.is(npc.identity());
-        if(city!=null||passer!=null||guest){
+        var coast=SaltStreet.job(npc.identity());
+        if(city!=null||passer!=null||guest||coast!=null){
             tailor.select(job,npc.variant(),false,false);
             cap.visible=bonnet.visible=mantle.visible=hood.visible=helmet.visible=scarf.visible=false;
             locks.visible=pack.visible=roll.visible=cord.visible=apron.visible=false;
@@ -239,6 +244,7 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         guild.select(npc,city,rainCap);
         south.select(npc,passer,rainCap);
         chandler.select(npc,guest,rainCap);
+        salt.select(npc,coast,rainCap);
         if(rainCap){
             cap.visible=hood.visible=scarf.visible=bonnet.visible=false;
             mantle.visible=roll.visible=false;
@@ -262,7 +268,7 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
             return;
         }
         if(npc.isDeadOrDying()||npc.isSwimming())return;
-        if(passer!=null&&(action==Wayfarer.Activity.WORK||action==Wayfarer.Activity.WALK))return;
+        if((passer!=null||coast!=null)&&(action==Wayfarer.Activity.WORK||action==Wayfarer.Activity.WALK))return;
         if(casting){
             CutterPose.apply(this,action,npc.actingFor(age),breath);
             return;

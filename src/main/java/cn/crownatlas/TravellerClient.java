@@ -81,7 +81,7 @@ public final class TravellerClient {
                     ?"carrying":actor.role()==Wayfarer.Role.PORTER?"porter":"offer",offer.kind());
             var city=MarketLife.job(actor.identity());
             if(city!=null)saying=MarketLife.opening(city,actor);
-            if(actor.harbour()!=0||FootTraffic.job(actor.identity())!=null||ShipGuest.is(actor.identity())){
+            if(actor.harbour()!=0||FootTraffic.job(actor.identity())!=null||ShipGuest.is(actor.identity())||SaltStreet.job(actor.identity())!=null){
                 if(actor.level().isRaining())saying="rain";
                 else if(actor.level().isNight())saying="night";
             }
@@ -121,6 +121,8 @@ public final class TravellerClient {
             if(city!=null)local=city.stem+".question";
             var errand=FootTraffic.job(actor.identity());
             if(errand!=null)local=errand.stem+".question";
+            var coast=SaltStreet.job(actor.identity());
+            if(coast!=null)local=coast.stem()+".question";
             String ask=local!=null?local:actor.harbour()!=0?actor.portJob()+".question":switch(actor.role()){
                 case NETTER -> "askPort";
                 case PORTER -> "askReed";

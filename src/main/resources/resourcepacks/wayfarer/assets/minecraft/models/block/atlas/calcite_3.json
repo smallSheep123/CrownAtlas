@@ -1,1 +1,1 @@
-{"parent":"minecraft:block/cube_all","textures":{"all":"minecraft:block/atlas/calcite_3"}}
+{"parent":"minecraft:block/atlas/calcite_wall","textures":{"all":"minecraft:block/atlas/calcite_3"}}

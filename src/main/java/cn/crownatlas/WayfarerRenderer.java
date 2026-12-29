@@ -18,6 +18,10 @@ import net.minecraftforge.fml.common.Mod;
 @Mod.EventBusSubscriber(modid="crownatlas",bus=Mod.EventBusSubscriber.Bus.MOD,value=Dist.CLIENT)
 public final class WayfarerRenderer extends HumanoidMobRenderer<Wayfarer,WayfarerModel> {
     private static final ModelLayerLocation LAYER=new ModelLayerLocation(ResourceLocation.fromNamespaceAndPath("crownatlas","wayfarer"),"main");
+    private static final ResourceLocation SALTER=ResourceLocation.fromNamespaceAndPath(
+            "crownatlas","textures/entity/wayfarer/salter.png");
+    private static final ResourceLocation FACTOR=ResourceLocation.fromNamespaceAndPath(
+            "crownatlas","textures/entity/wayfarer/factor.png");
     private static final ResourceLocation CHANDLER=ResourceLocation.fromNamespaceAndPath(
             "crownatlas","textures/entity/wayfarer/chandler.png");
     private static final ResourceLocation[] SOUTH=new ResourceLocation[FootTraffic.Purpose.values().length];
@@ -61,6 +65,8 @@ public final class WayfarerRenderer extends HumanoidMobRenderer<Wayfarer,Wayfare
     }
     @Override public ResourceLocation getTextureLocation(Wayfarer npc){
         if(ShipGuest.is(npc.identity()))return CHANDLER;
+        if(SaltStreet.SALTER.equals(npc.identity()))return SALTER;
+        if(SaltStreet.FACTOR.equals(npc.identity()))return FACTOR;
         var guild=MarketLife.job(npc.identity());
         if(guild!=null)return RIDGE[guild.ordinal()];
         var passer=FootTraffic.job(npc.identity());
@@ -69,6 +75,14 @@ public final class WayfarerRenderer extends HumanoidMobRenderer<Wayfarer,Wayfare
         return row[row.length==2?npc.identity().hashCode()&1:npc.variant()];
     }
     @Override protected void scale(Wayfarer npc,PoseStack pose,float partialTick){
+        if(SaltStreet.SALTER.equals(npc.identity())){
+            pose.scale(1.039f,.939f,.984f);
+            return;
+        }
+        if(SaltStreet.FACTOR.equals(npc.identity())){
+            pose.scale(.875f,.965f,.921f);
+            return;
+        }
         if(ShipGuest.is(npc.identity())){
             pose.scale(.909f,.924f,.92f);
             return;

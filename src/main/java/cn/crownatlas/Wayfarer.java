@@ -113,7 +113,9 @@ public final class Wayfarer extends PathfinderMob {
         if(level().isClientSide)return;
         var city=MarketLife.job(identity());
         var errand=FootTraffic.job(identity());
-        var item=ShipGuest.is(identity())?Items.AIR:errand!=null?errand.prop(value):city!=null?city.prop(value):switch(role()){
+        var coast=SaltStreet.job(identity());
+        var item=coast!=null?(coast==SaltStreet.CRANE&&(value==Activity.WALK||value==Activity.WORK)?Items.PAPER:Items.AIR):
+                ShipGuest.is(identity())?Items.AIR:errand!=null?errand.prop(value):city!=null?city.prop(value):switch(role()){
             case NETTER -> value==Activity.WORK?Items.SHEARS:value==Activity.WALK?Items.STRING:Items.AIR;
             case PORTER -> harbour()==0&&!identity().equals(GreenWay.GREEN)
                     &&(value==Activity.WORK||value==Activity.WALK)?Items.CHEST:Items.AIR;
@@ -143,6 +145,8 @@ public final class Wayfarer extends PathfinderMob {
     String portJob(){return role()==Role.NETTER?"netshop":"quayload";}
     Component line(String field){
         String local=identity();
+        var coast=SaltStreet.job(local);
+        if(coast!=null)return Component.translatable("journey.crownatlas."+coast.stem()+"."+field);
         if(ShipGuest.is(local)){
             boolean reverse=ShipGuest.HOME.equals(local)&&!field.equals("name")&&!field.equals("title");
             return Component.translatable("journey.crownatlas.guest."+(reverse?"home.":"")+field);

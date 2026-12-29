@@ -165,7 +165,7 @@ final class StreetLifeGround {
         // Long errands share the highway's pedestrian yield. Keep the
         // final approach local so a sidestep never overshoots a shop door.
         double x=stop.x()+.5,z=stop.z()+.5;
-        boolean through=FootTraffic.job(mob.identity())!=null&&
+        boolean through=(FootTraffic.job(mob.identity())!=null||SaltStreet.job(mob.identity())!=null)&&
                 (around!=null||mob.distanceToSqr(x,mob.getY(),z)>12);
         return advance(level,mob,x,z,urgent,through);
     }
@@ -191,7 +191,7 @@ final class StreetLifeGround {
                 // A broad turn can touch a courtyard wall even with a clear
                 // lane beside the visitor. Retry on the narrower line only
                 // for city errands, with the same body and floor checks.
-                boolean street=FootTraffic.job(mob.identity())!=null;
+                boolean street=FootTraffic.job(mob.identity())!=null||SaltStreet.job(mob.identity())!=null;
                 if(!sidestep(level,here,heading,1.35,street)&&
                         !(street&&sidestep(level,here,heading,1.02,true))){
                     if(road)yieldTicks=5;
