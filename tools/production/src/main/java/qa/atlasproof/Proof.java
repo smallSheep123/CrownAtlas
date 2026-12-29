@@ -189,7 +189,7 @@ public class Proof {
                 if(reel==5){stage=4;return;}
                 var installed=net.minecraftforge.fml.ModList.get().getModContainerById("crownatlas")
                         .orElseThrow().getModInfo().getVersion().toString();
-                verify("0.6.4".equals(installed),"wrong map version "+installed);
+                verify("0.6.5".equals(installed),"wrong map version "+installed);
                 verify(mc.options.renderDistance().get()==12&&mc.options.simulationDistance().get()==6,
                         "expected render distance 12 and simulation distance 6");
                 System.out.println("ATLAS_PROOF map="+installed+" seed=143748 render=12 simulation=6");

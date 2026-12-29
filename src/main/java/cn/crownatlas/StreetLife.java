@@ -1,0 +1,262 @@
+package cn.crownatlas;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Mth;
+import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.phys.Vec3;
+import java.lang.ref.WeakReference;
+import java.util.UUID;
+
+import static cn.crownatlas.StreetLifeRoutes.*;
+import static cn.crownatlas.Wayfarer.Activity.*;
+
+/** The district keeps one small record per resident. A disposable mob
+ * represents that record only while the street is in simulation range. */
+final class StreetLife extends SavedData {
+    private static final String KEY="crownatlas_street_life_v1";
+    private static final int VERSION=1;
+    private enum Shift { DAY, RAIN, NIGHT, DANGER }
+    private final Resident[] people={new Resident(NETS),new Resident(QUAY),new Resident(RIDGE)};
+    private boolean supported=true;
+
+    static void tick(ServerLevel level){
+        if(level.players().isEmpty()||!(level.getChunkSource().getGenerator() instanceof MapGenerator))return;
+        var data=level.getDataStorage().computeIfAbsent(StreetLife::load,StreetLife::new,KEY);
+        if(!data.supported)return;
+        for(var resident:data.people)if(resident.tick(level))data.setDirty();
+    }
+
+    private static StreetLife load(CompoundTag tag){
+        StreetLife data=new StreetLife();
+        data.supported=tag.getInt("version")==VERSION;
+        if(data.supported)for(var resident:data.people)
+            if(tag.contains(resident.route.id(),Tag.TAG_COMPOUND))resident.read(tag.getCompound(resident.route.id()));
+        return data;
+    }
+
+    @Override public CompoundTag save(CompoundTag tag){
+        tag.putInt("version",VERSION);
+        for(var r:people)tag.put(r.route.id(),r.write());
+        return tag;
+    }
+
+    private static final class Resident {
+        final Route route;
+        final StreetLifeGround gait=new StreetLifeGround();
+        UUID uuid;
+        WeakReference<Wayfarer> body;
+        int node,leg,goal,wait;
+        long absentUntil,fleeUntil,lastPresent;
+        Vec3 saved;
+        Shift shift=Shift.DAY;
+        boolean yielding;
+
+        Resident(Route route){
+            this.route=route;
+            goal=route.outward();
+        }
+
+        CompoundTag write(){
+            var tag=new CompoundTag();
+            tag.putInt("node",node);
+            tag.putInt("leg",leg);
+            tag.putInt("goal",goal);
+            tag.putInt("pause",wait);
+            tag.putString("shift",shift.name());
+            tag.putBoolean("obstructed",yielding);
+            tag.putLong("absentUntil",absentUntil);
+            tag.putLong("fleeUntil",fleeUntil);
+            tag.putLong("lastPresent",lastPresent);
+            if(saved!=null){
+                tag.putDouble("x",saved.x);tag.putDouble("y",saved.y);tag.putDouble("z",saved.z);
+            }
+            return tag;
+        }
+
+        void read(CompoundTag t){
+            int n=t.getInt("node"),l=t.getInt("leg"),g=t.getInt("goal");
+            int size=route.stops().length;
+            if(n<0||l<0||g<0||n>=size||l>=size||g>=size||route.next(n,l)!=l)return;
+            try{shift=Shift.valueOf(t.getString("shift"));}
+            catch(IllegalArgumentException invalid){return;}
+            node=n;leg=l;goal=g;
+            wait=Mth.clamp(t.getInt("pause"),0,600);
+            absentUntil=t.getLong("absentUntil");fleeUntil=t.getLong("fleeUntil");
+            lastPresent=t.getLong("lastPresent");
+            yielding=t.getBoolean("obstructed");
+            if(t.contains("x",Tag.TAG_DOUBLE)){
+                var a=new Vec3(t.getDouble("x"),t.getDouble("y"),t.getDouble("z"));
+                Stop s=route.stops()[node];
+                if(a.distanceToSqr(s.x()+.5,s.y(),s.z()+.5)<24*24)saved=a;
+            }
+        }
+
+        Shift shift(ServerLevel level){
+            if(level.getGameTime()<fleeUntil)return Shift.DANGER;
+            long clock=Math.floorMod(level.getDayTime(),24000);
+            if(clock>=12500&&clock<23000)return Shift.NIGHT;
+            return level.isRaining()?Shift.RAIN:Shift.DAY;
+        }
+
+        private static boolean near(ServerLevel level,Vec3 at,int radius){
+            for(var viewer:level.players())if(viewer.distanceToSqr(at)<radius*radius)return true;
+            return false;
+        }
+
+        boolean tick(ServerLevel level){
+            if(uuid==null)uuid=Wayfarer.stableId(level,route.id());
+            long now=level.getGameTime();
+            var entity=level.getEntity(uuid);
+            if(entity==null){
+                // A section can become hidden between two ticks. A noSave
+                // body may then exist outside the level's visible UUID index.
+                // Release it without fetching a chunk or retaining the level.
+                var retired=body==null?null:body.get();
+                body=null;
+                if(retired!=null&&!retired.isRemoved())retired.discard();
+                return now>=absentUntil&&now%20==0&&restore(level);
+            }
+            if(!(entity instanceof Wayfarer mob)||!route.id().equals(mob.identity()))return false;
+            if(!mob.isAlive()){
+                if(absentUntil>now)return false;
+                // Death must not be mistaken for a routine unload. Leave at
+                // least a day before a recovery, and only return out of sight.
+                absentUntil=now+24000;
+                saved=null;node=leg=wait=0;goal=route.outward();shift=Shift.DAY;
+                gait.stop(mob);
+                return true;
+            }
+            if(!mob.busy()&&!near(level,mob.position(),100)){
+                gait.stop(mob);
+                mob.discard();
+                body=null;
+                return true;
+            }
+            if(!level.isPositionEntityTicking(mob.blockPosition()))return false;
+            lastPresent=now;
+            if(mob.onGround()&&!mob.isInWaterOrBubble())saved=mob.position();
+            if(mob.hurtTime>0||mob.isOnFire())fleeUntil=now+140;
+            if(mob.busy()&&now>=fleeUntil){
+                gait.stop(mob);
+                mob.setActivity(TALK);
+                return false;
+            }
+            var current=shift(level);
+            if(shift!=current){
+                shift=current;
+                goal=switch(current){
+                    case NIGHT -> route.night();
+                    case RAIN -> 0;
+                    case DANGER -> node==0?route.outward():0;
+                    case DAY -> route.dayGoal(node);
+                };
+                if(route.next(node,goal)!=leg)leg=node;
+                wait=0;yielding=false;
+                gait.stop(mob);
+            }
+            Stop target=route.stops()[leg];
+            boolean reached=close(mob,target);
+            if(reached){
+                if(node!=leg){
+                    node=leg;
+                    if(node==goal)wait=route.pause(node);
+                }
+                if(yielding&&wait>0){
+                    mob.setActivity(IDLE);wait--;
+                    return true;
+                }
+                yielding=false;
+                if(node==goal){
+                    if(shift!=Shift.DAY||wait>0){
+                        rest(level,mob,target);
+                        if(wait>0)wait--;
+                        return wait>0||now%20==0;
+                    }
+                    goal=route.dayGoal(node);
+                }
+                leg=route.next(node,goal);
+                target=route.stops()[leg];
+            }
+            if(!gait.advance(level,mob,target,shift==Shift.DANGER)){
+                // A blocked doorstep is not permission to warp. Return to the
+                // previous stop and retry after a short pause.
+                gait.stop(mob);
+                leg=node;wait=65;yielding=true;
+            }
+            return true;
+        }
+
+        private static boolean close(Wayfarer mob,Stop to){
+            double dx=mob.getX()-to.x()-.5,dz=mob.getZ()-to.z()-.5;
+            return dx*dx+dz*dz<.13&&Math.abs(mob.getY()-to.y())<1.1;
+        }
+
+        private void rest(ServerLevel level,Wayfarer mob,Stop stop){
+            gait.stop(mob);
+            mob.setActivity(switch(shift){
+                case RAIN -> SHELTER;
+                case NIGHT -> REST;
+                case DANGER -> IDLE;
+                case DAY -> route.atWork(node);
+            });
+            // The loom faces west, but the lane opens north. At the hill
+            // refuge the trail is north too. The stall opens to the east.
+            float facing=shift==Shift.RAIN&&route!=QUAY?172:stop.facing();
+            float look=Mth.approachDegrees(mob.getYRot(),facing,12);
+            mob.setYRot(look);mob.setYBodyRot(look);
+            // A short glance at someone passing by, without turning the
+            // whole body, tracking through walls or interrupting work.
+            if(shift==Shift.RAIN&&Math.floorMod(mob.tickCount+route.id().hashCode(),95)<28){
+                for(var player:level.players())if(!player.isSpectator()&&player.distanceToSqr(mob)<49
+                        &&mob.hasLineOfSight(player)){
+                    mob.getLookControl().setLookAt(player,12,10);
+                    return;
+                }
+            }
+            mob.setYHeadRot(Mth.approachDegrees(mob.getYHeadRot(),look,8));
+        }
+
+        private boolean restore(ServerLevel level){
+            // A brief chunk unload preserves the exact pause and route leg.
+            // After a long absence a changed shift may have brought them
+            // indoors. Do not simulate that journey in unloaded chunks.
+            var now=shift(level);
+            boolean resume=saved!=null&&(level.getGameTime()-lastPresent<1200||now==shift);
+            int origin=resume?node:now==Shift.NIGHT?route.night():0;
+            if(place(level,origin,resume?saved:null))return true;
+            // A newcomer approaching the stall can already see the counter.
+            // On the very first day the worker may also be at the far end,
+            // but only if it too is inside ticking range and out of sight.
+            Stop home=route.stops()[0];
+            return saved==null&&now==Shift.DAY&&level.isPositionEntityTicking(new BlockPos(home.x(),home.y(),home.z()))
+                    &&place(level,route.outward(),null);
+        }
+
+        private boolean place(ServerLevel level,int origin,Vec3 resume){
+            Stop base=route.stops()[origin];
+            Vec3 desired=resume==null?new Vec3(base.x()+.5,base.y(),base.z()+.5):resume;
+            if(!near(level,desired,80)||!level.isPositionEntityTicking(BlockPos.containing(desired)))return false;
+            Vec3 at=StreetLifeGround.footing(level,desired.x,desired.y,desired.z);
+            if(at==null||StreetLifeGround.visible(level,at))return false;
+            var mob=Wayfarer.create(level,route.role(),route.id());
+            mob.setPersistenceRequired();
+            mob.moveTo(at.x,at.y,at.z,base.facing(),0);
+            if(!level.noCollision(mob)||!level.addFreshEntity(mob))return false;
+            body=new WeakReference<>(mob);
+            gait.stop(mob);
+            if(resume==null){
+                node=leg=origin;
+                shift=shift(level);
+                goal=shift==Shift.DAY&&origin==0?route.outward():origin;
+                wait=origin==0?0:route.pause(origin);
+                yielding=false;
+            }
+            saved=at;
+            lastPresent=level.getGameTime();
+            return true;
+        }
+    }
+}

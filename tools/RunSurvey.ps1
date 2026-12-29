@@ -42,7 +42,7 @@ try {
     }
     $weave=if ($Plain) {'false'} else {'true'}
     $packs=if ($Plain) {'[]'} else {'["crownatlas:wayfarer"]'}
-    @('version:3465',"resourcePacks:$packs",'incompatibleResourcePacks:[]') |
+    @('version:3465','lang:zh_cn',"resourcePacks:$packs",'incompatibleResourcePacks:[]') |
         Set-Content -Encoding ascii -LiteralPath "$dest/options.txt"
     # Let the child exit before evaluating stderr. Warnings go in the report.
     $ErrorActionPreference='Continue'

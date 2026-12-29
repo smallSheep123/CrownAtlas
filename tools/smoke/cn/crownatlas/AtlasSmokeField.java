@@ -156,6 +156,7 @@ final class AtlasSmokeField {
         p.setDeltaMovement(Vec3.ZERO);
         p.teleportTo(level,v.x(),y,v.z(),v.yaw(),v.pitch());
         p.resetFallDistance();
+        AtlasSmokeLife.visit(p,v);
         var pos=new Vec3(v.x(),y,v.z());
         log("MARK name="+v.name()+" feet="+pos+" block="+surface.block+" floor="+surface.y+" wet="+surface.wet+
                 " sky="+v.time()+" heading="+v.yaw()+" pitch="+v.pitch()+" flying="+flying+
