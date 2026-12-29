@@ -103,7 +103,8 @@ public final class Wayfarer extends PathfinderMob {
         if(level().isClientSide)return;
         var item=switch(role()){
             case NETTER -> value==Activity.WORK?Items.SHEARS:value==Activity.WALK?Items.STRING:Items.AIR;
-            case PORTER -> harbour()==0&&(value==Activity.WORK||value==Activity.WALK)?Items.CHEST:Items.AIR;
+            case PORTER -> harbour()==0&&!identity().equals(GreenWay.GREEN)
+                    &&(value==Activity.WORK||value==Activity.WALK)?Items.CHEST:Items.AIR;
             case TRAVELLER -> value==Activity.WALK?Items.STICK:Items.AIR;
             case FOREMAN -> value==Activity.WORK||value==Activity.WALK?Items.WRITABLE_BOOK:Items.AIR;
             case COURIER -> value==Activity.WORK?Items.PAPER:value==Activity.WALK?Items.LEATHER:Items.AIR;
@@ -125,6 +126,9 @@ public final class Wayfarer extends PathfinderMob {
     }
     String portJob(){return role()==Role.NETTER?"netshop":"quayload";}
     Component line(String field){
+        String local=identity();
+        if(GreenWay.ask(local)!=null&&(!field.equals("title")||!local.startsWith("greenroad/")))
+            return Component.translatable("journey.crownatlas."+local.replace('/','.')+"."+field);
         int port=harbour();
         if(port!=0&&!field.equals("title"))
             return Component.translatable("journey.crownatlas."+portJob()+"."+port+"."+field);
@@ -137,6 +141,14 @@ public final class Wayfarer extends PathfinderMob {
     }
     int variant(){
         String id=identity();
+        switch(id){
+            case "greenroad/0","greenroad/2" -> {return 4;}
+            case "greenroad/1" -> {return 2;}
+            case GreenWay.GREEN -> {return 7;}
+            case GreenWay.REED -> {return 5;}
+        }
+        // The old two traveller skins were selected directly by hash parity.
+        if(role()==Role.TRAVELLER)return id.hashCode()&1;
         if(role()==Role.NETTER||role()==Role.PORTER){
             int port=harbour();
             return port==0?id.hashCode()&1:port-2;

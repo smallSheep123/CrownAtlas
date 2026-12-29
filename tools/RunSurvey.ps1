@@ -24,6 +24,9 @@ try {
     if ($Film -and $Route -notin 'trek','wholetrek','lakepass') {throw 'Capture is restricted to the three travel tests'}
     $recording=if ($Film) {'true'} else {'false'}
     if ($Then -and ($Route -in 'trek','wholetrek','lakepass' -or $Then -in 'trek','wholetrek','lakepass')) {throw 'The spawn-to-water walk needs its own world'}
+    if ($Then -and ($Then -in 'greenway','greenrain','roadbudget','roadreturn' -or $Route -in 'greenway','greenrain','roadbudget','roadreturn')) {
+        throw "Road timetables are sampled from a fresh world. Run this route by itself."
+    }
     if ($Then) {
         # Reuse one game and one world when pack, distance and seed match.
         # Some lists share a control view. Only identical poses may repeat.

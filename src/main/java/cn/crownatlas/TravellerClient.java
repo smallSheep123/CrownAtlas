@@ -86,7 +86,8 @@ public final class TravellerClient {
             h=Math.min(154+extra,height-16);
             x=(width-w)/2;
             y=height-h-Math.max(8,(height-h)/7);
-            String ask=actor.harbour()!=0?actor.portJob()+".question":switch(actor.role()){
+            String local=GreenWay.ask(actor.identity());
+            String ask=local!=null?local:actor.harbour()!=0?actor.portJob()+".question":switch(actor.role()){
                 case NETTER -> "askPort";
                 case PORTER -> "askReed";
                 case TRAVELLER -> "askRidge";

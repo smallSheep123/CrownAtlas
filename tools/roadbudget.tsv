@@ -1,0 +1,14 @@
+# Independent new main-preset world. -Distance 5. Never append to another route.
+# Only W spans count toward walking distance. Cameras start turned away from arrivals.
+sky_budget_meet       2119.5 ground 46.5   0 6 morning F1  0 12
+sky_budget_quay       2290.5 ground 38.5  90 4 morning F1 70 12
+sky_budget_ridge      1599.5 ground 42.5 -90 4 noon    F1  0 12
+rain_budget_cover      820.5 ground 34.5  90 5 noon    F1  0 12
+rain_budget_night      820.5 ground 34.5  90 5 15500   F1  0 12
+sky_budget_green        -0.5 ground 15.5   0 4 morning F1  0 12
+sky_budget_cart        104.5 ground  0.5 -90 5 morning F1 97 12
+sky_budget_reed        800.5 ground 50.5   0 4 noon    F1  0 12
+sky_budget_road        832.5 ground 38.5 -90 4 noon    F1 87 12
+sky_budget_pass       1599.5 ground 42.5 -90 4 noon    F1  0 12
+sky_budget_east       2255.5 ground 44.5   0 5 noon    F1  0 12
+sky_budget_dock       2335.5 ground 42.5 -90 4 noon    F1  0 12

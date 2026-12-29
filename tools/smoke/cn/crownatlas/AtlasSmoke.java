@@ -250,6 +250,7 @@ public final class AtlasSmoke {
         }
     }
     private void settle(){
+        if(AtlasSmokeRoadReturn.waiting(mc,mark,save,scratch,seed))return;
         if(AtlasSmokeRelay.matches(mark.view())){
             if(AtlasSmokeRelay.drive(mc,mark,save,scratch,seed)){
                 release();
@@ -332,7 +333,8 @@ public final class AtlasSmoke {
                 " idle="+drained+" "+mc.levelRenderer.getChunkStatistics());
         if(!place||!flight||!sky||!full||sections<1||!AtlasSmokeWeather.ready(mc,mark.view())||
                 !AtlasSmokeLife.ready(mark.view())||!AtlasSmokePorts.ready(mark.view())||!AtlasSmokePortWorkday.ready(mark.view())||
-                !AtlasSmokeRoadFolk.ready(mc,mark.view())){
+                !AtlasSmokeRoadBudget.ready(mc,mark.view())||
+                !AtlasSmokeGreen.ready(mc,mark.view())||!AtlasSmokeRoadFolk.ready(mc,mark.view())){
             ready=steady=drained=0;ssFrames=frames;return;
         }
         if(mark.view().boat()&&boat==null){

@@ -22,22 +22,27 @@ final class StreetLife extends SavedData {
     private static Resident[] roster(){
         var ports=PortLifeRoutes.workers();
         var workday=PortWorkday.workers();
-        var people=new Resident[3+ports.length+workday.length];
+        var village=GreenWay.locals();
+        var people=new Resident[3+ports.length+workday.length+village.length];
         people[0]=new Resident(NETS);
         people[1]=new Resident(QUAY);
         people[2]=new Resident(RIDGE);
         for(int i=0;i<ports.length;i++)people[i+3]=new Resident(ports[i]);
         for(int i=0;i<workday.length;i++)people[i+3+ports.length]=new Resident(workday[i]);
+        for(int i=0;i<village.length;i++)people[i+3+ports.length+workday.length]=new Resident(village[i]);
         return people;
     }
     private final Resident[] people=roster();
     private boolean supported=true;
 
     static void tick(ServerLevel level){
-        if(level.players().isEmpty()||!(level.getChunkSource().getGenerator() instanceof MapGenerator))return;
+        boolean empty=level.players().isEmpty();
         var data=level.getDataStorage().computeIfAbsent(StreetLife::load,StreetLife::new,KEY);
         if(!data.supported)return;
-        for(var resident:data.people)if(resident.tick(level))data.setDirty();
+        for(var resident:data.people){
+            if(empty&&resident.body==null)continue;
+            if(resident.tick(level))data.setDirty();
+        }
     }
 
     private static StreetLife load(CompoundTag tag){
@@ -128,7 +133,7 @@ final class StreetLife extends SavedData {
                 var retired=body==null?null:body.get();
                 body=null;
                 if(retired!=null&&!retired.isRemoved())retired.discard();
-                return now>=absentUntil&&now%20==0&&restore(level);
+                return !level.players().isEmpty()&&now>=absentUntil&&now%20==0&&restore(level);
             }
             if(!(entity instanceof Wayfarer mob)||!route.id().equals(mob.identity()))return false;
             if(!mob.isAlive()){
@@ -140,7 +145,7 @@ final class StreetLife extends SavedData {
                 gait.stop(mob);
                 return true;
             }
-            if(!mob.busy()&&!near(level,mob.position(),100)){
+            if(level.players().isEmpty()||!mob.busy()&&!near(level,mob.position(),100)){
                 gait.stop(mob);
                 mob.discard();
                 body=null;

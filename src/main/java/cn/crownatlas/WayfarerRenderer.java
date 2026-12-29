@@ -20,7 +20,14 @@ public final class WayfarerRenderer extends HumanoidMobRenderer<Wayfarer,Wayfare
     private static final ResourceLocation[][] SKINS=new ResourceLocation[Wayfarer.Role.values().length][];
     static {
         for(var r:Wayfarer.Role.values()){
-            int count=switch(r){case FOREMAN -> 5;case HERB,COURIER -> 4;case PORTER,NETTER -> 7;default -> 2;};
+            int count=switch(r){
+                case FOREMAN,COURIER -> 5;
+                case HERB -> 6;
+                case NETTER -> 7;
+                case PORTER -> 8;
+                case TRAVELLER -> 3;
+                default -> 2;
+            };
             var row=SKINS[r.ordinal()]=new ResourceLocation[count];
             String name=r.name().toLowerCase(Locale.ROOT);
             for(int i=0;i<count;i++)

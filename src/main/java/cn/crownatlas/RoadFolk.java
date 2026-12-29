@@ -13,12 +13,12 @@ import net.minecraft.world.phys.Vec3;
 import static cn.crownatlas.Wayfarer.Activity.*;
 import static java.lang.Math.*;
 
-/** Through travellers between Reed Bay and White Sail. Outside simulation
+/** Through travellers from the village to Reed Bay and White Sail. Outside simulation
  * distance a person is a clock and a distance along a real road. No chunk
  * tickets or entities are retained merely to simulate distant footsteps. */
 final class RoadFolk extends SavedData {
     private static final String KEY="crownatlas_road_folk_v1";
-    private final Walker[] people=new Walker[PilgrimWay.COUNT];
+    private final Walker[] people=new Walker[PilgrimWay.COUNT+GreenWay.COUNT];
     private CompoundTag unsupported;
     private int live,peak,created,retired,maxProbes,maxScans;
 
@@ -33,14 +33,14 @@ final class RoadFolk extends SavedData {
         for(int i=0;i<people.length;i++)people[i]=new Walker(i);
     }
     static void tick(ServerLevel level){
-        if(level.players().isEmpty())return;
+        boolean empty=level.players().isEmpty();
         var group=level.getDataStorage().computeIfAbsent(RoadFolk::load,RoadFolk::new,KEY);
         if(group.unsupported!=null)return;
         long time=level.getGameTime();
         int probes=0,scans=0;
         group.live=0;
         for(var person:group.people){
-            if(person.body==null&&(time+person.number*3)%20!=0)continue;
+            if(person.body==null&&(empty||(time+person.number*3)%20!=0))continue;
             var before=person.body;
             person.gait.probes=person.gait.scans=0;
             if(person.tick(level,time))group.setDirty();
@@ -83,7 +83,7 @@ final class RoadFolk extends SavedData {
         final String id;
         final Wayfarer.Role role;
         final StreetLifeGround gait=new StreetLifeGround();
-        final PilgrimWay road=PilgrimWay.reed();
+        final PilgrimWay road;
         final double rate;
         WeakReference<Wayfarer> body;
         Vec3 position;
@@ -93,6 +93,16 @@ final class RoadFolk extends SavedData {
         boolean east;
         Walker(int i){
             number=i;
+            if(i>=PilgrimWay.COUNT){
+                int west=i-PilgrimWay.COUNT;
+                role=GreenWay.role(west);
+                id=GreenWay.id(west);
+                road=GreenWay.road(west);
+                rate=GreenWay.pace(west);
+                phase=GreenWay.start(west);
+                return;
+            }
+            road=PilgrimWay.reed();
             role=(i&1)==0?Wayfarer.Role.COURIER:Wayfarer.Role.HERB;
             id=(i%2==0?"dispatch/":"herbs/")+(i/2);
             // Start on staggered parts of the road, travelling both ways.
@@ -126,7 +136,7 @@ final class RoadFolk extends SavedData {
             var npc=body==null?null:body.get();
             if(npc==null||npc.isRemoved()){
                 body=null;
-                return now>=after&&appear(level,now);
+                return !level.players().isEmpty()&&now>=after&&appear(level,now);
             }
             if(!npc.isAlive()){
                 time=now;
@@ -159,8 +169,13 @@ final class RoadFolk extends SavedData {
                 long clock=Math.floorMod(level.getDayTime(),24000);
                 boolean late=clock>=12500&&clock<23000;
                 boolean dry=level.isRaining()&&!level.canSeeSky(npc.blockPosition().above());
-                npc.setActivity(late?REST:dry?SHELTER:WORK);
-                if(!late&&!dry&&(now+number*11)%80==0)npc.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
+                boolean reading=here.next()==road.sign();
+                if(reading){
+                    float yaw=Mth.approachDegrees(npc.getYRot(),180,12);
+                    npc.setYRot(yaw);npc.setYHeadRot(yaw);npc.setYBodyRot(yaw);
+                }
+                npc.setActivity(late?REST:dry?SHELTER:reading&&role!=Wayfarer.Role.COURIER?IDLE:WORK);
+                if(npc.activity()==WORK&&(now+number*11)%80==0)npc.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
                 phase=road.cycle(phase+rate);
                 var advance=road.locate(phase);
                 next=advance.next();east=advance.east();
@@ -178,15 +193,15 @@ final class RoadFolk extends SavedData {
                 }
             }
             if(shelter<0)shelter++;
-            if(shelter==0&&level.isRaining()&&now%10==0&&!level.canSeeSky(npc.blockPosition().above())){
-                shelter=80+number*9;
+            if(shelter==0&&next!=road.sign()&&level.isRaining()&&now%10==0&&!level.canSeeSky(npc.blockPosition().above())){
+                shelter=80+(number%PilgrimWay.COUNT)*9;
                 gait.stop(npc);npc.setActivity(SHELTER);
                 return true;
             }
             if(road.reached(next,east,npc.getX(),npc.getZ())){
                 phase=road.phase(road.at(next),east);
-                if(next==0||next==road.last()){
-                    if(next==road.last()&&east)WhiteSailRelay.arrive(level,npc);
+                if(next==0||next==road.last()||next==road.sign()){
+                    if(number<PilgrimWay.COUNT&&next==road.last()&&east)WhiteSailRelay.arrive(level,npc);
                     gait.stop(npc);
                     return true;
                 }
@@ -199,8 +214,7 @@ final class RoadFolk extends SavedData {
             }
             double measured=road.project(next,east,npc.getX(),npc.getZ());
             // Never pass an end stop through a clipped segment projection.
-            double clamped=max(.001,min(road.length()-.001,measured));
-            phase=road.phase(clamped,east);
+            phase=road.moving(next,east,measured);
             return true;
         }
 
@@ -232,7 +246,7 @@ final class RoadFolk extends SavedData {
             // A player can approach while the traveller is still unloading.
             // Only count a new crossing, never the same pause after a reload.
             double untilDesk=road.cycle(road.length()-phase);
-            if(!resume&&at.east()&&at.pause()>0&&untilDesk>0&&untilDesk<=rate*elapsed)
+            if(number<PilgrimWay.COUNT&&!resume&&at.east()&&at.pause()>0&&untilDesk>0&&untilDesk<=rate*elapsed)
                 WhiteSailRelay.arrive(level,npc);
             time=now;phase=projected;east=at.east();next=at.next();
             blocked=0;after=0;position=feet;

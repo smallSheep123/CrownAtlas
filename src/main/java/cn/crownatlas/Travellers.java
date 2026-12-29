@@ -1,6 +1,9 @@
 package cn.crownatlas;
 
+import java.util.Collections;
 import java.util.Optional;
+import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.UUID;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -22,6 +25,17 @@ import net.minecraftforge.registries.RegistryObject;
 /** The authoritative server initiates conversations; the client may only
  * release its own speaker, in this dimension, with the same entity UUID. */
 final class Travellers {
+    // Only the level's server thread calls this. Retire the last nearby
+    // actors once, even in spawn chunks that remain entity-ticking.
+    // Empty worlds with no previous observers must never load a roster.
+    private static final Set<ServerLevel> attended=Collections.newSetFromMap(new WeakHashMap<>());
+    static void population(ServerLevel level){
+        if(level.players().isEmpty()){
+            if(!attended.remove(level))return;
+        }else attended.add(level);
+        StreetLife.tick(level);
+        RoadFolk.tick(level);
+    }
     private Travellers(){}
     private static final DeferredRegister<EntityType<?>> TYPES=DeferredRegister.create(ForgeRegistries.ENTITY_TYPES,"crownatlas");
     static final RegistryObject<EntityType<Wayfarer>> ACTOR=TYPES.register("wayfarer",()->
@@ -68,8 +82,7 @@ final class Travellers {
     private static void endTick(TickEvent.LevelTickEvent event){
         if(event.phase!=TickEvent.Phase.END||!(event.level instanceof ServerLevel level)||
                 !(level.getChunkSource().getGenerator() instanceof MapGenerator))return;
-        StreetLife.tick(level);
-        RoadFolk.tick(level);
+        population(level);
         VoyageBook.get(level).tick(level);
     }
 }
