@@ -70,7 +70,33 @@ public final class ConflictCheck {
         return c;
     }
 
+    private static void snapshotReachability() {
+        invalid(() -> new Conflict(KEY, STANDOFF, 2, 2, 80, 20, 0, 8, 9));
+        invalid(() -> new Conflict(KEY, PEACE, 3, 3, 80, 20, 0, 8, 9));
+        invalid(() -> new Conflict(KEY, STANDOFF, 4, 4, 80, 20, 0, 8, 9));
+        invalid(() -> new Conflict(KEY, PEACE, 5, 5, 19, 20, 0, 6, 6));
+        invalid(() -> new Conflict(KEY, STANDOFF, 6, 6, 19, 20, 0, 6, 6));
+        long max = Long.MAX_VALUE;
+        invalid(() -> new Conflict(KEY, WAR, 3, 3, 0, 20, 0, max, max));
+        invalid(() -> new Conflict(KEY, TRUCE, 4, 4, 0, 20, 20, max, max));
+        invalid(() -> new Conflict(KEY, STANDOFF, 1, 1, max, 20, 0, 8, 9));
+        var dispute = step(START, 0, DISPUTE);
+        var peace = step(dispute, 0, BOTH);
+        check(step(peace, 0, DISPUTE).version() == 3);
+        var war = step(dispute, 0, GO);
+        var shortWar = step(step(war, 0, BOTH), 20, REST_FINISHED);
+        check(load(shortWar).version() == 4 && shortWar.phase() == PEACE);
+        var longWar = step(step(war, 0, new Clash(2, 3, false)), 0, BOTH);
+        var rested = step(longWar, 20, REST_FINISHED);
+        check(load(rested).version() == 5 && rested.phase() == PEACE);
+        var again = step(rested, 20, DISPUTE);
+        check(load(again).version() == 6 && again.phase() == STANDOFF);
+        var full = step(step(Conflict.peace(KEY, 0, 20, max, max), 0, DISPUTE), 0, GO);
+        check(load(step(full, 0, new Clash(1, 0, false))).leftStock() == max - 1);
+    }
+
     public static void main(String[] args) {
+        snapshotReachability();
         check(START.propose(event(START, 1, GO), 1).isEmpty());
         var stand = step(START, 1, DISPUTE);
         var peace = step(stand, 2, BOTH);
@@ -141,6 +167,6 @@ public final class ConflictCheck {
         invalid(() -> war.propose(clash, -1));
         var live = trace(0);
         check(live.equals(trace(1)) && live.equals(trace(2)));
-        System.out.println("ConflictCheck OK 3 traces, 110 clash boundaries, truce, revocation and replay");
+        System.out.println("ConflictCheck OK 3 traces, 110 clash boundaries, reachable snapshots and replay");
     }
 }

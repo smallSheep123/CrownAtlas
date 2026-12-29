@@ -51,13 +51,26 @@ public record Conflict(Key key, Phase phase, long version, long lastEvent, long 
         Objects.requireNonNull(key);
         Objects.requireNonNull(phase);
         if (version < 0 || lastEvent < version || tick < 0 || restTicks <= 0 || leftStock < 0 || rightStock < 0
-                || version == 0 && (lastEvent != 0 || phase != Phase.PEACE)
-                || phase == Phase.PEACE && version == 1
-                || phase == Phase.WAR && (version < 2 || leftStock == 0 || rightStock == 0)
-                || (phase == Phase.TRUCE ? version < 3 || truceUntil <= tick || truceUntil == Long.MAX_VALUE
+                || (version == 0 ? lastEvent != 0 : tick == Long.MAX_VALUE)
+                || !reachable(phase, version, tick, restTicks, leftStock, rightStock)
+                || (phase == Phase.TRUCE ? truceUntil <= tick || truceUntil == Long.MAX_VALUE
                         || truceUntil - tick != restTicks : truceUntil != 0)) {
             throw new IllegalArgumentException("Invalid conflict snapshot");
         }
+    }
+
+    /** Peaceful settlements take two changes. Only a paid, continuing clash changes that parity. */
+    private static boolean reachable(Phase phase, long version, long tick, long rest, long left, long right) {
+        boolean even = (version & 1) == 0;
+        // This experiment has no resupply. Two full long counters cannot follow a paid clash.
+        boolean couldHaveSpent = left < Long.MAX_VALUE || right < Long.MAX_VALUE;
+        boolean couldHaveRested = tick >= rest && couldHaveSpent;
+        return switch (phase) {
+            case PEACE -> even || version >= 5 && couldHaveRested;
+            case STANDOFF -> !even || version >= 6 && couldHaveRested;
+            case WAR -> version >= 2 && left > 0 && right > 0 && (even || couldHaveSpent);
+            case TRUCE -> version >= 3 && (!even || couldHaveSpent);
+        };
     }
 
     public static Conflict peace(Key key, long tick, long restTicks, long left, long right) {
