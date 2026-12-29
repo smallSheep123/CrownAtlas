@@ -43,7 +43,117 @@ public final class DuelistCheck {
         return WAIT;
     }
 
+    private static void pursuit() {
+        // The same distant opponent remains visible even when its shield keeps changing.
+        for (Tactics rules : new Tactics[] { SOLDIER, OFFICER }) {
+            Duelist guard = Duelist.idle();
+            for (int now = 0; now < 200; now++) {
+                long motion = now / 3;
+                Pose pose = motion % 2 == 0 ? Pose.GUARD : Pose.OPEN;
+                Sight far = new Sight(new Cue(TARGET, pose, motion), 5.5, true, Set.of(Way.FORWARD));
+                Decision action = guard.observe(now, rules, 20, false, Optional.of(far));
+                check(action.intent() == (now < rules.reaction() ? WAIT : CLOSE));
+                guard = action.after();
+                check(guard.observe(now, rules, 20, false, Optional.of(far)).intent() == WAIT);
+                var saved = guard.memory().orElseThrow();
+                check(saved.visibleSince() == 0 && saved.since() == motion * 3);
+                var copy = new Memory(saved.cue(), saved.since(), saved.visibleSince(), saved.uncertainSince());
+                guard = new Duelist(guard.tick(), Optional.of(copy), guard.readyAt());
+            }
+            // A new close-range cue cannot borrow the time spent tracking the person.
+            var near = new Sight(new Cue(TARGET, Pose.WINDUP, 90), 2.6, true, Set.of(Way.FORWARD));
+            for (int dt = 0; dt <= rules.reaction(); dt++) {
+                var action = guard.observe(200 + dt, rules, 20, false, Optional.of(near));
+                check(action.intent() == (dt == rules.reaction() ? GUARD : WAIT));
+                guard = action.after();
+            }
+        }
+        var approach = view(Pose.WINDUP, 4, Way.FORWARD);
+        Duelist tracking = Duelist.idle();
+        for (int i = 0; i < 6; i++) tracking = step(tracking, i, approach).after();
+        var changed = view(Pose.GUARD, Math.nextUp(2.6), Way.FORWARD);
+        check(step(tracking, 6, changed).intent() == CLOSE);
+        check(step(tracking, 6, view(Pose.OPEN, 2.6, Way.FORWARD)).intent() == WAIT);
+        check(step(tracking, 6, view(Pose.GUARD, 4)).intent() == WAIT);
+        check(step(tracking, 7, changed).intent() == WAIT);
+        check(step(tracking, 6, new Sight(new Cue(new UUID(2, 8), Pose.OPEN, 2),
+                5.5, true, Set.of(Way.FORWARD))).intent() == WAIT);
+        check(step(step(tracking, 6, null).after(), 7, changed).intent() == WAIT);
+        check(step(step(tracking, 6, view(Pose.OPEN, 13)).after(), 7, changed).intent() == WAIT);
+        check(tracking.observe(6, SOLDIER, 20, true, Optional.of(changed)).intent() == WAIT);
+        check(tracking.observe(6, SOLDIER, 19, false, Optional.of(changed)).intent() == WAIT);
+        var committed = new Duelist(5, tracking.memory(), 8);
+        check(step(committed, 6, changed).intent() == WAIT);
+    }
+
+    private static Sight feint(int tick) {
+        long motion = tick / 3;
+        Pose pose = motion % 2 == 0 ? Pose.GUARD : Pose.OPEN;
+        return new Sight(new Cue(TARGET, pose, motion), 2.6, true, Set.of());
+    }
+
+    private static void pressure() {
+        for (Tactics rules : new Tactics[] { SOLDIER, OFFICER }) {
+            Duelist ai = Duelist.idle();
+            for (int now = 0; now <= 64; now++) {
+                var sight = Optional.of(feint(now));
+                Decision action = ai.observe(now, rules, 20, false, sight);
+                check(action.intent() == (now == 16 || now == 48 ? ATTACK : WAIT));
+                ai = action.after();
+                check(ai.observe(now, rules, 20, false, sight).intent() == WAIT);
+                ai = new Duelist(ai.tick(), ai.memory(), ai.readyAt());
+            }
+            check(ai.readyAt() == 64);
+        }
+    }
+
+    private static void pressureLimits() {
+        Duelist ai = Duelist.idle();
+        for (int i = 0; i < 16; i++) ai = step(ai, i, feint(i)).after();
+        var saved = ai.memory().orElseThrow();
+        check(saved.uncertainSince() == 0);
+        var reconstructed = new Memory(saved.cue(), saved.since(), saved.visibleSince(), saved.uncertainSince());
+        var copy = new Duelist(ai.tick(), Optional.of(reconstructed), ai.readyAt());
+        for (Pose pose : Pose.values()) {
+            var latest = new Cue(TARGET, pose, 99);
+            check(step(copy, 16, new Sight(latest, 2, true, Set.of())).intent() == ATTACK);
+        }
+        var near = feint(16);
+        check(step(ai, 17, near).intent() == WAIT);
+        check(step(ai, 16, new Sight(new Cue(new UUID(7, 9), Pose.OPEN, 9), 2, true, Set.of())).intent() == WAIT);
+        var behind = new Sight(near.cue(), 2, false, Set.of());
+        Duelist[] interrupted = {
+            step(ai, 16, null).after(),
+            step(ai, 16, behind).after(),
+            step(ai, 16, view(Pose.OPEN, 2.7, Way.FORWARD)).after(),
+            ai.observe(16, SOLDIER, 20, true, Optional.of(near)).after(),
+            ai.observe(16, SOLDIER, 19, false, Optional.of(near)).after()
+        };
+        for (Duelist broken : interrupted) {
+            check(broken.readyAt() == 0);
+            check(step(broken, 17, feint(17)).intent() == WAIT);
+        }
+        // A readable pose ends the uncertainty. Do not keep a delayed strike in reserve.
+        var stable = Duelist.idle();
+        for (int i = 0; i < 40; i++) {
+            var d = step(stable, i, i < 9 ? feint(i) : view(Pose.GUARD, 2));
+            check(d.intent() == WAIT);
+            stable = d.after();
+        }
+        check(step(stable, 40, feint(40)).intent() == WAIT);
+        var slow = new Tactics(6, 2, 20, 8, 2.6, 12);
+        var waiting = Duelist.idle();
+        for (int i = 0; i <= 6; i++) {
+            var d = waiting.observe(i, slow, 20, false, Optional.of(feint(i)));
+            check(d.intent() == (i == 6 ? ATTACK : WAIT));
+            waiting = d.after();
+        }
+    }
+
     public static void main(String[] args) {
+        pursuit();
+        pressure();
+        pressureLimits();
         Sight attack = view(Pose.WINDUP, 2, Way.BACK);
         Sight opening = view(Pose.RECOVERY, 2);
         Sight free = view(Pose.OPEN, 2.6);
@@ -101,6 +211,13 @@ public final class DuelistCheck {
         invalid(() -> view(Pose.GUARD, Double.NaN));
         invalid(() -> view(Pose.OPEN, -1));
         invalid(() -> new Duelist(5, Optional.of(new Memory(free.cue(), 6)), 0));
+        invalid(() -> new Memory(free.cue(), 1, -1, -1));
+        invalid(() -> new Memory(free.cue(), 2, 3, -1));
+        invalid(() -> new Memory(free.cue(), 3, 2, 1));
+        invalid(() -> new Memory(free.cue(), 3, 0, -2));
+        invalid(() -> new Duelist(3, Optional.of(new Memory(free.cue(), 3, 2, 4)), 0));
+        invalid(() -> new Duelist(5, Optional.of(new Memory(free.cue(), 3, 2, 4)), 5));
+        check(new Memory(free.cue(), 4).visibleSince() == 4);
         invalid(() -> Duelist.idle().observe(0, SOLDIER, -1, false, Optional.of(free)));
         check(step(Duelist.idle(), Long.MAX_VALUE, free).intent() == WAIT);
         Duelist limit = new Duelist(Long.MAX_VALUE - 1,
@@ -111,6 +228,6 @@ public final class DuelistCheck {
         } catch (ArithmeticException expected) {
             // No negative cooldown.
         }
-        System.out.println("DuelistCheck OK reaction=6/3 cooldown=16 visibility, paths, stamina, replay");
+        System.out.println("DuelistCheck OK reaction=6/3 cooldown=16 pursuit, repeated feints, visibility, paths, stamina, replay");
     }
 }
