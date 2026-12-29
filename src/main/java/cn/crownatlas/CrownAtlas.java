@@ -35,6 +35,7 @@ public final class CrownAtlas {
         SlopingStreet.register(bus);
         CliffFace.register(bus);
         ShopBoard.register(bus);
+        DryingNet.register(bus);
         biomes.register(bus);
         bus.addListener(CrownAtlas::packs);
         MinecraftForge.EVENT_BUS.addListener(CrownAtlas::spawn);

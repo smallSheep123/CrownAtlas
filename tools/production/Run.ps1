@@ -20,7 +20,8 @@ $included = @($json.libraries|Where-Object {
 })
 $entries= @($included|ForEach-Object {Join-Path $libs $_.downloads.artifact.path})
 
-if ($json.mainClass -ne 'cpw.mods.bootstraplauncher.BootstrapLauncher' -or $json.assets -ne '5') {throw 'Unexpected local version'}
+if ($json.mainClass -ne 'cpw.mods.bootstraplauncher.BootstrapLauncher' -or $json.assets -ne '5' -or
+    'net.minecraftforge:fmlloader:1.20.1-47.4.10' -notin $json.libraries.name) {throw 'Expected Minecraft 1.20.1 with Forge 47.4.10'}
 foreach ($file in $entries) {
     $candidate=(Resolve-Path -LiteralPath $file).Path
     if (!$candidate.StartsWith($libs+'\') -or !$candidate.EndsWith('.jar')) {throw 'Bad artifact'}
@@ -31,8 +32,8 @@ if (Test-Path -LiteralPath $profile) { throw 'A new probe profile is required' }
 [void](New-Item -Path $profile -ItemType Directory)
 [void](New-Item -Path ($profile+'/mods') -ItemType Directory)
 'isolated world for the published jar'| Set-Content -Encoding ascii -Path ($profile+'/proof-only.txt')
-@('version:3465','resourcePacks:["crownatlas:wayfarer"]','incompatibleResourcePacks:[]','renderDistance:8','simulationDistance:5','lang:en_us','skipMultiplayerWarning:true','tutorialStep:none','onboardAccessibility:false')|Set-Content -Encoding ascii -Path ($profile+'/options.txt')
-$jar=Join-Path $project 'build/libs/crownatlas-0.6.2.jar'
+@('version:3465','resourcePacks:["crownatlas:wayfarer"]','incompatibleResourcePacks:[]','renderDistance:12','simulationDistance:6','lang:en_us','skipMultiplayerWarning:true','tutorialStep:none','onboardAccessibility:false')|Set-Content -Encoding ascii -Path ($profile+'/options.txt')
+$jar=Join-Path $project 'build/libs/crownatlas-0.6.3.jar'
 if($Reel -eq 5){
   $jar=Join-Path $project 'release/crownatlas-0.5.0.jar'
   @('version:3465','resourcePacks:[]','incompatibleResourcePacks:[]','renderDistance:12','simulationDistance:6','lang:en_us','skipMultiplayerWarning:true','tutorialStep:none','onboardAccessibility:false')|Set-Content -Encoding ascii -Path ($profile+'/options.txt')
@@ -63,9 +64,17 @@ try{
     & java '@forge.args' *> $record
     $code=$LASTEXITCODE
     $ErrorActionPreference='Stop'
-    if ($code -ne 0 -or !(Select-String -LiteralPath $record -Pattern 'ATLAS_PROOF PASS' -Quiet)) {
+    if ($code -ne 0 -or (Select-String -LiteralPath $record -Pattern 'ATLAS_PROOF FAILED' -Quiet) -or !(Select-String -LiteralPath $record -Pattern 'ATLAS_PROOF PASS' -Quiet)) {
        Get-Content -LiteralPath $record -Tail 10
        throw 'Client probe failed'
+    }
+    if ($Reel -ne 5) {
+        foreach ($id in 0..8) {
+            $visits=@(Select-String -LiteralPath $record -Pattern ("ATLAS_PROOF port=$id passed lanes=6 channel=2401 "))
+            if ($visits.Count -ne 1) {throw "Missing or duplicate port inspection $id"}
+            $visits[0].Line
+        }
+        if (!(Select-String -LiteralPath $record -Pattern 'ATLAS_PROOF PASS preset=cn.crownatlas.MapGenerator' -Quiet)) {throw 'Missing production checks'}
     }
     if ($Reel -ne 0 -and !(Select-String -LiteralPath $record -Pattern ('ATLAS_PROOF PASS POSTCARDS '+$Reel) -Quiet)){throw 'Incomplete camera sweep'}
     (Select-String -LiteralPath $record -Pattern 'ATLAS_PROOF PASS').Line

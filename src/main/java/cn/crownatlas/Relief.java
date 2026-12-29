@@ -37,10 +37,21 @@ final class Relief {
     }
     static double natural(int x,int z) {
         if (Math.abs(x)>HALF_X+2300 || Math.abs(z)>HALF_Z+2300) return 27;
-        double shore=coast(x,z);
+        return natural(x,z,coast(x,z),Inland.distance(x,z));
+    }
+    // Keep the distance fields local to the column. No mutable noise cache
+    // is shared between generation threads or retained after the query.
+    static double natural(int x,int z,double shore,double lake){
+        if (Math.abs(x)>HALF_X+2300 || Math.abs(z)>HALF_Z+2300) return 27;
         if (shore<-520) return 27+noise(31,x,z,80)*7;
-        double a=x+noise(53,x,z,305)*89,b=z+noise(172,x,z,235)*71;
+        // Both terms carrying upland into the lake floor have zero
+        // weight below the shoreline. Islands and harbour masks still run.
+        if(lake<=0)return channelBed(x,z,79,lake);
         double broken=noise(12,x,z,55)*6+noise(75,x,z,23)*2.4+noise(39,x,z,9)*.84;
+        // At submerged coastal cells the upland has zero weight and
+        // crags cannot contribute. Preserve the sea-channel excavation.
+        if(shore<=0)return channelBed(x,z,62+Math.max(-34,shore*.096)+broken*.44,lake);
+        double a=x+noise(53,x,z,305)*89,b=z+noise(172,x,z,235)*71;
         double high=fade((noise(44,a,b,970)+.19)*1.49);
         double ridge=1-Math.abs(noise(77,a,b,321));
         double upland=93+noise(231,a,b,462)*35+noise(121,a,b,202)*25+
@@ -76,12 +87,15 @@ final class Relief {
         double bog=marsh(x,z);
         if(bog>0)land=mix(land,63.25+broken*.51,fade(bog*2.6));
         // Downcut a braided river and deep inlets. The valley broadens before the channel.
-        double riverDist=Math.abs(x-river(z));
-        double width=18+noise(87,x,z,170)*7+noise(13,x,z,52)*3;
-        double bank=riverDist-width;
-        if (bank<185) {
-            double base=57+fade((bank+19)/28)*8+Math.max(0,bank)*.16+broken*.32;
-            land=mix(base,land,fade((bank-7)/172));
+        // |river(z)-268| <= 156, width <= 28, bank falloff ends at 185.
+        if(Math.abs(x-268)<=369){
+            double riverDist=Math.abs(x-river(z));
+            double width=18+noise(87,x,z,170)*7+noise(13,x,z,52)*3;
+            double bank=riverDist-width;
+            if (bank<185) {
+                double base=57+fade((bank+19)/28)*8+Math.max(0,bank)*.16+broken*.32;
+                land=mix(base,land,fade((bank-7)/172));
+            }
         }
         if (shore<440) {
             double beach=62+Math.max(-34,shore*.096)+broken*.44;
@@ -91,21 +105,28 @@ final class Relief {
             double crags=11*noise(917,x,z,24)+4.5*noise(815,x,z,11)+1.65*noise(127,x,z,5);
             land+=fade((land-122)/100)*crags;
         }
-        return Math.max(17,Math.min(454,Tidewater.channel(x,z,Inland.bed(x,z,land))));
+        return channelBed(x,z,land,lake);
+    }
+    private static double channelBed(int x,int z,double land,double lake){
+        return Math.max(17,Math.min(454,Tidewater.channel(x,z,Inland.bed(x,z,land,lake))));
     }
     static int district(int x,int z,int y){
+        double shore=Math.abs(x)>HALF_X-2200||Math.abs(z)>HALF_Z-1800?coast(x,z):Double.POSITIVE_INFINITY;
+        return district(x,z,y,shore,y<=66?Inland.distance(x,z):Double.POSITIVE_INFINITY);
+    }
+    static int district(int x,int z,int y,double shore,double lake){
         if(y>198+noise(534,x,z,227)*25) return 3;
-        if(Inland.within(x,z)&&y<=66) {
-            double d=Inland.shore(x,z);
+        if(y<=66) {
+            double d=lake;
             if(d<0 && y<=63)return 8;
             if(d<54)return 10;
         }
         if(Math.abs(x)>HALF_X-2200||Math.abs(z)>HALF_Z-1800) {
-            double d=coast(x,z);
+            double d=shore;
             if(d<0)return 8;
             if(d<43)return 10;
         }
-        if (Math.abs(x-river(z))<28 && y<80) return 4;
+        if (y<80&&Math.abs(x-268)<=184&&Math.abs(x-river(z))<28) return 4;
         if(marsh(x,z)>.21 && y<85) return 5;
         if(x>5500+noise(73,x,z,1462)*1470&&z>1970+noise(77,x,z,1513)*1340) return 7;
         if (y>171) return 6;

@@ -7,8 +7,7 @@ import static cn.crownatlas.Port.*;
 import static java.lang.Math.*;
 import static net.minecraft.world.level.block.Blocks.*;
 
-/** A deep stone arm shelters the anchorage, a shorter return arm marks
- * the near channel. Both can be walked from the quay without jumping. */
+/** Lights and tower on top of the accessible harbour arms. */
 final class PortLight {
     private PortLight(){}
     private static int radius(int x,int z){
@@ -16,35 +15,17 @@ final class PortLight {
     }
     static void mole(Port b,int side){
         boolean tall=side<0;
-        int x=tall?-29:43,z=tall?231:b.style==2?216:205,wall=63*side;
-        int widen=tall?7:4;
-        for(int i=b.x1;i<=b.x2;i++)for(int k=max(b.z1,152);k<=b.z2;k++){
-            if(i*side<=12)continue;
-            int d=min(radius(i-wall,max(0,k-z)),radius(max(0,max(abs(x)-abs(i),abs(i)-63)),k-z));
-            int cap=radius(i-x,k-z);
-            d=min(d,cap-widen);
-            if(d>8)continue;
-            int roll=b.roll(i,3,k,13);
-            if(d>3){
-                int h=QUAY+3-d+(roll<5?1:0);
-                if(d==8&&roll<7)continue;
-                b.pierStone(i,k,h);
-                b.set(i,h,k,roll<5?TUFF:roll<10?COBBLESTONE:MOSSY_COBBLESTONE);
-                if(d==4&&roll>=8)b.set(i,h+1,k,COBBLESTONE_SLAB);
-            }else{
-                b.pierStone(i,k,QUAY);
-                if(d==3){
-                    b.set(i,QUAY+1,k,roll<3?ANDESITE:STONE_BRICKS);
-                    if((k%17==1&&k<z-7||k==z+3&&abs(i)%12==0)&&cap>widen+4)
-                        b.set(i,QUAY+2,k,LANTERN);
-                }else b.set(i,QUAY,k,d==2?POLISHED_ANDESITE:roll<3?ANDESITE:roll==4?TUFF:STONE_BRICKS);
-            }
-        }
+        int x=b.plan.tip(side),z=b.plan.end(side);
+        MoleWorks.arm(b,side);
         if(!b.near(x,z,10,10))return;
-        if(tall)tower(b,x,z);else beacon(b,x,z);
+        if(b.variant==7)HarbourLights.signal(b,x,z,side);
+        else if(tall&&b.plan.tall())tower(b,x,z);
+        else if(tall)HarbourLights.head(b,x,z);
+        else if(b.variant==1||b.variant==2||b.variant==5||b.variant==6)HarbourLights.cresset(b,x,z,side);
+        else beacon(b,x,z);
     }
     private static void tower(Port b,int cx,int cz){
-        int turns=b.style==1?3:2,top=QUAY+12*turns;
+        int turns=3,top=QUAY+12*turns;
         Block band=b.style==0?RED_TERRACOTTA:b.style==1?PRISMARINE_BRICKS:DEEPSLATE_BRICKS;
         for(int i=-7;i<=7;i++)for(int k=-7;k<=7;k++){
             int x=cx+i,z=cz+k;

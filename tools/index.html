@@ -39,17 +39,37 @@ header{padding-top:20px}.edition{display:flex;justify-content:space-between;alig
  .insets{display:grid;grid-template-columns:1fr 1fr;gap:10px 32px;padding:9px 0 21px}.insets p{margin:0}.insets b{display:block}
  [id]{scroll-margin-top:16px}#porches,#posterns,#lanes,#backstreets{margin-top:1.8em}
  @media(max-width:800px){.cover,.insets{grid-template-columns:1fr}.cover{margin-top:12px;gap:22px}.edition small{font-size:11px}.cover p{margin-right:0}.edition{flex-wrap:wrap}.roads{gap:8px 18px}.cover .open{font-size:15px}.insets{gap:14px}}
+
+#road-viewer{display:grid;grid-template-columns:minmax(0,3fr) minmax(192px,1fr);gap:18px;margin-top:1em;align-items:start}
+#road-viewer:focus-visible{outline:1px solid var(--gold);outline-offset:5px}
+#road-viewer figure{min-width:0}
+#road-image{aspect-ratio:16/9;object-fit:cover;background:#101917}
+#road-viewer figcaption{font-size:16px;color:var(--pale)}
+#road-title{margin-right:1em}
+#road-list{display:block;position:relative;overflow:auto;max-height:clamp(310px,36vw,502px);padding:0 6px 0 0;margin:0;border-top:1px solid #576058;overscroll-behavior:contain;scrollbar-color:#827558 #202e2c}
+#road-list a{display:flex;align-items:center;gap:.8em;min-height:44px;border-bottom:1px solid #576058;padding:3px 10px;font-size:15px;color:#e8dec9;text-decoration:none}
+#road-list a span{font:14px Georgia;opacity:.74}
+#road-list a:hover{background:#425149}
+#road-list a[aria-current=step]{color:#17241f;background:#dfbb76}
+#road-list a:focus-visible{outline:2px solid white;outline-offset:-2px}
+#road-keys:not([hidden]){display:flex;gap:1em;align-items:center;justify-content:space-between;padding:12px 0 4px}
+#road-keys button{font:inherit;color:var(--gold);border:1px solid #756f59;padding:5px 10px;cursor:pointer;background:transparent}
+#road-keys button:disabled{opacity:.4;cursor:default}
+#road-keys button:enabled:hover{background:#35483e}
+#road-number,#road-position{font:15px Georgia,'Microsoft YaHei',sans-serif;color:#ded4bc;letter-spacing:.04em}
+#road-position{margin-top:6px}
+@media(max-width:720px){#road-viewer{grid-template-columns:1fr;gap:8px}#road-list{max-height:134px}#road-keys button{min-height:44px}#road-viewer figcaption{min-height:4.7em}}
 </style>
-<header><div class="edition"><small>CROWN ATLAS　/　0.6.2　/　MINECRAFT JAVA 1.20.1</small><a href="#start">安装与开局</a></div>
+<header><div class="edition"><small>CROWN ATLAS　/　0.6.3　/　MINECRAFT JAVA 1.20.1</small><a href="#start">安装与开局</a></div>
 <div class="cover"><div><span class="idx">THE TRAVELLER’S GUIDE</span><h1>山河行记</h1>
-<p>从青禾村出发，向北过白桦驿，翻过山口便能看见赤脊城的尖塔。往东过桥，则可以顺着镜潮湖的水道一直划到海上。</p><a class="open" href="cities.html#slopes">看二十四城的山势</a></div>
-<figure><a href="journey.html#rock-path_2"><img src="photos/path_2.jpg" alt="赤脊城北侧山道" fetchpriority="high" width="1600" height="900"></a><figcaption>赤脊北门　从赤脊城北侧的山道往南走，灰岩山谷的坡脚处分布着零星松树与石块，城墙下方可见红旗。</figcaption></figure></div>
-<nav class="roads" aria-label="旅行手册"><a href="cities.html">二十四城实景</a><a href="directory.html">街巷簿</a><a href="#courts">九条入府路</a><a href="#posterns">城门</a><a href="#porches">连排铺面</a><a href="#backstreets">过街巷</a><a href="#lanes">侧巷与院墙</a><a href="#wild">遗迹与墓穴</a><a href="#sea">湖海水道</a><a href="#maps">旅行地图</a></nav>
+<p>从青禾村出发，向北过白桦驿，翻过山口便能看见赤脊城的尖塔。往东穿过苇湾，翻过山脊，就能沿白帆港的栈桥登上商船。</p><a class="open" href="itinerary.html#land/0/158">查从青禾村到白帆港的路</a></div>
+<figure><a href="coasts.html#harbour_0"><img src="photos/harbour_0.jpg" alt="镜潮内海西岸的白帆港与防波堤" fetchpriority="high" width="1600" height="900"></a><figcaption>白帆港从水上很好认，堤上有三片三角形的晾帆，岸上还摆着裁帆的长桌。</figcaption></figure></div>
+<nav class="roads" aria-label="旅行手册"><a href="#firstwalk">初程总览</a><a href="coasts.html">沿路实景</a><a href="itinerary.html">水陆路书</a><a href="cities.html">二十四城实景</a><a href="directory.html">街巷簿</a><a href="#courts">九条入府路</a><a href="#posterns">城门</a><a href="#porches">连排铺面</a><a href="#backstreets">过街巷</a><a href="#lanes">侧巷与院墙</a><a href="#wild">遗迹与墓穴</a><a href="#sea">湖海水道</a><a href="itinerary.html#lake/0/1">港湾与岛礁</a><a href="#maps">旅行地图</a></nav>
 <div class="insets"><p><b>同一处山路</b><a href="journey.html#rock">山口与岩坡</a>　<a href="journey.html#rock-viaduct_426">峡谷石桥</a>　<a href="journey.html#wild">野外山谷</a>　<a href="journey.html#pack">材质对照</a></p>
 <p><b>按街巷找路</b><a href="directory.html#markets">50 个街摊</a>　<a href="directory.html#courts">72 座院子</a>　<a href="directory.html#gates">74 座城门</a>　<a href="directory.html#lanes">112 条小巷</a>　<a href="directory.html#yards">附屋和作业台</a></p></div>
 </header><main>
 <section id="start"><span class="idx">01 / THE FIRST MILE</span><h2>第一天，从青禾到赤脊</h2>
-<ol><li>使用独立的 Minecraft Java 1.20.1 游戏实例，Forge 47.4.10 和 Java 17。把 <a href="crownatlas-0.6.2.jar">crownatlas-0.6.2.jar</a> 单独放进 mods 文件夹。</li>
+<ol><li>使用独立的 Minecraft Java 1.20.1 游戏实例，Forge 47.4.10 和 Java 17。把 <a href="crownatlas-0.6.3.jar">crownatlas-0.6.3.jar</a> 单独放进 mods 文件夹。</li>
 <li>打开「选项 → 资源包」，把内置的 32× 材质包「山河行记 · 石灰与亚麻」移到右侧。它会改变原版方块的外观，在其他世界也生效。想单独收藏资源包可下载<a href="Atlas-Stone-and-Flax-1.1.zip">1.1 独立压缩包</a>，安装模组后无需再装一份。</li>
 <li>新建世界，在「世界」页将世界类型切换到「山河行记」。想步行可选冒险模式，想从空中看城可选创造模式。建议和平难度，先用 12 区块视距，机器有余力再调到 16。地形与城墙位置有变动，旧存档请保留在旧实例。</li>
 <li>沿街往北走，青禾村酒馆在左手边，入口 X −9，Z 19。过十字街后顺官道一直向北，经过白桦驿，再到赤脊城南门。</li></ol>
@@ -58,6 +78,17 @@ header{padding-top:20px}.edition{display:flex;justify-content:space-between;alig
 <figure><a href="photos/gate.jpg"><img loading="lazy" src="photos/gate.jpg" alt="赤脊城南门。穿过门洞，沿街向北可到市中心。"></a><figcaption>赤脊城南门。穿过门洞，沿街向北可到市中心。</figcaption></figure>
 </div>
 <p>想找最近的酒馆、军械库或墓穴，按 F3 记下当前 X 和 Z，在<a href="directory.html">街巷簿</a>填入坐标。选中一处建筑，图上会标出门口。向北走时 Z 减小。</p></section>
+<!-- FIRST_WALK -->
+<section id="east"><span class="idx">THE EAST ROAD　/　2170, 38</span><h2>沿路辨认地形和里程牌</h2>
+<p>沿途看里程牌，只有官道和车辙土路立着两块相邻的木牌。站在路上面向木牌读，左右分别是两头的地名，格数顺着弯路量到聚落入口，不是直线。 <a href="itinerary.html#land/0/158">查看沿途各段</a>　<a href="coasts.html#mile_387_7">青禾村东的路牌</a></p>
+<div class="grid">
+<figure><a href="coasts.html#mile_387_7"><img loading="lazy" src="photos/mile_387_7.jpg" alt="青禾村与苇湾之间的里程牌　387 / 7" width="1600" height="900"></a><figcaption>青禾村与苇湾之间的里程牌　387 / 7</figcaption></figure>
+<figure><a href="coasts.html#road_cart_field"><img loading="lazy" src="photos/road_cart_field.jpg" alt="车道土路留有两条车辙，中间容易长草。" width="1600" height="900"></a><figcaption>车道土路留有两条车辙，中间容易长草。</figcaption></figure>
+<figure><a href="coasts.html#fen_causeway"><img loading="lazy" src="photos/fen_causeway.jpg" alt="湿地里的木栈道架在水上，顺路走到换成压实的土和横木处，就知道已经上了干岸。" width="1600" height="900"></a><figcaption>湿地里的木栈道架在水上，顺路走到换成压实的土和横木处，就知道已经上了干岸。</figcaption></figure>
+<figure><a href="coasts.html#road_pass_dune"><img loading="lazy" src="photos/road_pass_dune.jpg" alt="山口石径从积雪或红砂岩间穿过。" width="1600" height="900"></a><figcaption>山口石径从积雪或红砂岩间穿过。</figcaption></figure>
+</div>
+<p><a href="coasts.html#road_king_meadow">官道</a>　<a href="coasts.html#road_cart_wood">车辙土路</a>　<a href="coasts.html#road_hunt_wood">猎径</a>　<a href="coasts.html#ledge_gorge">峡谷高桥</a>　<a href="coasts.html#fen_lagoon">湿地栈道</a>　<a href="cities.html#slopes">二十四城的山势</a></p>
+</section>
 <section id="courts"><span class="idx">02 / CITIES AND COURTS</span><h2>九条入府路</h2>
 <p>从下街踏上石阶，到领主面前，要转几次弯？先对照九地风貌，再选一座王庭，从街口走进去。点照片可看原图。</p>
 <div class="pick" aria-label="选择王庭或并排比较" role="group" hidden>
@@ -300,14 +331,78 @@ showCourt(buttons[0]);picker.hidden=false;
 </div>
 <p>若想看山路怎样绕过岩壁，打开<a href="journey.html#wild-stop_222">红砂谷新旧对照</a>，或从<a href="photos/apron_222.jpg">高处俯瞰两座石门</a>。另有<a href="journey.html#wild-stop_37">林中修院</a>和<a href="journey.html#wild-stop_51">山间断渠</a>。</p>
 </section>
-<section id="sea"><span class="idx">04 / THREE RIVERS</span><h2>从镜潮湖划到外海</h2>
-<p>在湖边放一艘原版船。三条水道都能双向划行，湖海等水位，一路有航标指引。北出河湖口约在 X 6302，Z −2190，南出河约在 X 5695，Z 1440，东出河约在 X 8270，Z −1001。朝外海划时左红右绿，返航相反。</p>
+<section id="sea"><span class="idx">04 / THREE RIVERS</span><h2>镜潮内海与三条出海河</h2>
+<p>湖岸边有时能见到零散的晾网绳或分鱼台，换一处地方，又可能遇上搁着船肋骨的木台，或是卸下的短桅杆。 河道拐弯的地方很好分辨，外弯那边往往多石头，内弯一侧则大多是泥沙草滩。</p>
+<div class="grid">
+<figure><a href="coasts.html#net_east"><img loading="lazy" src="photos/net_east.jpg" alt="湖滨晾网绳" width="1600" height="900"></a><figcaption>镜潮内海的湖岸边，两根木柱间挂着晾晒的渔网，沉子垂落，一旁放着鱼篓与木凳。</figcaption></figure>
+<figure><a href="coasts.html#rib_north"><img loading="lazy" src="photos/rib_north.jpg" alt="湖岸上的船肋木架" width="1600" height="900"></a><figcaption>湖岸上的船肋木架</figcaption></figure>
+</div>
+<h3>从栈桥上船</h3>
+<p>在白帆港朝湖面走，到横栈桥沿「商船泊位」的箭头右转。经过灯柱，沿木桥走到转角再向左。看见舷栏缺口时，右转踏上跳板。商船固定停靠，暂不开航。</p>
+<div class="grid">
+<figure><a href="photos/trek_gangway.jpg"><img loading="lazy" src="photos/trek_gangway.jpg" alt="向右看商船的登船跳板" width="1600" height="900"></a><figcaption>白帆港　登船跳板前　2356 / 65</figcaption></figure>
+<figure><a href="photos/trek_bow.jpg"><img loading="lazy" src="photos/trek_bow.jpg" alt="站在白帆港商船的船头" width="1600" height="900"></a><figcaption>白帆港　商船船头　2372 / 77</figcaption></figure>
+</div>
+<p><a href="#firstwalk">回看村口到船头的步行路线</a>　<a href="itinerary.html#lake/0/1">查看两港间的水域</a>　<a href="coasts.html#harbour_1">寒钟港全景</a></p>
+<h3>湖中旧迹</h3><p>内海八处新地标里有六处夜间能见灯烛，可对照路书辨认它们的位置。　<a href="itinerary.html#lake/0/1/1">白帆港往寒钟港水路</a></p>
+<div class="grid">
+<figure><a href="coasts.html#shoal_1"><img loading="lazy" src="photos/shoal_1.jpg" alt="沙脊磨坊船" width="1600" height="900"></a><figcaption>沙脊磨坊船　浅脊上搁着一艘宽木船，船旁那扇大水轮早就不转了，夜里还能看见船上透出灯光。</figcaption></figure>
+<figure><a href="coasts.html#boat_glow_3"><img loading="lazy" src="photos/boat_glow_3.jpg" alt="半淹祈祷堂" width="1600" height="900"></a><figcaption>半淹祈祷堂　半截身子泡在水里的小祈祷堂只剩残墙和缺角山墙，大拱窗下沿点着一根蜡烛。</figcaption></figure>
+<figure><a href="coasts.html#shoal_5"><img loading="lazy" src="photos/shoal_5.jpg" alt="灰石断拱桥" width="1600" height="900"></a><figcaption>灰石断拱桥　灰石老桥从中间断成两截，两头各剩一道低石拱，桥头壁龛里还挂着一盏灯。</figcaption></figure>
+</div>
+<p>图上两港之间的水道在 3200 / −100 附近折向东北偏北，沙脊磨坊船在东侧。</p>
+<h3>辨认九港</h3>
+<p>各处岸线都有自己的地标。看晾帆架、钟架、灯塔或盐仓，就能认出远处的港口。</p>
+<div class="grid">
+<figure><a href="coasts.html#cape_0"><img loading="lazy" src="photos/cape_0.jpg" alt="白帆港" width="1600" height="900"></a><figcaption>白帆港　一侧是奶白色拱孔长堤，尽头立着三幅高低不等的白帆，另一侧堤身较短。</figcaption></figure>
+<figure><a href="coasts.html#cape_5"><img loading="lazy" src="photos/cape_5.jpg" alt="北岬城" width="1600" height="900"></a><figcaption>北岬城　黑石高脊上立着一座高塔，对面是一条低矮的石堤，从水面望过去很醒目。</figcaption></figure>
+<figure><a href="coasts.html#cape_6"><img loading="lazy" src="photos/cape_6.jpg" alt="盐崖城" width="1600" height="900"></a><figcaption>盐崖城　岸边排着白石盐池和晾盐楼，高一点的岸上能看到锥顶盐仓。</figcaption></figure>
+</div>
+<p><a href="coasts.html#yard_0">白帆港　棚边布垛</a>　<a href="coasts.html#yard_1">寒钟港　鱼市木案</a>　<a href="coasts.html#yard_2">琥珀津　弯道砖土</a>　<a href="coasts.html#yard_3">南汐湾　红土坡下</a>　<a href="coasts.html#yard_4">霜帆城　土路木排</a>　<a href="coasts.html#yard_5">北岬城　车辙煤石</a>　<a href="coasts.html#yard_6">盐崖城　锥顶仓前</a>　<a href="coasts.html#yard_7">双桅城　谷仓空场</a>　<a href="coasts.html#yard_8">琥珀城　路边石场</a></p>
+<p>水陆路书标有九港的临水台阶和三条出海河的湖口、河口。虚线标示水域连通情况，暂未开通客运。</p>
+<h3>三条出海河</h3>
+<p>内海沿岸有四处镇港。三条出海河分别通向北、南、东三片水域。认路可数河上的三组新岩灯，一盏往北，两盏去南面，三盏则通东面。</p>
+<p>内海与外海等水位，沿途设有航标。北出河湖口约在 X 6302，Z −2190，南出河约在 X 5695，Z 1440，东出河约在 X 8270，Z −1001。面朝外海时，红标在左，绿标在右。</p>
+<div class="grid">
+<figure><a href="coasts.html#voy_north"><img loading="lazy" src="photos/voy_north.jpg" alt="北出河的岩灯" width="1600" height="900"></a><figcaption>北出河的岩灯</figcaption></figure>
+<figure><a href="coasts.html#voy_ribs"><img loading="lazy" src="photos/voy_ribs.jpg" alt="北边出海河的河边有一处小船残留的肋骨露在水上。" width="1600" height="900"></a><figcaption>北边出海河的河边有一处小船残留的肋骨露在水上。</figcaption></figure>
+<figure><a href="coasts.html#voy_estuary"><img loading="lazy" src="photos/voy_estuary.jpg" alt="南边出海河的河口附近有海蚀拱。" width="1600" height="900"></a><figcaption>南边出海河的河口附近有海蚀拱。</figcaption></figure>
+<figure><a href="coasts.html#voy_columns"><img loading="lazy" src="photos/voy_columns.jpg" alt="东边出海河的入海处立着并排石峰。" width="1600" height="900"></a><figcaption>东边出海河的入海处立着并排石峰。</figcaption></figure>
+</div>
 <figure><a href="photos/outlet.jpg"><img loading="lazy" src="photos/outlet.jpg" alt="南出河与跨河桥。通航线从桥下穿过。"></a><figcaption>南出河与跨河桥。通航线从桥下穿过。</figcaption></figure>
 <div class="grid">
 <figure><a href="photos/boat_south.jpg"><img loading="lazy" src="photos/boat_south.jpg" alt="从船上望向南出河的桥孔"></a><figcaption>从船上望向南出河的桥孔</figcaption></figure>
 <figure><a href="photos/estuary.jpg"><img loading="lazy" src="photos/estuary.jpg" alt="北出河的河口灯塔"></a><figcaption>北出河的河口灯塔</figcaption></figure>
 </div>
-<p>沿河可以自己划船往来。设有正式城际航路的仍只有五城，北岸为霜帆城与北岬城，南岸从盐崖城经双桅城到琥珀城。没有新增小镇客运或自动传送。</p>
+<h3>主孔桥下今昔对照</h3>
+<p>各桥主孔从水面到最低横梁都留足至少16格净高，供后续大船通行。 <a href="coasts.html#crest_7">走过桥面</a>　<a href="coasts.html#boat_under_7">桥孔水面视角</a></p>
+<div class="grid">
+<figure><a href="coasts.html#under_0"><img loading="lazy" src="photos/under_0.jpg" alt="寒钟拱桥" width="1600" height="900"></a><figcaption>寒钟拱桥　出寒钟港最先见到这座冷灰高石拱，浅色拱边下映着一道深色水线。</figcaption></figure>
+<figure><a href="coasts.html#under_4"><img loading="lazy" src="photos/under_4.jpg" alt="南汐拱桥" width="1600" height="900"></a><figcaption>南汐拱桥　这座拱桥以浅色暖砂石砌成，正中开着大拱，两边小拱紧贴岸边。</figcaption></figure>
+<figure><a href="coasts.html#under_7"><img loading="lazy" src="photos/under_7.jpg" alt="青蒲西渡桥" width="1600" height="900"></a><figcaption>青蒲西渡桥　低矮河岸接出缓坡官道，一整排长橡木排架横过水面。</figcaption></figure>
+<figure><a href="coasts.html#under_10"><img loading="lazy" src="photos/under_10.jpg" alt="金锚拱桥" width="1600" height="900"></a><figcaption>金锚拱桥　深色大石拱镶着浅灰拱圈，此处离入海还有六公里。</figcaption></figure>
+</div>
+<h3 id="offing"><a href="itinerary.html#sea/3/mark/1">新岛礁图册</a></h3>
+<p>本离线图册收录27处新岛礁，可按航向查看左右舷，每处均附水面实拍与斜上方取景。这些新地标不设港口，也不支持自动旅行。 切换航道并选定沿途地标，可查看距出发点距离与左右舷方位，调头时两侧相反。</p>
+<div class="grid">
+<figure><a href="coasts.html#offing_1"><img loading="lazy" src="photos/inshore_1.jpg" alt="三片冷灰岩板斜压成叠，背风面挂着薄雪，最高处垒着界石。" width="1600" height="900"></a><figcaption><a href="itinerary.html#sea/3/mark/1">三叠灰板礁</a>　三片冷灰岩板斜压成叠，背风面挂着薄雪，最高处垒着界石。</figcaption></figure>
+<figure><a href="coasts.html#offing_5"><img loading="lazy" src="photos/inshore_5.jpg" alt="平顶石台横贯几道白盐纹，台面上搭着小棚和一副木吊架。" width="1600" height="900"></a><figcaption><a href="itinerary.html#sea/4/mark/5">白纹吊架台</a>　平顶石台横贯几道白盐纹，台面上搭着小棚和一副木吊架。</figcaption></figure>
+<figure><a href="coasts.html#offing_26"><img loading="lazy" src="photos/inshore_26.jpg" alt="黑色火山口朝水道一侧豁开，往里看能隐约见着一层暗红。" width="1600" height="900"></a><figcaption><a href="itinerary.html#sea/2/mark/26">豁口黑岩坑</a>　黑色火山口朝水道一侧豁开，往里看能隐约见着一层暗红。</figcaption></figure>
+<figure><a href="coasts.html#offing_6"><img loading="lazy" src="photos/inshore_6.jpg" alt="四块赭黄色小岛散聚在一起，个头高低错开，远看十分扎眼。" width="1600" height="900"></a><figcaption><a href="itinerary.html#sea/4/mark/6">四墩赭黄岩</a>　四块赭黄色小岛散聚在一起，个头高低错开，远看十分扎眼。</figcaption></figure>
+<figure><a href="coasts.html#offing_8"><img loading="lazy" src="photos/inshore_8.jpg" alt="两座高低岩峰底部相连，高处峰顶斜插一截折桅，横梁下垂着碎帆。" width="1600" height="900"></a><figcaption><a href="itinerary.html#sea/4/mark/8">破桅双峰礁</a>　两座高低岩峰底部相连，高处峰顶斜插一截折桅，横梁下垂着碎帆。</figcaption></figure>
+<figure><a href="coasts.html#offing_21"><img loading="lazy" src="photos/inshore_21.jpg" alt="天然白岩带横穿峭壁，底部留着被潮水冲刷出的凹口。" width="1600" height="900"></a><figcaption><a href="itinerary.html#sea/4/mark/21">掏底白纹崖</a>　天然白岩带横穿峭壁，底部留着被潮水冲刷出的凹口。</figcaption></figure>
+</div>
+<h3>从水上认城</h3>
+<p>九港商船均可沿跳板登上甲板。航运、驾驶和海战将在后续版本单独接入。</p>
+<p>九处港口包括外海五城和内湖四镇。只有外海五城间预留了三段城际航线。 <a href="itinerary.html#sea/3">霜帆城至北岬城</a>　<a href="itinerary.html#sea/4">盐崖城至双桅城</a>　<a href="itinerary.html#sea/5">双桅城至琥珀城</a></p>
+<div class="grid">
+<figure><a href="coasts.html#harbour_4"><img loading="lazy" src="photos/harbour_4.jpg" alt="从海上望去，霜帆城最显眼的是山墙很高的尖顶船棚，棚下还搁着船骨架。" width="1600" height="900"></a><figcaption>从海上望去，霜帆城最显眼的是山墙很高的尖顶船棚，棚下还搁着船骨架。</figcaption></figure>
+<figure><a href="coasts.html#harbour_5"><img loading="lazy" src="photos/harbour_5.jpg" alt="防波堤拐角处立着一座方基高灯塔，认准这个轮廓便是北岬城。" width="1600" height="900"></a><figcaption>防波堤拐角处立着一座方基高灯塔，认准这个轮廓便是北岬城。</figcaption></figure>
+<figure><a href="coasts.html#harbour_6"><img loading="lazy" src="photos/harbour_6.jpg" alt="驶近盐崖城时，船上能辨出高低不同的圆形盐仓，上面都盖着锥形屋顶。" width="1600" height="900"></a><figcaption>驶近盐崖城时，船上能辨出高低不同的圆形盐仓，上面都盖着锥形屋顶。</figcaption></figure>
+<figure><a href="coasts.html#harbour_7"><img loading="lazy" src="photos/harbour_7.jpg" alt="两头各竖着信号桅的港口就是双桅城，从船上很好找，岸上连廊底下还有路回城。" width="1600" height="900"></a><figcaption>两头各竖着信号桅的港口就是双桅城，从船上很好找，岸上连廊底下还有路回城。</figcaption></figure>
+<figure><a href="coasts.html#harbour_8"><img loading="lazy" src="photos/harbour_8.jpg" alt="圆顶商馆和它前方的拱廊是琥珀城独有的形状，船行在水面上很容易认出来。" width="1600" height="900"></a><figcaption>圆顶商馆和它前方的拱廊是琥珀城独有的形状，船行在水面上很容易认出来。</figcaption></figure>
+<figure><a href="coasts.html#voy_joint"><img loading="lazy" src="photos/voy_joint.jpg" alt="从双桅城去琥珀城会先看见双石拱，随后再望见一簇石峰。" width="1600" height="900"></a><figcaption>从双桅城去琥珀城会先看见双石拱，随后再望见一簇石峰。</figcaption></figure>
+</div>
 </section>
 <section id="maps"><span class="idx">05 / THE ATLAS</span><h2>三张路图</h2>
 <div class="maps">
@@ -316,4 +411,4 @@ showCourt(buttons[0]);picker.hidden=false;
 <figure><a href="continent.png"><img loading="lazy" src="continent.png" alt="全大陆陆路与航路"></a><figcaption>全大陆陆路与航路</figcaption></figure>
 </div>
 </section></main>
-<footer>本版是独立地图。原版家具和工作台可交互，NPC、剧情、贸易和政权归属尚未接入。各地采用原创建筑构件，部分街屋和遗迹会重复。本页照片摄于 0.6.2 的独立测试世界，已开启「石灰与亚麻」。详见 <a href="README.md">工程说明</a>。</footer></html>
+<footer>本版是独立地图。原版家具和工作台可交互，NPC、剧情、贸易和政权归属尚未接入。各地采用原创建筑构件，部分街屋和遗迹会重复。城内街摊、院墙和过街巷留有 0.6.2 的实机记录。道路与沿海新景拍摄于 0.6.3，已开启「石灰与亚麻」。详见 <a href="README.md">工程说明</a>。</footer></html>

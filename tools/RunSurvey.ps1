@@ -3,6 +3,7 @@ param(
     [Parameter(Mandatory=$true)][ValidatePattern('^[a-z0-9_]+$')][string]$Route,
     [ValidateRange(5,20)][int]$Distance=12,
     [switch]$Plain,
+    [switch]$Film,
     [string]$Assets='../../.minecraft/assets',
     [ValidatePattern('^[a-z0-9_]+$')][string]$Then
 )
@@ -18,6 +19,9 @@ try {
     $log=".localbuild/$Profile.log"
     if ((Test-Path -LiteralPath $dest) -or (Test-Path -LiteralPath $log)) {throw "Use a fresh profile name"}
     New-Item -ItemType Directory -Path $dest | Out-Null
+    if ($Film -and $Route -notin 'trek','wholetrek','lakepass') {throw 'Capture is restricted to the three travel tests'}
+    $recording=if ($Film) {'true'} else {'false'}
+    if ($Then -and ($Route -in 'trek','wholetrek','lakepass' -or $Then -in 'trek','wholetrek','lakepass')) {throw 'The spawn-to-water walk needs its own world'}
     if ($Then) {
         # Reuse one game and one world when pack, distance and seed match.
         # Some lists share a control view. Only identical poses may repeat.
@@ -42,7 +46,7 @@ try {
         Set-Content -Encoding ascii -LiteralPath "$dest/options.txt"
     # Let the child exit before evaluating stderr. Warnings go in the report.
     $ErrorActionPreference='Continue'
-    & .\gradlew.bat --project-cache-dir ".localbuild/qa-cache-$Profile" --offline runClient -PsmokeWorld "-PsurveyId=$Profile" "-PexistingAssets=$Assets" "-Datlas.distance=$Distance" "-Datlas.weave=$weave" "-Datlas.views=$views" -x downloadAssets *> $log
+    & .\gradlew.bat --project-cache-dir ".localbuild/qa-cache-$Profile" --offline runClient -PsmokeWorld "-PsurveyId=$Profile" "-PexistingAssets=$Assets" "-Datlas.distance=$Distance" "-Datlas.weave=$weave" "-Datlas.film=$recording" "-Datlas.views=$views" -x downloadAssets *> $log
     $exit=$LASTEXITCODE
     $ErrorActionPreference='Stop'
     $lines=Get-Content -LiteralPath $log

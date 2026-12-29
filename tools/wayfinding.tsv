@@ -1,0 +1,6 @@
+# Two faces at a sign, followed by the town fork and the mooring lamp.
+# Revisit the first sign after the port to test cache invalidation.
+mile_387_7 387.5 ground 10.5 180 2.0 1200 F1 0 85
+fork_0 2328.5 ground 38.5 -56.31 0.00 2020 F1 0 57
+boarding_post_0 2338.5 ground 50.5 -90.00 3.00 2020 F1 0 57
+revisit_387_7 387.5 ground 10.5 180 2.0 1200 F1 0 85

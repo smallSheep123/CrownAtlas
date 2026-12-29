@@ -117,7 +117,7 @@ public class Chart {
         crown(1605,y,13);caption("王都",1628,y+8,20,GOLD);
     }
     Chart(boolean local,boolean sea,String fileName) throws Exception {
-        this.local=local;left=local?-1920:sea?1140:-22440;top=local?-2125:sea?-4460:-18615;scale=local?2.25:sea?5.5:25.5;
+        this.local=local;left=local?-1920:sea?1140:-21420;top=local?-2125:sea?-4460:-18615;scale=local?2.25:sea?5.5:25.5;
         int[] a=new int[w*h],base=new int[w*h];
         var terrain=Atlas.graph;
         IntStream.range(0,h).parallel().forEach(j->{
@@ -141,6 +141,8 @@ public class Chart {
         }
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
         g.setClip(0,86,w,h);
+        String sheet=local?"valley-relief.jpg":sea?"sea-relief.jpg":"relief.jpg";
+        ImageIO.write(paper.getSubimage(0,86,w,h),"jpg",new File(new File(fileName).getParentFile(),sheet));
         if(!local)channels(sea);
         if(!sea&&!local) {
             g.setStroke(new BasicStroke(3.3f,1,1,1,new float[]{6,6},0));
@@ -207,6 +209,7 @@ public class Chart {
     }
     public static void main(String[] args)throws Exception{
         new File(args[0]).mkdirs();
+        PassageBook.write(new File(args[0]).toPath());
         Directory.write(new File(args[0]));
         Wayfinder.write(new File(args[0]));
         Wayfinder.render(new File(args[0]));

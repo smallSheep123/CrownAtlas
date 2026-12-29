@@ -58,7 +58,7 @@ dt{color:var(--moss)}dd{margin:0;color:var(--gold);font-variant-numeric:tabular-
 <body>
 <nav aria-label="旅行手册">
 <a class="brand" href="index.html"><svg viewBox="0 0 38 43" fill="none" stroke="#e7c485" stroke-width="1.65" aria-hidden="true"><path d="M3 4H35V22Q35 33 19 41Q3 33 3 22Z"/><path d="M7 26L14 17L18 22L25 12L31 25M14 34C12 27 24 31 22 23M8 9H15M11.5 6V13"/></svg>山河行记</a>
-<a href="#looks">山城今昔</a><a href="#field">沿途十三站</a><a href="#shops">认招牌</a><a href="cities.html">二十四城实景</a><a href="directory.html">街巷簿</a><a href="index.html">旅行手册</a>
+<a href="#looks">山城今昔</a><a href="#field">沿途十三站</a><a href="#shops">认招牌</a><a href="cities.html">二十四城实景</a><a href="directory.html">街巷簿</a><a href="itinerary.html">路书</a><a href="coasts.html">水岸实景</a><a href="index.html">旅行手册</a>
 </nav>
 <main>
 <section id="looks">
@@ -95,7 +95,7 @@ dt{color:var(--moss)}dd{margin:0;color:var(--gold);font-variant-numeric:tabular-
 <div class="rail"><span id="shopName"></span><span id="address"></span><a href="directory.html">查找更多店铺</a></div></div></div>
 </section>
 </main>
-<footer>山河行记 0.6.2　　所有照片均来自 Minecraft Java 1.20.1 的独立测试存档。外景的远近和雾气会随区块加载略有不同。<a href="index.html">返回旅行手册</a></footer>
+<footer>山河行记 0.6.3　　所有照片均来自 Minecraft Java 1.20.1 的独立测试存档。外景的远近和雾气会随区块加载略有不同。<a href="index.html">返回旅行手册</a></footer>
 <script>
 const sites=@PLACES@;
 const notes={
@@ -181,7 +181,7 @@ function setMode(m,n){
  $('before').src=from;$('after').src=to;
  $('older').href=from;$('newer').href=to;
  $('title').textContent=title;$('desc').textContent=desc;
- $('left').textContent=['0.5.0','原版材质','0.6.0','0.6.1'][m];$('right').textContent=m===1?'石灰与亚麻':'0.6.2';
+ $('left').textContent=['0.5.0','原版材质','0.6.0','0.6.1'][m];$('right').textContent=m===1?'石灰与亚麻':'0.6.3';
  $('before').alt=title+'，'+$('left').textContent;$('after').alt=title+'，'+$('right').textContent;
  $('info').textContent=['两版实景包含地形、建筑和材质的共同变化。','同一地形与机位，只有资源包开关不同。','两个版本都已启用「石灰与亚麻」。野外照片从相同方向拍摄。','两版使用相同的机位、时刻、视距和「石灰与亚麻」材质。'][m];
 }

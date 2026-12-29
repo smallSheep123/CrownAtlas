@@ -61,8 +61,11 @@ public final class MapGenerator extends ChunkGenerator {
             Painter p=new Painter(chunk);
             Surface.fill(p);
             Woodland.paint(p);
+            LakeShore.paint(p);
+            RiverBanks.paint(p);
             Waymarks.paint(p);
             OldBridge.paint(p);
+            ReedBridge.paint(p);
             var tile=Atlas.tile(p.x0,p.z0);
             for(var v:tile.places){
                 RelicVerge.paint(p,v);
@@ -75,6 +78,7 @@ public final class MapGenerator extends ChunkGenerator {
             for(var h:Tidewater.cities)if(p.intersects(h.x()-80,h.portZ()-248,h.x()+80,h.portZ()+248))
                 Port.paint(p,h.x(),h.portZ(),h.dir(),h.style());
             for(var mark:tile.lights)ChannelMarks.paint(p,mark.x(),mark.z(),mark.kind(),mark.id());
+            SeaMarks.paint(p);
             for(var t:tile.towns) {
                 int x=t.x(),z=t.z();
                 int housing=t.kind()==4?t.edge():95;
@@ -95,6 +99,7 @@ public final class MapGenerator extends ChunkGenerator {
                     Fortifications.paint(p,x,z,t.id());
                 }
             }
+            PortShore.paint(p);
             SlopingStreet.shoulders(p);
             for(var t:tile.towns){
                 if(t.kind()==4)SlopingStreet.banks(p,CityPlan.of(t));
