@@ -1,0 +1,12 @@
+# Independent scratch world. Never set an actor's route or position.
+sky_redlife_gate     -71.5 ground -1383.5 180 4 1700 F1 0 12
+sky_redlife_load     -35.5 ground -1514.5 180 4 2600 F1 0 12
+sky_redlife_smith    -40.5 ground -1525.5  90 4 3500 F1 0 12
+sky_redlife_arrow    -35.5 ground -1545.5 -90 4 4300 F1 0 12
+sky_redlife_cloth    -77.5 ground -1519.5 180 4 5800 F1 0 12
+sky_redlife_book     -84.5 ground -1573.5   0 4 7100 F1 0 12
+sky_redlife_ink      -98.5 ground -1574.5 -90 4 7500 F1 0 12
+rain_redlife_home    -33.5 ground -1507.5  90 4 8300 F1 0 12
+sky_redlife_watch    -70.5 154.25 -1373.5 -90 4 17200 F1 0 12
+rain_redlife_back    -33.5 ground -1507.5  90 4 9800 F1 0 12
+sky_redlife_closed   -33.5 ground -1507.5  90 4 16100 F1 0 12

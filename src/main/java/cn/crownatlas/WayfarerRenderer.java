@@ -18,6 +18,11 @@ import net.minecraftforge.fml.common.Mod;
 @Mod.EventBusSubscriber(modid="crownatlas",bus=Mod.EventBusSubscriber.Bus.MOD,value=Dist.CLIENT)
 public final class WayfarerRenderer extends HumanoidMobRenderer<Wayfarer,WayfarerModel> {
     private static final ModelLayerLocation LAYER=new ModelLayerLocation(ResourceLocation.fromNamespaceAndPath("crownatlas","wayfarer"),"main");
+    private static final ResourceLocation[] RIDGE=new ResourceLocation[MarketLife.Job.values().length];
+    static {
+        for(int n=0;n<RIDGE.length;n++)RIDGE[n]=ResourceLocation.fromNamespaceAndPath(
+                "crownatlas","textures/entity/wayfarer/redwork"+n+".png");
+    }
     private static final ResourceLocation[][] SKINS=new ResourceLocation[Wayfarer.Role.values().length][];
     static {
         for(var r:Wayfarer.Role.values()){
@@ -50,10 +55,24 @@ public final class WayfarerRenderer extends HumanoidMobRenderer<Wayfarer,Wayfare
         return RoadLanternLayer.carried(actor)?Math.max(8,light):light;
     }
     @Override public ResourceLocation getTextureLocation(Wayfarer npc){
+        var guild=MarketLife.job(npc.identity());
+        if(guild!=null)return RIDGE[guild.ordinal()];
         var row=SKINS[npc.role().ordinal()];
         return row[row.length==2?npc.identity().hashCode()&1:npc.variant()];
     }
     @Override protected void scale(Wayfarer npc,PoseStack pose,float partialTick){
+        var guild=MarketLife.job(npc.identity());
+        if(guild!=null){
+            switch(guild){
+                case PORTER -> pose.scale(1.013f,.94f,.963f);
+                case SMITH -> pose.scale(1.052f,.968f,1.012f);
+                case FLETCHER -> pose.scale(.881f,.912f,.901f);
+                case WATCH -> pose.scale(.983f,.987f,.974f);
+                case TAILOR -> pose.scale(.921f,.893f,.947f);
+                case SCRIBE -> pose.scale(.897f,.921f,.916f);
+            }
+            return;
+        }
         float height=switch(npc.role()){
             case NETTER -> .899f;
             case PORTER,WATCH -> .964f;

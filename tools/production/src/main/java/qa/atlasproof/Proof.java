@@ -24,6 +24,7 @@ public class Proof {
     private static final int reel=Integer.getInteger("atlas.postcards",0);
     private static int stage,age;
     private static final boolean SALT=Boolean.getBoolean("atlas.salt");
+    private static final boolean REDRIDGE=Boolean.getBoolean("atlas.redridge");
     private static String world;
     private static CompletableFuture<String> result;
     private static void verify(boolean v,String message){
@@ -176,7 +177,7 @@ public class Proof {
                 mc.options.pauseOnLostFocus=false;
                 stage=1;
                 mc.createWorldOpenFlows().createFreshLevel(world,set,new WorldOptions(143748L,false,false),a->{
-                    var p=a.registryOrThrow(Registries.WORLD_PRESET).get(ResourceLocation.tryParse(SALT?"crownatlas:salt":"crownatlas:main"));
+                    var p=a.registryOrThrow(Registries.WORLD_PRESET).get(ResourceLocation.tryParse(REDRIDGE?"crownatlas:redridge":SALT?"crownatlas:salt":"crownatlas:main"));
                     verify(p!=null,"missing preset");
                     return p.createWorldDimensions();
                 });
@@ -190,11 +191,11 @@ public class Proof {
                 if(reel==5){stage=4;return;}
                 var installed=net.minecraftforge.fml.ModList.get().getModContainerById("crownatlas")
                         .orElseThrow().getModInfo().getVersion().toString();
-                verify("0.7.0-alpha.7".equals(installed),"wrong map version "+installed);
+                verify("0.7.0-alpha.8".equals(installed),"wrong map version "+installed);
                 verify(mc.options.renderDistance().get()==12&&mc.options.simulationDistance().get()==6,
                         "expected render distance 12 and simulation distance 6");
                 System.out.println("ATLAS_PROOF map="+installed+" seed=143748 render=12 simulation=6");
-                if(SALT){stage=7;return;}
+                if(SALT||REDRIDGE){stage=7;return;}
                 stage=2;
                 result=CompletableFuture.supplyAsync(()->read(host.overworld()),host);
                 // Keep each port on the integrated server's thread. The production
@@ -207,7 +208,7 @@ public class Proof {
                     },host);
                 }
             }else if(stage==7){
-                String evidence=SaltProof.tick(mc);
+                String evidence=REDRIDGE?RedridgeProof.tick(mc):SaltProof.tick(mc);
                 if(evidence==null)return;
                 System.out.println("ATLAS_PROOF PASS "+evidence);
                 stage=3;
