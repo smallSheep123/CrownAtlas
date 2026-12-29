@@ -134,6 +134,7 @@ final class ShipRecord {
                 atWheel==Integer.MAX_VALUE||job!=Job.CAPTAIN&&course.manual())
             throw new IllegalArgumentException("invalid voyage account");
         assist.load(t,this);guard.load(t,this);
+        crew.guest.load(t,this);
         // A crew drill is voluntary and may be abandoned. Never persist a live
         // sparring opponent, but preserve completed, unpaid work.
         if(stage==Stage.SAILING)course=course.halt();
@@ -152,6 +153,7 @@ final class ShipRecord {
         t.putInt("load",load);t.putInt("delivered",delivered);t.putInt("stations",stations);
         t.putInt("work",work);t.putInt("helmTicks",atWheel);t.putBoolean("drilled",drillPassed);
         assist.save(t);guard.save(t);
+        crew.guest.save(t,this);
         return t;
     }
 }

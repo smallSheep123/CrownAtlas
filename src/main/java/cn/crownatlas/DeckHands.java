@@ -14,6 +14,7 @@ import static cn.crownatlas.Wayfarer.Role.*;
 /** The crew walk in ship-local corridors. No path search into open water.
  * A resident and a deckhand have the same interaction and rendering rules. */
 final class DeckHands {
+    final ShipGuest guest=new ShipGuest();
     private static final Wayfarer.Role[] POSTS={MATE,PILOT,HAND,WATCH,RAIDER};
     private static final double[] LX={1.5,0,-1.5,1.75,-1.75};
     private static final double[] LZ={-6.5,-9.25,3,7.75,7};
@@ -37,10 +38,12 @@ final class DeckHands {
         return ids[i]!=null&&level.getEntity(ids[i]) instanceof Wayfarer w?(actors[i]=w):null;
     }
     boolean present(){
+        if(guest.present())return true;
         for(var actor:actors)if(actor!=null)return true;
         return false;
     }
     void dismiss(ServerLevel level){
+        guest.dismiss();
         watch=null;
         spar=null;
         for(int i=0;i<POSTS.length;i++){
@@ -70,6 +73,7 @@ final class DeckHands {
         var floor=spar.floor;
         floor.scene(trip.load,px,pz);
         for(int i=0;i<4;i++)floor.avoid(x[i],z[i]);
+        guest.avoid(floor);
         for(var other:level.players())if(other!=player&&!other.isSpectator()&&ship.aboard(other))
             floor.avoid(f.u(other.getX(),other.getZ()),f.v(other.getX(),other.getZ()));
         if(fresh){
@@ -128,6 +132,7 @@ final class DeckHands {
     private void plan(ServerLevel level,Windship ship,ShipRecord trip,ShipFrame f){
         if(watch==null)watch=new ShipWatch();
         watch.clearVisitors();
+        guest.avoid(watch);
         for(var p:level.players())if(ship.aboard(p))
             watch.avoid(f.u(p.getX(),p.getZ()),f.v(p.getX(),p.getZ()));
         if(trip.training())watch.avoid(x[4],z[4]);
@@ -221,5 +226,6 @@ final class DeckHands {
             mob.setXRot(trip.windup>0?-12:action==OPENING?12:0);
             mob.setActivity(action);
         }
+        guest.tick(level,ship,trip,x,z);
     }
 }

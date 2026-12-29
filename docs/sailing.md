@@ -1,10 +1,10 @@
 # 盐崖港的第一趟船
 
-这是 0.7.0-alpha.10 的单人试玩说明。模组沿用 Minecraft Java 版 1.20.1、Forge 47.4.10 和 Java 17。航行、落水、靠岸、甲板工作、居民和远行者都在主世界进行。旧项目和额外船舶模组均非必需。
+这是 0.7.0-alpha.11 的单人试玩说明。模组沿用 Minecraft Java 版 1.20.1、Forge 47.4.10 和 Java 17。航行、落水、靠岸、甲板工作、居民和远行者都在主世界进行。旧项目和额外船舶模组均非必需。
 
 ## 直接从码头出发
 
-1. 在独立游戏实例的 `mods` 文件夹里只放一份 `crownatlas-0.7.0-alpha.10.jar`。用新世界保留原有存档。旧区块不会长出新跳板。
+1. 在独立游戏实例的 `mods` 文件夹里只放一份 `crownatlas-0.7.0-alpha.11.jar`。用新世界保留原有存档。旧区块不会长出新跳板。
 2. 创建世界选择「山河行记 盐崖港」，建议冒险模式、和平难度，视距 8 至 12，模拟距离 6 至 8。可启用内置资源包「山河行记 · 石灰与亚麻」。普通「山河行记」仍从青禾村出发，白帆港在内湖边。
 3. 沿木栈桥走过有灯的台阶。白鸥号靠稳后，三格宽的栅门一起打开。走进船舷开口，走到甲板中间按 **B**。海边供参观的固定商船仍在，认准能打开航务板的双桅船。
 4. 第一趟可选「受雇为船工」。在两根桅杆之间空出货位，装一箱，再选「解缆启航」。航行时可自由走动。到港后回两桅之间卸货，领完工钱再从临岸侧走下船。
@@ -12,6 +12,12 @@
 近距离可对准岗位右键。准星指着船员时优先和本人说话。B 打开的航务板也有相同的工作入口，位置仍要走到。菜单不会搬动玩家或替船跳过航程。
 
 海上按 M 可展开[行旅地图](travel-map.md)。船继续前进。铜箭头是视线，船头方向另有短线。
+
+## 抱木匣的旅客
+
+在盐崖港走近白鸥号，给跳板留点地方。抱着木匣、系浅色头巾的制烛匠叫梅布尔。看她上船后再解缆。出港后从货箱边绕到右舷，对准本人点右键就能交谈。船在走，人物和你都留在甲板上。大字号下若出现滚动条，滚轮可以翻看长句。退出交谈再去船尾，仍能照常接手船舵。
+
+她要去双桅买细棉芯。到港等栅门打开，可以看她走下跳板。此后至少要过一个游戏日，白鸥号在双桅签下开往盐崖的航次，她才会搭返程船。去其他港口不会捎上她。若船已经开了，她会留在岸上。玩家随时能走，不需要等她到齐才能工作或结账。
 
 ## 货箱与船尾的浪
 
@@ -149,6 +155,9 @@
 .\tools\RunSurvey.ps1 -Profile RainPlain -Route wetroads -Distance 5 -Plain -Compiler Two
 .\tools\RunSurvey.ps1 -Profile Census -Route roadbudget -Distance 5 -Compiler Three
 .\tools\RunSurvey.ps1 -Profile ReturnTrip -Route roadreturn -Distance 5 -Compiler One
+.\tools\RunSurvey.ps1 -Profile CandleBox -Route guest -Distance 6 -Compiler One
+.\tools\RunSurvey.ps1 -Profile CandleOut -Route guest_landing -Distance 6 -Compiler One
+.\tools\RunSurvey.ps1 -Profile CandleHome -Route guest_home -Distance 6 -Compiler One
 .\tools\RunSurvey.ps1 -Profile SouthGate -Route foottraffic -Distance 6 -Compiler Two
 .\tools\RunSurvey.ps1 -Profile FacesAndRain -Route streetfaces -NextWorld greenrain -Distance 6 -Compiler One
 .\tools\RunSurvey.ps1 -Profile ShoreLoad -Route voyage_haul -Distance 6 -Compiler One
@@ -168,6 +177,7 @@
 .\tools\RunSurvey.ps1 -Profile WalkOff -Route arrivals -Distance 5 -Compiler Three
 ```
 
+- `guest` 从盐崖开船，跟到右舷实际交谈，检查相对脚位、头身朝向、回答和告别，再去掌舵、停船和复航。只检查头一段。另两条路线用隔离档，`guest_landing` 去双桅，`guest_home` 预置她已到双桅并住过一天再去盐崖。中段离线推演，实机重登后走完最后 44 米。检查船员、旅客、跳板和工钱。完整的行船验证另用 `voyage_full`。
 - `voyage_haul` 验证装货时的工头和箱数。`haul_landing` 从双桅驶向盐崖，退出隔离档后离线推演到剩下 44 米。重新登录后卸一箱，马上领钱，检查工头继续把箱子送回堆场，玩家能走下跳板。只计出港与到港交接。
 - `clearwake` 和 `stormwake` 用玩家视角观察船尾与船首。`clearscope` 和 `wakescope` 的舷外机位只用于测试。`stormedge` 在风雨中走过狭窄的船尾、长走道和船头，四次停步核对滑移和碰撞。
 - `crew_rejoin` 模拟实际 V 键输入，走离、重试、反复按键、原档重新加载，检查应付工钱。`crew_landing` 用离线存档夹具把测试船推进到最后 44 米，确认卸货和支薪。`crew_pay` 按正常船速跑完双桅至盐崖。

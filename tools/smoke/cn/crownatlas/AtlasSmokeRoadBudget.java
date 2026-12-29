@@ -119,7 +119,7 @@ public final class AtlasSmokeRoadBudget {
         volatile Stop stop;
         volatile RuntimeException failure;
         CompoundTag forecast;
-        int row,ticks,peak,deckPeak,roadPeak,nearPeak,localPeak,joins,exits,returns,activeTicks,walkRows;
+        int row,ticks,peak,deckPeak,guestPeak,roadPeak,nearPeak,localPeak,joins,exits,returns,activeTicks,walkRows;
         int bayBody=-1;
         boolean met,unloaded,returned,finished;
         double playerMetres,roadMetres,localMetres,nearest=Double.POSITIVE_INFINITY,side,maxStep;
@@ -195,9 +195,10 @@ public final class AtlasSmokeRoadBudget {
                 if(at.metres>=5&&at.metres-movement<5)walkRows++;
                 at.last=at.player.position();
             }
-            int local=0,road=0,near=0,deck=0;
+            int local=0,road=0,near=0,deck=0,guests=0;
             for(var entity:level.getAllEntities())if(entity instanceof Wayfarer mob){
                 String id=mob.identity();
+                if(GuestProbe.guest(mob)){guests++;continue;}
                 if(id.startsWith("deck/")){deck++;continue;}
                 Track t=records.computeIfAbsent(id,key->new Track(level,key));
                 observe(mob,t);
@@ -214,6 +215,7 @@ public final class AtlasSmokeRoadBudget {
             if(!unloaded&&row>=3&&row<=9&&ticks%20==0)
                 unloaded=level.getChunkSource().getChunkNow(2119>>4,38>>4)==null;
             roadPeak=max(roadPeak,road);localPeak=max(localPeak,local);deckPeak=max(deckPeak,deck);
+            guestPeak=max(guestPeak,guests);
             nearPeak=max(nearPeak,near);at.peak=max(at.peak,road+local);peak=max(peak,at.peak);
             if(road+local>0)activeTicks++;
             if(at.ok)return;
@@ -286,7 +288,7 @@ public final class AtlasSmokeRoadBudget {
             log("BUDGET_PASS view="+level.getServer().getPlayerList().getViewDistance()+
                     " sim="+level.getServer().getPlayerList().getSimulationDistance()+" ticks="+ticks+
                     " occupied="+activeTicks+" ids="+records.size()+" peak="+peak+" roadPeak="+roadPeak+
-                    " localPeak="+localPeak+" within12Peak="+nearPeak+" deckPeak="+deckPeak+
+                    " localPeak="+localPeak+" within12Peak="+nearPeak+" deckPeak="+deckPeak+" guestPeak="+guestPeak+
                     " created="+joins+" retired="+exits+" returned="+returns+" playerM="+playerMetres+
                     " roadM="+roadMetres+" localM="+localMetres+" maxStep="+maxStep+
                     " meetGap="+nearest+" lateral="+side+" forced=0 "+b);

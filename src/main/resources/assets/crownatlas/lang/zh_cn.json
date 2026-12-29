@@ -798,5 +798,17 @@
   "journey.crownatlas.southwalk.4.question": "这条街的住户每天用水多吗？",
   "journey.crownatlas.southwalk.4.talk": "饭点前后最忙，各家厨房都在等水，缸底见得快，我得一趟趟紧着补满。",
   "journey.crownatlas.southwalk.4.rain": "天上虽然落着雨，可饮水缸里的水照样得挑。",
-  "journey.crownatlas.southwalk.4.night": "夜里不挑水了，肩膀总算松快会儿，你还不回去？"
+  "journey.crownatlas.southwalk.4.night": "夜里不挑水了，肩膀总算松快会儿，你还不回去？",
+  "journey.crownatlas.guest.name": "梅布尔",
+  "journey.crownatlas.guest.title": "制烛匠",
+  "journey.crownatlas.guest.greet": "日安，风里带着点咸味，你也是搭白鸥号的吧。",
+  "journey.crownatlas.guest.question": "你怀里这只木匣子，装的是要紧物件吗？",
+  "journey.crownatlas.guest.talk": "只是几副铜烛模，去双桅城配些细棉芯，盐崖城那边的芯子太粗，烧起来直冒黑烟。",
+  "journey.crownatlas.guest.rain": "这雨下得真密，我得把木匣塞进斗篷里，免得铜模受潮生绿。",
+  "journey.crownatlas.guest.night": "夜里海风凉，看着提灯里那点微弱的烛火，倒叫人安心些。",
+  "journey.crownatlas.guest.home.greet": "日安，我是制烛匠梅布尔，挑好棉芯回盐崖。",
+  "journey.crownatlas.guest.home.question": "制烛的棉芯怎么挑才合用？",
+  "journey.crownatlas.guest.home.talk": "捻着紧实匀称、不起毛的才好。股线松了吃蜡重易冒烟，不匀会淌蜡。",
+  "journey.crownatlas.guest.home.rain": "雨天路滑潮气重，你也找处避避雨吧。",
+  "journey.crownatlas.guest.home.night": "晚上好，海边入夜风凉，走路多留神。"
 }

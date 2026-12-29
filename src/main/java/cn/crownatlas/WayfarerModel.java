@@ -17,6 +17,7 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
     private final RainWrap weather;
     private final RedWorkGear guild;
     private final SouthWalkGear south;
+    private final ChandlerGear chandler;
     private final ModelPart parcel,lids,voice,locks,cap,hood,helmet,scarf,roll,pack,
             apron,belt,cord,rightShoulder,leftShoulder,bonnet,mantle,
             rightCuff,leftCuff,rightBoot,leftBoot;
@@ -26,6 +27,7 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         weather=new RainWrap(root);
         guild=new RedWorkGear(root);
         south=new SouthWalkGear(root);
+        chandler=new ChandlerGear(root);
         parcel=body.getChild("parcel");
         lids=head.getChild("lids");voice=head.getChild("voice");
         locks=head.getChild("locks");cap=head.getChild("cap");hood=head.getChild("hood");
@@ -107,6 +109,7 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         RainWrap.define(root);
         RedWorkGear.define(root);
         SouthWalkGear.define(root);
+        ChandlerGear.define(root);
         return LayerDefinition.create(mesh,128,128);
     }
     private void dress(Wayfarer.Role job,int n,boolean bare,boolean shirt,boolean boots){
@@ -140,7 +143,7 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
     // World displacement includes the vessel moving under the crew. Only
     // walking and fighting on deck should inherit a stride from that motion.
     private static boolean atStation(Wayfarer.Role job,Wayfarer.Activity action){
-        if(action==Wayfarer.Activity.HELM)return true;
+        if(action==Wayfarer.Activity.TALK||action==Wayfarer.Activity.HELM)return true;
         if(action==Wayfarer.Activity.WALK||action==Wayfarer.Activity.FIGHT)return false;
         return job==MATE||job==HAND||job==PILOT||job==WATCH||job==RAIDER;
     }
@@ -148,6 +151,7 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         pose(npc,stride,speed,age,yaw,pitch);
         guild.move(this,npc,age);
         south.move(this,npc,age);
+        chandler.move(this,npc,age);
         if(RoadLanternLayer.carried(npc))RoadLanternLayer.pose(this,npc,stride,speed,age);
     }
     private void practice(Wayfarer.Activity action,float breath){
@@ -202,7 +206,8 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         crouching=npc.isCrouching();
         rightArmPose=npc.getMainHandItem().isEmpty()?ArmPose.EMPTY:ArmPose.ITEM;
         leftArmPose=npc.getOffhandItem().isEmpty()?ArmPose.EMPTY:ArmPose.ITEM;
-        if((casting||atStation(job,action))&&!npc.isSwimming()){
+        boolean ridingDeck=ShipGuest.is(npc.identity())&&action!=Wayfarer.Activity.WALK;
+        if((casting||ridingDeck||atStation(job,action))&&!npc.isSwimming()){
             speed=0;
             stride=0;
         }else if(spar&&action==Wayfarer.Activity.FIGHT){
@@ -222,7 +227,8 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         float t=age+(key&127),breath=Mth.sin(t*.083f);
         var city=MarketLife.job(npc.identity());
         var passer=FootTraffic.job(npc.identity());
-        if(city!=null||passer!=null){
+        boolean guest=ShipGuest.is(npc.identity());
+        if(city!=null||passer!=null||guest){
             tailor.select(job,npc.variant(),false,false);
             cap.visible=bonnet.visible=mantle.visible=hood.visible=helmet.visible=scarf.visible=false;
             locks.visible=pack.visible=roll.visible=cord.visible=apron.visible=false;
@@ -232,6 +238,7 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         boolean rainCap=weather.set(npc,pack.visible,t,speed);
         guild.select(npc,city,rainCap);
         south.select(npc,passer,rainCap);
+        chandler.select(npc,guest,rainCap);
         if(rainCap){
             cap.visible=hood.visible=scarf.visible=bonnet.visible=false;
             mantle.visible=roll.visible=false;

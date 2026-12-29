@@ -76,7 +76,11 @@ public final class WayfarerWeave {
         new Person(new Dyes("southwalk",0xe4ae90,0x7a4a32,0x684331,0xdec899,0x70465c,0x77736d,0x57717e,0),Brow.LEVEL,"8654332211223457",2,false),
         new Person(new Dyes("southwalk",0xb97049,0x33261f,0x4a3e36,0xd8c8a4,0xa8643f,0x59605f,0x6b4630,3),Brow.DOWN,"4322222222322234",1,true)
     };
+    private static final Person CHANDLER=new Person(
+            new Dyes("chandler",0xc98a65,0x47322b,0x524b39,0xc8b58f,0x75606a,0x4b4140,0xb99655,0),
+            Brow.LEVEL,"7433332332233467",2,false);
     private static Person person(String role,int index){
+        if(role.equals("chandler"))return CHANDLER;
         if(role.equals("southwalk"))return SOUTH[index];
         if(role.equals("redwork"))return RIDGE[index];
         return switch(role){
@@ -502,8 +506,46 @@ public final class WayfarerWeave {
             throw new IllegalStateException("Missing PNG writer");
     }
 
+    private void chandler(Dyes d){
+        // A dull flax apron with drips of tallow. Keep face, blink and mouth
+        // samples in their normal locations on the shared face chart.
+        for(int x:new int[]{17,27})bar(x+1,26,3,1,shift(d.skin,-20));
+        weave(32,42,48,22,d.coat);
+        weave(41,45,14,18,d.linen);
+        for(int x:new int[]{42,52})bar(x,41,2,11,d.linen);
+        stripe(80,51,32,d.trim);
+        weave(0,32,32,16,d.trim);
+        weave(0,64,84,40,d.hat);
+        weave(84,64,84,40,0x553f34);
+        // Distinct grain, warm lid edge and rope for the mould box.
+        weave(168,104,84,40,0x79513a);
+        for(int i=113;i<143;i+=5){
+            bar(168,i,84,1,0x563529);
+            bar(168,i+1,84,1,0x966643);
+        }
+        weave(0,144,84,40,0x956443);
+        bar(0,153,84,1,0xbf8c56);
+        weave(168,184,84,40,0xc5a66d);
+        for(int y=184;y<224;y++)for(int x=168;x<252;x++)if((x+y)%5==0)put(x,y,0x998054);
+        // Canvas patch and a few old wax spots on bindings and hem.
+        for(int[] p:new int[][]{{101,123},{108,118},{110,120},{96,130},{48,59},{51,56}}){
+            bar(p[0],p[1],2,1,0xf2dfaf);
+            put(p[0],p[1]+1,0xe2cb96);
+        }
+    }
+    private static void writeChandler()throws Exception{
+        var chart=new WayfarerWeave(3163);
+        var d=CHANDLER.dyes;
+        chart.face(d,0);chart.suit(d,0);chart.chandler(d);
+        if(!ImageIO.write(chart.img,"png",DIR.resolve("chandler.png").toFile()))
+            throw new IllegalStateException("Missing PNG writer");
+    }
+
     public static void main(String[] args)throws Exception{
         Files.createDirectories(DIR);
+        boolean guestOnly=args.length==1&&args[0].equals("--chandler");
+        if(args.length==0||guestOnly)writeChandler();
+        if(guestOnly)return;
         boolean streetOnly=args.length==1&&args[0].equals("--southwalk");
         if(args.length==0||streetOnly)for(int i=0;i<SOUTH.length;i++)writeStreet(i);
         if(streetOnly)return;
