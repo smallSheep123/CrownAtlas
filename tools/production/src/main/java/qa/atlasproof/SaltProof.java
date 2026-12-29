@@ -1,0 +1,99 @@
+package qa.atlasproof;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.AbstractButton;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import org.lwjgl.glfw.GLFW;
+
+/** Black box test of an installed release jar, with no dependency on its classes.
+ * Only called in the existing empty, marked, single player Forge proof profile.
+ * Use normal inputs. No server commands, position changes, or direct API calls. */
+final class SaltProof {
+    private SaltProof(){}
+    private static int age,forward,pressed,click;
+    private static final BlockPos START=new BlockPos(-16395,66,11973);
+    private static void require(boolean ok,String msg){
+        if(!ok)throw new IllegalStateException(msg);
+    }
+    private static String key(Entity e){
+        return BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString();
+    }
+    private static String controls(Minecraft mc){
+        StringBuilder b=new StringBuilder();
+        for(var a:mc.screen.children())if(a instanceof AbstractButton btn&&btn.visible)
+            b.append('[').append(btn.getMessage().getString()).append(']');
+        return b.toString();
+    }
+    private static void push(Minecraft mc,String caption){
+        for(var a:mc.screen.children()){
+            if(a instanceof AbstractButton btn&&btn.active&&btn.visible&&caption.equals(btn.getMessage().getString())){
+                require(mc.screen.mouseClicked(btn.getX()+btn.getWidth()*.5,btn.getY()+btn.getHeight()*.5,0),
+                        "unclickable fare button");
+                return;
+            }
+        }
+        throw new IllegalStateException("missing "+caption+" in "+controls(mc));
+    }
+    static String tick(Minecraft mc){
+        if(mc.level==null||mc.player==null)return null;
+        var p=mc.player;
+        if(++age>1000)throw new IllegalStateException("harbour timeout "+p.position()+" "+mc.screen);
+        require(p.isAlive()&&p.getHealth()>=19.99&&!p.isInWater(),"unsafe starting route "+p.position());
+        var hulls=mc.level.getEntities(p,p.getBoundingBox().inflate(23),e->
+                !(e instanceof net.minecraftforge.entity.PartEntity<?>) && key(e).equals("crownatlas:windship"));
+        if(age%80==0)
+            System.out.println("ATLAS_PROOF QUAY age="+age+" hulls="+hulls.size()+" ground="+p.onGround()+
+                    " facing="+p.getYRot()+" gate="+mc.level.getBlockState(START.offset(9,1,0))+" at="+p.position());
+        if(pressed==0){
+            if(forward==0){
+                require(START.equals(p.blockPosition())&&p.getY()==66&&Math.abs(p.getYRot()+90)<.5,
+                        "salt starting point "+p.position()+" yaw="+p.getYRot());
+                if(age<45||!p.onGround()||hulls.size()!=1)return null;
+                for(int z=-1;z<=1;z++){
+                    var state=mc.level.getBlockState(START.offset(9,1,z));
+                    if(!state.is(Blocks.SPRUCE_FENCE_GATE)||!state.getValue(BlockStateProperties.OPEN))return null;
+                }
+                System.out.println("ATLAS_PROOF PIER spawn="+p.position()+" gates=3");
+            }
+            if(p.getX()<-16381.5){
+                require(++forward<142,"gangway blocked "+p.position());
+                mc.options.keyUp.setDown(true);
+                return null;
+            }
+            mc.options.keyUp.setDown(false);
+            if(!p.onGround()||p.getDeltaMovement().horizontalDistance()>.022)return null;
+            require(hulls.size()==1&&Math.abs(p.getY()-67)<.025,"deck "+p.position());
+            int crew=mc.level.getEntities(p,p.getBoundingBox().inflate(15),e->
+                    key(e).equals("crownatlas:wayfarer")&&e.getX()>-16385&&Math.abs(e.getY()-67)<.2).size();
+            require(crew==4,"crew="+crew);
+            System.out.println("ATLAS_PROOF DECK feet="+p.position()+" crew="+crew+" forward="+forward);
+            KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_B));
+            pressed=age;
+            return null;
+        }
+        if(mc.screen==null||age-pressed<8)return null;
+        var labels=controls(mc);
+        if(click==0){
+            require(labels.contains("["+TICKET+"]"),"unexpected controls "+labels);
+            System.out.println("ATLAS_PROOF ROLES "+labels);
+            push(mc,TICKET);
+            click=1;pressed=age;
+        }else if(click==1){
+            if(!labels.contains("[Cancel]"))return null;
+            System.out.println("ATLAS_PROOF PASSAGE "+labels);
+            push(mc,"Cancel");
+            click=2;pressed=age;
+        }else if(labels.contains("["+TICKET+"]")){
+            mc.screen.onClose();
+            return "preset=cn.crownatlas.MapGenerator salt=true gates=3 hull=1 crew=4 ticket=true refund=true";
+        }
+        return null;
+    }
+    private static final String TICKET="Book Passage";
+}

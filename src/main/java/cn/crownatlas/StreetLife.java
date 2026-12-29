@@ -19,7 +19,18 @@ final class StreetLife extends SavedData {
     private static final String KEY="crownatlas_street_life_v1";
     private static final int VERSION=1;
     private enum Shift { DAY, RAIN, NIGHT, DANGER }
-    private final Resident[] people={new Resident(NETS),new Resident(QUAY),new Resident(RIDGE)};
+    private static Resident[] roster(){
+        var ports=PortLifeRoutes.workers();
+        var workday=PortWorkday.workers();
+        var people=new Resident[3+ports.length+workday.length];
+        people[0]=new Resident(NETS);
+        people[1]=new Resident(QUAY);
+        people[2]=new Resident(RIDGE);
+        for(int i=0;i<ports.length;i++)people[i+3]=new Resident(ports[i]);
+        for(int i=0;i<workday.length;i++)people[i+3+ports.length]=new Resident(workday[i]);
+        return people;
+    }
+    private final Resident[] people=roster();
     private boolean supported=true;
 
     static void tick(ServerLevel level){
@@ -157,6 +168,8 @@ final class StreetLife extends SavedData {
                 wait=0;yielding=false;
                 gait.stop(mob);
             }
+            boolean hauler=route.role()==Wayfarer.Role.PORTER&&route!=QUAY;
+            if(hauler&&shift!=Shift.DAY)mob.setHauling(false);
             Stop target=route.stops()[leg];
             boolean reached=close(mob,target);
             if(reached){
@@ -171,6 +184,8 @@ final class StreetLife extends SavedData {
                 yielding=false;
                 if(node==goal){
                     if(shift!=Shift.DAY||wait>0){
+                        if(hauler)mob.setHauling(shift==Shift.DAY&&(node==0?wait<=18:
+                                node==route.outward()&&wait>route.pause(node)-16));
                         rest(level,mob,target);
                         if(wait>0)wait--;
                         return wait>0||now%20==0;
@@ -180,6 +195,9 @@ final class StreetLife extends SavedData {
                 leg=route.next(node,goal);
                 target=route.stops()[leg];
             }
+            // Only the outward leg carries a warehouse crate. A worker
+            // brings empty hands back and rests the load during a talk.
+            if(hauler)mob.setHauling(shift==Shift.DAY&&goal==route.outward());
             if(!gait.advance(level,mob,target,shift==Shift.DANGER)){
                 // A blocked doorstep is not permission to warp. Return to the
                 // previous stop and retry after a short pause.
@@ -204,7 +222,7 @@ final class StreetLife extends SavedData {
             });
             // The loom faces west, but the lane opens north. At the hill
             // refuge the trail is north too. The stall opens to the east.
-            float facing=shift==Shift.RAIN&&route!=QUAY?172:stop.facing();
+            float facing=shift==Shift.RAIN&&(route==NETS||route==RIDGE)?172:stop.facing();
             float look=Mth.approachDegrees(mob.getYRot(),facing,12);
             mob.setYRot(look);mob.setYBodyRot(look);
             // A short glance at someone passing by, without turning the

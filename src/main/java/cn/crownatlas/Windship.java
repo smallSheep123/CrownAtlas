@@ -1,0 +1,139 @@
+package cn.crownatlas;
+
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientGamePacketListener;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.entity.PartEntity;
+import net.minecraftforge.network.NetworkHooks;
+
+/** One ship. The service owns its voyage, while this body only exists near
+ * a real traveller. No block-copying, invisible mounts or chunk tickets. */
+public final class Windship extends Entity {
+    private static final EntityDataAccessor<Float> HEADING=SynchedEntityData.defineId(Windship.class,EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Integer> LOAD=SynchedEntityData.defineId(Windship.class,EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Float> SAIL=SynchedEntityData.defineId(Windship.class,EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Byte> OPEN=SynchedEntityData.defineId(Windship.class,EntityDataSerializers.BYTE);
+    private static final EntityDataAccessor<Boolean> DRILL=SynchedEntityData.defineId(Windship.class,EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Byte> WHEEL=SynchedEntityData.defineId(Windship.class,EntityDataSerializers.BYTE);
+    private static final EntityDataAccessor<Byte> DRIVE=SynchedEntityData.defineId(Windship.class,EntityDataSerializers.BYTE);
+    private static final EntityDataAccessor<Boolean> ANCHOR=SynchedEntityData.defineId(Windship.class,EntityDataSerializers.BOOLEAN);
+    private final DeckParts deck;
+    final ShipAir air=new ShipAir();
+    private ShipFrame frame;
+    private final DeckMotion motion=new DeckMotion();
+    private float heading;
+    private int delayFrames;
+    int packetPeak(){return motion.peak();}
+    int missedDeckFrames(){return delayFrames;}
+    private int oldOpen;
+    private int oldLoad;
+
+    Windship(EntityType<? extends Windship> type,Level level){
+        super(type,level);
+        deck=new DeckParts(this);
+        setNoGravity(true);
+        blocksBuilding=true;
+    }
+    @Override protected void defineSynchedData(){
+        entityData.define(HEADING,0f);
+        entityData.define(LOAD,0);
+        entityData.define(SAIL,0f);
+        entityData.define(OPEN,(byte)0);
+        entityData.define(DRILL,false);
+        entityData.define(WHEEL,(byte)0);
+        entityData.define(DRIVE,(byte)0);
+        entityData.define(ANCHOR,true);
+    }
+    @Override public void setId(int id){
+        super.setId(id);
+        if(deck!=null)deck.ids(id);
+    }
+    @Override public boolean isMultipartEntity(){return true;}
+    @Override public PartEntity<?>[] getParts(){return deck.parts;}
+    @Override public Packet<ClientGamePacketListener> getAddEntityPacket(){
+        return NetworkHooks.getEntitySpawningPacket(this);
+    }
+    @Override public boolean shouldBeSaved(){return false;}
+    @Override public boolean isPickable(){return false;}
+    @Override public boolean isPushable(){return false;}
+    @Override public boolean isAttackable(){return false;}
+    @Override protected void addAdditionalSaveData(CompoundTag tag){}
+    @Override protected void readAdditionalSaveData(CompoundTag tag){}
+    @Override public AABB getBoundingBoxForCulling(){
+        return new AABB(getX()-14,getY()-5,getZ()-14,getX()+14,getY()+21,getZ()+14);
+    }
+    @Override public boolean shouldRenderAtSqrDistance(double d){return d<320*320;}
+    public boolean mooring(){return openSide()!=0;}
+    int openSide(){return entityData.get(OPEN);}
+    public boolean drill(){return entityData.get(DRILL);}
+    public float sail(){return entityData.get(SAIL);}
+    public int cargo(){return entityData.get(LOAD);}
+    ShipFrame frame(){return frame==null?ShipFrame.of(getX(),getZ(),getYRot()):frame;}
+    boolean aboard(Entity rider){
+        return rider.level()==level()&&!rider.isPassenger()&&rider.isAlive()&&!rider.isSpectator()&&
+                rider.getY()>=getY()-.08&&rider.getY()<getY()+2.85&&frame().covers(rider.getX(),rider.getZ(),.08);
+    }
+    void present(VesselCourse state,int loads,boolean open,boolean drill){
+        entityData.set(HEADING,state.yaw());
+        entityData.set(SAIL,state.sail()*.5f);
+        entityData.set(LOAD,loads);
+        entityData.set(OPEN,(byte)(open?SeaBerth.side(state.arrived()?state.to():state.from()):0));
+        entityData.set(DRILL,drill);
+        entityData.set(WHEEL,(byte)Math.round(state.helm()*100));
+        entityData.set(DRIVE,(byte)Math.round(state.speed()*200));
+        entityData.set(ANCHOR,state.anchor());
+        position(state.x(),state.z(),state.yaw(),false);
+    }
+    // Only convert a local passenger's own displacement between neighbouring
+    // frames. Vanilla player input still performs the walk, jump and collision
+    // tests. A lost packet or streaming boundary may never catch a distant player.
+    private void position(double x,double z,float yaw,boolean carry){
+        if(frame!=null&&getX()==x&&getZ()==z&&heading==yaw&&oldLoad==cargo()&&oldOpen==openSide())return;
+        var next=ShipFrame.of(x,z,yaw);
+        double dx=x-getX(),dz=z-getZ();
+        double distance=dx*dx+dz*dz;
+        if(carry&&frame!=null&&distance<3&&absTurn(yaw,heading)<5){
+            for(var passenger:level().players()){
+                if(!passenger.isLocalPlayer()||!aboard(passenger)||passenger.getAbilities().flying)continue;
+                double u=frame.u(passenger.getX(),passenger.getZ()),v=frame.v(passenger.getX(),passenger.getZ());
+                passenger.setPos(next.wx(u,v),passenger.getY(),next.wz(u,v));
+            }
+        }
+        heading=yaw;
+        frame=next;
+        setYRot(yaw);
+        setPos(x,SailingLane.DECK_Y,z);
+        oldOpen=openSide();
+        oldLoad=cargo();
+        deck.place(next,getY(),oldOpen,oldLoad);
+
+    }
+    private static float absTurn(float a,float b){return Math.abs(Mth.wrapDegrees(a-b));}
+    @Override public void onAddedToWorld(){
+        super.onAddedToWorld();
+        motion.reset(getX(),getZ(),getYRot());
+        position(getX(),getZ(),getYRot(),false);
+    }
+    @Override public void lerpTo(double x,double y,double z,float yaw,float pitch,int ticks,boolean teleport){
+        motion.accept(x,z);
+    }
+    @Override public void tick(){
+        super.tick();
+        if(level().isClientSide){
+            boolean carry=motion.advance(entityData.get(HEADING));
+            if(!carry&&tickCount>3)delayFrames++;
+            position(motion.x(),motion.z(),motion.yaw(),carry);
+            air.tick(this,entityData.get(DRIVE)/200f,entityData.get(WHEEL)/100f,entityData.get(ANCHOR));
+        }
+        setDeltaMovement(Vec3.ZERO);
+    }
+}

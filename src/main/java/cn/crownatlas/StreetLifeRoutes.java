@@ -35,6 +35,7 @@ final class StreetLifeRoutes {
         int pause(int node){
             return switch(role){
                 case NETTER -> node==0?350:105;
+                case FOREMAN -> node==0?190:280;
                 case PORTER -> node==0?135:93;
                 case TRAVELLER -> node==0?240:73;
                 default -> 100;

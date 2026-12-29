@@ -13,11 +13,14 @@ import static cn.crownatlas.Wayfarer.Role.*;
 /** Fit clothing to the moving bones, including passengers. The renderer shares
  * this rig across actors; every expression and optional layer is set per pose. */
 final class WayfarerModel extends HumanoidModel<Wayfarer> {
-    private final ModelPart lids,voice,locks,cap,hood,helmet,scarf,roll,pack,
+    private final WayfarerTailor tailor;
+    private final ModelPart parcel,lids,voice,locks,cap,hood,helmet,scarf,roll,pack,
             apron,belt,cord,rightShoulder,leftShoulder,bonnet,mantle,
             rightCuff,leftCuff,rightBoot,leftBoot;
     WayfarerModel(ModelPart root){
         super(root);
+        tailor=new WayfarerTailor(head,body);
+        parcel=body.getChild("parcel");
         lids=head.getChild("lids");voice=head.getChild("voice");
         locks=head.getChild("locks");cap=head.getChild("cap");hood=head.getChild("hood");
         helmet=head.getChild("helmet");scarf=head.getChild("kerchief");
@@ -94,21 +97,31 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
             fit(leg,"boot",chart(104,112).addBox(-2,8,-2,4,4,4,new CubeDeformation(.13f))
                     .texOffs(40,32).addBox(-2,10.49f,-2.7f,4,1.6f,2));
         }
+        WayfarerTailor.cut(head,body);
         return LayerDefinition.create(mesh,128,128);
     }
-    private void dress(Wayfarer.Role job,boolean bare,boolean shirt,boolean boots){
+    private void dress(Wayfarer.Role job,int n,boolean bare,boolean shirt,boolean boots){
+        tailor.select(job,n,bare,shirt);
+        boolean courier=job==COURIER,herb=job==HERB,foreman=job==FOREMAN;
+        cap.zRot=courier&&n==1?-.12f:0;
+        cap.xRot=courier&&n==0?.057f:0;
+        bonnet.xScale=bonnet.zScale=foreman&&n==1?.94f:1;
+        pack.xScale=courier&&n==3?.79f:courier&&n==1?.85f:1;
+        pack.yScale=courier&&n==1?.76f:courier&&n==3?1.12f:1;
+        pack.zScale=courier&&n==1?.89f:1;
+        apron.yScale=foreman&&n==4?.76f:1;
         hat.visible=false;
-        cap.visible=bare&&(job==PORTER||job==PILOT);
-        bonnet.visible=bare&&job==MATE;
-        mantle.visible=shirt&&job==MATE;
-        hood.visible=bare&&job==TRAVELLER;
+        cap.visible=bare&&(job==PORTER&&n!=6||job==PILOT||courier&&n!=3);
+        bonnet.visible=bare&&(job==MATE||foreman&&n<3);
+        mantle.visible=shirt&&(job==MATE||job==COURIER);
+        hood.visible=bare&&(job==TRAVELLER||herb&&(n==0||n==3));
         helmet.visible=bare&&job==WATCH;
-        scarf.visible=bare&&(job==NETTER||job==HAND||job==RAIDER);
-        locks.visible=bare&&!hood.visible;
-        pack.visible=shirt&&(job==TRAVELLER||job==PORTER);
+        scarf.visible=bare&&(job==NETTER&&n!=5||job==HAND||job==RAIDER||foreman&&n==3);
+        locks.visible=bare&&!hood.visible&&!(herb&&n==2);
+        pack.visible=shirt&&(job==TRAVELLER||job==PORTER&&n<2||job==COURIER||herb&&n!=2);
         roll.visible=shirt&&job==TRAVELLER;
         cord.visible=shirt&&(job==HAND||job==NETTER);
-        apron.visible=shirt&&job==NETTER;
+        apron.visible=shirt&&(job==NETTER||job==FOREMAN||job==HERB);
         belt.visible=shirt;
         rightShoulder.visible=shirt&&(job==WATCH||job==RAIDER);
         leftShoulder.visible=shirt&&job==WATCH;
@@ -128,6 +141,7 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         var job=npc.role();
         var action=npc.activity();
         head.zRot=0;
+        body.yRot=0;
         crouching=npc.isCrouching();
         rightArmPose=npc.getMainHandItem().isEmpty()?ArmPose.EMPTY:ArmPose.ITEM;
         leftArmPose=npc.getOffhandItem().isEmpty()?ArmPose.EMPTY:ArmPose.ITEM;
@@ -136,13 +150,24 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
             stride=0;
         }
         super.setupAnim(npc,stride,speed,age,yaw,pitch);
-        dress(job,npc.getItemBySlot(EquipmentSlot.HEAD).isEmpty(),
+        dress(job,npc.variant(),npc.getItemBySlot(EquipmentSlot.HEAD).isEmpty(),
                 npc.getItemBySlot(EquipmentSlot.CHEST).isEmpty(),
                 npc.getItemBySlot(EquipmentSlot.FEET).isEmpty());
         int key=npc.identity().hashCode();
         float t=age+(key&127),breath=Mth.sin(t*.083f);
         lids.visible=npc.isDeadOrDying()||Math.floorMod(npc.tickCount+(key&255),69+((key>>>8)&31))<3;
         voice.visible=false;
+        parcel.visible=job==PORTER&&npc.hauling()&&!npc.isDeadOrDying()&&!npc.isSwimming();
+        if(parcel.visible){
+            float lift=action==Wayfarer.Activity.WORK?Mth.sin(t*.16f)*.38f:Mth.sin(stride*1.33f)*speed*.14f;
+            parcel.y=lift;
+            float elbow=-.95f+.09f*lift;
+            rightArm.setRotation(elbow,-.064f,.036f);
+            leftArm.setRotation(elbow,.064f,-.036f);
+            head.xRot+=.065f;
+            if(action==Wayfarer.Activity.TALK)voice.visible=Mth.sin(t*.33f)>.12f;
+            return;
+        }
         if(npc.isDeadOrDying()||npc.isSwimming()||attackTime>0)return;
         float still=Mth.clamp(1-speed*2.3f,0,1);
         head.zRot=breath*.018f*still;
@@ -154,7 +179,7 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
                 if(job==NETTER||job==HAND){
                     rightArm.setRotation(-1.03f-.27f*tug,-.39f+.12f*pull,.13f);
                     leftArm.setRotation(-1.14f+.18f*tug,.33f+.14f*pull,-.1f);
-                }else if(job==PILOT||job==MATE){
+                }else if(job==PILOT||job==MATE||job==FOREMAN||job==COURIER){
                     rightArm.setRotation(-1.24f-.072f*tug,-.31f,.08f);
                     leftArm.setRotation(-.78f+.11f*tug,.37f,-.09f);
                 }else{
@@ -180,7 +205,22 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
             }
             case REST -> {head.xRot+=.21f;head.zRot+=.09f;rightArm.xRot=-.24f;}
             case GUARD -> {head.yRot+=.17f*breath;rightArm.xRot=-.49f;leftArm.xRot=-.41f;}
-            case FIGHT -> {rightArm.xRot-=.48f;leftArm.xRot-=.78f;}
+            case FIGHT -> {
+                rightArm.setRotation(-1.08f+.04f*breath,-.61f,.19f);
+                leftArm.setRotation(-.78f,.42f,-.08f);
+            }
+            case WINDUP -> {
+                head.xRot-=.08f;
+                rightArm.setRotation(-2.43f+.05f*breath,.36f,.43f);
+                leftArm.setRotation(-1.33f,.22f,-.32f);
+                body.yRot=.22f;
+            }
+            case OPENING -> {
+                head.xRot+=.21f;
+                rightArm.setRotation(-.19f,.28f,.52f);
+                leftArm.setRotation(-.68f,.13f,-.53f);
+                body.yRot=-.21f;
+            }
             case SHELTER -> {
                 head.xRot+=.16f;
                 rightArm.setRotation(-.66f,-.67f,.05f);

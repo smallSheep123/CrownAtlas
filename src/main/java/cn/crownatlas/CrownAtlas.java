@@ -37,6 +37,7 @@ public final class CrownAtlas {
         ShopBoard.register(bus);
         DryingNet.register(bus);
         Travellers.register(bus);
+        Voyages.register(bus);
         biomes.register(bus);
         bus.addListener(CrownAtlas::packs);
         MinecraftForge.EVENT_BUS.addListener(CrownAtlas::spawn);
@@ -59,8 +60,9 @@ public final class CrownAtlas {
 
     private static void spawn(LevelEvent.CreateSpawnPosition event) {
         if (event.getLevel() instanceof ServerLevel level
-                && level.getChunkSource().getGenerator() instanceof MapGenerator) {
-            level.setDefaultSpawnPos(new BlockPos(0, Atlas.at(0,64).y()+1,64), 180);
+                && level.getChunkSource().getGenerator() instanceof MapGenerator generator) {
+            if(generator.quayStart)level.setDefaultSpawnPos(SeaBerth.start(),-90);
+            else level.setDefaultSpawnPos(new BlockPos(0, Atlas.at(0,64).y()+1,64), 180);
             level.getGameRules().getRule(GameRules.RULE_SPAWN_RADIUS).set(0,level.getServer());
             event.setCanceled(true);
         }

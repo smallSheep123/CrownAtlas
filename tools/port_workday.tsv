@@ -1,0 +1,7 @@
+# Observe the two market hands and the harbour foreman in one continuous shift.
+sky_workday_6_day    -16333.5 67 11921.5 -90 5 2200  F1 0 16
+rain_workday_6_rain  -16337.5 67 11911.5 -90 5 3600  F1 0 16
+sky_workday_6_night  -16393.5 67 11904.5 -90 5 15500 F1 0 16
+sky_workday_7_day    -12339.5 67 11924.5  90 5 2200  F1 0 16
+rain_workday_7_rain  -12340.5 67 11914.5  90 5 3600  F1 0 16
+sky_workday_7_night  -12309.5 67 11910.5  90 5 15500 F1 0 16

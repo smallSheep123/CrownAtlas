@@ -1,11 +1,13 @@
 param(
     [Parameter(Mandatory=$true)][ValidatePattern('^[0-9]{1,3}$')][string]$Batch,
     [ValidateSet(0,5,6)][int]$Reel=0,
+    [switch]$Salt,
     [Parameter(Mandatory=$true)][ValidatePattern('^[A-Za-z0-9_.-]+$')][string]$VersionFolder,
     [string]$LibraryRoot='../../.minecraft'
 )
 $ErrorActionPreference='Stop'
 $project=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).ProviderPath
+if ($Salt -and $Reel -ne 0) {throw 'A harbour probe needs a dedicated world'}
 if ($VersionFolder -in @('.','..')) {throw 'Expected a version directory name'}
 $mc=(Resolve-Path -LiteralPath $LibraryRoot).ProviderPath
 $flavor=$VersionFolder
@@ -33,7 +35,7 @@ if (Test-Path -LiteralPath $profile) { throw 'A new probe profile is required' }
 [void](New-Item -Path ($profile+'/mods') -ItemType Directory)
 'isolated world for the published jar'| Set-Content -Encoding ascii -Path ($profile+'/proof-only.txt')
 @('version:3465','resourcePacks:["crownatlas:wayfarer"]','incompatibleResourcePacks:[]','renderDistance:12','simulationDistance:6','lang:en_us','skipMultiplayerWarning:true','tutorialStep:none','onboardAccessibility:false')|Set-Content -Encoding ascii -Path ($profile+'/options.txt')
-$jar=Join-Path $project 'build/libs/crownatlas-0.6.5.jar'
+$jar=Join-Path $project 'build/libs/crownatlas-0.7.0-alpha.1.jar'
 if($Reel -eq 5){
   $jar=Join-Path $project 'release/crownatlas-0.5.0.jar'
   @('version:3465','resourcePacks:[]','incompatibleResourcePacks:[]','renderDistance:12','simulationDistance:6','lang:en_us','skipMultiplayerWarning:true','tutorialStep:none','onboardAccessibility:false')|Set-Content -Encoding ascii -Path ($profile+'/options.txt')
@@ -45,7 +47,8 @@ if ($hash.Hash -ne (Get-FileHash -LiteralPath $jar).Hash) {throw 'Package copy m
 'Production jar '+$hash.Hash
 $modulePath=@($entries|Where-Object {(Split-Path $_ -Leaf) -match '^(bootstraplauncher-|securejarhandler-|asm-|JarJarFileSystems-)'})
 if ($modulePath.Count -ne 8){throw ('bad module path '+$modulePath.Count)}
-$vm=@('-Xms512m','-Xmx4G','-XX:ActiveProcessorCount=6','-Dfile.encoding=UTF-8','-Datlas.proof=true',('-Datlas.postcards='+$Reel),'-Djava.net.preferIPv4Stack=true',
+$heap=if ($Salt) {'-Xmx2160m'} else {'-Xmx4G'}
+$vm=@('-Xms384m',$heap,'-XX:ActiveProcessorCount=5','-Dfile.encoding=UTF-8','-Datlas.proof=true',('-Datlas.salt='+[bool]$Salt),('-Datlas.postcards='+$Reel),'-Djava.net.preferIPv4Stack=true',
      ('-DignoreList=bootstraplauncher,securejarhandler,asm-commons,asm-util,asm-analysis,asm-tree,asm,JarJarFileSystems,client-extra,fmlcore,javafmllanguage,lowcodelanguage,mclanguage,forge-,'+$flavor+'.jar'),
      '-DmergeModules=jna-5.12.1.jar,jna-platform-5.12.1.jar',('-DlibraryDirectory='+$libs),
      '-p',($modulePath -join ';'),'--add-modules','ALL-MODULE-PATH',
@@ -68,7 +71,9 @@ try{
        Get-Content -LiteralPath $record -Tail 10
        throw 'Client probe failed'
     }
-    if ($Reel -ne 5) {
+    if ($Salt) {
+        if (!(Select-String -LiteralPath $record -SimpleMatch 'salt=true gates=3 hull=1 crew=4 ticket=true refund=true' -Quiet)) { throw 'Incomplete harbour checks' }
+    } elseif ($Reel -ne 5) {
         foreach ($id in 0..8) {
             $visits=@(Select-String -LiteralPath $record -Pattern ("ATLAS_PROOF port=$id passed lanes=6 channel=2401 "))
             if ($visits.Count -ne 1) {throw "Missing or duplicate port inspection $id"}

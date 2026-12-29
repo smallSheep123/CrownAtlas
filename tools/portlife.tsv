@@ -1,0 +1,18 @@
+# Stand off the passenger file. Watch the same worker on the cargo pier,
+# under the crane in rain and at their night station. No simulated NPC input.
+# name x feetY z yaw pitch time hud walkTicks settleTicks
+sky_port_4_day    -8842.5 66 -14267.5  168.69 5  2200 F1 0 16
+rain_port_4_rain  -8843.5 66 -14254.5   78.69 6  3600 F1 0 16
+sky_port_4_night  -8843.5 66 -14251.5  126.87 5 15500 F1 0 16
+sky_port_5_day     3615.5 66 -11730.5 -143.13 5  2200 F1 0 16
+rain_port_5_rain   3616.5 66 -11717.5  -78.69 6  3600 F1 0 16
+sky_port_5_night   3623.5 67 -11676.5   97.13 5 15500 F1 0 16
+sky_port_6_day   -16397.5 66  11966.5  -14.04 5  2200 F1 0 16
+rain_port_6_rain -16396.5 66  11953.5 -101.31 6  3600 F1 0 16
+sky_port_6_night -16353.5 67  11911.5  -82.87 5 15500 F1 0 16
+sky_port_7_day   -12275.5 66  11969.5   11.31 5  2200 F1 0 16
+rain_port_7_rain -12276.5 66  11956.5  101.31 6  3600 F1 0 16
+sky_port_7_night -12272.5 67  11914.5   82.87 5 15500 F1 0 16
+sky_port_8_day    -9709.5 66  13336.5   -5.71 5  2200 F1 0 16
+rain_port_8_rain  -9708.5 66  13323.5 -101.31 6  3600 F1 0 16
+sky_port_8_night  -9712.5 67  13283.5   82.87 5 15500 F1 0 16
