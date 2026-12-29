@@ -29,10 +29,11 @@ public final class RailCourseCheck {
         double c=frame.c(),s=frame.s();
         return max(abs(c*u-s*z)-abs(c)*w-abs(s)*h-.30,abs(s*u+c*z)-abs(s)*w-abs(c)*h-.30);
     }
-    private static void fit(ShipFrame f,double u,double z,int side,ShipWatch crew){
-        // The WATCH contract never carries freight. Test every rail section,
-        // both masts, the wheel and post against a 0.6 m player.
+    private static void fit(ShipFrame f,double u,double z,int side,ShipWatch crew,int mask){
+        // WATCH has no regular freight. A guard can take one personal parcel.
         double gap=separation(f,u,z-5,.34,.34);
+        if(mask!=0)gap=min(gap,separation(f,u-ShipFrame.parcelX(0),z-ShipFrame.parcelZ(0),
+                ShipFrame.PARCEL_U,ShipFrame.PARCEL_V));
         gap=min(gap,separation(f,u,z+5,.34,.34));
         var wheel=HelmShape.WHEEL;var post=HelmShape.POST;
         gap=min(gap,separation(f,u,z-wheel.v(),wheel.halfWidth(),wheel.halfDepth()));
@@ -86,9 +87,14 @@ public final class RailCourseCheck {
     // same time-ordered frames as Windship.previous(). Nothing writes a world.
     static int run(ShipFrame[] track,int side,int lag,double speed,int signal,int response,boolean required,
                    int port,boolean storm){
+        return run(track,side,lag,speed,signal,response,required,port,storm,0);
+    }
+    private static int run(ShipFrame[] track,int side,int lag,double speed,int signal,int response,boolean required,
+                           int port,boolean storm,int mask){
         var legs=new Legs();
         var cast=new HookCast();
         var crew=new ShipWatch();
+        crew.parcels(mask);
         int ready=0,latest=0,arrival=0;
         boolean crossed=false,parked=false;
         for(int t=-550;t<=288;t++){
@@ -122,8 +128,8 @@ public final class RailCourseCheck {
                 }
             }else legs.step(legs.u,legs.z,speed);
             ticks++;
-            fit(track[t+3],u,z,side,crew);
-            fit(track[t+3-lag],legs.u,legs.z,side,crew);
+            fit(track[t+3],u,z,side,crew,mask);
+            fit(track[t+3-lag],legs.u,legs.z,side,crew,mask);
             if(age==WINDOW&&(cast.paid()&(1<<slot))==0){
                 if(required)throw new AssertionError("too late slot="+slot+" speed="+speed+" lag="+lag+" t="+t);
                 return -1;
@@ -147,9 +153,9 @@ public final class RailCourseCheck {
         for(int yaw=0;yaw<90;yaw+=10)for(double turn:new double[]{-.85,0,.85}){
             var track=turn(yaw,turn);
             for(int side:new int[]{-1,1})for(int lag=1;lag<=3;lag++){
-                for(double speed:new double[]{.175,.195,.215}){
-                    run(track,side,lag,speed,WIND,10,true,6,false);
-                    int caught=run(track,side,lag,speed,LAND,10,false,6,false);
+                for(double speed:new double[]{.175,.195,.215})for(int mask=0;mask<=1;mask++){
+                    run(track,side,lag,speed,WIND,10,true,6,false,mask);
+                    int caught=run(track,side,lag,speed,LAND,10,false,6,false,mask);
                     if(caught<0)late++;
                     else {early++;whenLanded=min(whenLanded,WINDOW-1-caught);}
                 }

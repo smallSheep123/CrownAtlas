@@ -24,6 +24,7 @@ public final class Windship extends Entity {
     private static final EntityDataAccessor<Float> SAIL=SynchedEntityData.defineId(Windship.class,EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Byte> OPEN=SynchedEntityData.defineId(Windship.class,EntityDataSerializers.BYTE);
     private static final EntityDataAccessor<Boolean> DRILL=SynchedEntityData.defineId(Windship.class,EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Integer> PARCEL=SynchedEntityData.defineId(Windship.class,EntityDataSerializers.INT);
     private static final EntityDataAccessor<Byte> WHEEL=SynchedEntityData.defineId(Windship.class,EntityDataSerializers.BYTE);
     private static final EntityDataAccessor<Byte> DRIVE=SynchedEntityData.defineId(Windship.class,EntityDataSerializers.BYTE);
     private static final EntityDataAccessor<Boolean> ANCHOR=SynchedEntityData.defineId(Windship.class,EntityDataSerializers.BOOLEAN);
@@ -40,7 +41,7 @@ public final class Windship extends Entity {
     int packetPeak(){return motion.peak();}
     int missedDeckFrames(){return delayFrames;}
     private int oldOpen;
-    private int oldLoad;
+    private int oldLoad,oldParcelMask;
 
     Windship(EntityType<? extends Windship> type,Level level){
         super(type,level);
@@ -55,6 +56,7 @@ public final class Windship extends Entity {
         entityData.define(SAIL,0f);
         entityData.define(OPEN,(byte)0);
         entityData.define(DRILL,false);
+        entityData.define(PARCEL,0);
         entityData.define(WHEEL,(byte)0);
         entityData.define(DRIVE,(byte)0);
         entityData.define(ANCHOR,true);
@@ -80,6 +82,8 @@ public final class Windship extends Entity {
     @Override public boolean shouldRenderAtSqrDistance(double d){return d<320*320;}
     public boolean mooring(){return openSide()!=0;}
     int openSide(){return entityData.get(OPEN);}
+    public int parcels(){return entityData.get(PARCEL);}
+    public int parcelMask(){int p=parcels();return p==0?0:(p>>5)==0?1:3;}
     public boolean drill(){return entityData.get(DRILL);}
     public float sail(){return entityData.get(SAIL);}
     public int cargo(){return entityData.get(LOAD);}
@@ -95,6 +99,10 @@ public final class Windship extends Entity {
                         deck.touchesFloor(player.getX(),player.getY(),player.getZ()));
     }
     void present(VesselCourse state,int loads,boolean open,boolean drill){
+        present(state,loads,open,drill,parcels());
+    }
+    void present(VesselCourse state,int loads,boolean open,boolean drill,int parcels){
+        entityData.set(PARCEL,parcels);
         entityData.set(HEADING,state.yaw());
         entityData.set(SAIL,state.sail()*.5f);
         entityData.set(LOAD,loads);
@@ -109,7 +117,7 @@ public final class Windship extends Entity {
     // frames. Vanilla player input still performs the walk, jump and collision
     // tests. A lost packet or streaming boundary may never catch a distant player.
     private void position(double x,double z,float yaw,boolean carry){
-        if(frame!=null&&getX()==x&&getZ()==z&&heading==yaw&&oldLoad==cargo()&&oldOpen==openSide())return;
+        if(frame!=null&&getX()==x&&getZ()==z&&heading==yaw&&oldLoad==cargo()&&oldOpen==openSide()&&oldParcelMask==parcelMask())return;
         var next=ShipFrame.of(x,z,yaw);
         double dx=x-getX(),dz=z-getZ();
         double distance=dx*dx+dz*dz;
@@ -130,7 +138,8 @@ public final class Windship extends Entity {
         setPos(x,SailingLane.DECK_Y,z);
         oldOpen=openSide();
         oldLoad=cargo();
-        deck.place(next,getY(),oldOpen,oldLoad);
+        oldParcelMask=parcelMask();
+        deck.place(next,getY(),oldOpen,oldLoad,oldParcelMask);
 
     }
     private static float absTurn(float a,float b){return Math.abs(Mth.wrapDegrees(a-b));}

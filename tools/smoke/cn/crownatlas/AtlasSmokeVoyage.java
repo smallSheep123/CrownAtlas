@@ -89,6 +89,7 @@ public final class AtlasSmokeVoyage {
     private final AtlasSmokeDrift idle=new AtlasSmokeDrift();
     private final AtlasSmokeSpar spar=new AtlasSmokeSpar();
     private final ShipWatchProbe watchProbe=new ShipWatchProbe();
+    private final DeckFootProbe bindings=new DeckFootProbe();
     private final GuestProbe passengerProbe;
     private final AtlasSmokeGuestTalk conversation;
     private final AtlasSmokeCrew extra;
@@ -205,6 +206,7 @@ public final class AtlasSmokeVoyage {
         if(passengerProbe!=null)passengerProbe.sample(p,ship,v,false);
         crew=people.size();
         watchProbe.sample(v,ship,people);
+        bindings.server(p,ship,v);
         if(haul!=null)haul.sample(p,ship,v);
         if(extra!=null)extra.sample(p,ship,v,VoyageBook.get(level),false);
         if(escort!=null&&v.onDuty())escort.sample(p,ship,v,pocket,crew);
@@ -448,6 +450,7 @@ public final class AtlasSmokeVoyage {
         if(ship==null){check(id==null&&age<360,"missing hull");return false;}
         if(id==null)id=ship.getUUID();
         check(id.equals(ship.getUUID()),"vessel changed");
+        bindings.client(mc);
         if(request!=null||course==null)return false;
         var c=course;
         switch(leg){
@@ -647,6 +650,7 @@ public final class AtlasSmokeVoyage {
         if(failure!=null)throw failure;
         // The dock porter returns before cast-off. Sailing watch tasks begin at sea.
         watchProbe.verify(boardOnly||haul!=null,full&&!drift,storm);
+        bindings.report("END");
         if(passengerProbe!=null)passengerProbe.verify(false);
         if(extra!=null)extra.verify(false);
         var v=VoyageBook.get(p.serverLevel()).find(id);

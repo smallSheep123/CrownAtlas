@@ -43,7 +43,7 @@ import static java.lang.Math.*;
 public final class AtlasSmokeRejoin {
     private static volatile AtlasSmokeRejoin active;
     static boolean matches(View v){
-        if(v.name().equals("guest_market")||v.name().equals("guest_round"))return true;
+        if(v.name().equals("freight_pair")||v.name().equals("freight_salt")||v.name().equals("guest_market")||v.name().equals("guest_round"))return true;
         return v.name().equals("guest_home")||v.name().equals("guest_landing")||v.name().equals("hook_return")||v.name().equals("rejoin_salt")||v.name().equals("voyage_death")||
                 v.name().equals("map_voyage")||v.name().equals("crew_rejoin")||
                 AtlasSmokeDeckStudy.matches(v.name())||AtlasSmokeArrival.destination(v.name())!=0;
@@ -75,6 +75,12 @@ public final class AtlasSmokeRejoin {
     private final AtlasSmokeHaulLanding haul;
     private final ShipWatchProbe crewProbe;
     private final GuestProbe guest;
+    private final AtlasSmokeFreight freight;
+    private final AtlasSmokeReturnCargo pair;
+    private volatile int firstSalePhotos;
+    private CompletableFuture<Void> paidSale;
+    private final DeckFootProbe bindings=new DeckFootProbe();
+    private CompletableFuture<Void> trade;
     private final AtlasSmokeChandler market;
     private CompletableFuture<Void> shore;
     private final AtlasSmokeChandlerReturn round;
@@ -113,17 +119,19 @@ public final class AtlasSmokeRejoin {
         round=test.equals("guest_round")?new AtlasSmokeChandlerReturn():null;
         market=round!=null||test.equals("guest_market")?new AtlasSmokeChandler():null;
         guest=home||test.equals("guest_landing")||market!=null?new GuestProbe(home):null;
-        int endpoint=guest==null?AtlasSmokeArrival.destination(test):home?6:7;
+        pair=test.equals("freight_pair")?new AtlasSmokeReturnCargo():null;
+        freight=pair!=null||test.equals("freight_salt")?new AtlasSmokeFreight():null;
+        int endpoint=guest==null&&freight==null?AtlasSmokeArrival.destination(test):home?6:7;
         hook=test.equals("hook_return")?new AtlasSmokeHookReturn():null;
         haul=test.equals("haul_landing")?new AtlasSmokeHaulLanding():null;
         death=test.equals("voyage_death")?new AtlasSmokeDeath():null;
         chart=test.equals("map_voyage")?new AtlasSmokeMapVoyage():null;
         work=test.equals("crew_rejoin")||test.equals("crew_landing")?new AtlasSmokeCrew():null;
         crewProbe=work==null?null:new ShipWatchProbe();
-        arrival=guest!=null?new AtlasSmokeArrival(13-endpoint,endpoint,false,null):
+        arrival=guest!=null||freight!=null?new AtlasSmokeArrival(13-endpoint,endpoint,false,null):
                 endpoint==0?null:new AtlasSmokeArrival(endpoint,work!=null,haul);
         study=AtlasSmokeDeckStudy.matches(test)?new AtlasSmokeDeckStudy(test):null;
-        from=study!=null||home?7:arrival==null||guest!=null?6:AtlasSmokeArrival.origin(endpoint);
+        from=study!=null||home?7:arrival==null||guest!=null||freight!=null?6:AtlasSmokeArrival.origin(endpoint);
         to=study!=null?8:arrival==null?7:endpoint;
         this.save=save;this.scratch=scratch;this.seed=seed;
         owner=mc.player.getUUID();hp=mc.player.getHealth();
@@ -192,7 +200,8 @@ public final class AtlasSmokeRejoin {
         var ledgerTag=NbtIo.readCompressed(data.toFile());
         var ledger=ledgerTag.getCompound("data");
         var vessels=ledger.getList("vessels",Tag.TAG_COMPOUND);
-        check(ledger.getInt("version")==1&&vessels.size()==1,"missing or duplicate voyage on disk");
+        if(freight!=null)freight.disk(ledger,owner);
+        check(ledger.getInt("version")== (freight==null?1:2)&&vessels.size()==1,"missing or duplicate voyage on disk");
         var entry=vessels.getCompound(0);
         if(work!=null)work.disk(entry);
         savedProgress=entry.getDouble("along");
@@ -279,6 +288,11 @@ public final class AtlasSmokeRejoin {
                 p.gameMode.getGameModeForPlayer()==GameType.ADVENTURE&&!p.getAbilities().flying&&!p.isPassenger(),
                 "invalid QA traveller");
         var level=p.serverLevel();
+        if(firstSalePhotos>0){pair.sample(p);return;}
+        if(freight!=null){
+            freight.sample(p);
+            if(freight.selling())return;
+        }
         if(round!=null&&round.active()){round.sample(p);return;}
         if(market!=null&&market.active()){market.sample(p);return;}
         if(death!=null)death.prepare(p);
@@ -296,6 +310,8 @@ public final class AtlasSmokeRejoin {
         var book=VoyageBook.get(level);
         var v=book.find(shipId);
         check(v!=null,"no voyage");
+        if(freight!=null)freight.watch(p,ship,v,book,reloading());
+        bindings.server(p,ship,v);
         if(guest!=null)guest.sample(p,ship,v,reloading());
         if(haul!=null&&!reloading())money=haul.departure(p,ship,v,book);
         if(hook!=null){
@@ -319,6 +335,7 @@ public final class AtlasSmokeRejoin {
         check(v.course.from()==from&&(v.course.to()==to||!reloading()&&from==7&&v.free()),
                 "route or owner changed");
         boolean deck=ship.aboard(p)&&abs(p.getY()-67)<.02;
+        if(freight!=null&&!reloading())deck|=freight.parcelWalk(p,ship);
         if(reloading()){
             check(v.onDuty()&&v.owns(p)&&v.job==(study!=null?ShipRecord.Job.PASSAGE:ShipRecord.Job.HAND)&&v.load==(study!=null?0:1)&&v.run==run&&
                     v.sailingTicks>=sailing&&book.coins(owner)==money&&v.course.progress()>=savedProgress-.001,
@@ -400,9 +417,44 @@ public final class AtlasSmokeRejoin {
     }
     private boolean advance(Minecraft mc) throws IOException{
         if(failed!=null)throw failed;
+        bindings.client(mc);
         int age=++tick-changed;
         mc.options.keyUp.setDown(false);mc.options.keyJump.setDown(false);
         mc.options.hideGui=chart==null&&work==null&&hook==null&&haul==null;
+        if(trade!=null){
+            if(!trade.isDone())return false;
+            trade.join();
+            if(paidSale!=null){
+                if(!paidSale.isDone())return false;
+                paidSale.join();
+                return pair.client(mc,this::photo);
+            }
+            if(!freight.sell(mc,this::photo))return false;
+            if(pair==null)return true;
+            int before=photos;
+            paidSale=host.submit(()->{
+                var visitor=host.getPlayerList().getPlayer(owner);
+                firstSalePhotos=freight.verify(visitor,before);
+            });
+            return false;
+        }
+        if(freight!=null&&(freight.front()||freight.inspect())){
+            check(age<2500,"timed out reaching the trading desk and gangway");
+            if(mc.level==null||mc.player==null)return false;
+            Windship deck=null;
+            for(var body:mc.level.entitiesForRendering())if(body instanceof Windship hull&&
+                    hull.distanceToSqr(SailingLane.berth(6).x(),67,SailingLane.berth(6).z())<1){
+                check(deck==null,"duplicate departure hull");deck=hull;
+            }
+            if(shipId==null){
+                if(deck==null)return false;
+                shipId=deck.getUUID();
+            }
+            if(deck!=null)check(shipId.equals(deck.getUUID()),"hull changed in conversation");
+            if(freight.front()){freight.depart(mc,this::photo);return false;}
+            if(deck!=null&&freight.checkHold(mc,deck,this::photo))next(Phase.LOAD);
+            return false;
+        }
         if(shore!=null){
             if(!shore.isDone())return false;
             shore.join();
@@ -504,6 +556,13 @@ public final class AtlasSmokeRejoin {
                 });
                 return false;
             }
+            if(freight!=null){
+                if(arrival.client(mc,this::photo))trade=host.submit(()->{
+                    var visitor=host.getPlayerList().getPlayer(owner);
+                    freight.beginSale(visitor,verify(visitor));
+                });
+                return false;
+            }
             return arrival==null?photo(mc,"after"):arrival.client(mc,this::photo);
         }
         if(chart!=null&&phase==Phase.OUT&&order==null&&!chart.advance(mc,shipId,progress,false,this::photo))
@@ -581,6 +640,9 @@ public final class AtlasSmokeRejoin {
     }
     private int verify(ServerPlayer p){
         if(failed!=null)throw failed;
+        bindings.report("END");
+        if(firstSalePhotos>0)return firstSalePhotos+pair.verify(p,photos-firstSalePhotos);
+        if(freight!=null&&freight.selling())return freight.verify(p,photos);
         if(round!=null&&round.active())return round.verify(p,photos);
         if(market!=null&&market.active())return market.verify(p,photos);
         if(death!=null)return death.verify(p,photos);
@@ -609,7 +671,7 @@ public final class AtlasSmokeRejoin {
                 " firstClientShip="+firstClientShip+" firstClientSupport="+firstClientSupport+
                 " maxClientStep="+clientStep+" sampleTicks="+samples+" hp="+p.getHealth());
         int expected=(chart!=null?4:study!=null&&study.paired()?3:arrival==null?2:3)+(work==null?0:AtlasSmokeCrew.SHOTS)
-                +(haul==null?0:3)+(guest==null?0:2);
+                +(haul==null?0:3)+(guest==null?0:2)+(freight==null?0:5);
         check(photos==expected&&lostSupport==0&&clientFalls==0&&firstClientSupport>=0&&clientStep<1.55&&
                 resumed&&crossed&&p.getUUID().equals(owner)&&
                 progress>savedProgress+35&&p.isAlive()&&p.getHealth()>=hp,"partial rejoin");

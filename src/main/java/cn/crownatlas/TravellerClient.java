@@ -64,6 +64,7 @@ public final class TravellerClient {
 
     static final class Conversation extends Screen {
         private final Wayfarer actor;
+        boolean talkingTo(Wayfarer speaker){return actor==speaker;}
         private String saying="greet";
         private int x,y,w,h,portrait,age;
         private String asked;
@@ -72,6 +73,18 @@ public final class TravellerClient {
         private final int session;
         private final WhiteSailRelay.Offer offer;
         private final Component note;
+        private FreightClient counter;
+        private int askedPrices;
+        void counter(FreightWire.View view){
+            if(actor.getId()!=view.id()||!actor.getUUID().equals(view.actor())||session!=view.session()||
+                    FreightWire.port(actor)!=view.port()||askedPrices<=0&&counter==null)return;
+            askedPrices=0;
+            if(counter==null)counter=new FreightClient();
+            // The response may arrive between the screen tick and its first
+            // draw. Publish the prices and their widgets on the same thread.
+            counter.update(view);reflow=false;
+            rebuildWidgets();
+        }
         Conversation(Wayfarer actor,int session,WhiteSailRelay.Offer offer){
             super(actor.line("name"));
             this.actor=actor;
@@ -98,6 +111,7 @@ public final class TravellerClient {
             if(minecraft.getConnection()!=null)Travellers.close(actor,session);
         }
         @Override public void tick(){
+            if(askedPrices>0&&--askedPrices==0||counter!=null&&counter.tick())reflow=true;
             if(reflow){
                 reflow=false;
                 rebuildWidgets();
@@ -107,11 +121,20 @@ public final class TravellerClient {
                     (++age>8&&actor.activity()!=Wayfarer.Activity.TALK))onClose();
         }
         @Override protected void init(){
+            if(counter!=null){
+                w=Math.min(452,width-14);
+                portrait=Math.min(131,Math.max(68,w-295));
+                h=Math.min(counter.height(),height-12);
+                x=(width-w)/2;y=height-h-Math.max(6,(height-h)/7);
+                counter.init(font,x+portrait+10,y,w-portrait-19,h,b->addRenderableWidget(b),
+                        ()->reflow=true,this::onClose);
+                return;
+            }
             w=Math.min(offer==null?402:446,width-20);
             portrait=w/3;
             int column=w-portrait-26;
             int extra=offer==null?0:font.wordWrapHeight(note,column)+35;
-            h=Math.min(154+extra,height-16);
+            h=Math.min(154+extra+(FreightWire.port(actor)==0?0:22),height-16);
             x=(width-w)/2;
             y=height-h-Math.max(8,(height-h)/7);
             String local=GreenWay.ask(actor.identity());
@@ -143,6 +166,15 @@ public final class TravellerClient {
                     WhiteSailWire.choose(actor,session,offer);
                     onClose();
                 }));
+            }
+            if(FreightWire.port(actor)!=0){
+                optionTop-=22;
+                var prices=addRenderableWidget(new Reply(a,optionTop,available,FreightClient.msg("open"),b->{
+                    if(askedPrices>0)return;
+                    b.active=false;askedPrices=60;
+                    FreightWire.ask(actor,session);
+                }));
+                prices.active=askedPrices==0;
             }
             if(!answered)choice(ask,"talk",a,y+h-48,available);
             if(third!=null&&!smallTalk){
@@ -177,8 +209,20 @@ public final class TravellerClient {
             g.fill(x+portrait,y+4,x+portrait+1,y+h-4,0xff745e3e);
             int center=x+portrait/2,feet=y+h-12;
             int size=Math.min((h-21)/2,(portrait-10)/2);
+            if(counter!=null){
+                feet=y+h-31;
+                size=Math.min((h-43)/2,Math.max(32,(portrait-14)*3/4));
+                g.fill(x+5,y+h-24,x+portrait,y+h-4,0xff22231f);
+                g.fill(x+5,y+h-24,x+portrait,y+h-23,0xff876944);
+                g.drawCenteredString(font,font.substrByWidth(title,portrait-8).getString(),center,y+h-18,0xfff1ce92);
+            }
             InventoryScreen.renderEntityInInventoryFollowsMouse(g,center,feet,size,
                     Math.max(-20,Math.min(20,center-mouseX)),Math.max(-11,Math.min(11,feet-size*1.6f-mouseY)),actor);
+            if(counter!=null){
+                counter.render(g,mouseX,mouseY);
+                super.render(g,mouseX,mouseY,delta);
+                return;
+            }
             int left=x+portrait+13,right=x+w-13;
             g.drawString(font,title,left,y+14,0xfff4d49a,false);
             var trade=actor.role()==Wayfarer.Role.MATE&&SailClient.commanding(actor)

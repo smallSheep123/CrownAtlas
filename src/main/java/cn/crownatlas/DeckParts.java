@@ -1,7 +1,9 @@
 package cn.crownatlas;
 
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.AABB;
 import net.minecraftforge.entity.PartEntity;
 
@@ -23,8 +25,8 @@ final class DeckParts {
         @Override public boolean shouldBeSaved(){return false;}
     }
     // 27 slices, 34 gunwale segments, 16 tapered segments, two end caps,
-    // two masts, wheel, helm post and six crates.
-    final Piece[] parts=new Piece[89];
+    // two masts, wheel, helm post, six crates and two independent parcels.
+    final Piece[] parts=new Piece[91];
     private final DeckFloor floor=new DeckFloor();
     private int cursor;
     private double y;
@@ -57,7 +59,25 @@ final class DeckParts {
         var b=parts[part].getBoundingBox();
         return DeckFloor.touches(x,y,z,b.maxY,b.minX,b.minZ,b.maxX,b.maxZ);
     }
-    void place(ShipFrame frame,double y,int openSide,int cargo){
+    // Only for the empty slot about to be filled. Reject an occupied spot
+    // before contracting, never displace an existing player to make room.
+    static boolean parcelFree(ServerLevel level,Windship ship,int slot){
+        if(slot<0||slot>1||ship.level()!=level||!ship.isAlive()||(ship.parcelMask()&(1<<slot))!=0)return false;
+        var f=ship.frame();
+        double u=ShipFrame.parcelX(slot),v=ShipFrame.parcelZ(slot);
+        double x=f.wx(u,v),z=f.wz(u,v),y=ship.getY();
+        double dx=f.parcelHalfX()+.08,dz=f.parcelHalfZ()+.08;
+        var shape=new AABB(x-dx,y-.05,z-dz,x+dx,y+ShipFrame.PARCEL_H+.05,z+dz);
+        for(var p:level.getEntitiesOfClass(LivingEntity.class,shape.inflate(1.42,0,1.42))){
+            if(!p.isAlive()||p.isSpectator())continue;
+            if(shape.intersects(p.getBoundingBox()))return false;
+            // Deck walkers use a conservative turning envelope. Do not
+            // invalidate their current footing in the middle of a step.
+            if(p instanceof Wayfarer&&ShipFrame.nearParcel(1<<slot,f.u(p.getX(),p.getZ()),f.v(p.getX(),p.getZ())))return false;
+        }
+        return true;
+    }
+    void place(ShipFrame frame,double y,int openSide,int cargo,int parcelMask){
         this.frame=frame;
         this.y=y;
         cursor=0;
@@ -81,6 +101,9 @@ final class DeckParts {
         helm(HelmShape.POST);
         for(int i=0;i<6;i++)
             upright(i<cargo,ShipFrame.crateX(i),ShipFrame.crateZ(i),.49,.49,1);
+        for(int i=0;i<2;i++)
+            upright((parcelMask&(1<<i))!=0,ShipFrame.parcelX(i),ShipFrame.parcelZ(i),
+                    ShipFrame.PARCEL_U,ShipFrame.PARCEL_V,ShipFrame.PARCEL_H);
         if(cursor!=parts.length)throw new AssertionError("ship part count");
     }
 }

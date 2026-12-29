@@ -14,8 +14,12 @@ final class WindshipRendererMesh {
         UV region(float a,float b,float c,float d){return new UV(u+a*w,v+b*h,c*w,d*h);}
     }
     record Vertex(float x,float y,float z,float u,float v){}
-    record Face(Vertex a,Vertex b,Vertex c,Vertex d,float nx,float ny,float nz,int tone,boolean lit){}
-    private static P p(double x,double y,double z){return new P((float)x,(float)y,(float)z);}
+    record Face(Vertex a,Vertex b,Vertex c,Vertex d,float nx,float ny,float nz,int tone,boolean lit,int argb){
+        Face(Vertex a,Vertex b,Vertex c,Vertex d,float nx,float ny,float nz,int tone,boolean lit){
+            this(a,b,c,d,nx,ny,nz,tone,lit,0xff000000|tone*0x10101);
+        }
+    }
+    static P p(double x,double y,double z){return new P((float)x,(float)y,(float)z);}
     private static P add(P a,P b){return p(a.x+b.x,a.y+b.y,a.z+b.z);}
     private static P diff(P a,P b){return p(a.x-b.x,a.y-b.y,a.z-b.z);}
     private static P cross(P a,P b){return p(a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x);}
@@ -25,18 +29,21 @@ final class WindshipRendererMesh {
     }
     private static Vertex vertex(P a,double u,double v){return new Vertex(a.x,a.y,a.z,(float)(u/512),(float)(v/512));}
     private final List<Face> faces=new ArrayList<>();
-    private void quad(UV uv,P a,P b,P c,P d){
+    // Pre-multiply dye into the face once, not per vertex at render time.
+    int dye=0xffffff;
+    void quad(UV uv,P a,P b,P c,P d){
         var normal=scale(cross(diff(b,a),diff(d,a)),1);
         // Near-axis faces use the same sun and torch light as the world.
         int tone=(int)(225+25*normal.y+5*Math.abs(normal.x));
         double u=uv.u,v=uv.v,r=u+uv.w,t=v+uv.h;
         faces.add(new Face(vertex(a,u,v),vertex(b,r,v),vertex(c,r,t),vertex(d,u,t),
-                normal.x,normal.y,normal.z,tone,uv==LAMP));
+                normal.x,normal.y,normal.z,tone,uv==LAMP,0xff000000|
+                        (dye>>16)*tone/255<<16|(dye>>8&255)*tone/255<<8|(dye&255)*tone/255));
     }
     private void top(UV uv,double a,double x,double y,double b,double z){
         quad(uv,p(a,y,z),p(x,y,z),p(x,y,b),p(a,y,b));
     }
-    private void box(UV uv,double a,double b,double c,double x,double y,double z){
+    void box(UV uv,double a,double b,double c,double x,double y,double z){
         top(uv,a,x,y,c,z);
         quad(uv,p(a,b,c),p(x,b,c),p(x,b,z),p(a,b,z));
         quad(uv,p(a,y,c),p(x,y,c),p(x,b,c),p(a,b,c));
@@ -51,7 +58,7 @@ final class WindshipRendererMesh {
         quad(uv,add(a,east),add(b,east),diff(b,east),diff(a,east));
         quad(uv,add(a,up),add(b,up),diff(b,up),diff(a,up));
     }
-    private Face[] freeze(){return faces.toArray(Face[]::new);}
+    Face[] freeze(){return faces.toArray(Face[]::new);}
     private static final P Y=p(0,1,0),Z=p(0,0,1);
     // Opposing sections deliberately share a chart, not overlapping geometry.
     private static final UV MAIN=new UV(0,0,256,168),FORE=new UV(256,0,256,168),

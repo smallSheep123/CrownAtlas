@@ -26,8 +26,7 @@ public final class WindshipRenderer extends EntityRenderer<Windship> {
     @Override public ResourceLocation getTextureLocation(Windship ship){return SKIN;}
 
     private static void vert(VertexConsumer out,PoseStack.Pose pose,Vertex v,Face f,int light){
-        int tone=f.tone();
-        out.vertex(pose.pose(),v.x(),v.y(),v.z()).color(tone,tone,tone,255)
+        out.vertex(pose.pose(),v.x(),v.y(),v.z()).color(f.argb())
                 .uv(v.u(),v.v()).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light)
                 .normal(pose.normal(),f.nx(),f.ny(),f.nz()).endVertex();
     }
@@ -51,7 +50,8 @@ public final class WindshipRenderer extends EntityRenderer<Windship> {
     @Override public void render(Windship ship,float ignoredYaw,float partial,PoseStack stack,MultiBufferSource buffers,int light){
         stack.pushPose();
         stack.mulPose(Axis.YP.rotationDegrees(-Mth.rotLerp(partial,ship.yRotO,ship.getYRot())));
-        int lod=entityRenderDispatcher.distanceToSqr(ship)<88*88?0:1;
+        double distance=entityRenderDispatcher.distanceToSqr(ship);
+        int lod=distance<88*88?0:1;
         var out=buffers.getBuffer(SHEET);
         draw(out,stack,light,lod==0?NEAR:FAR);
         if(lod==0)HookRenderer.render(ship,stack,out,partial,light);
@@ -59,6 +59,8 @@ public final class WindshipRenderer extends EntityRenderer<Windship> {
         if(ship.openSide()!=1)draw(out,stack,light,RIGHT_GATE);
         int crates=Mth.clamp(ship.cargo(),0,CARGO.length);
         for(int i=0;i<crates;i++)draw(out,stack,light,CARGO[i]);
+        int parcels=ship.parcels();
+        if(parcels!=0&&distance<72*72)FreightRenderer.deck(stack,out,light,parcels,distance>=28*28);
         float time=ship.tickCount+partial;
         float spread=Mth.clamp(ship.air.sheet(partial),0,1);
         float gust=(Mth.sin(time*.087f)+.34f*Mth.sin(time*.213f))*ship.air.wind();

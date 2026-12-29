@@ -31,26 +31,34 @@ foreach ($file in $entries) {
     if (!$candidate.StartsWith($libs+'\') -or !$candidate.EndsWith('.jar')) {throw 'Bad artifact'}
 }
 $entries+=Join-Path $vroot ($flavor+'.jar')
+$build=[IO.File]::ReadAllText((Join-Path $project 'build.gradle'))
+if($build -notmatch "(?m)^version = '([0-9A-Za-z.-]+)'\s*$"){throw 'Cannot determine map version'}
+$expected=$Matches[1]
+$proof=Get-Item -LiteralPath (Join-Path $project '.localbuild/production-build/libs/atlasproof-1.0.jar')
+$inputs=@(Get-ChildItem -File -Recurse -LiteralPath (Join-Path $PSScriptRoot 'src'))
+$inputs+=Get-Item -LiteralPath (Join-Path $PSScriptRoot 'build.gradle')
+if($inputs | Where-Object LastWriteTimeUtc -gt $proof.LastWriteTimeUtc){throw 'Compile the current probe with gradlew -p tools/production build first'}
 $profile=Join-Path $project ('.localbuild/forge-proof-'+$Batch)
 if (Test-Path -LiteralPath $profile) { throw 'A new probe profile is required' }
 [void](New-Item -Path $profile -ItemType Directory)
 [void](New-Item -Path ($profile+'/mods') -ItemType Directory)
 'isolated world for the published jar'| Set-Content -Encoding ascii -Path ($profile+'/proof-only.txt')
 @('version:3465','resourcePacks:["crownatlas:wayfarer"]','incompatibleResourcePacks:[]','renderDistance:12','simulationDistance:6','lang:en_us','skipMultiplayerWarning:true','tutorialStep:none','onboardAccessibility:false')|Set-Content -Encoding ascii -Path ($profile+'/options.txt')
-$jar=Join-Path $project 'build/libs/crownatlas-0.7.0-alpha.14.jar'
+$jar=Join-Path $project ("build/libs/crownatlas-$expected.jar")
 if($Reel -eq 5){
+  $expected='0.5.0'
   $jar=Join-Path $project 'release/crownatlas-0.5.0.jar'
   @('version:3465','resourcePacks:[]','incompatibleResourcePacks:[]','renderDistance:12','simulationDistance:6','lang:en_us','skipMultiplayerWarning:true','tutorialStep:none','onboardAccessibility:false')|Set-Content -Encoding ascii -Path ($profile+'/options.txt')
 }
 Copy-Item -LiteralPath $jar -Destination ($profile+'/mods')
-Copy-Item -LiteralPath (Join-Path $project '.localbuild/production-build/libs/atlasproof-1.0.jar') -Destination ($profile+'/mods')
+Copy-Item -LiteralPath $proof.FullName -Destination ($profile+'/mods')
 $hash=Get-FileHash -LiteralPath ($profile+'/mods/'+(Split-Path $jar -Leaf))
 if ($hash.Hash -ne (Get-FileHash -LiteralPath $jar).Hash) {throw 'Package copy mismatch'}
 'Production jar '+$hash.Hash
 $modulePath=@($entries|Where-Object {(Split-Path $_ -Leaf) -match '^(bootstraplauncher-|securejarhandler-|asm-|JarJarFileSystems-)'})
 if ($modulePath.Count -ne 8){throw ('bad module path '+$modulePath.Count)}
 $heap=if ($Salt) {'-Xmx2160m'} else {'-Xmx4G'}
-$vm=@('-Xms384m',$heap,'-XX:ActiveProcessorCount=5','-Dfile.encoding=UTF-8','-Datlas.proof=true',('-Datlas.salt='+[bool]$Salt),('-Datlas.redridge='+[bool]$Redridge),('-Datlas.postcards='+$Reel),'-Djava.net.preferIPv4Stack=true',
+$vm=@('-Xms384m',$heap,'-XX:ActiveProcessorCount=5','-Dfile.encoding=UTF-8','-Datlas.proof=true',('-Datlas.expectedVersion='+$expected),('-Datlas.salt='+[bool]$Salt),('-Datlas.redridge='+[bool]$Redridge),('-Datlas.postcards='+$Reel),'-Djava.net.preferIPv4Stack=true',
      ('-DignoreList=bootstraplauncher,securejarhandler,asm-commons,asm-util,asm-analysis,asm-tree,asm,JarJarFileSystems,client-extra,fmlcore,javafmllanguage,lowcodelanguage,mclanguage,forge-,'+$flavor+'.jar'),
      '-DmergeModules=jna-5.12.1.jar,jna-platform-5.12.1.jar',('-DlibraryDirectory='+$libs),
      '-p',($modulePath -join ';'),'--add-modules','ALL-MODULE-PATH',

@@ -93,9 +93,15 @@ public final class Wayfarer extends PathfinderMob {
             foot=null;
             return;
         }
-        if(foot==null)foot=new DeckFoot();
-        foot.follow(sample);
         var f=ship.frame();
+        if(foot==null){
+            foot=new DeckFoot();
+            // Blend a live ramp crossing from the last world-space step.
+            // A new body or a mid-sea reload starts on the recorded mark.
+            if(tickCount>1&&ShipGuest.is(identity())&&ship.mooring()&&f.covers(getX(),getZ(),0))
+                foot.follow(DeckFoot.pack(ship.getId(),f.u(getX(),getZ()),f.v(getX(),getZ())));
+        }
+        foot.follow(sample);
         setPos(f.wx(foot.u(),foot.v()),ship.getY(),f.wz(foot.u(),foot.v()));
     }
     @Override protected void registerGoals(){goalSelector.addGoal(0,new FloatGoal(this));}
@@ -103,6 +109,7 @@ public final class Wayfarer extends PathfinderMob {
     // interpolated crewmember would otherwise slide a stationary passenger.
     void chandler(String key){
         if(!ShipGuest.is(identity())||!ShipGuest.is(key))throw new IllegalStateException("unknown chandler");
+        deckFoot(null,0,0);
         boolean ashore=ShipGuest.street(key);
         if(ashore&&!ShipGuest.street(identity()))moveControl=StreetLifeGround.control(this);
         entityData.set(ID,key);
@@ -233,14 +240,14 @@ public final class Wayfarer extends PathfinderMob {
     @Override public void tick(){
         if(level().isClientSide){
             if(identity().startsWith("deck/"))noPhysics=true;
-            else if(ShipGuest.street(identity()))noPhysics=false;
+            else if(ShipGuest.street(identity())){noPhysics=false;foot=null;}
         }
         super.tick();
         if(level().isClientSide){
             if(identity().startsWith("deck/"))followDeck();
             // Interpolate the server's facing. Vanilla infers travel direction
             // from world motion, even for people standing still on a turning ship.
-            if(activity()==Activity.TALK&&identity().startsWith("deck/")){
+            if(foot!=null&&role()!=Role.RAIDER||activity()==Activity.TALK&&identity().startsWith("deck/")){
                 yBodyRot=getYRot();
                 setYHeadRot(getYRot());
             }
