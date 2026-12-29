@@ -1,0 +1,109 @@
+package cn.crownatlas;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.network.chat.Component;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.EntityRenderersEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
+@Mod.EventBusSubscriber(modid="crownatlas",value=Dist.CLIENT,bus=Mod.EventBusSubscriber.Bus.MOD)
+public final class TravellerClient {
+    private TravellerClient(){}
+    @SubscribeEvent public static void renderers(EntityRenderersEvent.RegisterRenderers event){
+        event.registerEntityRenderer(Travellers.ACTOR.get(),WayfarerRenderer::new);
+    }
+    static void open(Travellers.Hello hello){
+        var mc=Minecraft.getInstance();
+        if(mc.level==null||mc.player==null||!(mc.level.getEntity(hello.id()) instanceof Wayfarer actor)||
+                !actor.getUUID().equals(hello.uuid()))return;
+        if(mc.screen==null)mc.setScreen(new Conversation(actor,hello.session()));
+        else Travellers.close(actor,hello.session());
+    }
+
+    static Component text(String key){return Component.translatable("journey.crownatlas."+key);}
+    static final class Conversation extends Screen {
+        private final Wayfarer actor;
+        private String saying="greet";
+        private int x,y,w,h,portrait,age;
+        private final int session;
+        Conversation(Wayfarer actor,int session){
+            super(actor.line("name"));
+            this.actor=actor;
+            this.session=session;
+            if(actor.level().isNight())saying="night";
+            else if(actor.level().isRaining())saying="rain";
+        }
+        @Override public boolean isPauseScreen(){return false;}
+        @Override public void removed(){
+            if(minecraft.getConnection()!=null)Travellers.close(actor,session);
+        }
+        @Override public void tick(){
+            var visitor=minecraft.player;
+            if(visitor==null||!actor.isAlive()||visitor.distanceToSqr(actor)>37||
+                    (++age>8&&actor.activity()!=Wayfarer.Activity.TALK))onClose();
+        }
+        @Override protected void init(){
+            w=Math.min(402,width-20);
+            h=Math.min(154,height-20);
+            x=(width-w)/2;
+            y=height-h-Math.max(8,(height-h)/7);
+            portrait=w/3;
+            String ask=switch(actor.role()){
+                case NETTER -> "askPort";
+                case PORTER -> "askReed";
+                case TRAVELLER -> "askRidge";
+                default -> "askSea";
+            };
+            int a=x+portrait+13,available=w-portrait-26;
+            var level=actor.level();
+            String third=level.isRaining()?"rain":level.isNight()?"night":null;
+            int gap=4,half=(available-gap)/2;
+            choice(ask,"talk",a,y+h-48,available);
+            if(third!=null)choice(third.equals("rain")?"weatherTalk":"nightTalk",third,a,y+h-26,half);
+            choice("stop",null,a+available-half,y+h-26,half);
+        }
+        private void choice(String key,String action,int x,int y,int w){
+            addRenderableWidget(new Reply(x,y,w,text(key),b->{
+                if(action==null)onClose();else saying=action;
+            }));
+        }
+        @Override public void render(GuiGraphics g,int mouseX,int mouseY,float delta){
+            g.fillGradient(0,0,width,height,0x10090a09,0x8b0e100f);
+            g.fill(x-2,y-2,x+w+2,y+h+2,0xeb14110f);
+            g.fill(x-1,y-1,x+w+1,y+h+1,0xffab8853);
+            g.fillGradient(x,y,x+w,y+h,0xf1252420,0xf6171918);
+            g.fillGradient(x+4,y+4,x+portrait,y+h-4,0xff4d534a,0xff222320);
+            g.fill(x+portrait,y+4,x+portrait+1,y+h-4,0xff745e3e);
+            int center=x+portrait/2,feet=y+h-12;
+            int size=Math.min((h-21)/2,(portrait-10)/2);
+            InventoryScreen.renderEntityInInventoryFollowsMouse(g,center,feet,size,
+                    Math.max(-20,Math.min(20,center-mouseX)),Math.max(-11,Math.min(11,feet-size*1.6f-mouseY)),actor);
+            int left=x+portrait+13,right=x+w-13;
+            g.drawString(font,title,left,y+14,0xfff4d49a,false);
+            var trade=actor.line("title");
+            if(font.width(title)+font.width(trade)<right-left-8)
+                g.drawString(font,trade,right-font.width(trade),y+14,0xffb7bbaa,false);
+            g.fill(left,y+30,right,y+31,0xff715c40);
+            g.drawWordWrap(font,actor.line(saying),left,y+42,right-left,0xfff0e9d8);
+            super.render(g,mouseX,mouseY,delta);
+        }
+    }
+
+    static final class Reply extends Button {
+        Reply(int x,int y,int w,Component text,OnPress press){
+            super(x,y,w,18,text,press,DEFAULT_NARRATION);
+        }
+        @Override public void renderWidget(GuiGraphics g,int mouseX,int mouseY,float delta){
+            boolean hot=isHoveredOrFocused()&&active;
+            int x=getX(),y=getY();
+            g.fill(x,y,x+width,y+height,hot?0xffcfab6b:0xff635740);
+            g.fill(x+1,y+1,x+width-1,y+height-1,hot?0xff374b44:0xff292c28);
+            renderScrollingString(g,Minecraft.getInstance().font,5,active?hot?0xffffe5b1:0xffe1d8c7:0xff969788);
+        }
+    }
+}

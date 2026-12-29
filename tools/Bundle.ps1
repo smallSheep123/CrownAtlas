@@ -30,7 +30,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
-$version = '0.6.4'
+$version = '0.6.5'
 $output = Join-Path $project "release/$version"
 $scratch = Join-Path $project '.localbuild'
 $cp = "$project/build/classes/java/surveyTools;$project/build/classes/java/main;$project/build/resources/main"

@@ -1,0 +1,170 @@
+package cn.crownatlas;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.control.MoveControl;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+
+/** Short ground legs use the mob's own movement controls, collision and
+ * step height. They must never search unloaded chunks or follow a roof. */
+final class StreetLifeGround {
+    private static final double R=.31;
+    private Vec3 around,after,previous;
+    private int stalled,retry;
+
+    /** Vanilla MOVE_TO compares a foot with the highest corner of its whole
+     * block and jumps on ordinary graded paving. Street steps have already
+     * been checked underfoot by advance(). Leave actual step-up, friction,
+     * falling and collision to the normal mob travel code. */
+    static MoveControl control(Wayfarer actor){
+        return new MoveControl(actor){
+            @Override public void tick(){
+                if(operation!=Operation.MOVE_TO||actor.isInWaterOrBubble()){
+                    super.tick();
+                    return;
+                }
+                operation=Operation.WAIT;
+                double dx=wantedX-actor.getX(),dz=wantedZ-actor.getZ();
+                if(speedModifier==0||dx*dx+dz*dz<1e-5){
+                    actor.setSpeed(0);
+                    return;
+                }
+                float yaw=(float)Math.toDegrees(Math.atan2(-dx,dz));
+                actor.setYRot(Mth.approachDegrees(actor.getYRot(),yaw,32));
+                actor.setSpeed((float)(speedModifier*actor.getAttributeValue(Attributes.MOVEMENT_SPEED)));
+            }
+        };
+    }
+
+    void stop(Wayfarer mob){
+        around=after=previous=null;
+        stalled=retry=0;
+        mob.getNavigation().stop();
+        mob.getMoveControl().setWantedPosition(mob.getX(),mob.getY(),mob.getZ(),0);
+        mob.setZza(0);
+        mob.setXxa(0);
+    }
+
+    private static boolean loaded(ServerLevel level,double x0,double z0,double x1,double z1){
+        var source=level.getChunkSource();
+        int xMax=(Mth.floor(x1)+1)>>4,zMax=(Mth.floor(z1)+1)>>4;
+        for(int x=(Mth.floor(x0)-1)>>4;x<=xMax;x++)for(int z=(Mth.floor(z0)-1)>>4;z<=zMax;z++)
+            if(!source.hasChunk(x,z))return false;
+        return true;
+    }
+
+    // Resolve the actual collision top, including half-blocks and slanted
+    // CrownAtlas paving. Read a narrow vertical window around the route.
+    static Vec3 footing(ServerLevel level,double x,double nearY,double z){
+        if(!loaded(level,x,z,x,z))return null;
+        var sole=new AABB(x-R,nearY-1.12,z-R,x+R,nearY+1.12,z+R);
+        double feet=Double.NEGATIVE_INFINITY;
+        for(var shape:level.getBlockCollisions(null,sole))for(var box:shape.toAabbs())
+            if(box.intersects(sole))feet=Math.max(feet,box.maxY);
+        if(Math.abs(feet-nearY)>1.1)return null;
+        var space=new AABB(x-R,feet+.001,z-R,x+R,feet+1.92,z+R);
+        if(level.getBlockCollisions(null,space).iterator().hasNext()||level.containsAnyLiquid(space))return null;
+        return new Vec3(x,feet,z);
+    }
+
+    static boolean visible(ServerLevel level,Vec3 feet){
+        var head=feet.add(0,1.5,0);
+        for(var p:level.players()){
+            var eye=p.getEyePosition();
+            double d=eye.distanceToSqr(head);
+            if(d<9)return true;
+            if(d>96*96||p.getLookAngle().dot(head.subtract(eye))<0)continue;
+            if(!loaded(level,Math.min(eye.x,head.x),Math.min(eye.z,head.z),
+                    Math.max(eye.x,head.x),Math.max(eye.z,head.z)))return true;
+            // A loaded wall can hide a doorway. An unloaded patch cannot
+            // be used as an excuse to materialise someone in front of us.
+            if(level.clip(new ClipContext(eye,head,ClipContext.Block.COLLIDER,
+                    ClipContext.Fluid.NONE,p)).getType()==HitResult.Type.MISS)return true;
+        }
+        return false;
+    }
+
+    private static boolean open(ServerLevel level,Vec3 origin,Vec3 to){
+        double y=origin.y;
+        int n=Math.max(1,Mth.ceil(origin.distanceTo(to)*2));
+        for(int i=1;i<=n;i++){
+            var p=origin.lerp(to,(double)i/n);
+            Vec3 s=footing(level,p.x,y,p.z);
+            if(s==null||Math.abs(s.y-y)>.601)return false;
+            y=s.y;
+        }
+        return true;
+    }
+
+    // Only the forward strip is a conflict. A player watching the worker
+    // from the side does not cause an interruption or a conversation.
+    private boolean blocked(ServerLevel level,Vec3 here,Vec3 direction,double distance){
+        for(var player:level.players()){
+            if(player.isSpectator()||Math.abs(player.getY()-here.y)>1.65)continue;
+            var delta=player.position().subtract(here);
+            double ahead=direction.dot(delta);
+            if(ahead>.02&&ahead<Math.min(2.35,distance+.35)&&delta.horizontalDistanceSqr()-ahead*ahead<.81)
+                return true;
+        }
+        return false;
+    }
+
+    private boolean sidestep(ServerLevel level,Vec3 here,Vec3 heading){
+        for(int sign:new int[]{1,-1}){
+            Vec3 side=here.add(-heading.z*1.35*sign,0,heading.x*1.35*sign);
+            Vec3 far=side.add(heading.scale(2.9));
+            if(!open(level,here,side)||!open(level,side,far))continue;
+            boolean taken=false;
+            for(var p:level.players())if(!p.isSpectator()&&
+                    (p.distanceToSqr(side)<.95||p.distanceToSqr(far)<.95))taken=true;
+            if(taken)continue;
+            around=side;after=far;
+            return true;
+        }
+        return false;
+    }
+
+    // False asks the schedule to backtrack after sustained obstruction.
+    boolean advance(ServerLevel level,Wayfarer mob,StreetLifeRoutes.Stop stop,boolean urgent){
+        var here=mob.position();
+        if(previous!=null&&previous.distanceToSqr(here)<.0004)stalled++;
+        else stalled=0;
+        previous=here;
+        if(stalled>65)return false;
+        if(around!=null&&around.subtract(here).horizontalDistanceSqr()<.18){
+            around=after;after=null;
+        }
+        Vec3 goal=new Vec3(stop.x()+.5,here.y,stop.z()+.5);
+        var diff=goal.subtract(here);
+        var heading=diff.normalize();
+        if(around==null&&--retry<=0){
+            retry=5;
+            if(blocked(level,here,heading,diff.length())||stalled>=18){
+                if(!sidestep(level,here,heading))retry=0;
+            }
+        }
+        var point=around==null?goal:around;
+        var v=point.subtract(here).multiply(1,0,1).normalize();
+        Vec3 forward=here.add(v.scale(.5));
+        // The mob remains on its last support when the next chunk is not
+        // ticking or the route has lost its footing. No snapping to a node.
+        boolean wait=retry==0||!level.isPositionEntityTicking(BlockPos.containing(forward));
+        if(!wait&&mob.onGround()){
+            var under=footing(level,forward.x,here.y,forward.z);
+            wait=under==null||Math.abs(under.y-here.y)>.601;
+        }
+        if(wait){
+            mob.setActivity(Wayfarer.Activity.IDLE);
+            mob.getMoveControl().setWantedPosition(here.x,here.y,here.z,0);
+        }else{
+            mob.setActivity(Wayfarer.Activity.WALK);
+            mob.getMoveControl().setWantedPosition(point.x,here.y,point.z,urgent?1.16:.72);
+        }
+        return true;
+    }
+}

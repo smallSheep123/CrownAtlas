@@ -1,0 +1,20 @@
+# The first view faces away from the home doorway. The player stands
+# on the mender's route at z=56.5 and must be passed without contact.
+sky_life_nets_pass   800.5 ground 56.5   15 12 morning F1 0 12
+sky_life_nets_day    794.5 ground 75.5  112  8 morning F1 0 12
+rain_life_nets_home  815.5 ground 38.5  -28  3 morning F1 0 24
+
+# Follow each worker to their destination. The camera changes location,
+# the NPC keeps the same physical body throughout both journeys.
+sky_life_quay_start  2335.5 ground 42.5 -90  4 noon F1 0 12
+sky_life_quay_day    2353.5 66     63.5  65  7 noon F1 0 16
+rain_life_quay_home  2315.5 ground 59.5  90  3 noon F1 0 24
+
+sky_life_ridge_start 1599.5 ground 42.5 -90  4 noon F1 0 12
+sky_life_ridge_day   1618.5 ground 39.5 -45 11 noon F1 0 12
+rain_life_ridge_home 1594.5 137    62.5  14  6 noon F1 0 24
+
+# Check that the unloaded worker returns under the same identity, with
+# a new body, and walks to the lodging when night falls.
+rain_life_nets_back  815.5 ground 38.5  180  2 noon F1 0 12
+sky_life_nets_night  816.5 ground 34.5 -166  7 night F1 0 24

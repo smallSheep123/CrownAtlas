@@ -1,0 +1,194 @@
+package cn.crownatlas;
+
+import java.util.Set;
+import net.minecraft.client.model.HumanoidModel;
+import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.model.geom.PartPose;
+import net.minecraft.client.model.geom.builders.*;
+import net.minecraft.core.Direction;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.EquipmentSlot;
+import static cn.crownatlas.Wayfarer.Role.*;
+
+/** Fit clothing to the moving bones, including passengers. The renderer shares
+ * this rig across actors; every expression and optional layer is set per pose. */
+final class WayfarerModel extends HumanoidModel<Wayfarer> {
+    private final ModelPart lids,voice,locks,cap,hood,helmet,scarf,roll,pack,
+            apron,belt,cord,rightShoulder,leftShoulder,bonnet,mantle,
+            rightCuff,leftCuff,rightBoot,leftBoot;
+    WayfarerModel(ModelPart root){
+        super(root);
+        lids=head.getChild("lids");voice=head.getChild("voice");
+        locks=head.getChild("locks");cap=head.getChild("cap");hood=head.getChild("hood");
+        helmet=head.getChild("helmet");scarf=head.getChild("kerchief");
+        bonnet=head.getChild("bonnet");mantle=body.getChild("mantle");
+        roll=body.getChild("roll");pack=body.getChild("satchel");cord=body.getChild("hemp");
+        apron=body.getChild("apron");belt=body.getChild("belt");
+        rightShoulder=rightArm.getChild("plate");leftShoulder=leftArm.getChild("plate");
+        rightCuff=rightArm.getChild("cuff");leftCuff=leftArm.getChild("cuff");
+        rightBoot=rightLeg.getChild("boot");leftBoot=leftLeg.getChild("boot");
+    }
+    private static CubeListBuilder chart(int u,int v){
+        return CubeListBuilder.create().texOffs(u,v);
+    }
+    private static void fit(PartDefinition bone,String key,CubeListBuilder shape){
+        bone.addOrReplaceChild(key,shape,PartPose.ZERO);
+    }
+    static LayerDefinition definition(){
+        var mesh=HumanoidModel.createMesh(CubeDeformation.NONE,0);
+        var root=mesh.getRoot();
+        var head=root.getChild("head");
+        var body=root.getChild("body");
+        // The master UV grid uses 128 units, with two actual texels per unit.
+        var front=Set.of(Direction.NORTH);
+        fit(head,"lids",chart(32,0).addBox(-4,-4.5f,-4.024f,8,2,0,front));
+        fit(head,"voice",chart(32,3).addBox(-1,-2,-4.027f,2,1,0,front));
+        fit(head,"locks",chart(84,32).addBox(-4,-8,-4,8,2,8,new CubeDeformation(.17f))
+                .addBox(-4.19f,-6,-3.95f,1,2,3).addBox(3.19f,-6,-3.95f,1,1,3));
+        fit(head,"kerchief",chart(0,32).addBox(-4,-8,-4,8,2,8,new CubeDeformation(.31f))
+                .texOffs(42,72).addBox(-4,-6.62f,-4,8,1,8,new CubeDeformation(.38f))
+                .addBox(-4.28f,-6.3f,3,2,2,2).addBox(-4.13f,-5,3.9f,1,5,1));
+        fit(head,"cap",chart(0,32).addBox(-4,-9,-4,8,3,8,new CubeDeformation(.26f))
+                .texOffs(42,72).addBox(-4,-7,-4,8,1,8,new CubeDeformation(.44f))
+                .texOffs(40,32).addBox(-4.35f,-6.44f,-5.45f,8.7f,.65f,2));
+        // The master's broad folded wool bonnet and pin sit above the brow.
+        fit(head,"bonnet",chart(0,32).addBox(-4.5f,-9.18f,-4.25f,9,3,9)
+                .addBox(-5.12f,-8.17f,-4.92f,10,1.57f,10)
+                .addBox(-4.18f,-9.66f,-3.87f,8,1,8)
+                .texOffs(42,72).addBox(-4.58f,-6.74f,-4.61f,9,.76f,9)
+                .texOffs(86,72).addBox(2.17f,-8.32f,-5.24f,1.38f,1.37f,1));
+        fit(head,"hood",chart(0,32).addBox(-4,-8,-4,8,2,8,new CubeDeformation(.6f))
+                .addBox(-4.54f,-6,-4.51f,1,6,9).addBox(3.54f,-6,-4.51f,1,6,9)
+                .addBox(-4,-6,3.83f,8,6,1).addBox(-3,-8,4.35f,6,4,2)
+                .texOffs(42,72).addBox(-4.5f,-6.16f,-4.64f,9,.7f,1));
+        fit(head,"helmet",chart(0,72).addBox(-4,-9,-4,8,3,8,new CubeDeformation(.29f))
+                .texOffs(0,92).addBox(-4.87f,-6.65f,-5,9.74f,1,10)
+                .addBox(-4.27f,-6,-2.42f,1,5,6).addBox(3.27f,-6,-2.42f,1,5,6)
+                .texOffs(86,72).addBox(-.56f,-9.51f,-4.45f,1,3,9));
+        fit(body,"apron",chart(0,112).addBox(-3,2.45f,-2.45f,6,10,1));
+        fit(body,"mantle",chart(0,52).addBox(-4.34f,.58f,2,8.68f,8,1.21f)
+                .texOffs(42,72).addBox(-4.38f,8.46f,2.18f,8.76f,.69f,1.17f)
+                .texOffs(44,52).addBox(-4.37f,-.18f,1.31f,8.74f,2.81f,2.41f)
+                .addBox(-4.16f,.09f,-2.56f,2,3,1).addBox(2.16f,.09f,-2.56f,2,3,1)
+                .texOffs(86,72).addBox(-3.69f,2.43f,-2.98f,1.4f,1.4f,1));
+        fit(body,"belt",chart(16,112).addBox(-4,8,-2,8,2,4,new CubeDeformation(.28f))
+                .texOffs(86,52).addBox(2.19f,8.45f,-3,2,3,2)
+                .texOffs(86,72).addBox(2.45f,9,-3.16f,1,.7f,1));
+        fit(body,"satchel",chart(40,112).addBox(-3,1,2,6,9,4)
+                .texOffs(40,32).addBox(-3.3f,1.65f,5.2f,6.6f,2,1));
+        fit(body,"roll",chart(44,52).addBox(-4,-.81f,3.42f,8,3,3)
+                .texOffs(44,32).addBox(-2.6f,-.81f,3.42f,1,3,3,new CubeDeformation(.16f))
+                .addBox(1.6f,-.81f,3.42f,1,3,3,new CubeDeformation(.16f)));
+        fit(body,"hemp",chart(86,92).addBox(-3,2,2,1.36f,5,1.37f)
+                .addBox(1,2,2,1.36f,5,1.37f).addBox(-2.26f,1,2,4,1.21f,1.26f)
+                .addBox(-2.26f,6.85f,2,4,1.21f,1.26f).addBox(1.92f,5.31f,2.98f,.57f,4,.61f)
+                .texOffs(44,32).addBox(-1,.83f,2,1.5f,2,1.5f,new CubeDeformation(.18f))
+                .addBox(.81f,4,2,1.8f,.84f,1.53f));
+        for(boolean left:new boolean[]{false,true}){
+            var arm=root.getChild(left?"left_arm":"right_arm");
+            var leg=root.getChild(left?"left_leg":"right_leg");
+            int x=left?-1:-3;
+            fit(arm,"plate",chart(64,112).addBox(x,-2,-2,4,3,4,new CubeDeformation(.5f))
+                    .texOffs(0,92).addBox(x,1.25f,-2,4,1,4,new CubeDeformation(.32f)));
+            fit(arm,"cuff",chart(84,112).addBox(x,5,-2,4,2,4,new CubeDeformation(.19f)));
+            fit(leg,"boot",chart(104,112).addBox(-2,8,-2,4,4,4,new CubeDeformation(.13f))
+                    .texOffs(40,32).addBox(-2,10.49f,-2.7f,4,1.6f,2));
+        }
+        return LayerDefinition.create(mesh,128,128);
+    }
+    private void dress(Wayfarer.Role job,boolean bare,boolean shirt,boolean boots){
+        hat.visible=false;
+        cap.visible=bare&&(job==PORTER||job==PILOT);
+        bonnet.visible=bare&&job==MATE;
+        mantle.visible=shirt&&job==MATE;
+        hood.visible=bare&&job==TRAVELLER;
+        helmet.visible=bare&&job==WATCH;
+        scarf.visible=bare&&(job==NETTER||job==HAND||job==RAIDER);
+        locks.visible=bare&&!hood.visible;
+        pack.visible=shirt&&(job==TRAVELLER||job==PORTER);
+        roll.visible=shirt&&job==TRAVELLER;
+        cord.visible=shirt&&(job==HAND||job==NETTER);
+        apron.visible=shirt&&job==NETTER;
+        belt.visible=shirt;
+        rightShoulder.visible=shirt&&(job==WATCH||job==RAIDER);
+        leftShoulder.visible=shirt&&job==WATCH;
+        leftBoot.visible=rightBoot.visible=boots;
+        leftCuff.visible=rightCuff.visible=shirt;
+    }
+    // World displacement includes the vessel moving under the crew. Only
+    // walking and fighting on deck should inherit a stride from that motion.
+    private static boolean atStation(Wayfarer.Role job,Wayfarer.Activity action){
+        if(action==Wayfarer.Activity.HELM)return true;
+        if(action==Wayfarer.Activity.WALK||action==Wayfarer.Activity.FIGHT)return false;
+        return job==MATE||job==HAND||job==PILOT||job==WATCH||job==RAIDER;
+    }
+    @Override public void setupAnim(Wayfarer npc,float stride,float speed,float age,float yaw,float pitch){
+        // Reset manual offsets on the shared humanoid rig before vanilla
+        // applies walking, riding, injury, swimming and attack transforms.
+        var job=npc.role();
+        var action=npc.activity();
+        head.zRot=0;
+        crouching=npc.isCrouching();
+        rightArmPose=npc.getMainHandItem().isEmpty()?ArmPose.EMPTY:ArmPose.ITEM;
+        leftArmPose=npc.getOffhandItem().isEmpty()?ArmPose.EMPTY:ArmPose.ITEM;
+        if(atStation(job,action)&&!npc.isSwimming()){
+            speed=0;
+            stride=0;
+        }
+        super.setupAnim(npc,stride,speed,age,yaw,pitch);
+        dress(job,npc.getItemBySlot(EquipmentSlot.HEAD).isEmpty(),
+                npc.getItemBySlot(EquipmentSlot.CHEST).isEmpty(),
+                npc.getItemBySlot(EquipmentSlot.FEET).isEmpty());
+        int key=npc.identity().hashCode();
+        float t=age+(key&127),breath=Mth.sin(t*.083f);
+        lids.visible=npc.isDeadOrDying()||Math.floorMod(npc.tickCount+(key&255),69+((key>>>8)&31))<3;
+        voice.visible=false;
+        if(npc.isDeadOrDying()||npc.isSwimming()||attackTime>0)return;
+        float still=Mth.clamp(1-speed*2.3f,0,1);
+        head.zRot=breath*.018f*still;
+        if(action!=Wayfarer.Activity.FIGHT&&still<.12f)return;
+        switch(action){
+            case WORK -> {
+                float tug=Mth.sin(t*.23f),pull=Mth.cos(t*.23f);
+                head.xRot+=.23f+.06f*pull;
+                if(job==NETTER||job==HAND){
+                    rightArm.setRotation(-1.03f-.27f*tug,-.39f+.12f*pull,.13f);
+                    leftArm.setRotation(-1.14f+.18f*tug,.33f+.14f*pull,-.1f);
+                }else if(job==PILOT||job==MATE){
+                    rightArm.setRotation(-1.24f-.072f*tug,-.31f,.08f);
+                    leftArm.setRotation(-.78f+.11f*tug,.37f,-.09f);
+                }else{
+                    rightArm.xRot=-1.09f-.55f*tug;leftArm.xRot=-.71f-.1f*pull;
+                    leftArm.yRot=.3f;
+                }
+            }
+            case HELM -> {
+                float turn=Mth.sin(t*.091f);
+                rightArm.setRotation(-1.34f-.17f*turn,.32f+.05f*turn,.05f);
+                leftArm.setRotation(-1.34f+.17f*turn,-.32f+.05f*turn,-.05f);
+                head.yRot+=.12f*breath;
+            }
+            case TALK -> {
+                float beat=Mth.sin(t*.24f);
+                head.xRot+=beat*.045f;
+                head.zRot+=.04f*breath;
+                voice.visible=beat>-.42f&&Mth.sin(t*.85f)>.12f;
+                if(npc.getMainHandItem().isEmpty()){
+                    float point=Math.max(0,breath);
+                    rightArm.setRotation(-.28f-point*.69f,-.24f,.12f+point*.19f);
+                }
+            }
+            case REST -> {head.xRot+=.21f;head.zRot+=.09f;rightArm.xRot=-.24f;}
+            case GUARD -> {head.yRot+=.17f*breath;rightArm.xRot=-.49f;leftArm.xRot=-.41f;}
+            case FIGHT -> {rightArm.xRot-=.48f;leftArm.xRot-=.78f;}
+            case SHELTER -> {
+                head.xRot+=.16f;
+                rightArm.setRotation(-.66f,-.67f,.05f);
+                leftArm.setRotation(-.75f,.6f,-.06f);
+            }
+            default -> {
+                if(pack.visible){body.xRot+=.06f;head.xRot+=.04f;}
+            }
+        }
+    }
+}
