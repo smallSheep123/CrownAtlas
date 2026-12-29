@@ -157,7 +157,7 @@ final class RoadFolk extends SavedData {
             if(here.pause()>0){
                 gait.stop(npc);
                 long clock=Math.floorMod(level.getDayTime(),24000);
-                boolean late=clock>=12600&&clock<23000;
+                boolean late=clock>=12500&&clock<23000;
                 boolean dry=level.isRaining()&&!level.canSeeSky(npc.blockPosition().above());
                 npc.setActivity(late?REST:dry?SHELTER:WORK);
                 if(!late&&!dry&&(now+number*11)%80==0)npc.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
@@ -186,6 +186,7 @@ final class RoadFolk extends SavedData {
             if(road.reached(next,east,npc.getX(),npc.getZ())){
                 phase=road.phase(road.at(next),east);
                 if(next==0||next==road.last()){
+                    if(next==road.last()&&east)WhiteSailRelay.arrive(level,npc);
                     gait.stop(npc);
                     return true;
                 }
@@ -228,6 +229,11 @@ final class RoadFolk extends SavedData {
             npc.setYHeadRot(at.yaw());npc.setYBodyRot(at.yaw());
             body=new WeakReference<>(npc);
             gait.stop(npc);
+            // A player can approach while the traveller is still unloading.
+            // Only count a new crossing, never the same pause after a reload.
+            double untilDesk=road.cycle(road.length()-phase);
+            if(!resume&&at.east()&&at.pause()>0&&untilDesk>0&&untilDesk<=rate*elapsed)
+                WhiteSailRelay.arrive(level,npc);
             time=now;phase=projected;east=at.east();next=at.next();
             blocked=0;after=0;position=feet;
             if(!resume)shelter=0;
