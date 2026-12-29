@@ -824,5 +824,15 @@
   "journey.crownatlas.saltstreet.factor.question": "请问去西栈桥该怎么走？",
   "journey.crownatlas.saltstreet.factor.talk": "走过东边浅蓝布棚前的石阶，往前就到西栈桥岔口了。",
   "journey.crownatlas.saltstreet.factor.rain": "雨气一重，墨迹就容易洇开，账纸最怕这种天气。",
-  "journey.crownatlas.saltstreet.factor.night": "入夜后灯火暗，公共石阶那头看不清脚下，慢些走。"
+  "journey.crownatlas.saltstreet.factor.night": "入夜后灯火暗，公共石阶那头看不清脚下，慢些走。",
+  "journey.crownatlas.guest.bank.greet": "刚下白鸥号，手腕还发酸呢。趁天亮先去织机摊看看。",
+  "journey.crownatlas.guest.bank.question": "刚从盐崖过来，要去哪儿？",
+  "journey.crownatlas.guest.bank.talk": "去织机摊买细棉芯。匣里装着铜烛模，正好拿去比一比粗细。",
+  "journey.crownatlas.guest.bank.rain": "刚上岸就淋雨，真怕匣里的铜模受潮。得快步去织机摊了。",
+  "journey.crownatlas.guest.bank.night": "白鸥号靠岸太晚，街上都黑了。不知织机摊这会儿还开着没。",
+  "journey.crownatlas.guest.market.greet": "这批细棉芯捻得真匀，拿铜烛模一比，粗细正好。",
+  "journey.crownatlas.guest.market.question": "这儿的细棉芯还合用吗？",
+  "journey.crownatlas.guest.market.talk": "合用，比盐崖的紧实，点起来不冒黑烟。我打算多带几捆回去。",
+  "journey.crownatlas.guest.market.rain": "雨气重，细棉芯最容易返潮。幸好摊棚遮得严，货还干爽。",
+  "journey.crownatlas.guest.market.night": "夜里灯影晃，棉线粗细差点看走眼。凑近了摸，手感倒不错。"
 }

@@ -82,9 +82,20 @@ public final class Wayfarer extends PathfinderMob {
     @Override protected void registerGoals(){goalSelector.addGoal(0,new FloatGoal(this));}
     // Deck crew are controlled in hull space. A client-side push from an
     // interpolated crewmember would otherwise slide a stationary passenger.
-    @Override public boolean isPushable(){return !identity().startsWith("deck/")&&super.isPushable();}
+    void chandler(String key){
+        if(!ShipGuest.is(identity())||!ShipGuest.is(key))throw new IllegalStateException("unknown chandler");
+        boolean ashore=ShipGuest.street(key);
+        if(ashore&&!ShipGuest.street(identity()))moveControl=StreetLifeGround.control(this);
+        entityData.set(ID,key);
+        setNoAi(!ashore);setNoGravity(!ashore);noPhysics=!ashore;setInvulnerable(true);
+        setDeltaMovement(0,ashore?getDeltaMovement().y:0,0);
+        setZza(0);setXxa(0);
+    }
+    @Override public boolean isPushable(){
+        return !identity().startsWith("deck/")&&!ShipGuest.street(identity())&&super.isPushable();
+    }
     @Override public void push(net.minecraft.world.entity.Entity other){
-        if(!identity().startsWith("deck/"))super.push(other);
+        if(!identity().startsWith("deck/")&&!ShipGuest.street(identity()))super.push(other);
     }
     @Override public boolean shouldBeSaved(){return false;}
     @Override public boolean canBeLeashed(Player player){return false;}
@@ -148,8 +159,8 @@ public final class Wayfarer extends PathfinderMob {
         var coast=SaltStreet.job(local);
         if(coast!=null)return Component.translatable("journey.crownatlas."+coast.stem()+"."+field);
         if(ShipGuest.is(local)){
-            boolean reverse=ShipGuest.HOME.equals(local)&&!field.equals("name")&&!field.equals("title");
-            return Component.translatable("journey.crownatlas.guest."+(reverse?"home.":"")+field);
+            String variant=field.equals("name")||field.equals("title")?"":ShipGuest.voice(local);
+            return Component.translatable("journey.crownatlas.guest."+variant+field);
         }
         if(local.startsWith("deck/escort/")&&(field.equals("name")||field.equals("title")))
             return Component.translatable("journey.crownatlas.escort."+(field.equals("name")?"relief":"rank"));
@@ -201,7 +212,10 @@ public final class Wayfarer extends PathfinderMob {
         return hurt;
     }
     @Override public void tick(){
-        if(level().isClientSide&&identity().startsWith("deck/"))noPhysics=true;
+        if(level().isClientSide){
+            if(identity().startsWith("deck/"))noPhysics=true;
+            else if(ShipGuest.street(identity()))noPhysics=false;
+        }
         super.tick();
         if(level().isClientSide){
             // Interpolate the server's facing. Vanilla infers travel direction

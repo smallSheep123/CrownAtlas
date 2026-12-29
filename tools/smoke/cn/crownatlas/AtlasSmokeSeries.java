@@ -34,6 +34,7 @@ final class AtlasSmokeSeries {
         for(String name:names){
             if(!seen.add(name))throw new IllegalArgumentException("Duplicate route "+name);
             String pattern=switch(name){
+                case "roadface","roadface_short" -> "sky_"+name;
                 case "greenway" -> "(sky|rain)_cart_(gate|board|reed|market|store)";
                 case "greenrain" -> "rain_cart_gate";
                 case "marketlife" -> "(sky|rain)_redlife_[a-z]+";

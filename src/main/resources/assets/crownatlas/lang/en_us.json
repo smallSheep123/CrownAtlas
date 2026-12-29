@@ -826,5 +826,15 @@
   "journey.crownatlas.saltstreet.factor.question": "Could you tell me the way to the West Jetty?",
   "journey.crownatlas.saltstreet.factor.talk": "Pass the stone steps by the pale blue awning to the east, and you'll reach the West Jetty fork.",
   "journey.crownatlas.saltstreet.factor.rain": "Damp air makes ink bleed, and ledger paper hates this weather.",
-  "journey.crownatlas.saltstreet.factor.night": "The lanterns are dim after dark, and the public stone steps are hard to see. Take it slow."
+  "journey.crownatlas.saltstreet.factor.night": "The lanterns are dim after dark, and the public stone steps are hard to see. Take it slow.",
+  "journey.crownatlas.guest.bank.greet": "Just off the White Gull, and my wrists still ache. Best reach the loom stall while it is bright.",
+  "journey.crownatlas.guest.bank.question": "Just in from Saltcliff? Where to?",
+  "journey.crownatlas.guest.bank.talk": "The loom stall, for fine cotton wicks. I have copper molds in this box to match the gauge.",
+  "journey.crownatlas.guest.bank.rain": "Rain the moment we dock, and my copper molds hate damp. I had better hurry to the loom stall.",
+  "journey.crownatlas.guest.bank.night": "The White Gull docked late, and the lane is dark. I only hope the loom stall is still open.",
+  "journey.crownatlas.guest.market.greet": "This batch of cotton wick is spun even. Set against my copper molds, the gauge fits right.",
+  "journey.crownatlas.guest.market.question": "Do the fine wicks here suit you?",
+  "journey.crownatlas.guest.market.talk": "They do. Tighter spun than Saltcliff stock, so they burn clean. I will take a few extra bundles.",
+  "journey.crownatlas.guest.market.rain": "Damp air ruins cotton wick fast. Good thing this awning holds, for the stock is still dry.",
+  "journey.crownatlas.guest.market.night": "Lantern light plays tricks on the eye at night. By touch, though, these wicks feel sound."
 }

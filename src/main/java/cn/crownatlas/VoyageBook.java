@@ -117,6 +117,8 @@ final class VoyageBook extends SavedData {
         if(amount>Long.MAX_VALUE-coins(who))return false;
         if(amount!=0)credit(who,amount);
         v.release();
+        v.crew.guest.remember(v);
+        if(visitor!=null&&visitor.ramp!=null&&visitor.ramp.hull().equals(v.id))visitor.landCanceled(v);
         setDirty();
         return true;
     }
@@ -143,6 +145,8 @@ final class VoyageBook extends SavedData {
             if(visitor!=null)visitor.abandon(v.id,v.run);
         }
         v.release();
+        v.crew.guest.remember(v);
+        if(visitor!=null&&visitor.ramp!=null&&visitor.ramp.hull().equals(v.id))visitor.landCanceled(v);
         v.revision++;
         setDirty();
         return true;
@@ -253,6 +257,7 @@ final class VoyageBook extends SavedData {
                 if(gate(level,port,false))offer(new ShipRecord(port));
             }
         }
+        ShipRecord ferry=null;
         var it=ships.iterator();
         while(it.hasNext()){
             var v=it.next();
@@ -293,7 +298,10 @@ final class VoyageBook extends SavedData {
             v.guard.tick(level,ship,v,this);
             v.assist.tick(level,this,ship,v);
             Voyages.presence(this,ship,v);
+            if(v.docked()&&v.port()==7)ferry=v;
         }
+        if(visitor!=null&&visitor.ramp!=null&&visitor.landCanceled(find(visitor.ramp.hull())))setDirty();
+        if(visitor!=null&&visitor.visit!=null&&visitor.visit.tick(level,visitor.arrivedTick(),ferry))setDirty();
     }
     private void sail(ServerLevel level,Windship ship,ShipRecord v){
         if(!(level.getEntity(v.customer) instanceof ServerPlayer passenger)||!ship.aboard(passenger)){

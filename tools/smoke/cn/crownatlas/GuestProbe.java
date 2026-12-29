@@ -53,6 +53,8 @@ final class GuestProbe {
     }
 
     private UUID person;
+    private Wayfarer companion;
+    Wayfarer ashore(){return companion;}
     private final boolean home;
     private boolean prepared;
     GuestProbe(){this(false);}
@@ -102,7 +104,11 @@ final class GuestProbe {
         if(person==null)person=w.getUUID();
         check(person.equals(w.getUUID()),"changed guest");
         var f=ship.frame();
-        check((home?ShipGuest.HOME:ShipGuest.ID).equals(w.identity()),"wrong guest direction");
+        if(!home&&book.visitor.visit!=null){
+            check(toGate&&f.u(w.getX(),w.getZ())>=5.5&&ShipGuest.BANK.equals(w.identity())&&
+                    w==companion&&book.visitor.city()==7&&
+                    !book.visitor.sailing()&&!ship.aboard(w),"invalid local handover");
+        }else check((home?ShipGuest.HOME:ShipGuest.ID).equals(w.identity()),"wrong guest direction");
         double u=(home?-1:1)*f.u(w.getX(),w.getZ()),z=f.v(w.getX(),w.getZ()),y=w.getY();
         if(ticks>0&&joined==lastReload){
             double delta=hypot(u-lastU,z-lastV);
@@ -127,12 +133,12 @@ final class GuestProbe {
         if(abs(abs(u)-5)<.5){
             check(ship.mooring()&&!level.getBlockCollisions(w,w.getBoundingBox().deflate(.02)).iterator().hasNext(),
                     "closed or obstructed gangway");
-            if(u<0)fromGate=true;else toGate=true;
+            if(u<0)fromGate=true;else{toGate=true;companion=w;}
         }
         if(!ashore&&joined&&u>12&&abs(y-66)<.01&&!ship.aboard(w)){
             check(book.visitor.city()==(home?6:7)&&book.visitor.arrivedDay()>=0&&!book.visitor.sailing(),
                     "destination not recorded");
-            ashore=true;log("GUEST_ASHORE u="+u+" v="+z+" y="+y);
+            companion=w;ashore=true;log("GUEST_ASHORE u="+u+" v="+z+" y="+y);
         }
         int step=ashore?5:toGate?4:joined?3:v.onDuty()?2:fromGate?1:0;
         if(step!=hash){

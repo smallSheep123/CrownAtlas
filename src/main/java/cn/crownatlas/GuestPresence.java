@@ -19,14 +19,17 @@ final class GuestPresence {
     private long run;
     private Object holder;
     private UUID hull;
+    ChandlerVisit visit;
+    ChandlerRamp ramp;
 
     int city(){return city;}
     long arrivedDay(){return arrivedDay;}
     long arrivedTick(){return arrivedTick;}
     boolean sailing(){return passage!=null;}
-    boolean occupied(){return holder!=null;}
+    boolean occupied(){return holder!=null||visit!=null||ramp!=null;}
     boolean owns(Object controller){return holder==controller;}
     void reconcile(VoyageBook book){
+        if(ramp!=null)landCanceled(book.find(ramp.hull()));
         if(passage==null)return;
         var v=book.find(passage);
         if(v==null||v.run!=run||!v.crew.guest.seated()||!v.onDuty()||v.course.from()!=city||
@@ -34,7 +37,7 @@ final class GuestPresence {
     }
     boolean recover(Object session,ShipRecord v){
         int from=v.course.from(),to=v.course.to();
-        if(v.free()||session==null||!pair(from,to)||holder!=null)return false;
+        if(v.free()||session==null||!pair(from,to)||occupied())return false;
         if(sailing())return v.onDuty()&&resume(session,v.id,v.run,from,to);
         if(v.stage==ShipRecord.Stage.ARRIVAL&&city==to){
             holder=session;hull=v.id;
@@ -50,7 +53,7 @@ final class GuestPresence {
     // The outward berth only serves 7. The return berth also serves 8, so
     // wait ashore until a specific departure to 6 has actually been signed.
     boolean offer(Object session,UUID vessel,int from,int to,boolean confirmed,long now,long desiredStay){
-        if(session==null||vessel==null||holder!=null||sailing()||from!=city||!pair(from,to)||
+        if(session==null||vessel==null||occupied()||sailing()||from!=city||!pair(from,to)||
                 from==7&&!confirmed||now<0||desiredStay<0||now<arrivedTick||
                 arrivedTick>=0&&now-arrivedTick<desiredStay)return false;
         holder=session;hull=vessel;
@@ -59,8 +62,40 @@ final class GuestPresence {
     boolean cast(Object session,UUID vessel,long serial,int from,int to,boolean physicallyAboard){
         if(session==null||session!=holder||sailing()||!hull.equals(vessel)||serial<=0||
                 !pair(from,to)||city!=from||!physicallyAboard)return false;
-        passage=vessel;run=serial;
+        passage=vessel;run=serial;ramp=null;
         return true;
+    }
+    // A refund can release the boat while the visitor is still walking.
+    // A different hull can offer an exit, never take over the boarding pass.
+    boolean landCanceled(ShipRecord v){
+        if(holder!=null||ramp==null||ramp.origin()!=7||ramp.u()>-5.5||
+                ramp.phase()==GuestWalk.Phase.BOARD&&ramp.matches(v))return false;
+        visit=new ChandlerVisit(new ChandlerWay(ramp.position(),true));
+        ramp=null;
+        return true;
+    }
+    boolean claimRamp(ShipGuest controller,ShipRecord v){
+        if(holder!=null||ramp==null||controller==null||!v.docked()||v.port()!=7)return false;
+        holder=controller;hull=v.id;
+        return true;
+    }
+    // Transfer the existing actor, never just the right to create another.
+    boolean handOver(ShipGuest session,Wayfarer person,boolean missed){
+        if(person==null||session==null||holder!=session||city!=7||sailing()||visit!=null)return false;
+        visit=ChandlerVisit.disembark(person,missed);
+        ramp=null;
+        detach(session);
+        return true;
+    }
+    Wayfarer board(ShipGuest session,ShipRecord vessel,long now){
+        if(visit==null||city!=7||holder!=null||sailing()||session==null||vessel==null||
+                vessel.stage!=ShipRecord.Stage.SIGNED||vessel.port()!=7||vessel.course.to()!=6||
+                !ChandlerWay.due(now,arrivedTick))return null;
+        var person=visit.waiting();
+        if(person==null)return null;
+        person.chandler(ShipGuest.HOME);
+        holder=session;hull=vessel.id;visit=null;
+        return person;
     }
     boolean resume(Object session,UUID vessel,long serial,int from,int to){
         if(session==null||holder!=null||!sailing()||!passage.equals(vessel)||serial!=run||
@@ -88,6 +123,8 @@ final class GuestPresence {
         var tag=new CompoundTag();
         tag.putInt("city",city);tag.putLong("date",arrivedDay);tag.putLong("landed",arrivedTick);
         if(sailing()){tag.putUUID("vessel",passage);tag.putLong("run",run);}
+        if(visit!=null)tag.put("exchange",visit.way.write());
+        if(ramp!=null)tag.put("gangway",ramp.write());
         return tag;
     }
     static GuestPresence read(CompoundTag t){
@@ -103,6 +140,16 @@ final class GuestPresence {
         if(t.contains("vessel")||t.contains("run")){
             if(!t.hasUUID("vessel")||!t.contains("run",Tag.TAG_LONG)||t.getLong("run")<=0)return null;
             p.passage=t.getUUID("vessel");p.run=t.getLong("run");
+        }
+        if(t.contains("exchange")){
+            var way=ChandlerWay.read(t.getCompound("exchange"));
+            if(way==null||p.sailing()||p.city!=7)return null;
+            p.visit=new ChandlerVisit(way);
+        }
+        if(t.contains("gangway")){
+            if(p.sailing()||p.city!=7||p.visit!=null)return null;
+            p.ramp=ChandlerRamp.read(t.getCompound("gangway"));
+            if(p.ramp==null)return null;
         }
         return p;
     }

@@ -89,7 +89,7 @@ public final class AtlasSmoke {
         if(series!=null)log("SERIES_BEGIN route="+series.get(job).name()+" world="+scratch);
         this.mc=mc;
         seed=Long.parseLong(System.getProperty("atlas.seed","143748"));
-        distance=AtlasSmokeViews.ticks(System.getProperty("atlas.distance","10"),3,32);
+        int configured=AtlasSmokeViews.ticks(System.getProperty("atlas.distance","10"),3,32);
         Path saves=mc.getLevelSource().getBaseDir().toRealPath();
         check(saves.equals(folder.resolve("saves")),"external saves directory");
         save=saves.resolve(scratch);
@@ -107,6 +107,8 @@ public final class AtlasSmoke {
         check(listed&&active==Boolean.getBoolean("atlas.weave")&&active==source.equals(CrownAtlas.WEAVE),
                 "optional resource pack mismatch");
         plan=new ArrayList<>(series==null?AtlasSmokeViews.read(System.getProperty("atlas.views")):series.get(job).views());
+        boolean shortRoad=plan.size()==1&&AtlasSmokeRoadFace.shortView(plan.get(0));
+        distance=shortRoad?5:configured;
         quayStart=plan.size()==1&&switch(plan.get(0).name()){
             case "helm_posts","voyage_death","rejoin_salt","map_ground","map_voyage","crew_rejoin","hook_return" -> true;
             default -> false;
@@ -120,7 +122,7 @@ public final class AtlasSmoke {
         mc.getTutorial().setStep(TutorialSteps.NONE);
         mc.options.cloudStatus().set(CloudStatus.OFF);
         mc.options.renderDistance().set(distance);
-        mc.options.simulationDistance().set(6);
+        mc.options.simulationDistance().set(shortRoad?5:6);
         if(plan.stream().anyMatch(View::trek))mc.options.autoJump().set(false);
         mc.options.setCameraType(CameraType.FIRST_PERSON);
         org.lwjgl.glfw.GLFW.glfwHideWindow(mc.getWindow().getWindow());
@@ -256,6 +258,13 @@ public final class AtlasSmoke {
         }
     }
     private void settle(){
+        if(AtlasSmokeRoadFace.matches(mark.view())){
+            if(AtlasSmokeRoadFace.drive(mc,mark)){
+                release();
+                server(Stage.ARRIVE,AtlasSmokeRoadFace::arrive);
+            }
+            return;
+        }
         if(AtlasSmokeRoadReturn.waiting(mc,mark,save,scratch,seed))return;
         if(AtlasSmokeRelay.matches(mark.view())){
             if(AtlasSmokeRelay.drive(mc,mark,save,scratch,seed)){
