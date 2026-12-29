@@ -13,6 +13,7 @@ final class ShipRecord {
     final UUID id;
     final DeckHands crew=new DeckHands();
     final ShipLine line=new ShipLine();
+    final CrewWork assist=new CrewWork();
     VesselCourse course;
     Stage stage=Stage.BERTH;
     Job job=Job.PASSAGE;
@@ -48,6 +49,7 @@ final class ShipRecord {
         job=position;
         customer=player;
         run++;
+        assist.reset(crew);
         sailingTicks=0;
         work=stations=load=delivered=lookout=patch=atWheel=0;
         stopDrill();
@@ -59,6 +61,7 @@ final class ShipRecord {
         lastGuard=-100;guarding=false;
     }
     void release(){
+        assist.reset(crew);
         int current=port();
         stage=Stage.BERTH;
         sailingTicks=0;idle=wait=0;
@@ -71,7 +74,7 @@ final class ShipRecord {
     }
     int wage(){
         if(stage!=Stage.ARRIVAL)return 0;
-        return switch(job){
+        return assist.pay()+switch(job){
             case PASSAGE -> 0;
             case HAND -> 4+work+delivered*3;
             case WATCH -> 5+(drillPassed?14:0)+work;
@@ -126,6 +129,7 @@ final class ShipRecord {
                 revision>Long.MAX_VALUE/2||run>Long.MAX_VALUE/2||sailingTicks>Long.MAX_VALUE/2||
                 atWheel==Integer.MAX_VALUE||job!=Job.CAPTAIN&&course.manual())
             throw new IllegalArgumentException("invalid voyage account");
+        assist.load(t,this);
         // A crew drill is voluntary and may be abandoned. Never persist a live
         // sparring opponent, but preserve completed, unpaid work.
         if(stage==Stage.SAILING)course=course.halt();
@@ -143,6 +147,7 @@ final class ShipRecord {
         t.putFloat("helm",course.helm());
         t.putInt("load",load);t.putInt("delivered",delivered);t.putInt("stations",stations);
         t.putInt("work",work);t.putInt("helmTicks",atWheel);t.putBoolean("drilled",drillPassed);
+        assist.save(t);
         return t;
     }
 }

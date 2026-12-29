@@ -50,6 +50,7 @@ public final class SailClient {
         private static final KeyMapping[] HELM={PORT,STARBOARD,HOIST,LOWER};
         @SubscribeEvent public static void register(RegisterKeyMappingsEvent e){
             e.register(BOARD);
+            e.register(CrewClient.ASSIST);
             for(var k:HELM)e.register(k);
         }
         static Component cap(KeyMapping k){
@@ -72,6 +73,9 @@ public final class SailClient {
 
     private static Windship vessel;
     private static SailState state;
+    static CrewWork.View workView(){
+        return state!=null&&state.owner()&&state.help().ticks()>0&&current(state)?state.help():null;
+    }
     private static int clock,openAfter,openUntil,actionAfter,noticeUntil,haulingUntil,arrivalUntil;
     private static String notice="";
     private static boolean show,boardHeld,focused;
@@ -116,6 +120,7 @@ public final class SailClient {
     }
     static String feedback(SailState previous,SailState current){
         String result=current.notice();
+        if(result.isEmpty())result=CrewClient.notice(previous,current);
         if(result.equals("inUse"))return "busyShip";
         if(result.equals("hold"))return "holding";
         if(result.equals("noMoney"))return "fareShort";
@@ -148,7 +153,8 @@ public final class SailClient {
         if(state!=null&&s.revision()<state.revision())return;
         String message=feedback(state,s);
         boolean changed=state==null||s.revision()!=state.revision();
-        if(changed)notice="";
+        if(changed||s.help().ticks()>0&&(notice.equals("crew.ended")||notice.equals("crew.earned")||
+                notice.equals("done")))notice="";
         if(!aboard||!confirmedAboard||changed){
             receipt=aboard&&confirmedAboard?SailClientReceipt.between(state,s):null;
             if(receipt!=null){
@@ -159,6 +165,7 @@ public final class SailClient {
         var previous=state;
         confirmedAboard=aboard;
         state=s;
+        CrewClient.sync(s.help());
         if(aboard&&s.owner()&&s.drill()&&(previous==null||!previous.drill()))
             mc.gui.setOverlayMessage(Keys.drill(),false);
         if(aboard||s.has(RESCUE))haulingUntil=clock;
@@ -286,6 +293,7 @@ public final class SailClient {
         if(e.phase!=TickEvent.Phase.END)return;
         clock++;
         var mc=Minecraft.getInstance();
+        CrewClient.tick(mc,state);
         var p=mc.player;
         if(p==null||mc.level==null||!p.isAlive()||p.isSpectator()){
             track(null);
@@ -371,6 +379,7 @@ public final class SailClient {
         var message=notice();
         if(message.isEmpty()&&clock<arrivalUntil&&state!=null&&state.owner()
                 &&state.stage()==ShipRecord.Stage.ARRIVAL)message="landed";
+        if(message.isEmpty()&&payment==null)CrewClient.hud(g,state,x,y);
         if(message.equals("atWheel")||message.equals("hitHint")||message.equals("raider.hit"))return;
         if(!message.isEmpty()){
             Component line=get(message);

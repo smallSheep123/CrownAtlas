@@ -44,7 +44,8 @@ public final class AtlasSmokeRejoin {
     private static volatile AtlasSmokeRejoin active;
     static boolean matches(View v){
         return v.name().equals("rejoin_salt")||v.name().equals("voyage_death")||
-                v.name().equals("map_voyage")||AtlasSmokeArrival.destination(v.name())!=0;
+                v.name().equals("map_voyage")||v.name().equals("crew_rejoin")||
+                AtlasSmokeDeckStudy.matches(v.name())||AtlasSmokeArrival.destination(v.name())!=0;
     }
     static boolean drive(Minecraft mc,Mark mark,Path save,String scratch,long seed){
         try{
@@ -64,14 +65,19 @@ public final class AtlasSmokeRejoin {
     private enum Phase { PIER, BOARD, ROUTE, SIGN, LOAD, CAST, OUT, QUIT, MENU, REOPEN, RETURNED }
     private final Path save,marker;
     private final AtlasSmokeArrival arrival;
+    private volatile AtlasSmokeDeckStudy study;
+    private CompletableFuture<Void> firstWindow;
     private final AtlasSmokeDeath death;
     private final AtlasSmokeMapVoyage chart;
+    private final AtlasSmokeCrew work;
+    private final ShipWatchProbe crewProbe;
+    private int clearFrames;
     private final int from,to;
     private final String scratch,token;
     private final long seed;
     private final UUID owner;
     private final float hp;
-    private final int original;
+    private int original;
     private volatile MinecraftServer host;
     private volatile RuntimeException failed;
     private volatile Phase phase=Phase.PIER;
@@ -97,9 +103,12 @@ public final class AtlasSmokeRejoin {
         int endpoint=AtlasSmokeArrival.destination(test);
         death=test.equals("voyage_death")?new AtlasSmokeDeath():null;
         chart=test.equals("map_voyage")?new AtlasSmokeMapVoyage():null;
-        arrival=endpoint==0?null:new AtlasSmokeArrival(endpoint);
-        from=arrival==null?6:AtlasSmokeArrival.origin(endpoint);
-        to=arrival==null?7:endpoint;
+        work=test.equals("crew_rejoin")||test.equals("crew_landing")?new AtlasSmokeCrew():null;
+        crewProbe=work==null?null:new ShipWatchProbe();
+        arrival=endpoint==0?null:new AtlasSmokeArrival(endpoint,work!=null);
+        study=AtlasSmokeDeckStudy.matches(test)?new AtlasSmokeDeckStudy(test):null;
+        from=study!=null?7:arrival==null?6:AtlasSmokeArrival.origin(endpoint);
+        to=study!=null?8:arrival==null?7:endpoint;
         this.save=save;this.scratch=scratch;this.seed=seed;
         owner=mc.player.getUUID();hp=mc.player.getHealth();
         host=mc.getSingleplayerServer();
@@ -107,7 +116,7 @@ public final class AtlasSmokeRejoin {
         check(scratch.startsWith("AtlasQA-")&&("AtlasQA-"+UUID.fromString(scratch.substring(8))).equals(scratch),
                 "invalid QA scratch name");
         check(valid(host)&&mc.isLocalServer()&&mc.getCurrentServer()==null,"not the fresh QA host");
-        marker=save.resolve(death!=null?".atlas-death":arrival==null?".atlas-rejoin":".atlas-arrival-"+to);
+        marker=save.resolve(study!=null?".atlas-"+test:death!=null?".atlas-death":arrival==null?".atlas-rejoin":".atlas-arrival-"+to);
         token=scratch+" "+owner+" "+UUID.randomUUID();
         directory(mc);
         Files.writeString(marker,token,StandardOpenOption.CREATE_NEW);
@@ -133,7 +142,7 @@ public final class AtlasSmokeRejoin {
     }
     private void fixtureTag(Minecraft mc,Path path,net.minecraft.nbt.CompoundTag tag) throws IOException{
         identity(mc);
-        check(arrival!=null&&host==null&&mc.getSingleplayerServer()==null&&mc.player==null&&mc.level==null&&
+        check((study!=null||arrival!=null)&&host==null&&mc.getSingleplayerServer()==null&&mc.player==null&&mc.level==null&&
                 mc.getCurrentServer()==null&&mc.screen instanceof TitleScreen,"live world cannot be staged");
         check((path.equals(save.resolve("level.dat"))||path.equals(save.resolve("data/crownatlas_voyages_v1.dat")))&&
                 Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS)&&path.toRealPath().equals(path),"invalid fixture path");
@@ -169,20 +178,22 @@ public final class AtlasSmokeRejoin {
         var vessels=ledger.getList("vessels",Tag.TAG_COMPOUND);
         check(ledger.getInt("version")==1&&vessels.size()==1,"missing or duplicate voyage on disk");
         var entry=vessels.getCompound(0);
+        if(work!=null)work.disk(entry);
         savedProgress=entry.getDouble("along");
         check(shipId.equals(entry.getUUID("ship"))&&owner.equals(entry.getUUID("crew"))
-                &&entry.getString("job").equals("HAND")&&entry.getString("stage").equals("SAILING")
-                &&entry.getInt("load")==1&&savedProgress>=(arrival==null?130:4)&&abs(savedProgress-progress)<5
+                &&entry.getString("job").equals(study!=null?"PASSAGE":"HAND")&&entry.getString("stage").equals("SAILING")
+                &&entry.getInt("load")==(study!=null?0:1)&&savedProgress>=(arrival==null&&study==null?130:4)&&abs(savedProgress-progress)<5
                 &&abs(savedPlayer.y-67)<.02,"wrong saved voyage "+entry);
-        if(arrival!=null){
-            arrival.prepare(entry,player);
+        if(arrival!=null||study!=null){
+            if(study!=null)study.prepare(entry,player);
+            else arrival.prepare(entry,player);
             fixtureTag(mc,data,ledgerTag);
             fixtureTag(mc,file,worldTag);
             savedPlayer=new Vec3(pos.getDouble(0),pos.getDouble(1),pos.getDouble(2));
             savedProgress=entry.getDouble("along");
         }
         run=entry.getLong("run");sailing=entry.getLong("time");
-        log("REJOIN_DISK ship="+shipId+" feet="+savedPlayer+" cargo=1 along="+savedProgress+" run="+run+
+        log("REJOIN_DISK ship="+shipId+" feet="+savedPlayer+" cargo="+entry.getInt("load")+" along="+savedProgress+" run="+run+
                 " sailingTicks="+sailing+" yaw="+rotation.getFloat(0)+" pitch="+rotation.getFloat(1));
     }
     private void verifyLook(float yaw,float pitch,String side){
@@ -205,6 +216,7 @@ public final class AtlasSmokeRejoin {
                     h.isSingleplayerOwner(p.getGameProfile()),"unrelated login");
             check(p.position().distanceToSqr(r.savedPlayer)<.0004,"saved feet changed at login");
             r.host=h;
+            if(r.study!=null)r.study.attach(p,r.shipId);
             r.trace(p,"LOGIN");
         }catch(RuntimeException problem){r.failed=problem;}
     }
@@ -225,7 +237,7 @@ public final class AtlasSmokeRejoin {
     private boolean reloading(){return phase==Phase.REOPEN||phase==Phase.RETURNED;}
     private void trace(ServerPlayer p,String label){
         if(arrival!=null&&arrival.paid())return;
-        if(arrival==null||samples<36)verifyLook(p.getYRot(),p.getXRot(),label);
+        if((arrival==null&&study==null)||samples<36)verifyLook(p.getYRot(),p.getXRot(),label);
         var entity=p.serverLevel().getEntity(shipId);
         boolean deck=entity instanceof Windship ship&&ship.aboard(p);
         boolean support=deck&&!p.level().getEntityCollisions(p,p.getBoundingBox().move(0,-.035,0)).isEmpty();
@@ -258,6 +270,11 @@ public final class AtlasSmokeRejoin {
         var book=VoyageBook.get(level);
         var v=book.find(shipId);
         check(v!=null,"no voyage");
+        if(work!=null){
+            if(!reloading())crewProbe.sample(v,ship,level.getEntitiesOfClass(
+                    Wayfarer.class,ship.getBoundingBox().inflate(16),ship::aboard));
+            work.sample(p,ship,v,book,reloading());
+        }
         if(reloading()&&arrival!=null){
             arrival.sample(p,ship,v,book,money);
             if(arrival.paid()||!v.onDuty())return;
@@ -266,10 +283,11 @@ public final class AtlasSmokeRejoin {
                 "route or owner changed");
         boolean deck=ship.aboard(p)&&abs(p.getY()-67)<.02;
         if(reloading()){
-            check(v.onDuty()&&v.owns(p)&&v.job==ShipRecord.Job.HAND&&v.load==1&&v.run==run&&
+            check(v.onDuty()&&v.owns(p)&&v.job==(study!=null?ShipRecord.Job.PASSAGE:ShipRecord.Job.HAND)&&v.load==(study!=null?0:1)&&v.run==run&&
                     v.sailingTicks>=sailing&&book.coins(owner)==money&&v.course.progress()>=savedProgress-.001,
                     "stale or altered voyage");
-            if(deck&&v.course.progress()>=savedProgress+36&&ship.cargo()==1&&abs(v.course.speed())>0&&p.onGround())resumed=true;
+            if(study!=null)study.sample(p,ship,v);
+            if(deck&&v.course.progress()>=savedProgress+36&&ship.cargo()==(study!=null?0:1)&&abs(v.course.speed())>0&&p.onGround())resumed=true;
         }else{
             if(crossed&&deck&&p.onGround())aboard=true;
             check(!p.isInWaterOrBubble()&&(!aboard||deck),"left deck before logout "+p.position());
@@ -303,11 +321,48 @@ public final class AtlasSmokeRejoin {
         picture=null;photos++;
         return true;
     }
+    private boolean bendWindow(Minecraft mc) throws IOException{
+        if(firstWindow==null){
+            if(!study.client(mc,shipId,this::photo))return false;
+            if(!study.nextWindow())return true;
+            var h=host;
+            firstWindow=h.submit(()->{
+                var rider=h.getPlayerList().getPlayer(owner);
+                check(rider!=null&&h.getPlayerCount()==1&&rider.isAlive()&&
+                        rider.serverLevel().getEntity(shipId) instanceof Windship ship&&ship.aboard(rider)&&
+                        lostSupport==0&&resumed,"partial first bend");
+                study.verify(rider);
+            });
+            return false;
+        }
+        if(!firstWindow.isDone())return false;
+        firstWindow.join();
+        identity(mc);
+        check(valid(host)&&mc.isLocalServer()&&mc.getSingleplayerServer()==host&&mc.getCurrentServer()==null&&
+                mc.player.getUUID().equals(owner)&&mc.player.onGround()&&progress>=5550&&progress<5600&&
+                clientFalls==0&&clientStep<1.55,"unsafe second disconnect");
+        leaveYaw=mc.player.getYRot();leavePitch=mc.player.getXRot();
+        original=System.identityHashCode(host);
+        log("DECK_STAGE_NEXT sameWorld="+scratch+" at="+progress+" ship="+shipId+" owner="+owner);
+        next(Phase.QUIT);
+        mc.level.disconnect();
+        mc.clearLevel();
+        mc.setScreen(new TitleScreen());
+        host=null;
+        study=study.following();
+        firstWindow=null;
+        resumed=acceptedPreset=false;
+        samples=clientFrames=lostSupport=clientFalls=0;
+        firstGround=firstShip=firstClientShip=firstClientSupport=-1;
+        lastFeet=null;
+        next(Phase.MENU);
+        return false;
+    }
     private boolean advance(Minecraft mc) throws IOException{
         if(failed!=null)throw failed;
         int age=++tick-changed;
         mc.options.keyUp.setDown(false);mc.options.keyJump.setDown(false);
-        mc.options.hideGui=chart==null;
+        mc.options.hideGui=chart==null&&work==null;
         check(age<2400,"rejoin timeout "+phase+" screen="+mc.screen+" progress="+progress);
         if(death!=null&&death.pending())return death.client(mc,this::photo);
         if(phase==Phase.QUIT)return false;
@@ -335,9 +390,9 @@ public final class AtlasSmokeRejoin {
                 }
             }
             if((arrival==null||!arrival.paid())&&mc.player!=null&&mc.level!=null&&owner.equals(mc.player.getUUID())&&
-                    mc.player.position().subtract(savedPlayer).horizontalDistance()<60){
+                    mc.player.position().subtract(savedPlayer).horizontalDistance()<(study==null?60:250)){
                 var p=mc.player;
-                if(arrival==null||clientFrames<36)verifyLook(p.getYRot(),p.getXRot(),"client");
+                if((arrival==null&&study==null)||clientFrames<36)verifyLook(p.getYRot(),p.getXRot(),"client");
                 if(clientFrames==0)log("REJOIN_VIEW yaw="+p.getYRot()+" pitch="+p.getXRot());
                 Windship body=null;
                 for(var e:mc.level.entitiesForRendering())if(e instanceof Windship ship&&e.getUUID().equals(shipId))body=ship;
@@ -363,6 +418,7 @@ public final class AtlasSmokeRejoin {
                 next(Phase.RETURNED);
             }
             if(clientFrames>36)check(clientFalls==0&&firstClientShip>=0,"client unsupported minY="+clientLow);
+            if(study!=null)return samples>38&&clientFrames>38&&bendWindow(mc);
             if(!resumed||clientFrames<50)return false;
             if(chart!=null&&!chart.advance(mc,shipId,progress,true,this::photo))return false;
             return arrival==null?photo(mc,"after"):arrival.client(mc,this::photo);
@@ -380,7 +436,7 @@ public final class AtlasSmokeRejoin {
         check(vessel.getUUID().equals(shipId),"hull changed before disconnect");
         if(phase==Phase.PIER||phase==Phase.BOARD){
             float yaw=SailingLane.gangway(from).yaw();
-            if(arrival==null)check(abs(p.getYRot()-yaw)<.5,"unexpected natural boarding yaw="+p.getYRot());
+            if(arrival==null&&study==null)check(abs(p.getYRot()-yaw)<.5,"unexpected natural boarding yaw="+p.getYRot());
             else{p.setYRot(yaw);p.setYHeadRot(yaw);p.setXRot(6);}
         }else{
             float yaw=SailingLane.berth(from).yaw()+10;
@@ -400,11 +456,12 @@ public final class AtlasSmokeRejoin {
                 else if(aboard&&p.onGround())next(to==8?Phase.ROUTE:Phase.SIGN);
             }
             case ROUTE -> {if(age>8){order=SailOrder.TO8;next(Phase.SIGN);}}
-            case SIGN -> {if(age>12){order=SailOrder.HAND;next(Phase.LOAD);}}
+            case SIGN -> {if(age>12){order=study==null?SailOrder.HAND:SailOrder.PASSAGE;next(study==null?Phase.LOAD:Phase.CAST);}}
             case LOAD -> {if(age>8){order=SailOrder.LOAD;next(Phase.CAST);}}
-            case CAST -> {if(age>8&&vessel.cargo()==1){order=SailOrder.CAST;next(Phase.OUT);}}
+            case CAST -> {if(age>8&&vessel.cargo()==(study==null?1:0)){order=SailOrder.CAST;next(Phase.OUT);}}
             case OUT -> {
-                if(progress<(chart!=null?265:arrival==null?150:5)||!photo(mc,"before"))return false;
+                if(work!=null&&(!work.drive(mc,vessel,from,this::photo)||++clearFrames<12))return false;
+                if(progress<(chart!=null?265:arrival==null&&study==null?150:5)||!photo(mc,"before"))return false;
                 if(arrival!=null)AtlasSmokeArrival.gates(mc.level,from,false);
                 identity(mc);
                 check(mc.isLocalServer()&&mc.getCurrentServer()==null&&valid(host)&&mc.getSingleplayerServer()==host&&
@@ -428,6 +485,8 @@ public final class AtlasSmokeRejoin {
         if(failed!=null)throw failed;
         if(death!=null)return death.verify(p,photos);
         if(chart!=null)chart.verify(p);
+        if(work!=null){work.verify(true);crewProbe.verify(false,false,false);}
+        if(study!=null)study.verify(p);
         var level=p.serverLevel();
         if(arrival!=null){
             check(level.getEntity(shipId) instanceof Windship,"lost arriving vessel");
@@ -441,7 +500,8 @@ public final class AtlasSmokeRejoin {
                 " serverY="+lowest+" clientY="+clientLow+" firstShip="+firstShip+" support="+firstGround+
                 " firstClientShip="+firstClientShip+" firstClientSupport="+firstClientSupport+
                 " maxClientStep="+clientStep+" sampleTicks="+samples+" hp="+p.getHealth());
-        check(photos==(chart!=null?4:arrival==null?2:3)&&lostSupport==0&&clientFalls==0&&firstClientSupport>=0&&clientStep<1.55&&
+        int expected=(chart!=null?4:study!=null&&study.paired()?3:arrival==null?2:3)+(work==null?0:AtlasSmokeCrew.SHOTS);
+        check(photos==expected&&lostSupport==0&&clientFalls==0&&firstClientSupport>=0&&clientStep<1.55&&
                 resumed&&crossed&&p.getUUID().equals(owner)&&
                 progress>savedProgress+35&&p.isAlive()&&p.getHealth()>=hp,"partial rejoin");
         return photos;

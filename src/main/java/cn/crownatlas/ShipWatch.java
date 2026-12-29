@@ -1,0 +1,216 @@
+package cn.crownatlas;
+
+import static java.lang.Math.*;
+
+/** Presentation on a moving deck. There are no orders, coins, inventory changes
+ * or saved fields in this state machine. A voyage runs identically without it. */
+final class ShipWatch {
+    enum Task {
+        NONE(0),LINES(1.85),TRIM(5),EYES(8),SPLICE(-5),REEF(5);
+        private final double v;
+        Task(double v){this.v=v;}
+        double u(int port){return this==LINES?((port&1)==0?-2.65:2.65):0;}
+        double v(){return v;}
+    }
+    enum Gear { EMPTY,LINE,SHEARS,COMPASS,GLASS,LOG,SWORD,LANTERN }
+    enum Pose { IDLE,WALK,WORK,REST,GUARD,HELM,SHELTER,TALK }
+    private enum Stage { BERTH,CAST,OPEN,RETURN,STOP,DRILL }
+    private static final int MATE=0,PILOT=1,HAND=2,WATCH=3;
+    private static final int MIN_WINDOW=420,ASSIST=70;
+    private static final Task[] ROUND={Task.TRIM,Task.EYES,Task.SPLICE,Task.EYES};
+    static int segment(double progress,double voyageLength){
+        if(!Double.isFinite(progress)||!Double.isFinite(voyageLength)||voyageLength<=0)return 0;
+        return min(7,max(0,(int)floor(8*progress/voyageLength)));
+    }
+    static final class Hand {
+        final WatchDeck.Feet feet;
+        Pose pose=Pose.IDLE;
+        Gear gear=Gear.EMPTY;
+        float yaw,pitch;
+        boolean swing,busy;
+        private double x,z;
+        private boolean placed;
+        Hand(WatchDeck.Feet feet){this.feet=feet;}
+        double u(){return feet.u;}
+        double v(){return feet.v;}
+    }
+    private final WatchDeck deck=new WatchDeck();
+    private final Hand[] crew=new Hand[4];
+    private int shift,round,sailingSide=-1,elapsed,active,help,rest,wind,lastSail,gearTime;
+    private Stage stage;
+    private Task job=Task.NONE,offer=Task.NONE;
+    private boolean stoodBy,reefed,rigChanged;
+    ShipWatch(){for(int i=0;i<crew.length;i++)crew[i]=new Hand(deck.feet(i));}
+    Hand hand(int i){return crew[i];}
+    int searches(){return deck.searches;}
+    Task task(){return offer;}
+    Task available(){return stoodBy?Task.NONE:offer;}
+    boolean help(Task t){
+        if(t==null||t==Task.NONE||t!=offer||help>0||stoodBy)return false;
+        help=ASSIST;stoodBy=true;return true;
+    }
+    boolean helping(Task t){return t!=Task.NONE&&t==offer&&help>0;}
+    void cancelHelp(){help=0;stoodBy=false;}
+    void clearVisitors(){deck.clear();}
+    void avoid(double u,double v){deck.avoid(u,v);}
+    private void assign(Task next){
+        job=next;offer=Task.NONE;
+        elapsed=active=help=gearTime=0;stoodBy=false;
+        if(next==Task.REEF){sailingSide=-sailingSide;reefed=true;}
+        else sailingSide=-1;
+        if(next==Task.TRIM)rigChanged=false;
+    }
+    private void openWater(boolean wet){
+        if(wet&&!reefed)assign(Task.REEF);
+        else if(rigChanged)assign(Task.TRIM);
+        else assign(ROUND[round++%ROUND.length]);
+    }
+    private void change(Stage next,boolean wet){
+        stage=next;rest=0;
+        if(next==Stage.OPEN){openWater(wet);return;}
+        if(next==Stage.BERTH||next==Stage.CAST){round=0;rigChanged=reefed=false;}
+        assign(next==Stage.CAST||next==Stage.RETURN?Task.LINES:Task.NONE);
+    }
+    private boolean needed(int i){
+        return switch(job){
+            case EYES->i==WATCH;
+            case REEF,TRIM->i==HAND||i==WATCH;
+            case SPLICE,LINES->i==HAND;
+            default->false;
+        };
+    }
+    private boolean interrupted(){
+        for(int i=0;i<4;i++)if(needed(i)&&crew[i].busy)return true;
+        return false;
+    }
+    // Called once per simulated ship tick. Weather never operates the helm or sets sail.
+    void tick(boolean sailing,boolean manual,boolean anchor,boolean drill,
+              boolean rain,boolean storm,int port,int sail,double progress,double length){
+        shift=(shift+1)%18000;
+        wind=rain||storm?min(200,wind+(storm?8:2)):max(0,wind-1);
+        if(wind==0)reefed=false;
+        boolean wet=wind>=40;
+        if(lastSail!=sail&&stage==Stage.OPEN&&sail!=0)rigChanged=true;
+        lastSail=sail;
+        Stage next=drill?Stage.DRILL:!sailing?Stage.BERTH:anchor||sail==0?Stage.STOP:
+                progress<130?Stage.CAST:length-progress<=210?Stage.RETURN:Stage.OPEN;
+        if(help>0)--help;
+        if(interrupted()){offer=Task.NONE;cancelHelp();active=elapsed=0;}
+        if(stage!=next&&(help==0||next==Stage.DRILL||next==Stage.STOP||next==Stage.BERTH))change(next,wet);
+        if(stage==Stage.OPEN){
+            if(rest>0&&--rest==0)openWater(wet);
+            else if(job!=Task.NONE&&help==0){
+                if((active>=MIN_WINDOW||active==0)&&((wet&&!reefed)||rigChanged&&job!=Task.REEF))openWater(wet);
+                else if(active>=520||active==0&&elapsed>=420){
+                    assign(Task.NONE);rest=120+(round%3)*30;
+                }
+            }
+        }
+        elapsed++;
+        postPilot(manual);
+        int side=(port&1)==0?-1:1;
+        switch(stage){
+            case DRILL -> {
+                // Yield to the nearest gunwale instead of crossing a running bout.
+                post(MATE,2.75,crew[MATE].v()>-.5?.5:-6.5,Pose.IDLE,Gear.EMPTY,33,0);
+                int a=crew[HAND].u()<=0?-1:1,b=crew[WATCH].u()<0?-1:1;
+                post(HAND,a*2.75,crew[HAND].v()<-1?-6:2.75,Pose.IDLE,Gear.EMPTY,90*a,0);
+                post(WATCH,b*2.75,6.5,Pose.IDLE,Gear.EMPTY,90*b,0);
+            }
+            case BERTH,CAST,RETURN -> {
+                if(stage==Stage.BERTH)post(MATE,1.5,-3.25,Pose.WORK,Gear.LOG,-90,13);
+                else post(MATE,1.5,-6.5,Pose.WORK,Gear.COMPASS,20*side,3);
+                post(HAND,side*3,2.5,stage==Stage.BERTH?Pose.IDLE:Pose.WORK,Gear.LINE,-side*109,19);
+                post(WATCH,1.75,7.75,Pose.GUARD,stage==Stage.BERTH?Gear.SWORD:Gear.GLASS,-10,0);
+            }
+            case STOP -> {
+                post(MATE,1.5,-6.25,Pose.IDLE,Gear.COMPASS,0,0);
+                post(HAND,-1.5,-5,Pose.REST,Gear.EMPTY,-75,12);
+                post(WATCH,2.5,6.5,Pose.GUARD,Gear.SWORD,-34,0);
+            }
+            case OPEN -> passage(wet);
+        }
+        boolean ready=job!=Task.NONE&&!interrupted()&&(job!=Task.SPLICE||gearTime>35);
+        for(int i=0;i<4;i++)if(needed(i)&&!crew[i].placed)ready=false;
+        if(ready||help>0){
+            // An already recognised job survives a helper moving close enough
+            // to make its partner take a short sidestep.
+            if(active==0&&stage==Stage.OPEN&&length-progress<425)return;
+            if(active==0&&stage==Stage.RETURN&&length-progress<90)return;
+            if(active==0&&stage==Stage.CAST&&progress>53)return;
+            active++;offer=job;
+        }else if(active==0)offer=Task.NONE;
+        else if(job!=Task.NONE)active++;
+    }
+    private void postPilot(boolean manual){
+        if(manual)post(PILOT,-1,-9.25,Pose.WORK,Gear.COMPASS,-65,12);
+        else if(stage==Stage.BERTH)post(PILOT,0,-9.25,Pose.REST,Gear.EMPTY,15,0);
+        else post(PILOT,0,-9.25,Pose.HELM,Gear.EMPTY,0,0);
+    }
+    private void passage(boolean wet){
+        if(job==Task.EYES)post(MATE,2.75,1.75,Pose.WORK,Gear.COMPASS,-28,-8);
+        else if(job==Task.SPLICE)post(MATE,1.5,-5,Pose.WORK,Gear.LOG,90,16);
+        else if(job==Task.NONE)post(MATE,1.5,-6.5,Pose.REST,Gear.EMPTY,0,6);
+        else post(MATE,1.5,-5.75,Pose.GUARD,wet?Gear.LANTERN:Gear.COMPASS,8,-9);
+        switch(job){
+            case TRIM -> {
+                post(HAND,-1.5,5,Pose.WORK,Gear.LINE,-90,-17);
+                post(WATCH,2.75,6.5,Pose.GUARD,Gear.GLASS,40,-21);
+            }
+            case REEF -> {
+                int s=sailingSide;
+                post(HAND,s*1.5,5,Pose.WORK,Gear.LINE,90*s,-15);
+                post(WATCH,-s*1.5,5,Pose.WORK,elapsed%160<82?Gear.LINE:Gear.SHEARS,-90*s,8);
+            }
+            case EYES -> {
+                post(HAND,-2.75,2.75,Pose.REST,Gear.EMPTY,-120,5);
+                post(WATCH,1.5,7.75,Pose.GUARD,Gear.GLASS,(int)(30*sin(elapsed*.025)), -4);
+            }
+            case SPLICE -> {
+                // Retrieve the cutters from the cargo side before kneeling at the shroud.
+                if(gearTime<35){
+                    post(HAND,-1.5,-3.25,Pose.WORK,gearTime<12?Gear.LINE:Gear.SHEARS,90,18);
+                    if(crew[HAND].placed)gearTime++;
+                }else{
+                    gearTime=36;
+                    post(HAND,-1.5,-5,Pose.WORK,active%170<60?Gear.SHEARS:Gear.LINE,-90,18);
+                }
+                post(WATCH,1.75,7.75,Pose.GUARD,Gear.SWORD,-29,0);
+            }
+            default -> {
+                post(HAND,-2.75,3,wet?Pose.SHELTER:Pose.REST,Gear.EMPTY,-65,6);
+                post(WATCH,2.75,6.75,wet?Pose.SHELTER:Pose.REST,Gear.EMPTY,103,7);
+            }
+        }
+    }
+    private void post(int i,double x,double z,Pose pose,Gear gear,int face,int pitch){
+        var h=crew[i];
+        h.swing=h.placed=false;
+        if(h.busy){h.pose=Pose.TALK;return;}
+        h.x=x;h.z=z;
+        double u=h.u(),v=h.v();
+        // Separate the two crossing lanes before a paired change of watch.
+        // A line hand passes aft of the mast. A lookout passes ahead of it.
+        if((i==HAND||i==WATCH)&&x*u<0){
+            double cross=i==HAND?3.25:6.75;
+            if(abs(v-cross)>.001&&abs(u)>=1.25)x=copySign(1.5,u);
+            z=cross;
+        }
+        boolean moved=deck.move(i,x,z);
+        h.gear=gear;
+        if(moved){
+            h.yaw=(float)-toDegrees(atan2(h.u()-u,h.v()-v));
+            h.pitch=0;h.pose=Pose.WALK;
+            return;
+        }
+        h.placed=hypot(h.u()-h.x,h.v()-h.z)<=1.04;
+        h.pose=h.placed?pose:Pose.IDLE;
+        h.yaw=face;h.pitch=h.placed?pitch:0;
+        if(h.placed&&needed(i)&&help>0){
+            h.pitch=help>45?2:12;
+            if(i==WATCH&&job==Task.EYES)h.pose=Pose.WORK;
+        }
+        h.swing=h.pose==Pose.WORK&&gear!=Gear.LOG&&gear!=Gear.COMPASS&&
+                (shift+17*i)%(help>0?31:83)==0;
+    }
+}

@@ -1,10 +1,10 @@
 # 盐崖港的第一趟船
 
-这是 0.7.0-alpha.3 的单人试玩说明。模组沿用 Minecraft Java 版 1.20.1、Forge 47.4.10 和 Java 17。航行、落水、靠岸、甲板工作、居民和远行者都在主世界进行。旧项目和额外船舶模组均非必需。
+这是 0.7.0-alpha.4 的单人试玩说明。模组沿用 Minecraft Java 版 1.20.1、Forge 47.4.10 和 Java 17。航行、落水、靠岸、甲板工作、居民和远行者都在主世界进行。旧项目和额外船舶模组均非必需。
 
 ## 直接从码头出发
 
-1. 在独立游戏实例的 `mods` 文件夹里只放一份 `crownatlas-0.7.0-alpha.3.jar`。用新世界保留原有存档。旧区块不会长出新跳板。
+1. 在独立游戏实例的 `mods` 文件夹里只放一份 `crownatlas-0.7.0-alpha.4.jar`。用新世界保留原有存档。旧区块不会长出新跳板。
 2. 创建世界选择「山河行记 盐崖港」，建议冒险模式、和平难度，视距 8 至 12，模拟距离 6 至 8。可启用内置资源包「山河行记 · 石灰与亚麻」。普通「山河行记」仍从青禾村出发，白帆港在内湖边。
 3. 沿木栈桥走过有灯的台阶。白鸥号靠稳后，三格宽的栅门一起打开。走进船舷开口，走到甲板中间按 **B**。海边供参观的固定商船仍在，认准能打开航务板的双桅船。
 4. 第一趟可选「受雇为船工」。在两根桅杆之间空出货位，装一箱，再选「解缆启航」。航行时可自由走动。到港后回两桅之间卸货，领完工钱再从临岸侧走下船。
@@ -23,6 +23,21 @@
 | 船长 | 免费，货物自选 | 接舵、调帆、停船、交还领航、瞭望、修帆和对练 | 基薪 6，每件卸货加 2，实际掌舵每满 400 刻加 1，最高加 12 |
 
 瞭望另加 4，修帆另加 5，同一趟各计一次。船工运一箱、做完这两件事，合计 16。只有护卫靠对练加钱。每位玩家的船务钱袋初始有 6 银便士，与陆地市场分开记账。货物按船上舱单和可见木箱管理，不从个人背包扣材料。
+
+## 跟水手搭把手
+
+第一次试，选船工，装一箱货后启航。走到舷边，找手里拿着缆绳的水手。左上角出现按键时按一次 **V**，留在水手身边直到进度条走完。默认键可在控制设置中改为其他空闲键。空手时能看到自己动手，拿着物品时保留原来的手持显示。船员会照常工作，玩家可以随时走开，没有缺勤惩罚。
+
+| 去哪里 | 看谁在做什么 |
+| --- | --- |
+| 临岸一侧的舷边 | 离开和进入泊位时，水手会来收放缆绳 |
+| 前桅 | 风平时调整帆面，风雨中两人合力收帆 |
+| 船首 | 跟着瞭望手观察海面 |
+| 后桅 | 帮水手把绳头接起来 |
+
+航行时按 **B** 可看哪里需要人。每次协作约 3 秒，做完多记 1 枚银便士。按航程等分八段，每段最多给一次，做过的工作重新登录也保留。上岸前先卸清货物再结算。中途离开工位，这次未做完的活不计钱，仍可等下一次机会。船长先把舵交还给领航员，护卫先退出演练。乘客没有帮工提示。
+
+船工装一箱，途中额外帮一次忙，不做其他工作，到港卸完能拿 8 枚银便士。如果还完成了原来的瞭望和修帆两项岗位工作，总计 17 枚。
 
 ## 在海上
 
@@ -65,9 +80,15 @@
 .\tools\RunSurvey.ps1 -Profile SaltLaunch -Route helm_posts -Distance 6 -Compiler One
 .\tools\RunSurvey.ps1 -Profile RoadMeet -Route pilgrim_meet -Distance 6 -Compiler Two
 .\tools\RunSurvey.ps1 -Profile RelayWalk -Route white_sail_relay -Distance 6 -Compiler Three
+.\tools\RunSurvey.ps1 -Profile WatchReturn -Route crew_rejoin -Distance 6 -Compiler One
+.\tools\RunSurvey.ps1 -Profile WatchLanding -Route crew_landing -Distance 6 -Compiler Two
+.\tools\RunSurvey.ps1 -Profile WatchLong -Route crew_pay -Distance 6 -Compiler Three
+.\tools\RunSurvey.ps1 -Profile SternBends -Route deck_bends -Distance 5 -Compiler One
 .\tools\RunSurvey.ps1 -Profile WalkOff -Route arrivals -Distance 5 -Compiler Three
 ```
 
+- `crew_rejoin` 模拟实际 V 键输入，走离、重试、反复按键、原档重新加载，检查应付工钱。`crew_landing` 用离线存档夹具把测试船推进到最后 44 米，确认卸货和支薪。`crew_pay` 按正常船速跑完双桅至盐崖。
+- `deck_bends` 用同一隔离存档连续通过两个急弯。人为延迟客户端船身更新，保留正常网络与原版移动判定，检查脚底支撑和舵轮碰撞。
 - `white_sail_relay` 等驿道行人自然抵港，接下工作、退回、重接，开图后沿台阶步行交付，检查钱袋和背包。
 - `helm_posts` 在盐崖港预设直接出生，实走跳板、票款和岗位。另有 `helm_bindings`、`rescue`、`rejoin`、`voyage_death`、`helm_abandon`。
 - `voyage_full`、`voyage_return`、`voyage_storm`、`voyage_north`、`voyage_amber` 和 `voyage_frost` 从出发栈桥跑到目的港。首两条分别为盐崖出航和返航。长线保持真实游戏速度。

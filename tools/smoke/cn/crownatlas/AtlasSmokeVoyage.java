@@ -31,7 +31,7 @@ import static java.lang.Math.*;
 public final class AtlasSmokeVoyage {
     private static volatile AtlasSmokeVoyage active;
     static boolean matches(View view){return switch(view.name()){
-        case "voyage_salt","voyage_board","voyage_full","voyage_return","voyage_drift",
+        case "voyage_salt","voyage_board","voyage_full","voyage_return","voyage_drift","crew_pay",
              "voyage_passage","voyage_watch","rain_voyage_salt","storm_voyage_watch","voyage_north",
              "voyage_frost","voyage_amber" -> true;
         default -> false;
@@ -57,7 +57,7 @@ public final class AtlasSmokeVoyage {
         try{run.record();}catch(RuntimeException e){run.failure=e;}
     }
 
-    private enum Leg { PIER, BOARD, DECK, DESTINATION, SIGN, FREIGHT, LAUNCH, WALK, PILOT, TAKE, TURN, CENTRE,
+    private enum Leg { PIER, BOARD, DECK, DESTINATION, SIGN, FREIGHT, LAUNCH, CREW, WALK, PILOT, TAKE, TURN, CENTRE,
         HANDOVER, BRAKE, STOP, CONTINUE, RETAKE, RETURN, TRAVEL, SEA,
         TO_RIG, PATCH, TO_BOW, WATCH, TO_DRILL, EXERCISE, SPAR, CROSSING, STORE, DELIVER,
         CLAIM, AGAIN, DISCHARGE, LAND, REFUND, RESELECT, REBOOK, REFUND_AGAIN, ENLIST, CAST_LIGHT,
@@ -71,6 +71,8 @@ public final class AtlasSmokeVoyage {
     private int stormTicks;
     private final AtlasSmokeDrift idle=new AtlasSmokeDrift();
     private final AtlasSmokeSpar spar=new AtlasSmokeSpar();
+    private final ShipWatchProbe watchProbe=new ShipWatchProbe();
+    private final AtlasSmokeCrew extra;
     private final ShipRecord.Job job;
     private final int from,to;
     private int landing,quarter=1;
@@ -104,7 +106,8 @@ public final class AtlasSmokeVoyage {
         north=mode.equals("voyage_north")||frost||amber;
         passenger=north||mode.equals("voyage_passage");guard=storm||mode.equals("voyage_watch");rain=storm||mode.startsWith("rain_");
         drift=mode.equals("voyage_drift");
-        hand=mode.equals("voyage_return")||drift;
+        extra=mode.equals("crew_pay")?new AtlasSmokeCrew():null;
+        hand=mode.equals("voyage_return")||drift||extra!=null;
         full=mode.equals("voyage_full")||hand||storm||north;
         job=hand?ShipRecord.Job.HAND:guard?ShipRecord.Job.WATCH:passenger?ShipRecord.Job.PASSAGE:ShipRecord.Job.CAPTAIN;
         from=amber?7:frost?5:north?4:storm?8:hand?7:6;
@@ -162,6 +165,8 @@ public final class AtlasSmokeVoyage {
         }
         var people=level.getEntitiesOfClass(Wayfarer.class,ship.getBoundingBox().inflate(16),ship::aboard);
         crew=people.size();
+        watchProbe.sample(v,ship,people);
+        if(extra!=null)extra.sample(p,ship,v,VoyageBook.get(level),false);
         if(crew==4){
             var posts=java.util.EnumSet.noneOf(Wayfarer.Role.class);
             for(var npc:people)if(v.crew.owns(npc))posts.add(npc.role());
@@ -179,6 +184,8 @@ public final class AtlasSmokeVoyage {
             long before=VoyageBook.get(level).coins(player);
             if(pocket<0)pocket=before;
             int wage=v.wage();
+            if(extra!=null&&action==SETTLE)check(v.assist.pay()==1&&v.work==9&&v.delivered==1&&wage==17,
+                    "watch credit missing before settlement");
             if(north&&action==SETTLE){
                 check(v.stage==ShipRecord.Stage.ARRIVAL&&v.course.arrived()&&v.port()==to&&
                         v.job==ShipRecord.Job.PASSAGE&&v.load==0&&wage==0&&before==pocket-VoyageBook.FARE,
@@ -218,6 +225,7 @@ public final class AtlasSmokeVoyage {
             }
             if(action==UNLOAD)check(v.delivered==firstCargo&&v.load==0,"cargo mismatch");
             if(action==SETTLE){
+                if(extra!=null)check(v.assist.pay()==0,"old voyage credit carried forward");
                 check(v.free()&&(north?wage==0:wage>0)&&VoyageBook.get(level).coins(player)==before+wage,"wages mismatch");
                 wages+=wage;
                 // A repeated packet and a fresh second request must both be
@@ -354,7 +362,8 @@ public final class AtlasSmokeVoyage {
                 }
             }
             case FREIGHT -> {if(age>=8)ask(LOAD,Leg.LAUNCH);}
-            case LAUNCH -> {if(age>=8&&ship.cargo()>0)ask(CAST,hand?Leg.TO_RIG:Leg.WALK);}
+            case LAUNCH -> {if(age>=8&&ship.cargo()>0)ask(CAST,extra!=null?Leg.CREW:hand?Leg.TO_RIG:Leg.WALK);}
+            case CREW -> {if(extra.drive(mc,ship,from,this::photo))next(Leg.TO_RIG);}
             case WALK -> {if(age>=18&&walk(mc,ship,-1.5,-7.5))next(Leg.PILOT);}
             case PILOT -> {
                 face(mc,ship.getYRot(),-2);
@@ -462,6 +471,8 @@ public final class AtlasSmokeVoyage {
     }
     private int verify(ServerPlayer p){
         if(failure!=null)throw failure;
+        watchProbe.verify(boardOnly,full&&!drift,storm);
+        if(extra!=null)extra.verify(false);
         var v=VoyageBook.get(p.serverLevel()).find(id);
         boolean pass=p.getUUID().equals(player)&&gangway&&dry>aboard*.95&&blocked==0&&peak<1.55&&crew==4&&v!=null;
         if(rain)pass&=p.serverLevel().isRaining();
@@ -485,7 +496,8 @@ public final class AtlasSmokeVoyage {
                 v.course.speed()>0&&!v.course.anchor()&&!v.course.manual();
         else if(full)pass&=v!=null&&v.free()&&v.port()==to&&offloaded&&paidOnce&&quarter==4&&wages>0&&
                 abs(arrivedDistance-SailingLane.between(from,to).length())<.01&&
-                (hand?orders==7&&captures==9&&steering==0:orders==16&&captures==12&&steering>=30&&stopped&&turned&&drilled);
+                (hand?orders==7&&captures==9+(extra!=null?AtlasSmokeCrew.SHOTS:0)&&steering==0&&
+                        (extra==null||wages==17):orders==16&&captures==12&&steering>=30&&stopped&&turned&&drilled);
         else pass&=aboard>500&&deckWalk>6&&nearWheel<2.5&&steering>=30&&turned&&stopped&&orders==11&&captures==4
                 &&v!=null&&v.onDuty()&&v.load==firstCargo&&v.atWheel>20&&v.course.progress()>=265
                 &&v.course.progress()<350&&v.course.speed()>0&&!v.course.anchor()&&!v.course.manual();

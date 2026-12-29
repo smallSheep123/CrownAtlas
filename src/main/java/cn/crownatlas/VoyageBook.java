@@ -226,6 +226,7 @@ final class VoyageBook extends SavedData {
     }
     private static void remove(ServerLevel level,ShipRecord v,Entity entity){
         v.line.release();
+        v.assist.clear(v.crew);
         v.crew.dismiss(level);
         if(entity instanceof Windship)entity.discard();
     }
@@ -277,6 +278,7 @@ final class VoyageBook extends SavedData {
             ship.present(v.course,v.load,v.docked(),v.training());
             if(v.docked()&&(v.idle++==0||now%20==0))gate(level,v.port(),true);
             v.crew.tick(level,ship,v);
+            v.assist.tick(level,this,ship,v);
             Voyages.presence(this,ship,v);
         }
     }

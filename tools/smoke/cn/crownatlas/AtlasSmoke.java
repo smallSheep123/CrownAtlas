@@ -102,7 +102,7 @@ public final class AtlasSmoke {
                 "optional resource pack mismatch");
         plan=new ArrayList<>(AtlasSmokeViews.read(System.getProperty("atlas.views")));
         quayStart=plan.size()==1&&switch(plan.get(0).name()){
-            case "helm_posts","voyage_death","rejoin_salt","map_ground","map_voyage" -> true;
+            case "helm_posts","voyage_death","rejoin_salt","map_ground","map_voyage","crew_rejoin" -> true;
             default -> false;
         };
         ordinaryMap=plan.size()==1&&plan.get(0).name().equals("map_other");

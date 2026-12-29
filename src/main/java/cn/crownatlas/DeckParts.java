@@ -23,8 +23,8 @@ final class DeckParts {
         @Override public boolean shouldBeSaved(){return false;}
     }
     // 27 slices, 34 gunwale segments, 16 tapered segments, two end caps,
-    // two masts, helm and six crates.
-    final Piece[] parts=new Piece[88];
+    // two masts, wheel, helm post and six crates.
+    final Piece[] parts=new Piece[89];
     private int cursor;
     private double y;
     private ShipFrame frame;
@@ -45,6 +45,9 @@ final class DeckParts {
         double ex=abs(frame.c())*dx+abs(frame.s())*dz;
         double ez=abs(frame.s())*dx+abs(frame.c())*dz;
         box(active,x-ex,0,z-ez,x+ex,top,z+ez);
+    }
+    private void helm(HelmShape shape){
+        upright(true,0,shape.v(),shape.halfWidth(),shape.halfDepth(),shape.height());
     }
     /** Intersect a horizontal strip with the eight sides of the hull.
      * This avoids collision on the empty corners of a rotated bounding box. */
@@ -78,7 +81,11 @@ final class DeckParts {
         }
         upright(true,0,5,.34,.34,14);
         upright(true,0,-5,.34,.34,15);
-        upright(true,0,-8,.52,.16,1.65);
+        // The wheel turns at z=-8.08. Only its solid centre blocks the
+        // aisle. The handles and their swept arc are not a solid box.
+        // Keep the oak post on its own footprint at the front of the wheel.
+        helm(HelmShape.WHEEL);
+        helm(HelmShape.POST);
         for(int i=0;i<6;i++)
             upright(i<cargo,ShipFrame.crateX(i),ShipFrame.crateZ(i),.49,.49,1);
         if(cursor!=parts.length)throw new AssertionError("ship part count");
