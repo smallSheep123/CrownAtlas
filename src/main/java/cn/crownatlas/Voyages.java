@@ -34,13 +34,14 @@ final class Voyages {
             EntityType.Builder.<Windship>of(Windship::new,MobCategory.MISC)
                     .sized(1,1).clientTrackingRange(12).updateInterval(1).noSave().noSummon().fireImmune()
                     .build("crownatlas:windship"));
-    private static final String VERSION="2";
+    private static final String VERSION="3";
     private static final SimpleChannel SAIL=NetworkRegistry.newSimpleChannel(
             ResourceLocation.tryParse("crownatlas:sailing"),()->VERSION,VERSION::equals,VERSION::equals);
     private record Request(int id,UUID uuid,SailOrder action,long revision){}
     record Boarding(UUID owner,UUID ship,double x,double y,double z){}
     static void register(IEventBus bus){
         TYPES.register(bus);
+        CrewPacket.register(SAIL);
         MinecraftForge.EVENT_BUS.addListener(Voyages::strike);
         MinecraftForge.EVENT_BUS.addListener(Voyages::returning);
         MinecraftForge.EVENT_BUS.addListener(Voyages::leaving);
@@ -199,12 +200,15 @@ final class Voyages {
         }
         return menu;
     }
+    static void workerUpdate(ServerPlayer p,Windship ship,ShipRecord v,VoyageBook book){
+        notify(p,ship,v,book,"",false);
+    }
     private static void notify(ServerPlayer p,Windship ship,ShipRecord v,VoyageBook book,String message,boolean open){
         var c=v.course;
         SAIL.send(PacketDistributor.PLAYER.with(()->p),new SailState(ship.getId(),ship.getUUID(),v.revision,v.stage,v.job,
                 c.from(),c.to(),v.load,v.delivered,book.coins(p.getUUID()),v.wage(),(int)Math.ceil(v.remaining()),
                 (float)c.speed()*20,c.yaw(),c.manual(),c.pilotage(),c.anchor(),c.sail(),v.owns(p),v.training(),
-                v.guardHits,v.hostileHits,choices(p,ship,v,book),message,open));
+                v.guardHits,v.hostileHits,choices(p,ship,v,book),message,open,v.assist.view(v,ship,p)));
     }
     static void order(ServerPlayer p,Windship ship,SailOrder op,long revision,boolean show){
         if(!p.isAlive()||p.isSpectator()||p.level()!=ship.level()||ship.isRemoved()||

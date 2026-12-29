@@ -17,7 +17,7 @@ import static cn.crownatlas.WindshipRendererMesh.*;
 public final class WindshipRenderer extends EntityRenderer<Windship> {
     private static final ResourceLocation SKIN=ResourceLocation.fromNamespaceAndPath(
             "crownatlas","textures/entity/windship/trader.png");
-    private static final RenderType SHEET=RenderType.entityCutoutNoCull(SKIN);
+    static final RenderType SHEET=RenderType.entityCutoutNoCull(SKIN);
 
     public WindshipRenderer(EntityRendererProvider.Context context){
         super(context);
@@ -31,7 +31,7 @@ public final class WindshipRenderer extends EntityRenderer<Windship> {
                 .uv(v.u(),v.v()).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light)
                 .normal(pose.normal(),f.nx(),f.ny(),f.nz()).endVertex();
     }
-    private static void draw(VertexConsumer out,PoseStack stack,int light,Face[] mesh){
+    static void draw(VertexConsumer out,PoseStack stack,int light,Face[] mesh){
         var pose=stack.last();
         for(var f:mesh){
             int value=f.lit()?0xF000F0:light;

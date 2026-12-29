@@ -5,6 +5,8 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
 import static cn.crownatlas.Wayfarer.Activity.*;
 import static cn.crownatlas.Wayfarer.Role.*;
@@ -13,8 +15,8 @@ import static cn.crownatlas.Wayfarer.Role.*;
  * A resident and a deckhand have the same interaction and rendering rules. */
 final class DeckHands {
     private static final Wayfarer.Role[] POSTS={MATE,PILOT,HAND,WATCH,RAIDER};
-    private static final double[] LX={1.75,0,-1.6,1.8,-1.75};
-    private static final double[] LZ={-6,-8.82,3,8,7};
+    private static final double[] LX={1.5,0,-1.5,1.75,-1.75};
+    private static final double[] LZ={-6.5,-9.25,3,7.75,7};
     private final double[] x=LX.clone(),z=LZ.clone();
     private final UUID[] ids=new UUID[POSTS.length];
     // A ship owns at most five transient actors. The UUID index temporarily
@@ -22,6 +24,12 @@ final class DeckHands {
     private final Wayfarer[] actors=new Wayfarer[POSTS.length];
     private int delay;
     private double lockedX,lockedZ;
+    private ShipWatch watch;
+    ShipWatch.Task task(){return watch==null?ShipWatch.Task.NONE:watch.task();}
+    ShipWatch.Task available(){return watch==null?ShipWatch.Task.NONE:watch.available();}
+    boolean help(ShipWatch.Task task){return watch!=null&&watch.help(task);}
+    boolean helping(ShipWatch.Task task){return watch!=null&&watch.helping(task);}
+    void cancelHelp(){if(watch!=null)watch.cancelHelp();}
 
     private Wayfarer find(ServerLevel level,int i){
         var existing=actors[i];
@@ -34,6 +42,7 @@ final class DeckHands {
         return false;
     }
     void dismiss(ServerLevel level){
+        watch=null;
         for(int i=0;i<POSTS.length;i++){
             var w=find(level,i);
             if(w!=null)w.discard();
@@ -96,9 +105,57 @@ final class DeckHands {
         }
         return FIGHT;
     }
+    private void plan(ServerLevel level,Windship ship,ShipRecord trip,ShipFrame f){
+        if(watch==null)watch=new ShipWatch();
+        watch.clearVisitors();
+        for(var p:level.players())if(ship.aboard(p))
+            watch.avoid(f.u(p.getX(),p.getZ()),f.v(p.getX(),p.getZ()));
+        if(trip.training())watch.avoid(x[4],z[4]);
+        for(int i=0;i<4;i++){
+            var w=find(level,i);
+            watch.hand(i).busy=w!=null&&w.busy();
+        }
+        var c=trip.course;
+        double length=SailingLane.between(c.from(),c.to()).length();
+        int port=length-c.progress()<=210?c.to():c.from();
+        watch.tick(trip.onDuty(),c.manual(),c.anchor(),trip.training(),level.isRaining(),
+                level.isThundering(),port,c.sail(),c.progress(),length);
+        for(int i=0;i<4;i++){
+            x[i]=watch.hand(i).u();z[i]=watch.hand(i).v();
+        }
+    }
+    private static void pose(Wayfarer mob,ShipWatch.Hand hand,float heading){
+        float yaw=Mth.approachDegrees(mob.getYRot(),heading+hand.yaw,18);
+        mob.setYRot(yaw);mob.setYBodyRot(yaw);mob.setYHeadRot(yaw);
+        mob.setXRot(Mth.approachDegrees(mob.getXRot(),hand.pitch,6));
+        mob.setActivity(switch(hand.pose){
+            case IDLE -> IDLE;
+            case TALK -> TALK;
+            case REST -> REST;
+            case GUARD -> GUARD;
+            case WORK -> WORK;
+            case WALK -> WALK;
+            case SHELTER -> SHELTER;
+            case HELM -> HELM;
+        });
+        var item=switch(hand.gear){
+            case EMPTY -> Items.AIR;
+            case LINE -> Items.LEAD;
+            case SHEARS -> Items.SHEARS;
+            case COMPASS -> Items.COMPASS;
+            case GLASS -> Items.SPYGLASS;
+            case LOG -> Items.WRITABLE_BOOK;
+            case SWORD -> Items.WOODEN_SWORD;
+            case LANTERN -> Items.LANTERN;
+        };
+        if(!mob.getMainHandItem().is(item))mob.setItemInHand(InteractionHand.MAIN_HAND,
+                item==Items.AIR?ItemStack.EMPTY:new ItemStack(item));
+        if(hand.swing)mob.swing(InteractionHand.MAIN_HAND);
+    }
     void tick(ServerLevel level,Windship ship,ShipRecord trip){
         var f=ship.frame();
         int clock=(int)(level.getGameTime()%1200);
+        plan(level,ship,trip,f);
         for(int i=0;i<POSTS.length;i++){
             var mob=find(level,i);
             if(i==4&&!trip.training()){
@@ -119,23 +176,17 @@ final class DeckHands {
                 if(!level.addFreshEntity(mob))continue;
                 actors[i]=mob;
             }
+            if(i<4){
+                mob.setPos(f.wx(x[i],z[i]),67,f.wz(x[i],z[i]));
+                mob.setDeltaMovement(Vec3.ZERO);
+                if(!mob.busy())pose(mob,watch.hand(i),ship.getYRot());
+                continue;
+            }
+            // The practice opponent keeps the original targeting and exchange rules.
             double targetX=LX[i],targetZ=LZ[i];
             Wayfarer.Activity action=WORK;
-            float facing=switch(i){case 0->90;case 2->-90;case 3->160;default->0;};
-            if(i==0){
-                targetZ=clock<540?-6:1.6;
-                action=trip.onDuty()?GUARD:IDLE;
-            }else if(i==1){
-                if(trip.course.manual()){targetX=-1.6;action=IDLE;facing=-80;}
-                else action=trip.docked()?REST:HELM;
-            }else if(i==2){
-                targetZ=clock%640<290?-3.4:4.6;
-                facing=targetZ<0?90:-90;
-            }else if(i==3){
-                targetZ=clock%580<270?7.8:4.15;
-                action=GUARD;
-                facing=targetZ>7?0:95;
-            }else if(level.getEntity(trip.customer) instanceof ServerPlayer player&&ship.aboard(player)){
+            float facing=0;
+            if(level.getEntity(trip.customer) instanceof ServerPlayer player&&ship.aboard(player)){
                 double px=f.u(player.getX(),player.getZ()),pz=f.v(player.getX(),player.getZ());
                 // Cross the centre only through the clear waist, never through
                 // the mast or the cargo stack. The flagged exercise deals no damage.
@@ -150,19 +201,15 @@ final class DeckHands {
             }
             double dx=targetX-x[i],dz=targetZ-z[i],d=Math.hypot(dx,dz);
             if(!mob.busy()&&d>.05){
-                double stride=Math.min(i==4?.1:.064,d);
+                double stride=Math.min(.1,d);
                 x[i]+=stride*dx/d;z[i]+=stride*dz/d;
-                if(i!=4){
-                    facing=(float)-Math.toDegrees(Math.atan2(dx,dz));
-                    action=WALK;
-                }
             }
             mob.setPos(f.wx(x[i],z[i]),67,f.wz(x[i],z[i]));
             mob.setDeltaMovement(Vec3.ZERO);
             if(mob.busy())continue;
             float yaw=Mth.approachDegrees(mob.getYRot(),ship.getYRot()+facing,18);
             mob.setYRot(yaw);mob.setYBodyRot(yaw);mob.setYHeadRot(yaw);
-            mob.setXRot(i==4&&trip.windup>0?-12:action==WORK?14:0);
+            mob.setXRot(trip.windup>0?-12:action==WORK?14:0);
             mob.setActivity(action);
             if(action==WORK&&(clock+i*9)%61==0)mob.swing(InteractionHand.MAIN_HAND);
         }

@@ -21,7 +21,7 @@ final class AtlasSmokeArrival {
         return switch(name){
             case "arrival_4" -> 4;
             case "arrival_5" -> 5;
-            case "arrival_6" -> 6;
+            case "arrival_6","crew_landing" -> 6;
             case "arrival_7" -> 7;
             case "arrival_8" -> 8;
             default -> 0;
@@ -49,7 +49,9 @@ final class AtlasSmokeArrival {
     private int wage;
     private long purse;
 
-    AtlasSmokeArrival(int to){this.to=to;this.from=origin(to);}
+    private final boolean assisted;
+    AtlasSmokeArrival(int to){this(to,false);}
+    AtlasSmokeArrival(int to,boolean assisted){this.to=to;this.from=origin(to);this.assisted=assisted;}
 
     static void gates(Level level,int port,boolean open){
         var gate=SeaBerth.gate(port);
@@ -66,7 +68,8 @@ final class AtlasSmokeArrival {
     void prepare(CompoundTag entry,CompoundTag player){
         var v=new ShipRecord(entry);
         check(v.onDuty()&&v.job==ShipRecord.Job.HAND&&v.course.from()==from&&v.course.to()==to&&
-                v.load==1&&v.delivered==0&&v.course.progress()<55,"wrong fixture origin");
+                v.load==1&&v.delivered==0&&v.course.progress()<(assisted?130:55)&&
+                v.assist.pay()==(assisted?1:0),"wrong fixture origin");
         hull=v.id;
         var pos=player.getList("Pos",Tag.TAG_DOUBLE);
         var f=ShipFrame.of(v.course.x(),v.course.z(),v.course.yaw());
@@ -85,7 +88,8 @@ final class AtlasSmokeArrival {
         pos.set(0,DoubleTag.valueOf(a.wx(u,w)));
         pos.set(2,DoubleTag.valueOf(a.wz(u,w)));
         entry.merge(v.write());
-        check(new ShipRecord(entry).id.equals(hull),"fixture roundtrip failed");
+        var again=new ShipRecord(entry);
+        check(again.id.equals(hull)&&again.assist.pay()==(assisted?1:0),"fixture roundtrip failed");
         log("ARRIVAL_FIXTURE endpointOnly=true from="+from+" to="+to+" simulated="+prepareTicks+
                 " remaining="+remaining+" u="+u+" v="+w+" ship="+hull);
     }
@@ -142,7 +146,8 @@ final class AtlasSmokeArrival {
             var settled=v.revision;
             Voyages.order(p,ship,cmd,before,false);
             Voyages.order(p,ship,cmd,settled,false);
-            check(v.free()&&v.revision==settled&&wage==7&&book.coins(p.getUUID())==purse,"duplicate payment");
+            check(v.free()&&v.revision==settled&&wage==(assisted?8:7)&&v.assist.pay()==0&&
+                    book.coins(p.getUUID())==purse,"duplicate payment or wrong watch wages");
             paid=true;
         }
         log("ARRIVAL_ORDER to="+to+" cmd="+cmd+" wage="+wage+" coins="+book.coins(p.getUUID()));

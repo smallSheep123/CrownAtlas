@@ -256,6 +256,8 @@ final class SailClientPanel extends Screen {
         var receipt=SailClient.receipt();
         if(receipt==null){
             var hint=tip.equals("helmHint")?SailClient.Keys.hint():tip.equals("hitHint")?SailClient.Keys.drill():get(tip);
+            var offer=CrewClient.panel(state,tip,hint);
+            if(font.split(offer,right-left).size()<=2)hint=offer;
             g.drawWordWrap(font,hint,left,hintY,right-left,GOLD);
         }
         else {

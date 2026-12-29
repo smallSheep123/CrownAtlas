@@ -140,6 +140,8 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         // applies walking, riding, injury, swimming and attack transforms.
         var job=npc.role();
         var action=npc.activity();
+        int key=npc.identity().hashCode();
+        boolean glass=job==WATCH&&npc.getMainHandItem().is(net.minecraft.world.item.Items.SPYGLASS);
         head.zRot=0;
         body.yRot=0;
         crouching=npc.isCrouching();
@@ -148,12 +150,16 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         if(atStation(job,action)&&!npc.isSwimming()){
             speed=0;
             stride=0;
+        }else if(action==Wayfarer.Activity.WALK&&npc.identity().startsWith("deck/")){
+            // The deck scheduler advances 1/16 of a metre per local step.
+            // World drift at full sail must not turn the walk into a sprint.
+            speed=.36f;
+            stride=(age+(key&31))*.27f;
         }
         super.setupAnim(npc,stride,speed,age,yaw,pitch);
         dress(job,npc.variant(),npc.getItemBySlot(EquipmentSlot.HEAD).isEmpty(),
                 npc.getItemBySlot(EquipmentSlot.CHEST).isEmpty(),
                 npc.getItemBySlot(EquipmentSlot.FEET).isEmpty());
-        int key=npc.identity().hashCode();
         float t=age+(key&127),breath=Mth.sin(t*.083f);
         lids.visible=npc.isDeadOrDying()||Math.floorMod(npc.tickCount+(key&255),69+((key>>>8)&31))<3;
         voice.visible=false;
@@ -176,7 +182,12 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
             case WORK -> {
                 float tug=Mth.sin(t*.23f),pull=Mth.cos(t*.23f);
                 head.xRot+=.23f+.06f*pull;
-                if(job==NETTER||job==HAND){
+                if(glass){
+                    // Briefly lower the glass and point out a bearing to a helper.
+                    rightArm.setRotation(-.76f,-.26f,.08f);
+                    leftArm.setRotation(-1.48f+.08f*pull,.05f,-.08f);
+                }else if(job==NETTER||job==HAND||job==WATCH){
+                    if(job==WATCH){tug=-tug;pull=-pull;}
                     rightArm.setRotation(-1.03f-.27f*tug,-.39f+.12f*pull,.13f);
                     leftArm.setRotation(-1.14f+.18f*tug,.33f+.14f*pull,-.1f);
                 }else if(job==PILOT||job==MATE||job==FOREMAN||job==COURIER){
@@ -204,7 +215,13 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
                 }
             }
             case REST -> {head.xRot+=.21f;head.zRot+=.09f;rightArm.xRot=-.24f;}
-            case GUARD -> {head.yRot+=.17f*breath;rightArm.xRot=-.49f;leftArm.xRot=-.41f;}
+            case GUARD -> {
+                head.yRot+=.17f*breath;
+                if(glass){
+                    rightArm.setRotation(-1.93f+head.xRot,head.yRot-.32f,.09f);
+                    leftArm.setRotation(-1.39f+head.xRot*.5f,head.yRot+.42f,-.16f);
+                }else {rightArm.xRot=-.49f;leftArm.xRot=-.41f;}
+            }
             case FIGHT -> {
                 rightArm.setRotation(-1.08f+.04f*breath,-.61f,.19f);
                 leftArm.setRotation(-.78f,.42f,-.08f);

@@ -272,6 +272,59 @@ final class WindshipRendererMesh {
         return b.freeze();
     }
 
+    // Hand props use the same texel colours as the working rig. No new
+    // texture upload, inventory items or dynamic geometry in the render loop.
+    private static P hempPoint(double x,int edge){
+        double a=edge*Math.PI/6+x*19.8;
+        double r=switch(edge&3){case 0->.014;case 2->.021;default->.019;};
+        return p(x,r*Math.cos(a),r*Math.sin(a));
+    }
+    private static Face[] hawser(boolean splice){
+        var b=new WindshipRendererMesh();
+        // Let both ends of a long pull run off the edge of a wide
+        // first-person view. Only the short piece has a visible end.
+        double a=splice?.41:2.6;
+        int steps=splice?40:196;
+        // Three strands wind around the same centre. The narrower seams
+        // and their shadows travel with the rope as the hands pull.
+        for(int i=0;i<steps;i++){
+            double x=-a+i*(2*a/steps),end=x+2*a/steps;
+            for(int edge=0;edge<12;edge++){
+                b.quad(HEMP,hempPoint(x,edge),hempPoint(x,edge+1),
+                        hempPoint(end,edge+1),hempPoint(end,edge));
+                if((edge&3)==0||(edge&3)==3){
+                    int last=b.faces.size()-1;
+                    var f=b.faces.get(last);
+                    b.faces.set(last,new Face(f.a,f.b,f.c,f.d,f.nx,f.ny,f.nz,f.tone*7/10,false));
+                }
+            }
+        }
+        if(splice){
+            b.box(HEMP,-.092,-.044,-.031,.071,.007,.024);
+            for(int j=0;j<4;j++){
+                double x=.035*j-.073;
+                b.box(j==1?DARK:LASH,x,-.049,-.034,x+.024,.032,.035);
+            }
+            b.box(FIR,.048,-.036,.013,.19,-.009,.039);
+            b.box(BRASS,.174,-.04,.010,.197,-.005,.042);
+        }
+        return b.freeze();
+    }
+    private static Face[] spyglass(){
+        var b=new WindshipRendererMesh();
+        b.box(DARK,-.32,-.045,-.045,.32,.045,.045);
+        b.box(BRASS,-.35,-.059,-.059,-.155,.059,.059);
+        b.box(DARK,-.36,-.053,-.053,-.34,.053,.053);
+        b.box(PAINT,-.366,-.039,-.039,-.359,.039,.039);
+        b.box(BRASS,-.17,-.065,-.065,-.139,.065,.065);
+        b.box(BRASS,.01,-.049,-.049,.046,.049,.049);
+        b.box(BRASS,.185,-.039,-.039,.328,.039,.039);
+        b.box(DARK,.303,-.056,-.056,.36,.056,.056);
+        b.box(BRASS,.346,-.063,-.063,.374,.063,.063);
+        return b.freeze();
+    }
+    static final Face[] HAWSER=hawser(false),SPLICE=hawser(true),SCOPE=spyglass();
+
     static final Face[] NEAR=ship(false),FAR=ship(true),WHEEL=wheel(),LEFT_GATE=ropeGate(-1),RIGHT_GATE=ropeGate(1);
     static final Face[][] CARGO={load(0),load(1),load(2),load(3),load(4),load(5)};
     static final Face[][] LARGE={sail(MAIN,false),sail(MAIN,true)},SMALL={sail(FORE,false),sail(FORE,true)};
