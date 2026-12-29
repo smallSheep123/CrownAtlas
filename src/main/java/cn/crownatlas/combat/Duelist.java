@@ -32,12 +32,12 @@ public record Duelist(long tick, Optional<Memory> memory, long readyAt) {
 
     private static final long NONE = -1;
 
-    /** Continuous observation of the current action, its owner and unresolved close-range feints. */
-    public record Memory(Cue cue, long since, long visibleSince, long uncertainSince) {
+    /** Only a front-facing observation can contribute to a later response to a specific move. */
+    public record Memory(Cue cue, long since, long visibleSince, long uncertainSince, boolean facing) {
         public Memory {
             Objects.requireNonNull(cue);
             if (visibleSince < 0 || since < visibleSince
-                    || (uncertainSince != NONE && uncertainSince < visibleSince)) {
+                    || (uncertainSince != NONE && (!facing || uncertainSince < visibleSince))) {
                 throw new IllegalArgumentException("Invalid observation times");
             }
         }
@@ -46,7 +46,11 @@ public record Duelist(long tick, Optional<Memory> memory, long readyAt) {
             return since <= tick && (uncertainSince == NONE || readyAt <= uncertainSince && uncertainSince <= tick);
         }
 
-        /** With no separate visibility history, count only the observed action. */
+        /** Short forms describe a confirmed front-facing observation. */
+        public Memory(Cue cue, long since, long visibleSince, long uncertainSince) {
+            this(cue, since, visibleSince, uncertainSince, true);
+        }
+
         public Memory(Cue cue, long since) {
             this(cue, since, since, NONE);
         }
@@ -89,14 +93,16 @@ public record Duelist(long tick, Optional<Memory> memory, long readyAt) {
         Memory prior = memory.filter(m -> now - 1 == tick && m.cue.opponent.equals(opponent.cue.opponent))
                 .orElse(null);
         long visibleSince = prior == null ? now : prior.visibleSince;
-        long since = prior != null && prior.cue.equals(opponent.cue) ? prior.since : now;
-        boolean far = opponent.distance > tactics.reach;
+        boolean sameMove = prior != null && prior.facing && opponent.facing && prior.cue.equals(opponent.cue);
+        long since = sameMove ? prior.since : now;
+        // Following and turning need only a visible opponent. Reading a move needs an uninterrupted view in front.
+        boolean tracking = opponent.distance > tactics.reach || !opponent.facing;
         boolean ready = !busy && now >= readyAt;
         long uncertainSince = NONE;
         Intent intent = Intent.WAIT;
-        if (ready && now - (far ? visibleSince : since) >= tactics.reaction) {
+        if (ready && now - (tracking ? visibleSince : since) >= tactics.reaction) {
             intent = choose(opponent, tactics, stamina);
-        } else if (ready && !far && opponent.facing && stamina >= tactics.strikeCost) {
+        } else if (ready && !tracking && stamina >= tactics.strikeCost) {
             // Repeated feints may delay a reaction, but cannot suppress an ordinary swing forever.
             uncertainSince = prior == null || prior.uncertainSince == NONE ? now : prior.uncertainSince;
             if (now - uncertainSince >= Math.max(tactics.commitment, tactics.reaction)) {
@@ -104,7 +110,7 @@ public record Duelist(long tick, Optional<Memory> memory, long readyAt) {
                 uncertainSince = NONE;
             }
         }
-        Memory seen = new Memory(opponent.cue, since, visibleSince, uncertainSince);
+        Memory seen = new Memory(opponent.cue, since, visibleSince, uncertainSince, opponent.facing);
         long next = switch (intent) {
             case ATTACK, COUNTER -> Math.addExact(now, tactics.commitment);
             default -> readyAt;
