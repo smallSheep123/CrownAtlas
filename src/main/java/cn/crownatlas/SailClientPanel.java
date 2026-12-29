@@ -83,7 +83,7 @@ final class SailClientPanel extends Screen {
                 else {
                     group(rows,2,HELM,RELEASE,HOLD,RESUME);
                     if(SailClientHelm.enabled(state))group(rows,3,REEF,HALF,FULL);
-                    else group(rows,2,LOOKOUT,REPAIR,DRILL);
+                    else group(rows,2,LOOKOUT,REPAIR,DRILL,ESCORT,RECALL);
                 }
             }
             case ARRIVAL -> group(rows,2,UNLOAD,SETTLE);
@@ -134,6 +134,7 @@ final class SailClientPanel extends Screen {
                     case REPAIR -> "helpSail";
                     case HELM -> "helpHelm";
                     case DRILL -> "hitHint";
+                    case ESCORT -> "escort.help";
                     default -> "";
                 };
                 if(!help.isEmpty())button.setTooltip(Tooltip.create(get(help)));
@@ -257,6 +258,12 @@ final class SailClientPanel extends Screen {
         if(receipt==null){
             var hint=tip.equals("helmHint")?SailClient.Keys.hint():tip.equals("hitHint")?SailClient.Keys.drill():get(tip);
             var offer=CrewClient.panel(state,tip,hint);
+            if(state.owner()&&state.job()==ShipRecord.Job.WATCH&&SailClient.notice().isEmpty()&&!state.drill()){
+                if(state.stage()==ShipRecord.Stage.SAILING&&state.escortPay()>0)offer=Component.translatable("journey.crownatlas.escort.tally",state.escortPay());
+                else if(state.has(RECALL))offer=get("escort.help");
+                else if(state.stage()==ShipRecord.Stage.SIGNED||state.has(ESCORT))
+                    offer=Component.translatable("journey.crownatlas.escort.ready",SailClient.Keys.BOARD.getTranslatedKeyMessage());
+            }
             if(font.split(offer,right-left).size()<=2)hint=offer;
             g.drawWordWrap(font,hint,left,hintY,right-left,GOLD);
         }

@@ -18,6 +18,7 @@ import net.minecraftforge.network.NetworkHooks;
 /** One ship. The service owns its voyage, while this body only exists near
  * a real traveller. No block-copying, invisible mounts or chunk tickets. */
 public final class Windship extends Entity {
+    private static final EntityDataAccessor<Integer> HOOK=SynchedEntityData.defineId(Windship.class,EntityDataSerializers.INT);
     private static final EntityDataAccessor<Float> HEADING=SynchedEntityData.defineId(Windship.class,EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Integer> LOAD=SynchedEntityData.defineId(Windship.class,EntityDataSerializers.INT);
     private static final EntityDataAccessor<Float> SAIL=SynchedEntityData.defineId(Windship.class,EntityDataSerializers.FLOAT);
@@ -29,6 +30,10 @@ public final class Windship extends Entity {
     private final DeckParts deck;
     final ShipAir air=new ShipAir();
     private ShipFrame frame;
+    private ShipFrame previous,second,third;
+    ShipFrame previous(int age){
+        return switch(age){case 1->previous;case 2->second;case 3->third;default->null;};
+    }
     private final DeckMotion motion=new DeckMotion();
     private float heading;
     private int delayFrames;
@@ -44,6 +49,7 @@ public final class Windship extends Entity {
         blocksBuilding=true;
     }
     @Override protected void defineSynchedData(){
+        entityData.define(HOOK,0);
         entityData.define(HEADING,0f);
         entityData.define(LOAD,0);
         entityData.define(SAIL,0f);
@@ -77,6 +83,8 @@ public final class Windship extends Entity {
     public boolean drill(){return entityData.get(DRILL);}
     public float sail(){return entityData.get(SAIL);}
     public int cargo(){return entityData.get(LOAD);}
+    int hook(){return entityData.get(HOOK);}
+    void hook(int value){entityData.set(HOOK,value);}
     ShipFrame frame(){return frame==null?ShipFrame.of(getX(),getZ(),getYRot()):frame;}
     boolean aboard(Entity rider){
         return rider.level()==level()&&!rider.isPassenger()&&rider.isAlive()&&!rider.isSpectator()&&
@@ -107,6 +115,10 @@ public final class Windship extends Entity {
                 double u=frame.u(passenger.getX(),passenger.getZ()),v=frame.v(passenger.getX(),passenger.getZ());
                 passenger.setPos(next.wx(u,v),passenger.getY(),next.wz(u,v));
             }
+        }
+        if(!level().isClientSide){
+            if(distance>1.0||absTurn(yaw,heading)>2)third=second=previous=null;
+            else if(distance>1e-5){third=second;second=previous;previous=frame;}
         }
         heading=yaw;
         frame=next;

@@ -144,13 +144,14 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         var job=npc.role();
         var action=npc.activity();
         int key=npc.identity().hashCode();
+        boolean casting=job==RAIDER&&npc.identity().startsWith("deck/escort/");
         boolean glass=job==WATCH&&npc.getMainHandItem().is(net.minecraft.world.item.Items.SPYGLASS);
         head.zRot=0;
         body.yRot=0;
         crouching=npc.isCrouching();
         rightArmPose=npc.getMainHandItem().isEmpty()?ArmPose.EMPTY:ArmPose.ITEM;
         leftArmPose=npc.getOffhandItem().isEmpty()?ArmPose.EMPTY:ArmPose.ITEM;
-        if(atStation(job,action)&&!npc.isSwimming()){
+        if((casting||atStation(job,action))&&!npc.isSwimming()){
             speed=0;
             stride=0;
         }else if(action==Wayfarer.Activity.WALK&&npc.identity().startsWith("deck/")){
@@ -181,7 +182,12 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
             if(action==Wayfarer.Activity.TALK)voice.visible=Mth.sin(t*.33f)>.12f;
             return;
         }
-        if(npc.isDeadOrDying()||npc.isSwimming()||attackTime>0)return;
+        if(npc.isDeadOrDying()||npc.isSwimming())return;
+        if(casting){
+            CutterPose.apply(this,action,npc.actingFor(age),breath);
+            return;
+        }
+        if(attackTime>0)return;
         float still=Mth.clamp(1-speed*2.3f,0,1);
         head.zRot=breath*.018f*still;
         if(action!=Wayfarer.Activity.FIGHT&&still<.12f)return;

@@ -325,6 +325,25 @@ final class WindshipRendererMesh {
     }
     static final Face[] HAWSER=hawser(false),SPLICE=hawser(true),SCOPE=spyglass();
 
+    private static Face[] mooring(boolean hook){
+        var b=new WindshipRendererMesh();
+        if(!hook)b.box(HEMP,0,-.018,-.018,1,.018,.018);
+        else{
+            // Hook and shank are wrapped. The white band and two tails
+            // distinguish practice gear from the ironwork on the hull.
+            UV red=RIVAL.region(.30f,.16f,.10f,.20f);
+            b.box(HEMP,-.11,.015,-.064,.26,.123,.064);
+            b.box(DARK,-.128,-.31,-.06,-.043,.074,.06);
+            b.box(HEMP,-.105,-.31,-.06,.03,-.246,.06);
+            b.box(BRASS,.095,.026,-.08,.205,.143,.08);
+            b.box(red,-.156,-.177,-.094,.056,.13,.094);
+            b.box(CANVAS,-.166,-.078,-.099,.066,-.015,.099);
+            b.box(red,-.149,-.417,-.123,-.104,-.11,-.025);
+            b.box(red,-.162,-.337,.015,-.117,-.128,.129);
+        }
+        return b.freeze();
+    }
+    static final Face[] PADDED_HOOK=mooring(true),TRAINING_LINE=mooring(false);
     static final Face[] NEAR=ship(false),FAR=ship(true),WHEEL=wheel(),LEFT_GATE=ropeGate(-1),RIGHT_GATE=ropeGate(1);
     static final Face[][] CARGO={load(0),load(1),load(2),load(3),load(4),load(5)};
     static final Face[][] LARGE={sail(MAIN,false),sail(MAIN,true)},SMALL={sail(FORE,false),sail(FORE,true)};

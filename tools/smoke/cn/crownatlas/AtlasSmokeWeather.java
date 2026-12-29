@@ -44,6 +44,7 @@ public final class AtlasSmokeWeather {
     static void inspect(Minecraft mc,View v){
         if(!scene(v)&&!v.name().startsWith("refuge_"))return;
         AtlasSmokeWetRoad.inspect(mc,v.name());
+        AtlasSmokePortGulls.inspect(mc,v.name());
         var level=mc.level;
         var pos=mc.gameRenderer.getMainCamera().getBlockPosition();
         var biome=level.getBiome(pos);

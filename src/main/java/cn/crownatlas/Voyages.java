@@ -34,13 +34,14 @@ final class Voyages {
             EntityType.Builder.<Windship>of(Windship::new,MobCategory.MISC)
                     .sized(1,1).clientTrackingRange(12).updateInterval(1).noSave().noSummon().fireImmune()
                     .build("crownatlas:windship"));
-    private static final String VERSION="3";
+    private static final String VERSION="4";
     private static final SimpleChannel SAIL=NetworkRegistry.newSimpleChannel(
             ResourceLocation.tryParse("crownatlas:sailing"),()->VERSION,VERSION::equals,VERSION::equals);
     private record Request(int id,UUID uuid,SailOrder action,long revision){}
     record Boarding(UUID owner,UUID ship,double x,double y,double z){}
     static void register(IEventBus bus){
         TYPES.register(bus);
+        EscortBoat.register(bus);
         CrewPacket.register(SAIL);
         MinecraftForge.EVENT_BUS.addListener(Voyages::strike);
         MinecraftForge.EVENT_BUS.addListener(Voyages::returning);
@@ -192,6 +193,8 @@ final class Voyages {
                 menu|=RELEASE.bit()|FULL.bit()|HALF.bit()|REEF.bit()|LEFT.bit()|RIGHT.bit()|STRAIGHT.bit();
             else if(!v.course.pilotage())menu|=HELM.bit();
         }
+        if(v.escort.active())return RECALL.bit()|(v.guard.cast.hanging()?UNHOOK.bit():0);
+        if(v.job==ShipRecord.Job.WATCH&&!v.training()&&EscortCourse.cruising(v.course))menu|=ESCORT.bit();
         if(v.job!=ShipRecord.Job.PASSAGE){
             if((v.stations&1)==0)menu|=LOOKOUT.bit();
             if((v.stations&2)==0&&freight)menu|=REPAIR.bit();
@@ -203,12 +206,15 @@ final class Voyages {
     static void workerUpdate(ServerPlayer p,Windship ship,ShipRecord v,VoyageBook book){
         notify(p,ship,v,book,"",false);
     }
+    static void exercise(ServerPlayer p,Windship ship,ShipRecord v,VoyageBook book,String key){
+        notify(p,ship,v,book,key,false);
+    }
     private static void notify(ServerPlayer p,Windship ship,ShipRecord v,VoyageBook book,String message,boolean open){
         var c=v.course;
         SAIL.send(PacketDistributor.PLAYER.with(()->p),new SailState(ship.getId(),ship.getUUID(),v.revision,v.stage,v.job,
                 c.from(),c.to(),v.load,v.delivered,book.coins(p.getUUID()),v.wage(),(int)Math.ceil(v.remaining()),
                 (float)c.speed()*20,c.yaw(),c.manual(),c.pilotage(),c.anchor(),c.sail(),v.owns(p),v.training(),
-                v.guardHits,v.hostileHits,choices(p,ship,v,book),message,open,v.assist.view(v,ship,p)));
+                v.guardHits,v.hostileHits,choices(p,ship,v,book),message,open,v.assist.view(v,ship,p),v.owns(p)?v.guard.wage():0));
     }
     static void order(ServerPlayer p,Windship ship,SailOrder op,long revision,boolean show){
         if(!p.isAlive()||p.isSpectator()||p.level()!=ship.level()||ship.isRemoved()||
@@ -219,6 +225,15 @@ final class Voyages {
         if(op==OPEN){notify(p,ship,v,book,ship.aboard(p)?"":"boardFirst",show);return;}
         if((v.revision!=revision&&op!=STRAIGHT)||(choices(p,ship,v,book)&op.bit())==0){
             notify(p,ship,v,book,ship.aboard(p)?"inUse":"boardFirst",false);
+            return;
+        }
+        if(op==UNHOOK){
+            String message=v.guard.unhook(p,ship,v);
+            if(!v.guard.cast.hanging()){
+                v.revision++;
+                book.setDirty();
+            }
+            notify(p,ship,v,book,message,false);
             return;
         }
         String fail=perform(p,ship,v,book,op);
@@ -232,6 +247,8 @@ final class Voyages {
             case ABANDON -> "lostContract";
             case RESCUE -> "rescueProgress";
             case DRILL -> "hitHint";
+            case ESCORT -> v.escort.side()>0?"escort.left":"escort.right";
+            case RECALL -> "escort.retiring";
             case SETTLE -> "claim";
             case LOAD,UNLOAD,LOOKOUT,REPAIR -> "done";
             case HELM -> "atWheel";
@@ -302,6 +319,12 @@ final class Voyages {
                 if(Math.hypot(u,z-5)>2.6)return "helpSail";
                 v.work+=5;v.stations|=2;
             }
+            case ESCORT -> {
+                if(Math.hypot(u,z-8)>2.7)return "escort.station";
+                if(!v.escort.start(p,ship,v))return "escort.wait";
+                v.assist.clear(v.crew);
+            }
+            case RECALL -> {v.escort.withdraw();v.guard.stop(ship);}
             case DRILL -> {v.stopDrill();v.drillStart=v.sailingTicks;}
             case RETIRE -> v.stopDrill();
             case RESCUE -> {

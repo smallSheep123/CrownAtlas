@@ -118,7 +118,8 @@ final class DeckHands {
         var c=trip.course;
         double length=SailingLane.between(c.from(),c.to()).length();
         int port=length-c.progress()<=210?c.to():c.from();
-        watch.tick(trip.onDuty(),c.manual(),c.anchor(),trip.training(),level.isRaining(),
+        watch.flank(trip.escort.side());
+        watch.tick(trip.onDuty(),c.manual(),c.anchor(),trip.training()||trip.escort.active(),level.isRaining(),
                 level.isThundering(),port,c.sail(),c.progress(),length);
         for(int i=0;i<4;i++){
             x[i]=watch.hand(i).u();z[i]=watch.hand(i).v();

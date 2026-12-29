@@ -102,7 +102,7 @@ public final class AtlasSmoke {
                 "optional resource pack mismatch");
         plan=new ArrayList<>(AtlasSmokeViews.read(System.getProperty("atlas.views")));
         quayStart=plan.size()==1&&switch(plan.get(0).name()){
-            case "helm_posts","voyage_death","rejoin_salt","map_ground","map_voyage","crew_rejoin" -> true;
+            case "helm_posts","voyage_death","rejoin_salt","map_ground","map_voyage","crew_rejoin","hook_return" -> true;
             default -> false;
         };
         ordinaryMap=plan.size()==1&&plan.get(0).name().equals("map_other");
@@ -280,7 +280,8 @@ public final class AtlasSmoke {
             }
             return;
         }
-        if(!live())return;
+        if(!live()&&!(AtlasSmokeEscort.matches(mark.view().name())&&mc.screen instanceof SailClientPanel&&
+                mc.player!=null&&mc.level!=null&&mc.getOverlay()==null&&!mc.isPaused()))return;
         if(AtlasSmokeRescue.matches(mark.view())){
             if(AtlasSmokeRescue.drive(mc,mark)){
                 release();
@@ -359,6 +360,7 @@ public final class AtlasSmoke {
         }
         check(mc.options.getCloudsType()==CloudStatus.OFF,"cloud rendering reenabled");
         if(!ending){
+            if(!AtlasSmokePortGulls.framed(mark.view().name()))return;
             AtlasSmokeCliffs.exposure(mc,mark.view().name());
             AtlasSmokeRoadNotes.width(mark.view().name());
             AtlasSmokeWeather.inspect(mc,mark.view());

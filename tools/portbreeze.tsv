@@ -1,0 +1,9 @@
+# Camera at the real Salt Cliff cargo pier. First two rows form a continuous daylight sequence.
+sky_gull_salt        -16395.5 ground 11967.5 -123.69   6.1 3400  F1 0  54
+sky_gull_lift        -16395.5 ground 11967.5  -27    -17   3400  F1 0 138
+# White Sail, dry central T and a survey camera above the water to see the feeding pass.
+sky_gull_inner         2339.5 ground    30.5  -56.31   6.1 4900  F1 0  52
+sky_gull_fish          2361.5 65        31.5  -56.31  20   4900  F1 0 166
+rain_gull_salt      -16395.5 ground 11967.5 -123.69   6.1 3400  F1 0  54
+sky_gull_night      -16395.5 ground 11967.5 -123.69   6.1 17000 F1 0  54
+sky_gull_inn           -12.5 82.125    19.5  -90     14   3400  F1 0  40

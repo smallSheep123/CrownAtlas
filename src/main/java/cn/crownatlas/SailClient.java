@@ -268,7 +268,8 @@ public final class SailClient {
     @SubscribeEvent(priority=EventPriority.LOWEST)
     public static void use(InputEvent.InteractionKeyMappingTriggered e){
         if(!show||!e.isUseItem()||e.getHand()!=InteractionHand.MAIN_HAND)return;
-        if(SailClientPosts.use(Minecraft.getInstance(),vessel,state)){
+        if(HookRenderer.use(Minecraft.getInstance(),vessel,state)||
+                SailClientPosts.use(Minecraft.getInstance(),vessel,state)){
             e.setSwingHand(false);
             e.setCanceled(true);
         }
@@ -342,6 +343,7 @@ public final class SailClient {
             return;
         }
         SailClientPosts.draw(g,mc);
+        HookRenderer.prompt(g,mc,vessel,state);
         var font=mc.font;
         var key=Keys.BOARD.getTranslatedKeyMessage();
         var prompt=get(canRescue()?"rescue":"openChart");
@@ -389,7 +391,20 @@ public final class SailClient {
                             .copy().append("  ").append(cargoCount(state));
                 else if(SailClientPosts.aimed()!=null)return;
             }
-            g.drawWordWrap(font,line,x+2,y,Math.min(260,g.guiWidth()-20),0xfff7da9e);
+            // Keep the deck notice readable against a bright sail or a pale sky.
+            int limit=Math.max(70,Math.min(260,g.guiWidth()-x-51));
+            var lines=font.split(line,limit);
+            int width=0;
+            for(var row:lines)width=Math.max(width,font.width(row));
+            if(width==0)return;
+            if(payment!=null)y+=15;
+            int bottom=y+lines.size()*(font.lineHeight+1)+1;
+            g.fill(x,y-3,x+width+10,bottom,0xcf191b19);
+            g.fill(x,y-3,x+1,bottom,0xffae8a53);
+            for(var row:lines){
+                g.drawString(font,row,x+5,y,0xfff7da9e,false);
+                y+=font.lineHeight+1;
+            }
         }
     }
 }
