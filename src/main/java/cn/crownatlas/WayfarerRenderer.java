@@ -18,6 +18,8 @@ import net.minecraftforge.fml.common.Mod;
 @Mod.EventBusSubscriber(modid="crownatlas",bus=Mod.EventBusSubscriber.Bus.MOD,value=Dist.CLIENT)
 public final class WayfarerRenderer extends HumanoidMobRenderer<Wayfarer,WayfarerModel> {
     private static final ModelLayerLocation LAYER=new ModelLayerLocation(ResourceLocation.fromNamespaceAndPath("crownatlas","wayfarer"),"main");
+    private static final ResourceLocation CHANDLER=ResourceLocation.fromNamespaceAndPath(
+            "crownatlas","textures/entity/wayfarer/chandler.png");
     private static final ResourceLocation[] SOUTH=new ResourceLocation[FootTraffic.Purpose.values().length];
     private static final ResourceLocation[] RIDGE=new ResourceLocation[MarketLife.Job.values().length];
     static {
@@ -58,6 +60,7 @@ public final class WayfarerRenderer extends HumanoidMobRenderer<Wayfarer,Wayfare
         return RoadLanternLayer.carried(actor)?Math.max(8,light):light;
     }
     @Override public ResourceLocation getTextureLocation(Wayfarer npc){
+        if(ShipGuest.is(npc.identity()))return CHANDLER;
         var guild=MarketLife.job(npc.identity());
         if(guild!=null)return RIDGE[guild.ordinal()];
         var passer=FootTraffic.job(npc.identity());
@@ -66,6 +69,10 @@ public final class WayfarerRenderer extends HumanoidMobRenderer<Wayfarer,Wayfare
         return row[row.length==2?npc.identity().hashCode()&1:npc.variant()];
     }
     @Override protected void scale(Wayfarer npc,PoseStack pose,float partialTick){
+        if(ShipGuest.is(npc.identity())){
+            pose.scale(.909f,.924f,.92f);
+            return;
+        }
         var guild=MarketLife.job(npc.identity());
         if(guild!=null){
             switch(guild){

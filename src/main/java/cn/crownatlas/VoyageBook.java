@@ -24,6 +24,7 @@ final class VoyageBook extends SavedData {
     private boolean locked;
     private CompoundTag unsupported;
     QuayRelay whiteSail=new QuayRelay();
+    GuestPresence visitor=new GuestPresence();
     VoyageBook(){}
     static VoyageBook get(ServerLevel level){
         return level.getDataStorage().computeIfAbsent(VoyageBook::read,VoyageBook::new,"crownatlas_voyages_v1");
@@ -61,6 +62,10 @@ final class VoyageBook extends SavedData {
             book.locked=true;book.unsupported=t.copy();
             com.mojang.logging.LogUtils.getLogger().error("Cannot safely resume shipping. Leaving the original ledger untouched.",invalid);
         }
+        if(!book.locked&&t.contains(GuestPresence.KEY)){
+            book.visitor=GuestPresence.read(t.getCompound(GuestPresence.KEY));
+            if(book.visitor!=null)book.visitor.reconcile(book);
+        }
         return book;
     }
     @Override public CompoundTag save(CompoundTag t){
@@ -73,6 +78,8 @@ final class VoyageBook extends SavedData {
             account.putUUID("player",player);account.putLong("silver",money);balances.add(account);
         });
         whiteSail.write(t);
+        if(visitor!=null)t.put(GuestPresence.KEY,visitor.write());
+        else t.put(GuestPresence.KEY,new CompoundTag());
         t.putInt("version",1);t.put("vessels",vessels);t.put("purses",balances);
         return t;
     }
@@ -131,7 +138,10 @@ final class VoyageBook extends SavedData {
         if(locked||v==null||who==null||contract(who)!=v||find(v.id)!=v||
                 v.stage!=ShipRecord.Stage.SAILING&&v.stage!=ShipRecord.Stage.ARRIVAL)return false;
         boolean underway=v.onDuty();
-        if(underway)ships.remove(v);
+        if(underway){
+            ships.remove(v);
+            if(visitor!=null)visitor.abandon(v.id,v.run);
+        }
         v.release();
         v.revision++;
         setDirty();

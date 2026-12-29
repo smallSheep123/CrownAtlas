@@ -1,0 +1,168 @@
+package cn.crownatlas;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Mth;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.phys.Vec3;
+
+/** A passenger follows a particular crossing. No orders, rewards, steering,
+ * berth reservations or tickets are created by this presentation. */
+final class ShipGuest {
+    static final String ID="deck/guest/6/7";
+    static final String HOME="deck/guest/7/6";
+    static boolean is(String id){return ID.equals(id)||HOME.equals(id);}
+    // Never reinterpret the original one-way tag as a homeward seat.
+    private static String key(ShipRecord v){return v.course.from()==6?"saltPassenger":"twinPassenger";}
+    private GuestWalk path;
+    private Wayfarer actor;
+    private ShipFrame pier;
+    private int landing;
+    private int retry;
+    private int origin=6;
+    private GuestPresence owner;
+    private int mirror(){return origin==6?1:-1;}
+    boolean seated(){return path!=null&&path.seat()!=0;}
+    private static boolean passage(ShipRecord v){
+        int from=v.course.from();
+        return (from==6||from==7)&&v.course.to()==13-from;
+    }
+    void save(CompoundTag t,ShipRecord v){
+        if(passage(v)&&origin==v.course.from()&&seated()&&!v.free())t.putInt(key(v),path.seat());
+    }
+    void load(CompoundTag t,ShipRecord v){
+        if(passage(v)&&!v.free()&&t.contains(key(v),Tag.TAG_INT)){
+            origin=v.course.from();
+            path=GuestWalk.fromSeat(t.getInt(key(v)));
+        }
+    }
+    boolean present(){return actor!=null&&!actor.isRemoved();}
+    private boolean aboard(){return present()&&path!=null&&path.aboard();}
+    void avoid(ShipWatch watch){if(aboard())watch.avoid(mirror()*path.u(),path.v());}
+    void avoid(SparFloor floor){if(aboard())floor.avoid(mirror()*path.u(),path.v());}
+    void dismiss(){
+        if(present())actor.discard();
+        actor=null;
+        if(owner!=null)owner.detach(this);
+        owner=null;
+        if(path!=null&&!path.aboard())path=null;
+    }
+    private ShipFrame pier(int port){
+        if(pier==null||landing!=port){
+            var p=SailingLane.berth(port);
+            pier=ShipFrame.of(p.x(),p.z(),p.yaw());
+            landing=port;
+        }
+        return pier;
+    }
+    private static boolean clear(ServerLevel level,ShipFrame f,int direction,int lane){
+        // A continuous three-wide pier with real headroom, stair and open
+        // gate. Older worlds without the finger are not silently patched.
+        for(int i=5;i<=13;i++){
+            int x=Mth.floor(f.wx(i*direction,lane)),z=Mth.floor(f.wz(i*direction,lane));
+            var chunk=level.getChunkSource().getChunkNow(x>>4,z>>4);
+            if(chunk==null)return false;
+            int y=i>11?66:67;
+            var foot=new BlockPos(x,y,z);
+            if(!level.isPositionEntityTicking(foot))return false;
+            var support=chunk.getBlockState(foot.below());
+            if(i==11?!support.is(Blocks.SPRUCE_STAIRS):!support.isSolidRender(chunk,foot.below()))return false;
+            var air=chunk.getBlockState(foot);
+            if(i==5?!air.is(Blocks.SPRUCE_FENCE_GATE)||!air.getValue(BlockStateProperties.OPEN):!air.isAir())return false;
+            if(!chunk.getBlockState(foot.above()).isAir())return false;
+        }
+        return true;
+    }
+    private void put(Wayfarer w,ShipFrame frame,float heading){
+        w.setPos(frame.wx(mirror()*path.u(),path.v()),path.y(),frame.wz(mirror()*path.u(),path.v()));
+        w.setDeltaMovement(Vec3.ZERO);
+        if(w.busy())return;
+        float yaw=Mth.approachDegrees(w.getYRot(),heading+mirror()*(float)path.yaw,15);
+        w.setYRot(yaw);w.setYBodyRot(yaw);w.setYHeadRot(yaw);
+        w.setXRot(Mth.approachDegrees(w.getXRot(),(float)path.pitch,4));
+        w.setActivity(path.walking?Wayfarer.Activity.WALK:Wayfarer.Activity.IDLE);
+    }
+    void tick(ServerLevel level,Windship ship,ShipRecord trip,double[] u,double[] v){
+        if(path==null){
+            if(!trip.docked()||!passage(trip)||trip.port()!=trip.course.from()||--retry>0)return;
+            retry=10;
+            origin=trip.course.from();
+            if(origin==7&&trip.stage!=ShipRecord.Stage.SIGNED)return;
+            var book=VoyageBook.get(level);
+            if(book.visitor==null||book.visitor.city()!=origin||book.occupied(13-origin,trip))return;
+            var at=pier(origin);
+            boolean close=false;
+            for(var p:level.players())if(!p.isSpectator()&&p.distanceToSqr(at.x(),67,at.z())<29*29){
+                close=true;break;
+            }
+            if(!close||!clear(level,at,-mirror(),1)||level.getEntity(Wayfarer.stableId(level,ID))!=null)return;
+            if(!book.visitor.offer(this,trip.id,origin,13-origin,trip.stage==ShipRecord.Stage.SIGNED,
+                    level.getDayTime(),GuestPresence.VISIT))return;
+            owner=book.visitor;
+            path=new GuestWalk();
+        }
+        if(path.ended())return;
+        if(owner==null){
+            var visitor=VoyageBook.get(level).visitor;
+            if(visitor==null||trip.free()||!visitor.recover(this,trip)){
+                path=null;return;
+            }
+            owner=visitor;
+        }
+        int side=mirror(),destination=13-origin;
+        path.berth(destination);
+        boolean route=passage(trip)&&trip.course.from()==origin;
+        boolean here=trip.docked()&&trip.port()==origin;
+        boolean there=trip.docked()&&trip.port()==destination;
+        if(here&&origin==7&&(!route||trip.stage!=ShipRecord.Stage.SIGNED))path.withdraw();
+        if(trip.onDuty()&&route&&path.aboard()&&!owner.sailing()&&
+                owner.cast(this,trip.id,trip.run,origin,destination,true))VoyageBook.get(level).setDirty();
+        if(there&&path.aboard()&&owner.land(this,destination,level.getDayTime(),
+                Math.max(0,level.getDayTime()/24000L),ship.mooring()))VoyageBook.get(level).setDirty();
+        boolean ashore=path.phase()==GuestWalk.Phase.MISSED||path.phase()==GuestWalk.Phase.LANDED||
+                path.phase()==GuestWalk.Phase.LEAVE&&path.u()>4;
+        boolean missed=!here&&path.phase()==GuestWalk.Phase.BOARD&&!path.aboard();
+        if(!trip.docked()&&!route&&!there&&ashore&&Math.abs(path.u())<5.5){dismiss();path=null;return;}
+        var f=ashore||missed?pier(path.outbound()?destination:origin):ship.frame();
+        if((ashore||missed)&&ship.distanceToSqr(f.x(),67,f.z())>36*36){dismiss();return;}
+        boolean gate=here&&(path.phase()==GuestWalk.Phase.BOARD||origin==7&&trip.free())&&
+                clear(level,pier(origin),-side,1)||there&&(path.phase()==GuestWalk.Phase.LEAVE||
+                path.phase()==GuestWalk.Phase.DECK)&&clear(level,pier(destination),side,-side);
+        if(!present()&&!path.aboard()&&!gate)return;
+        path.clear();
+        for(int i=0;!ashore&&!missed&&i<(trip.training()?5:4);i++)path.avoid(side*u[i],v[i]);
+        boolean reserve=false;
+        for(var p:level.players()){
+            if(p.isSpectator()||!p.isAlive()||Math.abs(p.getY()-67)>2.5)continue;
+            double a=f.u(p.getX(),p.getZ()),b=f.v(p.getX(),p.getZ());
+            if(Math.abs(a)>17||Math.abs(b)>14)continue;
+            if(here&&origin==6&&Math.abs(a)<10)reserve=true;
+            path.avoid(side*a,b);
+        }
+        if(!present()&&!path.room())return;
+        path.tick(here,there,!route&&!there&&!here,gate,reserve,present()&&actor.busy(),level.isRaining(),
+                trip.onDuty()&&trip.remaining()<60,trip.escort.side()*side);
+        if(path.ended()){dismiss();return;}
+        double x=f.wx(side*path.u(),path.v()),z=f.wz(side*path.u(),path.v());
+        var pos=BlockPos.containing(x,path.y(),z);
+        if(!level.isPositionEntityTicking(pos)){
+            if(present())actor.discard();
+            actor=null;return;
+        }
+        float heading=ashore||missed?SailingLane.berth(landing).yaw():ship.getYRot();
+        if(!present()){
+            if(level.getEntity(Wayfarer.stableId(level,ID))!=null)return;
+            var w=Wayfarer.create(level,Wayfarer.Role.TRAVELLER,origin==6?ID:HOME);
+            // The dialogue variant changes. The person and UUID do not.
+            if(origin==7)w.setUUID(Wayfarer.stableId(level,ID));
+            w.setNoAi(true);w.setNoGravity(true);w.noPhysics=true;w.setInvulnerable(true);
+            w.moveTo(x,path.y(),z,heading+side*(float)path.yaw,0);
+            if(!level.addFreshEntity(w))return;
+            actor=w;
+        }
+        put(actor,f,heading);
+    }
+}

@@ -9,6 +9,7 @@ import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
@@ -112,7 +113,7 @@ public final class Wayfarer extends PathfinderMob {
         if(level().isClientSide)return;
         var city=MarketLife.job(identity());
         var errand=FootTraffic.job(identity());
-        var item=errand!=null?errand.prop(value):city!=null?city.prop(value):switch(role()){
+        var item=ShipGuest.is(identity())?Items.AIR:errand!=null?errand.prop(value):city!=null?city.prop(value):switch(role()){
             case NETTER -> value==Activity.WORK?Items.SHEARS:value==Activity.WALK?Items.STRING:Items.AIR;
             case PORTER -> harbour()==0&&!identity().equals(GreenWay.GREEN)
                     &&(value==Activity.WORK||value==Activity.WALK)?Items.CHEST:Items.AIR;
@@ -142,6 +143,10 @@ public final class Wayfarer extends PathfinderMob {
     String portJob(){return role()==Role.NETTER?"netshop":"quayload";}
     Component line(String field){
         String local=identity();
+        if(ShipGuest.is(local)){
+            boolean reverse=ShipGuest.HOME.equals(local)&&!field.equals("name")&&!field.equals("title");
+            return Component.translatable("journey.crownatlas.guest."+(reverse?"home.":"")+field);
+        }
         if(local.startsWith("deck/escort/")&&(field.equals("name")||field.equals("title")))
             return Component.translatable("journey.crownatlas.escort."+(field.equals("name")?"relief":"rank"));
         var errand=FootTraffic.job(local);
@@ -194,7 +199,16 @@ public final class Wayfarer extends PathfinderMob {
     @Override public void tick(){
         if(level().isClientSide&&identity().startsWith("deck/"))noPhysics=true;
         super.tick();
-        if(level().isClientSide||speaker==null)return;
+        if(level().isClientSide){
+            // Interpolate the server's facing. Vanilla infers travel direction
+            // from world motion, even for people standing still on a turning ship.
+            if(activity()==Activity.TALK&&identity().startsWith("deck/")){
+                yBodyRot=getYRot();
+                setYHeadRot(getYRot());
+            }
+            return;
+        }
+        if(speaker==null)return;
         var other=level().getPlayerByUUID(speaker);
         if(other==null||!other.isAlive()||other.isSpectator()||!isAlive()||tickCount>=talkUntil||
                 distanceToSqr(other)>36||!hasLineOfSight(other)){
@@ -202,6 +216,15 @@ public final class Wayfarer extends PathfinderMob {
             return;
         }
         getNavigation().stop();
+        // The deck moves NoAI actors every tick. Their look controller does
+        // not rotate the torso, and their next patrol heading is suspended.
+        if(identity().startsWith("deck/")){
+            float target=(float)Math.toDegrees(Math.atan2(getX()-other.getX(),other.getZ()-getZ()));
+            float turn=Mth.approachDegrees(getYRot(),target,15);
+            setYRot(turn);
+            setYBodyRot(turn);
+            setYHeadRot(turn);
+        }
         lookAt(other,25,18);
         getLookControl().setLookAt(other,28,25);
     }

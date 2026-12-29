@@ -287,7 +287,8 @@ public final class AtlasSmoke {
             }
             return;
         }
-        if(!live()&&!(AtlasSmokeEscort.matches(mark.view().name())&&mc.screen instanceof SailClientPanel&&
+        if(!live()&&!((AtlasSmokeEscort.matches(mark.view().name())&&mc.screen instanceof SailClientPanel||
+                mark.view().name().equals("voyage_guest")&&mc.screen instanceof TravellerClient.Conversation)&&
                 mc.player!=null&&mc.level!=null&&mc.getOverlay()==null&&!mc.isPaused()))return;
         if(AtlasSmokeRescue.matches(mark.view())){
             if(AtlasSmokeRescue.drive(mc,mark)){

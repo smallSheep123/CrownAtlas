@@ -1,0 +1,3 @@
+# Disposable return fixture. Only seed a past stay and the calendar. Real gangways, fare and ship.
+# The existing closed-save QA helper skips the central passage before the last 44 metres.
+guest_home -12278.5 66 11976.5 90 -5 morning F1 0 12

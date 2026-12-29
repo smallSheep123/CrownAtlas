@@ -31,7 +31,11 @@ final class WatchDeck {
         Feet(double x,double z){u=x;v=z;}
         boolean close(double x,double z){return square(u-x)+square(v-z)<.00001;}
     }
-    private final Feet[] crew={new Feet(1.5,-6.5),new Feet(0,-9.25),new Feet(-1.5,3),new Feet(1.75,7.75)};
+    private final Feet[] crew;
+    WatchDeck(){
+        crew=new Feet[]{new Feet(1.5,-6.5),new Feet(0,-9.25),new Feet(-1.5,3),new Feet(1.75,7.75)};
+    }
+    WatchDeck(Feet traveller){crew=new Feet[]{traveller};}
     private short[] from,queue;
     private double[] guests=new double[10];
     private int count;
@@ -48,7 +52,7 @@ final class WatchDeck {
         // never a step farther into them. A speaking actor does not move.
         return d<.91*.91&&d<=square(self.u-a)+square(self.v-b)+1e-8;
     }
-    private boolean free(Feet self,double x,double z){
+    boolean free(Feet self,double x,double z){
         for(var f:crew)if(f!=self&&blocked(self,x,z,f.u,f.v))return false;
         for(int i=0;i<count;i+=2)if(blocked(self,x,z,guests[i],guests[i+1]))return false;
         return true;
@@ -67,6 +71,21 @@ final class WatchDeck {
         if(f.route==null)f.route=new short[COUNT];
         Arrays.fill(from,(short)-1);
         int first=index(f.u,f.v),head=0,tail=1,best=first;
+        // A new obstruction can cut off the nearest *rounded* grid point
+        // while a person is still between grid points. Rejoin the grid in
+        // the unobstructed direction rather than retrying the blocked step.
+        if(!free(f,x(first),z(first))&&!f.close(x(first),z(first))){
+            double distance=Double.POSITIVE_INFINITY;
+            for(int step:STEP){
+                int n=first+step;
+                if(n<0||n>=COUNT||!FLOOR[n]||abs(step)==1&&n/W!=first/W||!free(f,x(n),z(n)))continue;
+                double dx=x(n)-f.u,dz=z(n)-f.v;
+                if(abs(dx)>.00001&&abs(dz)>.00001)continue;
+                double d=dx*dx+dz*dz;
+                if(d<distance){best=n;distance=d;}
+            }
+            first=best;
+        }
         queue[0]=from[first]=(short)first;
         double score=Double.POSITIVE_INFINITY;
         while(head<tail){

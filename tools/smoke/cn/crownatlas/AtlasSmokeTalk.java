@@ -59,7 +59,7 @@ final class AtlasSmokeTalk {
         check(r.speaking==talking&&r.activity==(talking?TALK:WALK),"server conversation state "+r);
         return r;
     }
-    private static void click(TravellerClient.Conversation screen,String key){
+    static void click(TravellerClient.Conversation screen,String key){
         String label=TravellerClient.text(key).getString();
         for(var child:screen.children()){
             if(!(child instanceof TravellerClient.Reply button)||!button.getMessage().getString().equals(label))continue;

@@ -54,7 +54,10 @@ final class AtlasSmokeArrival {
     AtlasSmokeArrival(int to){this(to,false);}
     AtlasSmokeArrival(int to,boolean assisted){this(to,assisted,null);}
     AtlasSmokeArrival(int to,boolean assisted,AtlasSmokeHaulLanding haul){
-        this.to=to;this.from=origin(to);this.assisted=assisted;this.haul=haul;
+        this(origin(to),to,assisted,haul);
+    }
+    AtlasSmokeArrival(int from,int to,boolean assisted,AtlasSmokeHaulLanding haul){
+        this.to=to;this.from=from;this.assisted=assisted;this.haul=haul;
     }
 
     static void gates(Level level,int port,boolean open){

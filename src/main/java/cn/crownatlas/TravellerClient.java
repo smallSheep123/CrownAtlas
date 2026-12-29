@@ -6,10 +6,13 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.Mth;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.EntityRenderersEvent;
 import net.minecraftforge.client.event.RenderNameTagEvent;
+import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.Event;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
@@ -34,6 +37,22 @@ public final class TravellerClient {
     @Mod.EventBusSubscriber(modid="crownatlas",value=Dist.CLIENT)
     public static final class DialogueNames {
         private DialogueNames(){}
+        // The local listener moves with the hull immediately. The remote
+        // actor is interpolated a few ticks behind. Aim at the two positions
+        // actually on screen, without sending a rotation or moving either.
+        @SubscribeEvent(priority=EventPriority.HIGH)
+        public static void face(TickEvent.ClientTickEvent event){
+            if(event.phase!=TickEvent.Phase.END)return;
+            var mc=Minecraft.getInstance();
+            if(!(mc.screen instanceof Conversation ui)||mc.player==null)return;
+            Wayfarer actor=ui.actor;
+            if(actor.activity()!=Wayfarer.Activity.TALK||!actor.identity().startsWith("deck/"))return;
+            double dx=actor.getX()-mc.player.getX(),dz=mc.player.getZ()-actor.getZ();
+            if(dx*dx+dz*dz<.04)return;
+            float yaw=(float)Math.toDegrees(Math.atan2(dx,dz));
+            actor.yBodyRot=Mth.approachDegrees(actor.yBodyRotO,yaw,15);
+            actor.setYHeadRot(Mth.approachDegrees(actor.yHeadRotO,yaw,25));
+        }
         // The portrait and the background draw the same live entity. Suppress
         // its two labels only while the title of this conversation is visible.
         @SubscribeEvent public static void name(RenderNameTagEvent event){
@@ -47,10 +66,12 @@ public final class TravellerClient {
         private final Wayfarer actor;
         private String saying="greet";
         private int x,y,w,h,portrait,age;
+        private String asked;
+        private boolean answered,smallTalk,reflow;
+        private int optionTop,scroll,overflow;
         private final int session;
         private final WhiteSailRelay.Offer offer;
         private final Component note;
-        private int extra;
         Conversation(Wayfarer actor,int session,WhiteSailRelay.Offer offer){
             super(actor.line("name"));
             this.actor=actor;
@@ -60,7 +81,7 @@ public final class TravellerClient {
                     ?"carrying":actor.role()==Wayfarer.Role.PORTER?"porter":"offer",offer.kind());
             var city=MarketLife.job(actor.identity());
             if(city!=null)saying=MarketLife.opening(city,actor);
-            if(actor.harbour()!=0||FootTraffic.job(actor.identity())!=null){
+            if(actor.harbour()!=0||FootTraffic.job(actor.identity())!=null||ShipGuest.is(actor.identity())){
                 if(actor.level().isRaining())saying="rain";
                 else if(actor.level().isNight())saying="night";
             }
@@ -77,6 +98,10 @@ public final class TravellerClient {
             if(minecraft.getConnection()!=null)Travellers.close(actor,session);
         }
         @Override public void tick(){
+            if(reflow){
+                reflow=false;
+                rebuildWidgets();
+            }
             var visitor=minecraft.player;
             if(visitor==null||!actor.isAlive()||visitor.distanceToSqr(actor)>37||
                     (++age>8&&actor.activity()!=Wayfarer.Activity.TALK))onClose();
@@ -85,11 +110,13 @@ public final class TravellerClient {
             w=Math.min(offer==null?402:446,width-20);
             portrait=w/3;
             int column=w-portrait-26;
-            extra=offer==null?0:font.wordWrapHeight(note,column)+35;
+            int extra=offer==null?0:font.wordWrapHeight(note,column)+35;
             h=Math.min(154+extra,height-16);
             x=(width-w)/2;
             y=height-h-Math.max(8,(height-h)/7);
             String local=GreenWay.ask(actor.identity());
+            if(ShipGuest.ID.equals(actor.identity()))local="guest.question";
+            if(ShipGuest.HOME.equals(actor.identity()))local="guest.home.question";
             var city=MarketLife.job(actor.identity());
             if(city!=null)local=city.stem+".question";
             var errand=FootTraffic.job(actor.identity());
@@ -107,21 +134,38 @@ public final class TravellerClient {
             var level=actor.level();
             String third=level.isRaining()?"rain":level.isNight()?"night":null;
             int gap=4,half=(available-gap)/2;
+            optionTop=y+h-(answered?26:48);
             if(offer!=null){
+                optionTop-=22;
                 String verb=offer.action()==WhiteSailRelay.Action.TAKE?"take":"return";
-                addRenderableWidget(new Reply(a,y+h-70,available,WhiteSailClient.line(verb,offer.kind()),b->{
+                addRenderableWidget(new Reply(a,optionTop,available,WhiteSailClient.line(verb,offer.kind()),b->{
                     WhiteSailWire.choose(actor,session,offer);
                     onClose();
                 }));
             }
-            choice(ask,"talk",a,y+h-48,available);
-            if(third!=null)choice(third.equals("rain")?"weatherTalk":"nightTalk",third,a,y+h-26,half);
+            if(!answered)choice(ask,"talk",a,y+h-48,available);
+            if(third!=null&&!smallTalk){
+                if(saying.equals(third))smallTalk=true;
+                else choice(third.equals("rain")?"weatherTalk":"nightTalk",third,a,y+h-26,half);
+            }
             choice("stop",null,a+available-half,y+h-26,half);
         }
         private void choice(String key,String action,int x,int y,int w){
             addRenderableWidget(new Reply(x,y,w,text(key),b->{
-                if(action==null)onClose();else saying=action;
+                if(action==null){onClose();return;}
+                b.active=false;
+                if(action.equals("talk"))answered=true;
+                else smallTalk=true;
+                asked=key;
+                saying=action;
+                scroll=0;
+                reflow=true;
             }));
+        }
+        @Override public boolean mouseScrolled(double mx,double my,double d){
+            if(overflow==0)return super.mouseScrolled(mx,my,d);
+            scroll=Math.max(0,Math.min(overflow,scroll-(int)Math.signum(d)*font.lineHeight*2));
+            return true;
         }
         @Override public void render(GuiGraphics g,int mouseX,int mouseY,float delta){
             g.fillGradient(0,0,width,height,0x10090a09,0x8b0e100f);
@@ -145,11 +189,33 @@ public final class TravellerClient {
             if(saying.equals("talk")&&actor.role()==Wayfarer.Role.FOREMAN)
                 line=Component.translatable("journey.crownatlas.foreman.to"+(4+actor.variant()),
                         SailClient.Keys.BOARD.getTranslatedKeyMessage());
-            g.drawWordWrap(font,line,left,y+42,right-left,0xfff0e9d8);
-            if(offer!=null){
-                int top=y+h-48-extra;
-                g.fill(left,top,right,top+1,0xff715c40);
-                g.drawWordWrap(font,note,left,top+6,right-left,0xffefcc8f);
+            // The last question becomes a short, quiet header above the answer.
+            // Keep the trade and exit controls fixed even at large GUI scales.
+            int top=y+39,width=right-left,room=Math.max(1,optionTop-6-top);
+            Component question=asked==null?null:text(asked);
+            int prompt=question==null?0:font.wordWrapHeight(question,width)+7;
+            int lines=font.wordWrapHeight(line,width);
+            int block=prompt+lines+(note==null?0:font.wordWrapHeight(note,width)+14);
+            overflow=Math.max(0,block-room);
+            scroll=Math.min(scroll,overflow);
+            g.enableScissor(left,top,right,top+room);
+            int at=top-scroll;
+            if(question!=null){
+                g.drawWordWrap(font,question,left,at,width,0xffcead72);
+                at+=prompt;
+            }
+            g.drawWordWrap(font,line,left,at,width,0xfff0e9d8);
+            if(note!=null){
+                at+=lines+7;
+                g.fill(left,at,right,at+1,0xff715c40);
+                g.drawWordWrap(font,note,left,at+7,width,0xffefcc8f);
+            }
+            g.disableScissor();
+            if(overflow>0){
+                int handle=Math.max(3,room*room/block);
+                int p=top+scroll*(room-handle)/overflow;
+                g.fill(right+4,top,right+5,top+room,0xff614e33);
+                g.fill(right+3,p,right+6,p+handle,0xffdeb879);
             }
             super.render(g,mouseX,mouseY,delta);
         }

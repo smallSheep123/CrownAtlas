@@ -32,7 +32,7 @@ import static java.lang.Math.*;
 public final class AtlasSmokeVoyage {
     private static volatile AtlasSmokeVoyage active;
     static boolean matches(View view){return switch(view.name()){
-        case "voyage_salt","voyage_board","voyage_full","voyage_return","voyage_drift","crew_pay","voyage_haul",
+        case "voyage_salt","voyage_board","voyage_full","voyage_return","voyage_drift","crew_pay","voyage_haul","voyage_guest",
              "rain_voyage_edge","rain_voyage_wash","sky_voyage_wash","rain_voyage_scope","sky_voyage_scope",
              "voyage_passage","voyage_watch","rain_voyage_salt","storm_voyage_watch","voyage_north",
              "voyage_frost","voyage_amber","voyage_escort","voyage_recall","voyage_hooks","voyage_rails" -> true;
@@ -89,6 +89,8 @@ public final class AtlasSmokeVoyage {
     private final AtlasSmokeDrift idle=new AtlasSmokeDrift();
     private final AtlasSmokeSpar spar=new AtlasSmokeSpar();
     private final ShipWatchProbe watchProbe=new ShipWatchProbe();
+    private final GuestProbe passengerProbe;
+    private final AtlasSmokeGuestTalk conversation;
     private final AtlasSmokeCrew extra;
     private final AtlasSmokeEscort escort;
     private final boolean wash,scope,edge;
@@ -125,6 +127,8 @@ public final class AtlasSmokeVoyage {
     private CompletableFuture<Boolean> saved;
 
     private AtlasSmokeVoyage(Minecraft mc,String mode){
+        passengerProbe=mode.equals("voyage_guest")?new GuestProbe():null;
+        conversation=passengerProbe==null?null:new AtlasSmokeGuestTalk();
         scope=mode.endsWith("_voyage_scope");
         edge=mode.equals("rain_voyage_edge");
         wash=scope||edge||mode.endsWith("_voyage_wash");
@@ -197,7 +201,8 @@ public final class AtlasSmokeVoyage {
             check(abs(v.course.progress()-course.progress())<1.1,"voyage progress jumped");
         }
         var people=level.getEntitiesOfClass(Wayfarer.class,ship.getBoundingBox().inflate(16),
-                w->!w.identity().startsWith("deck/escort/")&&ship.aboard(w));
+                w->!w.identity().startsWith("deck/escort/")&&!GuestProbe.guest(w)&&ship.aboard(w));
+        if(passengerProbe!=null)passengerProbe.sample(p,ship,v,false);
         crew=people.size();
         watchProbe.sample(v,ship,people);
         if(haul!=null)haul.sample(p,ship,v);
@@ -448,13 +453,14 @@ public final class AtlasSmokeVoyage {
         switch(leg){
             case PIER -> {
                 face(mc,SailingLane.gangway(from).yaw(),-6);
+                if(passengerProbe!=null&&age<104)break;
                 var gate=mc.level.getBlockState(SeaBerth.gate(from));
                 if(crew==4&&age>60&&(!rain||mc.level.getRainLevel(1)>.98f)&&(!storm||mc.level.getThunderLevel(1)>.98f)&&gate.is(Blocks.SPRUCE_FENCE_GATE)
                         &&gate.getValue(BlockStateProperties.OPEN)&&photo(mc,"pier"))next(Leg.BOARD);
             }
             case BOARD -> {if(walk(mc,ship,-1.5,0))next(Leg.DECK);}
             case DECK -> {
-                face(mc,0,-8);
+                face(mc,passengerProbe==null?0:ship.getYRot()-57,passengerProbe==null?-8:4);
                 if(age>=24&&ship.aboard(p)&&p.onGround()&&photo(mc,"deck")){
                     if(boardOnly)return true;
                     next(amber?Leg.DESTINATION:Leg.SIGN);
@@ -522,7 +528,11 @@ public final class AtlasSmokeVoyage {
                 if(age>=8&&ship.cargo()>0)ask(CAST,extra!=null?Leg.CREW:hand?Leg.TO_RIG:Leg.WALK);
             }
             case CREW -> {if(extra.drive(mc,ship,from,this::photo))next(Leg.TO_RIG);}
-            case WALK -> {if(age>=18&&walk(mc,ship,-1.5,-7.5))next(Leg.PILOT);}
+            case WALK -> {
+                var body=ship;
+                if(conversation!=null&&!conversation.meet(mc,ship,c.progress(),(u,z)->walk(mc,body,u,z),this::photo))break;
+                if(age>=18&&walk(mc,ship,-1.5,-7.5))next(Leg.PILOT);
+            }
             case PILOT -> {
                 face(mc,ship.getYRot(),-2);
                 if(c.progress()>137&&!c.pilotage())next(Leg.TAKE);
@@ -546,7 +556,7 @@ public final class AtlasSmokeVoyage {
             case TRAVEL -> {if(c.progress()>265&&!c.manual())next(Leg.SEA);}
             case SEA -> {
                 if(wash&&!washTour(mc,ship))break;
-                face(mc,ship.getYRot()+20,-6);
+                face(mc,ship.getYRot()+(passengerProbe==null?20:-21),passengerProbe==null?-6:3);
                 if(age>12&&(!wash||++held>12)&&crew==4&&photo(mc,"sea")){
                     if(!full)return true;
                     next(Leg.TO_RIG);
@@ -637,6 +647,7 @@ public final class AtlasSmokeVoyage {
         if(failure!=null)throw failure;
         // The dock porter returns before cast-off. Sailing watch tasks begin at sea.
         watchProbe.verify(boardOnly||haul!=null,full&&!drift,storm);
+        if(passengerProbe!=null)passengerProbe.verify(false);
         if(extra!=null)extra.verify(false);
         var v=VoyageBook.get(p.serverLevel()).find(id);
         boolean pass=p.getUUID().equals(player)&&gangway&&dry>aboard*.95&&blocked==0&&peak<1.55&&crew==4&&v!=null;
@@ -668,7 +679,7 @@ public final class AtlasSmokeVoyage {
                 (hand?orders==7&&captures==9+(extra!=null?AtlasSmokeCrew.SHOTS:0)&&steering==0&&
                         (extra==null||wages==17):orders==16&&captures==12&&steering>=30&&stopped&&turned&&drilled);
         else pass&=aboard>500&&deckWalk>6&&nearWheel<2.5&&steering>=30&&turned&&stopped&&orders==11&&
-                (wash?shotPose==8&&captures==8&&still>=26:captures==4)
+                (wash?shotPose==8&&captures==8&&still>=26:conversation!=null?captures==6&&conversation.done():captures==4)
                 &&v!=null&&v.onDuty()&&v.load==firstCargo&&v.atWheel>20&&v.course.progress()>=265
                 &&v.course.progress()<(wash?490:350)&&v.course.speed()>0&&!v.course.anchor()&&!v.course.manual();
         if(full)pass&=idle.verify(drift);

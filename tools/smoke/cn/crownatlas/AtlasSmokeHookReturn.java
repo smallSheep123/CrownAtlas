@@ -63,7 +63,7 @@ final class AtlasSmokeHookReturn {
                 level.getEntitiesOfClass(Wayfarer.class,area,w->w.identity().startsWith("deck/escort/")).isEmpty(),
                 "orphan training actor");
         if(stable){
-            var group=level.getEntitiesOfClass(Wayfarer.class,area,ship::aboard);
+            var group=level.getEntitiesOfClass(Wayfarer.class,area,w->!GuestProbe.guest(w)&&ship.aboard(w));
             check(group.size()==4&&group.stream().map(Wayfarer::identity).distinct().count()==4&&
                     level.getEntitiesOfClass(Windship.class,area).size()==1,"missing or repeated ship crew");
         }
@@ -83,7 +83,8 @@ final class AtlasSmokeHookReturn {
             assigned=true;
             if(!v.onDuty())return;
             if(run<0)run=v.run;
-            var deck=p.serverLevel().getEntitiesOfClass(Wayfarer.class,ship.getBoundingBox().inflate(18),ship::aboard);
+            var deck=p.serverLevel().getEntitiesOfClass(Wayfarer.class,ship.getBoundingBox().inflate(18),
+                    w->!GuestProbe.guest(w)&&ship.aboard(w));
             escort.sample(p,ship,v,opening,deck.size());
             if(v.escort.active()){
                 if(boat==null){boat=v.escort.boat().getUUID();rider=v.escort.rival().getUUID();}
@@ -264,7 +265,7 @@ final class AtlasSmokeHookReturn {
         check(ship!=null,"lost client hull");
         var crew=new HashSet<String>();
         int count=0;
-        for(var e:mc.level.entitiesForRendering())if(e instanceof Wayfarer w&&ship.aboard(w)){
+        for(var e:mc.level.entitiesForRendering())if(e instanceof Wayfarer w&&ship.aboard(w)&&!GuestProbe.guest(w)){
             count++;crew.add(w.identity());
         }
         check(count==4&&crew.size()==4,"duplicate or missing client crew "+count+" "+crew);

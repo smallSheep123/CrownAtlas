@@ -87,10 +87,22 @@ final class SaltProof {
             mc.options.keyUp.setDown(false);
             if(!p.onGround()||p.getDeltaMovement().horizontalDistance()>.022)return null;
             require(hulls.size()==1&&Math.abs(p.getY()-67)<.025,"deck "+p.position());
-            int crew=mc.level.getEntities(p,p.getBoundingBox().inflate(15),e->
-                    key(e).equals("crownatlas:wayfarer")&&e.getX()>-16385&&Math.abs(e.getY()-67)<.2).size();
-            require(crew==4,"crew="+crew);
-            System.out.println("ATLAS_PROOF DECK feet="+p.position()+" crew="+crew+" forward="+forward);
+            var names=new java.util.HashSet<String>();
+            int crew=0,guests=0;
+            for(var actor:mc.level.getEntities(p,p.getBoundingBox().inflate(15),e->
+                    key(e).equals("crownatlas:wayfarer")&&e.getX()>-16385&&Math.abs(e.getY()-67)<.2)){
+                var name=actor.getCustomName();
+                require(name!=null&&name.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents,
+                        "unnamed harbour passenger or crew");
+                var label=((net.minecraft.network.chat.contents.TranslatableContents)name.getContents()).getKey();
+                require(names.add(label),"duplicate traveller "+label);
+                if(label.equals("journey.crownatlas.guest.name"))guests++;
+                else crew++;
+            }
+            require(crew==4&&guests<=1&&names.containsAll(java.util.List.of(
+                    "journey.crownatlas.mate.name","journey.crownatlas.pilot.name",
+                    "journey.crownatlas.hand.name","journey.crownatlas.watch.name")),"crew="+crew+" names="+names);
+            System.out.println("ATLAS_PROOF DECK feet="+p.position()+" crew="+crew+" forward="+forward+" guests="+guests);
             KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_B));
             pressed=age;
             return null;
