@@ -12,7 +12,7 @@ import static cn.crownatlas.Wayfarer.Role.*;
  * texture bind, packets or wearable entities. Clothing must yield to armour.
  */
 final class WayfarerTailor {
-    private static final int PEOPLE=23;
+    private static final int PEOPLE=28;
     private static final int HAIR=0, EDGE=1, WOOL=2, LEATHER=3, LINEN=4,
             BRASS=5, CLAY=6, LEAF=7, WOOD=8, STEEL=9;
     private final ModelPart[] heads=new ModelPart[PEOPLE], coats=new ModelPart[PEOPLE];
@@ -27,11 +27,12 @@ final class WayfarerTailor {
     }
     void select(Wayfarer.Role job,int n,boolean bare,boolean shirt){
         int identity=switch(job){
-            case COURIER -> n;
-            case HERB -> 4+n;
+            case COURIER -> n==4?23:n;
+            case TRAVELLER -> n==2?24:-1;
+            case HERB -> n==4?25:n==5?27:4+n;
             case FOREMAN -> 8+n;
             case NETTER -> n>=2?11+n:-1;
-            case PORTER -> n>=2?16+n:-1;
+            case PORTER -> n==7?26:n>=2?16+n:-1;
             default -> -1;
         };
         if(last>=0&&identity!=last)heads[last].visible=coats[last].visible=false;
@@ -203,6 +204,53 @@ final class WayfarerTailor {
                     for(float x:new float[]{-4.05f,2.27f}){
                         piece(b,LEATHER).addBox(x,-.37f,-2.54f,1.78f,3.37f,5.11f);
                         piece(b,EDGE).addBox(x-.11f,1.53f,-2.71f,1.98f,.76f,.82f);
+                    }
+                }
+                case 23 -> { // Otto, cropped dark hair, sealed dispatch tube.
+                    piece(h,HAIR).addBox(-4.23f,-5.2f,-3.85f,1.17f,2.07f,1.71f);
+                    piece(b,LEATHER).addBox(-4.08f,1.36f,2.47f,1.27f,7.61f,1.35f);
+                    piece(b,BRASS).addBox(-4.17f,1.16f,2.38f,1.44f,.86f,1.51f);
+                    piece(b,EDGE).addBox(-4.22f,3.53f,2.28f,1.53f,.61f,1.71f);
+                    piece(b,LINEN).addBox(.85f,3.91f,-2.61f,2.22f,2.96f,.71f);
+                    piece(b,EDGE).addBox(1.43f,5.27f,-2.89f,1.04f,.85f,.51f);
+                }
+                case 24 -> { // Frieda, long single braid and a rolled cloth sample.
+                    wrap(h);braid(h,-1,5);
+                    piece(h,HAIR).addBox(-2.25f,-4.13f,3.85f,4.47f,3.31f,1.74f);
+                    cowl(b);
+                    piece(b,LINEN).addBox(-3.31f,3.65f,-2.92f,1.63f,4.89f,.87f);
+                    for(float y:new float[]{4.29f,7.13f})
+                        piece(b,EDGE).addBox(-3.39f,y,-3.05f,1.8f,.62f,1.09f);
+                }
+                case 25 -> { // Philip, red beard, tied bunches in a side pocket.
+                    sideBurns(h);
+                    piece(h,HAIR).addBox(-2.73f,-.63f,-4.33f,5.46f,1.33f,1.61f)
+                            .addBox(-1.65f,.51f,-4.05f,3.3f,.74f,.97f);
+                    flask(b,-3.71f,7.73f);
+                    for(int k=0;k<3;k++)piece(b,LEAF).addBox(2.31f+k*.47f,1.54f-k%2,
+                            2.53f+k*.61f,.89f,4.21f,.72f);
+                    piece(b,LINEN).addBox(2.39f,3.42f,2.49f,1.83f,.59f,2.12f);
+                    piece(b,LEATHER).addBox(2.69f,4.17f,2.15f,1.66f,4.09f,2.92f);
+                }
+                case 26 -> { // Jacob, greying temple and a padded carrying yoke.
+                    whiteLock(h,2.73f);
+                    for(float x:new float[]{-4.11f,2.09f}){
+                        piece(b,LEATHER).addBox(x,-.39f,-2.47f,2.02f,2.67f,5.22f);
+                        piece(b,EDGE).addBox(x-.04f,.89f,-2.63f,2.11f,.72f,.54f);
+                    }
+                    piece(b,WOOD).addBox(-3.85f,.33f,2.16f,7.7f,1.25f,.89f);
+                    for(float x:new float[]{-3.55f,2.43f})
+                        piece(b,LEATHER).addBox(x,1.23f,2.14f,1.12f,6.47f,.73f);
+                }
+                case 27 -> { // Hannah, light kerchief over a low bun, herb scissors.
+                    wrap(h);
+                    piece(h,WOOL).addBox(-3.42f,-8.31f,-2.91f,6.84f,.72f,6.91f)
+                            .addBox(-3.76f,-6.63f,3.42f,7.52f,3.79f,1.19f);
+                    piece(h,HAIR).addBox(-1.59f,-3.98f,4.24f,3.18f,2.64f,2.27f);
+                    piece(b,LEATHER).addBox(-3.16f,5.56f,-2.96f,2.59f,2.62f,.86f);
+                    for(float x:new float[]{-2.85f,-1.76f}){
+                        piece(b,STEEL).addBox(x,3.95f,-2.94f,.42f,2.16f,.56f);
+                        piece(b,BRASS).addBox(x-.21f,3.31f,-3.09f,.82f,.86f,.77f);
                     }
                 }
             }

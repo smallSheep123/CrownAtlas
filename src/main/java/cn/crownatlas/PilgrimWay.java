@@ -21,8 +21,14 @@ final class PilgrimWay {
 
     private final Point[] points;
     private final double[] metre;
-    private final double length;
-    private PilgrimWay(ArrayList<Point> list){
+    private final double length,dwell;
+    private final int sign;
+    private PilgrimWay(ArrayList<Point> list){this(list,-1,0);}
+    PilgrimWay(ArrayList<Point> list,int sign,double dwell){
+        if(sign!=-1&&(sign<1||sign>=list.size()-1)||!Double.isFinite(dwell)
+                ||(sign==-1?dwell!=0:dwell<=0))throw new IllegalArgumentException("bad stop");
+        this.sign=sign;
+        this.dwell=dwell;
         points=list.toArray(Point[]::new);
         metre=new double[points.length];
         for(int i=1;i<metre.length;i++){
@@ -32,7 +38,7 @@ final class PilgrimWay {
         }
         length=metre[metre.length-1];
     }
-    private static void trace(ArrayList<Point> line,double x,double z){
+    static void trace(ArrayList<Point> line,double x,double z){
         var to=new Point(x+.5,z+.5);
         if(line.isEmpty()){line.add(to);return;}
         Point from=line.get(line.size()-1);
@@ -70,7 +76,7 @@ final class PilgrimWay {
         throw new IllegalStateException("missing road from Reed Bay to White Sail");
     }
     double length(){return length;}
-    double period(){return (length+WAIT)*2;}
+    double period(){return (length+dwell+WAIT)*2;}
     static double pace(int number){return (number&1)==0?.086:.059;}
     double start(int number){
         // Stagger the last inbound legs instead of making four pairs meet
@@ -85,13 +91,40 @@ final class PilgrimWay {
     Point point(int i){return points[i];}
     int last(){return points.length-1;}
     double at(int i){return metre[i];}
-    double phase(double metres,boolean east){return east?metres:2*length+WAIT-metres;}
+    int sign(){return sign;}
+    double phase(double metres,boolean east){
+        if(sign<0)return east?metres:2*length+WAIT-metres;
+        double homeward=east?metres:length-metres;
+        return (east?0:length+dwell+WAIT)+homeward+
+                ((east?metres>at(sign):metres<at(sign))?dwell:0);
+    }
+    // A projected foot may be a few centimetres either side of the stop.
+    // Require actual arrival and do not enter the pause twice on departure.
+    double moving(int next,boolean east,double measured){
+        double d=max(.001,min(length-.001,measured));
+        if(sign>=0){
+            double stop=at(sign);
+            d=(east?next<=sign:next<sign)?min(d,stop-.001):max(d,stop+.001);
+        }
+        return phase(d,east);
+    }
     Place locate(double phase){
         double p=cycle(phase);
-        boolean east=p<length+WAIT;
-        double t=east?p:p-length-WAIT;
+        boolean east=p<length+dwell+WAIT;
+        double t=east?p:p-(length+dwell+WAIT);
+        if(sign>=0){
+            double start=east?at(sign):length-at(sign);
+            if(t>=start-1e-9&&t<start+dwell-1e-9){
+                var stop=point(sign);
+                return new Place(stop.x,stop.z,at(sign),east,start+dwell-t,sign,180);
+            }
+            if(t>=start+dwell-1e-9)t-=dwell;
+            if(abs(t-start)<1e-9)t=start;
+        }
+        if(abs(t-length)<1e-9)t=length;
         double pause=max(0,t-length);
         double along=east?min(t,length):max(0,length-t);
+        if(sign>=0&&abs(along-at(sign))<1e-9)along=at(sign);
         int k=Arrays.binarySearch(metre,along);
         int lo=k>=0?(east?k:k-1):-k-2;
         lo=max(0,min(lo,last()-1));
@@ -118,6 +151,6 @@ final class PilgrimWay {
         if(d<.43)return true;
         // A bypass can pass abreast of a marker. Never walk backwards to
         // touch it, but require actual arrival at the covered end stops.
-        return next>0&&next<last()&&d<2.6&&abs(project(next,east,x,z)-at(next))<.28;
+        return next>0&&next<last()&&next!=sign&&d<2.6&&abs(project(next,east,x,z)-at(next))<.28;
     }
 }

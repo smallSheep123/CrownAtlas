@@ -14,12 +14,14 @@ import static cn.crownatlas.Wayfarer.Role.*;
  * this rig across actors; every expression and optional layer is set per pose. */
 final class WayfarerModel extends HumanoidModel<Wayfarer> {
     private final WayfarerTailor tailor;
+    private final RainWrap weather;
     private final ModelPart parcel,lids,voice,locks,cap,hood,helmet,scarf,roll,pack,
             apron,belt,cord,rightShoulder,leftShoulder,bonnet,mantle,
             rightCuff,leftCuff,rightBoot,leftBoot;
     WayfarerModel(ModelPart root){
         super(root);
         tailor=new WayfarerTailor(head,body);
+        weather=new RainWrap(root);
         parcel=body.getChild("parcel");
         lids=head.getChild("lids");voice=head.getChild("voice");
         locks=head.getChild("locks");cap=head.getChild("cap");hood=head.getChild("hood");
@@ -98,6 +100,7 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
                     .texOffs(40,32).addBox(-2,10.49f,-2.7f,4,1.6f,2));
         }
         WayfarerTailor.cut(head,body);
+        RainWrap.define(root);
         return LayerDefinition.create(mesh,128,128);
     }
     private void dress(Wayfarer.Role job,int n,boolean bare,boolean shirt,boolean boots){
@@ -114,11 +117,11 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         cap.visible=bare&&(job==PORTER&&n!=6||job==PILOT||courier&&n!=3);
         bonnet.visible=bare&&(job==MATE||foreman&&n<3);
         mantle.visible=shirt&&(job==MATE||job==COURIER);
-        hood.visible=bare&&(job==TRAVELLER||herb&&(n==0||n==3));
+        hood.visible=bare&&(job==TRAVELLER&&n!=2||herb&&(n==0||n==3));
         helmet.visible=bare&&job==WATCH;
         scarf.visible=bare&&(job==NETTER&&n!=5||job==HAND||job==RAIDER||foreman&&n==3);
         locks.visible=bare&&!hood.visible&&!(herb&&n==2);
-        pack.visible=shirt&&(job==TRAVELLER||job==PORTER&&n<2||job==COURIER||herb&&n!=2);
+        pack.visible=shirt&&(job==TRAVELLER||job==PORTER&&n<2||job==COURIER||herb&&n!=2&&n!=5);
         roll.visible=shirt&&job==TRAVELLER;
         cord.visible=shirt&&(job==HAND||job==NETTER);
         apron.visible=shirt&&(job==NETTER||job==FOREMAN||job==HERB);
@@ -161,6 +164,10 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
                 npc.getItemBySlot(EquipmentSlot.CHEST).isEmpty(),
                 npc.getItemBySlot(EquipmentSlot.FEET).isEmpty());
         float t=age+(key&127),breath=Mth.sin(t*.083f);
+        if(weather.set(npc,pack.visible,t,speed)){
+            cap.visible=hood.visible=scarf.visible=bonnet.visible=false;
+            mantle.visible=roll.visible=false;
+        }
         lids.visible=npc.isDeadOrDying()||Math.floorMod(npc.tickCount+(key&255),69+((key>>>8)&31))<3;
         voice.visible=false;
         parcel.visible=job==PORTER&&npc.hauling()&&!npc.isDeadOrDying()&&!npc.isSwimming();

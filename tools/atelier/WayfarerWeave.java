@@ -51,15 +51,22 @@ public final class WayfarerWeave {
         new Person(new Dyes("porter",0xe3b084,0xa86b3a,0x66472c,0xd8c9a8,0x335365,0xb48546,0x284558,0),Brow.ARCH,"8665534322233457",2,false),
         new Person(new Dyes("porter",0xa96646,0x3c2821,0x4a3428,0xdec292,0x995033,0xe3b962,0x3b5e51,2),Brow.LEVEL,"7544343323323347",1,false),
         new Person(new Dyes("porter",0xb87558,0x9c8468,0x664530,0xc9aa87,0x5d6252,0x9f5638,0x74342b,4),Brow.DOWN,"7422333443233347",1,true),
-        new Person(new Dyes("porter",0x8c513a,0x34231e,0x3c2a22,0xc5ab7a,0x445349,0xbb7837,0x9e712f,2),Brow.LOW,"7653432543434357",2,false)
+        new Person(new Dyes("porter",0x8c513a,0x34231e,0x3c2a22,0xc5ab7a,0x445349,0xbb7837,0x9e712f,2),Brow.LOW,"7653432543434357",2,false),
+        // The first cart road. Keep all earlier portrait/file indices stable.
+        new Person(new Dyes("courier",0xcf9167,0x3d291e,0x456248,0xd9c697,0x2e5849,0xb55c36,0x75482d,3),Brow.HIGH,"7653222333455567",1,false),
+        new Person(new Dyes("traveller",0xe8ab87,0x58281f,0x4b5266,0xe2c58b,0x7c3444,0xc68d49,0x753e47,0),Brow.ARCH,"8654332234566557",2,false),
+        new Person(new Dyes("herb",0xc58a63,0xa86933,0x44584b,0xdfc492,0x9b6124,0x3c5441,0x534f30,2),Brow.LEVEL,"6534455554332458",1,false),
+        new Person(new Dyes("porter",0xb37b5c,0x312522,0x544232,0xc4b08b,0x584561,0xc08e54,0x4c3643,4),Brow.DOWN,"7443332112345579",2,true),
+        new Person(new Dyes("herb",0xc98a69,0x653721,0x3c4948,0xeacda4,0x315b69,0xbb834f,0xe0cfaa,0),Brow.HIGH,"8655443322333458",1,true)
     };
     private static Person person(String role,int index){
         return switch(role){
-            case "courier" -> PEOPLE[index];
-            case "herb" -> PEOPLE[index+4];
+            case "courier" -> PEOPLE[index==4?23:index];
+            case "traveller" -> index==2?PEOPLE[24]:null;
+            case "herb" -> PEOPLE[index==4?25:index==5?27:index+4];
             case "foreman" -> PEOPLE[index+8];
             case "netter" -> index<2?null:PEOPLE[index+11];
-            case "porter" -> index<2?null:PEOPLE[index+16];
+            case "porter" -> index<2?null:PEOPLE[index==7?26:index+16];
             default -> null;
         };
     }
@@ -279,7 +286,7 @@ public final class WayfarerWeave {
         }
         for(int x:new int[]{40,54})bar(x,42,2,20,shift(coat,-17));
         stripe(32,61,48,trim);
-        boolean pack=d.id.equals("traveller")||d.id.equals("porter")||d.id.equals("courier")||d.id.equals("herb");
+        boolean pack=d.id.equals("traveller")||d.id.equals("porter")||d.id.equals("courier")||d.id.equals("herb")&&index!=5;
         if(pack)for(int x:new int[]{41,52}){
             bar(x,40,3,19,leather);bar(x,40,1,19,shift(leather,23));bar(x,47,3,2,BRASS);
         }
@@ -365,9 +372,11 @@ public final class WayfarerWeave {
         Files.createDirectories(DIR);
         for(int i=0;i<JOBS.length;i++){
             int count=switch(JOBS[i].id){
-                case "foreman" -> 5;
-                case "netter","porter" -> 7;
-                case "courier","herb" -> 4;
+                case "foreman","courier" -> 5;
+                case "netter" -> 7;
+                case "porter" -> 8;
+                case "herb" -> 6;
+                case "traveller" -> 3;
                 default -> 2;
             };
             for(int v=0;v<count;v++)write(i,v);

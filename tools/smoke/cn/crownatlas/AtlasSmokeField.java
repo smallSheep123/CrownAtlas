@@ -159,6 +159,8 @@ final class AtlasSmokeField {
         AtlasSmokeLife.visit(p,v);
         AtlasSmokePorts.visit(p,v);
         AtlasSmokePortWorkday.visit(p,v);
+        AtlasSmokeGreen.visit(p,v);
+        AtlasSmokeRoadBudget.visit(p,v);
         var pos=new Vec3(v.x(),y,v.z());
         log("MARK name="+v.name()+" feet="+pos+" block="+surface.block+" floor="+surface.y+" wet="+surface.wet+
                 " sky="+v.time()+" heading="+v.yaw()+" pitch="+v.pitch()+" flying="+flying+

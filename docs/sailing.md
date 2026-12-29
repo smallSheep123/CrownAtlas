@@ -1,10 +1,10 @@
 # 盐崖港的第一趟船
 
-这是 0.7.0-alpha.4 的单人试玩说明。模组沿用 Minecraft Java 版 1.20.1、Forge 47.4.10 和 Java 17。航行、落水、靠岸、甲板工作、居民和远行者都在主世界进行。旧项目和额外船舶模组均非必需。
+这是 0.7.0-alpha.5 的单人试玩说明。模组沿用 Minecraft Java 版 1.20.1、Forge 47.4.10 和 Java 17。航行、落水、靠岸、甲板工作、居民和远行者都在主世界进行。旧项目和额外船舶模组均非必需。
 
 ## 直接从码头出发
 
-1. 在独立游戏实例的 `mods` 文件夹里只放一份 `crownatlas-0.7.0-alpha.4.jar`。用新世界保留原有存档。旧区块不会长出新跳板。
+1. 在独立游戏实例的 `mods` 文件夹里只放一份 `crownatlas-0.7.0-alpha.5.jar`。用新世界保留原有存档。旧区块不会长出新跳板。
 2. 创建世界选择「山河行记 盐崖港」，建议冒险模式、和平难度，视距 8 至 12，模拟距离 6 至 8。可启用内置资源包「山河行记 · 石灰与亚麻」。普通「山河行记」仍从青禾村出发，白帆港在内湖边。
 3. 沿木栈桥走过有灯的台阶。白鸥号靠稳后，三格宽的栅门一起打开。走进船舷开口，走到甲板中间按 **B**。海边供参观的固定商船仍在，认准能打开航务板的双桅船。
 4. 第一趟可选「受雇为船工」。在两根桅杆之间空出货位，装一箱，再选「解缆启航」。航行时可自由走动。到港后回两桅之间卸货，领完工钱再从临岸侧走下船。
@@ -57,6 +57,14 @@
 
 按每秒 20 个游戏刻、领航员巡航计算，含进出港减速。生成新区块、暂停、手动绕行或停船会增加耗时。双桅城可换航线。内湖四镇和沿途河口没有城际班船。
 
+## 青禾村到苇湾
+
+选普通「山河行记」。从青禾村往东走，穿过桦树林，沿车道经过两座桥，大约八百格就能进苇湾。沿途没有任务时限。想走到白帆港，过了苇湾再向东。
+
+- 清早在青禾村看看雅各布怎样把货搬过街。弗丽达带着手杖往返两地，奥托脚程快，菲利普则常在路边和村头歇脚。他们有各自的行程。错过一次，在另一头也可能相遇。
+- 林边有一处带顶的路牌，在 X 385、Z 8 附近。下雨时可以留意过路人停下来避雨，或在露天穿上兜帽、搭起肩披。到了苇湾，汉娜的草药摊离西口不远。
+- 雨久了，露天车辙和石路上会出现浅水，放晴后会逐渐干。雪地、沙丘、木桥和屋檐下不积这层水。效果跟着地面高低变化，不会改变脚下方块的碰撞或存档。
+
 ## 居民和行人
 
 走在苇湾到白帆港的驿道上，可以碰到往返送信和采药的人。信使和药商有固定身份，离开玩家视野和模拟范围后可以回收实体。再遇见时根据行程恢复位置，遇到对向行人会错开走。码头工头、补网匠和脚夫各有工作点、避雨处和夜间停留处。附近的人交谈时会停步，谈完继续原来的事。
@@ -84,6 +92,12 @@
 .\tools\RunSurvey.ps1 -Profile WatchLanding -Route crew_landing -Distance 6 -Compiler Two
 .\tools\RunSurvey.ps1 -Profile WatchLong -Route crew_pay -Distance 6 -Compiler Three
 .\tools\RunSurvey.ps1 -Profile SternBends -Route deck_bends -Distance 5 -Compiler One
+.\tools\RunSurvey.ps1 -Profile EastRoad -Route greenway -Distance 6 -Compiler One
+.\tools\RunSurvey.ps1 -Profile EastRain -Route greenrain -Distance 6 -Compiler Two
+.\tools\RunSurvey.ps1 -Profile RainPool -Route wetroads -Distance 6 -Compiler One
+.\tools\RunSurvey.ps1 -Profile RainPlain -Route wetroads -Distance 5 -Plain -Compiler Two
+.\tools\RunSurvey.ps1 -Profile Census -Route roadbudget -Distance 5 -Compiler Three
+.\tools\RunSurvey.ps1 -Profile ReturnTrip -Route roadreturn -Distance 5 -Compiler One
 .\tools\RunSurvey.ps1 -Profile WalkOff -Route arrivals -Distance 5 -Compiler Three
 ```
 
@@ -93,5 +107,7 @@
 - `helm_posts` 在盐崖港预设直接出生，实走跳板、票款和岗位。另有 `helm_bindings`、`rescue`、`rejoin`、`voyage_death`、`helm_abandon`。
 - `voyage_full`、`voyage_return`、`voyage_storm`、`voyage_north`、`voyage_amber` 和 `voyage_frost` 从出发栈桥跑到目的港。首两条分别为盐崖出航和返航。长线保持真实游戏速度。
 - `arrivals`、`helm_passenger`、`helm_freight` 实际上下船，退出隔离测试存档后用相同航行逻辑推演中程，再从剩余约 44 米重登。它们只验证末段和交接。不能用这些样本声称跑完全程。
+- `greenway` 和 `greenrain` 分别从新档观察五个人及雨披，避免天气测试消耗行程时间。`wetroads` 对比晴、雨、雨停及水迹散尽的路面。
+- `roadbudget` 核对无人调度、行人会车、雨棚、回访和港口卸载。核验的是实体、寻路和区块数，无法据此推算稳定帧率。`roadreturn` 只在独立测试档内送唯一玩家到下界，再折返核对两人的身份和实体回收。
 - `pilgrim`、`pilgrim_meet`、`folk_portraits` 观察真实路人。码头分别用 `port_workday`、`port_workday_outer` 和 `port_workday_loop`。
 - `tools/production` 单独编译验证程序。在正常客户端和独立新世界使用发行 JAR，`Run.ps1 -Salt` 检查栈桥初生、行走、船体、船员、航务键和买退票。不带该参数时走九港和桥梁回归。
