@@ -1,0 +1,6 @@
+# Independent street-level cameras. The workers and their props run normally.
+sky_streetface_runner  -70.5 154.25 -1373.5  180 5 1700 F1 0 12
+sky_streetface_peddler -75.5 155.75 -1414.5  -70 4 2000 F1 0 12
+sky_streetface_flowers -73.5 157.75 -1425.5   90 5 2100 F1 0 12
+sky_streetface_water   -75.5 159 -1434.5  125 5 2300 F1 0 12
+sky_streetface_weaver  -65.5 157.25 -1455.5  -90 5 2600 F1 0 12

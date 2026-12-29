@@ -26,6 +26,11 @@ public final class AtlasSmokePortWorkday {
     private AtlasSmokePortWorkday(){}
     private static volatile Shift current;
 
+    @SubscribeEvent
+    public static void stopped(net.minecraftforge.event.server.ServerStoppedEvent event){
+        var prior=current;
+        if(prior!=null&&prior.level.getServer()==event.getServer())current=null;
+    }
     static void visit(ServerPlayer player,AtlasSmokeViews.View view){
         var previous=current;
         if(previous!=null)check(previous.passed&&previous.failure==null,"unfinished "+previous.name);

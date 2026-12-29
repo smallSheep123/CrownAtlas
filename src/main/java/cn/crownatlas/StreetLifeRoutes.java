@@ -25,14 +25,17 @@ final class StreetLifeRoutes {
             return stops[here].parent;
         }
         int dayGoal(int last){
-            if(role==TRAVELLER&&last==outward)return stops.length-1;
+            if(role==TRAVELLER&&last==outward&&FootTraffic.job(id)==null)return stops.length-1;
             return last==0?outward:0;
         }
         Wayfarer.Activity atWork(int node){
+            if(FootTraffic.job(id)!=null)return node==0?IDLE:WORK;
             if(role==TRAVELLER)return node==0?REST:IDLE;
             return WORK;
         }
         int pause(int node){
+            var visitor=FootTraffic.job(id);
+            if(visitor!=null)return node==0?visitor.home:visitor.away;
             return switch(role){
                 case NETTER -> node==0?350:105;
                 case FOREMAN -> node==0?190:280;

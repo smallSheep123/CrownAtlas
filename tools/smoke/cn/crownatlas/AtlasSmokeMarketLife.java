@@ -33,6 +33,11 @@ import static java.lang.Math.*;
 @Mod.EventBusSubscriber(modid="crownatlas",value=Dist.CLIENT)
 public final class AtlasSmokeMarketLife {
     private static volatile Tour active;
+    @SubscribeEvent
+    public static void stopped(net.minecraftforge.event.server.ServerStoppedEvent event){
+        var prior=active;
+        if(prior!=null&&prior.level.getServer()==event.getServer())active=null;
+    }
     static void visit(ServerPlayer p,View v){
         if(!v.name().contains("_redlife_")){active=null;return;}
         if(active==null)active=new Tour(p);

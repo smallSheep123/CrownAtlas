@@ -24,6 +24,11 @@ import static java.lang.Math.*;
 @Mod.EventBusSubscriber(modid="crownatlas",value=Dist.CLIENT)
 public final class AtlasSmokeLamps {
     private static volatile Stop active;
+    @SubscribeEvent
+    public static void stopped(net.minecraftforge.event.server.ServerStoppedEvent event){
+        var prior=active;
+        if(prior!=null&&prior.level.getServer()==event.getServer())active=null;
+    }
     static void visit(ServerPlayer player,View view){
         var old=active;
         if(old!=null)check(old.ok&&old.failure==null,"incomplete lantern stop");

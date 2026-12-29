@@ -1,10 +1,10 @@
 # 盐崖港的第一趟船
 
-这是 0.7.0-alpha.9 的单人试玩说明。模组沿用 Minecraft Java 版 1.20.1、Forge 47.4.10 和 Java 17。航行、落水、靠岸、甲板工作、居民和远行者都在主世界进行。旧项目和额外船舶模组均非必需。
+这是 0.7.0-alpha.10 的单人试玩说明。模组沿用 Minecraft Java 版 1.20.1、Forge 47.4.10 和 Java 17。航行、落水、靠岸、甲板工作、居民和远行者都在主世界进行。旧项目和额外船舶模组均非必需。
 
 ## 直接从码头出发
 
-1. 在独立游戏实例的 `mods` 文件夹里只放一份 `crownatlas-0.7.0-alpha.9.jar`。用新世界保留原有存档。旧区块不会长出新跳板。
+1. 在独立游戏实例的 `mods` 文件夹里只放一份 `crownatlas-0.7.0-alpha.10.jar`。用新世界保留原有存档。旧区块不会长出新跳板。
 2. 创建世界选择「山河行记 盐崖港」，建议冒险模式、和平难度，视距 8 至 12，模拟距离 6 至 8。可启用内置资源包「山河行记 · 石灰与亚麻」。普通「山河行记」仍从青禾村出发，白帆港在内湖边。
 3. 沿木栈桥走过有灯的台阶。白鸥号靠稳后，三格宽的栅门一起打开。走进船舷开口，走到甲板中间按 **B**。海边供参观的固定商船仍在，认准能打开航务板的双桅船。
 4. 第一趟可选「受雇为船工」。在两根桅杆之间空出货位，装一箱，再选「解缆启航」。航行时可自由走动。到港后回两桅之间卸货，领完工钱再从临岸侧走下船。
@@ -88,6 +88,20 @@
 
 走近后对着人按使用键，默认右键。交谈时会停工，结束后继续原来的行程。商户在夜间休息，雨天就近避雨。铁砧、织机和书案朝向的调整只对新生成的街道生效。城里这六个人可以交谈，尚无商铺交易或长期剧情任务。
 
+## 南门到水井院
+
+在「山河行记 赤脊城」开局时，进南门后沿长街向北。走得慢些，可能会遇到往外赶的送信人。下面是五人白天的去处，坐标取街面附近的 X 和 Z。他们会来回走，刚错过可以沿街找，也可以稍后回来。
+
+| 遇见谁 | 从街边能看到什么 | 目的地附近 |
+| --- | --- | --- |
+| 送信人杰弗里 | 蓝短衣、带侧羽的帽子，停下来看信 | 门洞南侧 −66 / −1360 |
+| 花贩艾丽丝 | 草帽、双辫和背篓，手里的花靠近西边的盆架 | 花盆旁 −76 / −1428 |
+| 皮革行商理查德 | 青绿长袍，背囊上绑着卷毯，手里拿一张皮 | 西街铺门 −79 / −1417 |
+| 送布人伊迪丝 | 梅紫短褂，身后背两卷不同颜色的布 | 织坊门前 −64 / −1468 |
+| 挑水工吉尔伯特 | 肩垫上架一根短扁担，去时空桶，回来能看见水面 | 小拱门后 −81 / −1440 |
+
+靠近可以交谈。行人遇上雨会回到廊下，入夜也会各自找地方休息。离开街区后，游戏只记住行程，靠近时才恢复真人大小的角色。水桶、信件等是行人的随身物，不会改动你的背包。
+
 ## 驿路夜行
 
 天色暗下来以后，从青禾村往东走，路上的赶集人、送信人和药商会提灯。经过桥面时留意他们的脚步和手里的灯。夜里想找个避雨的地方，可以沿村道走到 X 782、Z 30 附近的檐下。行人停步时会收灯，天亮了再看，那里的人已经开始忙手头的事。
@@ -135,6 +149,8 @@
 .\tools\RunSurvey.ps1 -Profile RainPlain -Route wetroads -Distance 5 -Plain -Compiler Two
 .\tools\RunSurvey.ps1 -Profile Census -Route roadbudget -Distance 5 -Compiler Three
 .\tools\RunSurvey.ps1 -Profile ReturnTrip -Route roadreturn -Distance 5 -Compiler One
+.\tools\RunSurvey.ps1 -Profile SouthGate -Route foottraffic -Distance 6 -Compiler Two
+.\tools\RunSurvey.ps1 -Profile FacesAndRain -Route streetfaces -NextWorld greenrain -Distance 6 -Compiler One
 .\tools\RunSurvey.ps1 -Profile ShoreLoad -Route voyage_haul -Distance 6 -Compiler One
 .\tools\RunSurvey.ps1 -Profile ShorePay -Route haul_landing -Distance 6 -Compiler Two
 .\tools\RunSurvey.ps1 -Profile ShoreSun -Route clearscope -Distance 6 -Compiler One
@@ -163,6 +179,8 @@
 - `greenway` 和 `greenrain` 分别从新档观察五个人及雨披，避免天气测试消耗行程时间。`wetroads` 对比晴、雨、雨停及水迹散尽的路面。
 - `roadbudget` 核对无人调度、行人会车、雨棚、回访和港口卸载。核验的是实体、寻路和区块数，无法据此推算稳定帧率。`roadreturn` 只在独立测试档内送唯一玩家到下界，再折返核对两人的身份和实体回收。
 - `pilgrim`、`pilgrim_meet`、`folk_portraits` 观察真实路人。码头分别用 `port_workday`、`port_workday_outer` 和 `port_workday_loop`。
+- `foottraffic` 走进南门，核对五人到站、挑水前后、雨夜和离场再现。`streetfaces` 在几个街面位置看自然往来的行人，不移动居民。
+- `-NextWorld` 可在同一个客户端里顺序开启 2 到 4 个独立的测试世界。各自退出、检查世界锁和首轮结果。只允许列在脚本中的街区、驿路与港区观察路线。不能与 `-Then` 或录像混用。开发预览的地形模型有独立输出目录，修改对白、贴图时可复用不变的几何资源。发行包仍然只有一份模组。
 - `marketlife` 在临时新世界分站测街道、工位、工作声响、交谈和雨夜作息。另用 `tools/production/Run.ps1 -Redridge` 验证正式包首次出生和步行进城。
 - `lanternroad` 检查夜间错身、提灯过桥、檐下收灯和白天复工。`voyage_watch` 检查主动退出、放弃防守、抢攻被格开和架开反击。
 - `voyage_escort` 观察一趟完整的追赶、并航、分开和撤离。`voyage_recall` 通过航务板提前召回。`voyage_hooks` 和 `voyage_rails` 分别用实际按键尝试单钩重按和连续三处解钩。

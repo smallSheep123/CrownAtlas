@@ -18,8 +18,11 @@ import net.minecraftforge.fml.common.Mod;
 @Mod.EventBusSubscriber(modid="crownatlas",bus=Mod.EventBusSubscriber.Bus.MOD,value=Dist.CLIENT)
 public final class WayfarerRenderer extends HumanoidMobRenderer<Wayfarer,WayfarerModel> {
     private static final ModelLayerLocation LAYER=new ModelLayerLocation(ResourceLocation.fromNamespaceAndPath("crownatlas","wayfarer"),"main");
+    private static final ResourceLocation[] SOUTH=new ResourceLocation[FootTraffic.Purpose.values().length];
     private static final ResourceLocation[] RIDGE=new ResourceLocation[MarketLife.Job.values().length];
     static {
+        for(int n=0;n<SOUTH.length;n++)SOUTH[n]=ResourceLocation.fromNamespaceAndPath(
+                "crownatlas","textures/entity/wayfarer/southwalk"+n+".png");
         for(int n=0;n<RIDGE.length;n++)RIDGE[n]=ResourceLocation.fromNamespaceAndPath(
                 "crownatlas","textures/entity/wayfarer/redwork"+n+".png");
     }
@@ -57,6 +60,8 @@ public final class WayfarerRenderer extends HumanoidMobRenderer<Wayfarer,Wayfare
     @Override public ResourceLocation getTextureLocation(Wayfarer npc){
         var guild=MarketLife.job(npc.identity());
         if(guild!=null)return RIDGE[guild.ordinal()];
+        var passer=FootTraffic.job(npc.identity());
+        if(passer!=null)return SOUTH[passer.ordinal()];
         var row=SKINS[npc.role().ordinal()];
         return row[row.length==2?npc.identity().hashCode()&1:npc.variant()];
     }
@@ -70,6 +75,17 @@ public final class WayfarerRenderer extends HumanoidMobRenderer<Wayfarer,Wayfare
                 case WATCH -> pose.scale(.983f,.987f,.974f);
                 case TAILOR -> pose.scale(.921f,.893f,.947f);
                 case SCRIBE -> pose.scale(.897f,.921f,.916f);
+            }
+            return;
+        }
+        var passer=FootTraffic.job(npc.identity());
+        if(passer!=null){
+            switch(passer){
+                case RUNNER -> pose.scale(.884f,.969f,.898f);
+                case FLOWERS -> pose.scale(.907f,.897f,.91f);
+                case PEDDLER -> pose.scale(1.03f,.943f,1.014f);
+                case WEAVER -> pose.scale(.889f,.976f,.91f);
+                case WATER -> pose.scale(1.045f,.96f,.986f);
             }
             return;
         }

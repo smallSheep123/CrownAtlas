@@ -51,11 +51,14 @@ public final class AtlasSmoke {
     private final ResourceLocation presetKey;
     private final boolean quayStart,ordinaryMap;
     private int quayFrames;
-    private enum Stage { TITLE, LOAD, PLAN, TREK, ARRIVE, PLACE, LAND, BOARD, SETTLE, CAPTURE, WRITE, ARM, WALK, BRAKE, CHECK, LEAVE, CLEAR, END }
+    private enum Stage { TITLE, LOAD, PLAN, TREK, ARRIVE, PLACE, LAND, BOARD, SETTLE, CAPTURE, WRITE, ARM, WALK, BRAKE, CHECK, LEAVE, CLEAR, DRAIN, END }
     static void log(String s){System.out.println("[ATLAS] "+s);}
     static void check(boolean test,String why){if(!test)throw new IllegalStateException(why);}
 
     private final Minecraft mc;
+    private final AtlasSmokeSeries series;
+    private final int job;
+    private Thread departing;
     private final long seed;
     private final int distance;
     private final String scratch="AtlasQA-"+UUID.randomUUID();
@@ -80,7 +83,10 @@ public final class AtlasSmoke {
     private CompletableFuture<?> reply;
     private CompletableFuture<String> image;
 
-    private AtlasSmoke(Minecraft mc,Path folder) throws IOException {
+    private AtlasSmoke(Minecraft mc,Path folder,AtlasSmokeSeries series,int job) throws IOException {
+        this.series=series;
+        this.job=job;
+        if(series!=null)log("SERIES_BEGIN route="+series.get(job).name()+" world="+scratch);
         this.mc=mc;
         seed=Long.parseLong(System.getProperty("atlas.seed","143748"));
         distance=AtlasSmokeViews.ticks(System.getProperty("atlas.distance","10"),3,32);
@@ -100,7 +106,7 @@ public final class AtlasSmoke {
         log("WEAVE available="+listed+" active="+active+" brickSource="+source);
         check(listed&&active==Boolean.getBoolean("atlas.weave")&&active==source.equals(CrownAtlas.WEAVE),
                 "optional resource pack mismatch");
-        plan=new ArrayList<>(AtlasSmokeViews.read(System.getProperty("atlas.views")));
+        plan=new ArrayList<>(series==null?AtlasSmokeViews.read(System.getProperty("atlas.views")):series.get(job).views());
         quayStart=plan.size()==1&&switch(plan.get(0).name()){
             case "helm_posts","voyage_death","rejoin_salt","map_ground","map_voyage","crew_rejoin","hook_return" -> true;
             default -> false;
@@ -336,6 +342,7 @@ public final class AtlasSmoke {
         if(!place||!flight||!sky||!full||sections<1||!AtlasSmokeWeather.ready(mc,mark.view())||
                 !AtlasSmokeLife.ready(mark.view())||!AtlasSmokePorts.ready(mark.view())||!AtlasSmokePortWorkday.ready(mark.view())||
                 !AtlasSmokeRoadBudget.ready(mc,mark.view())||
+                !AtlasSmokeFootTraffic.ready(mark.view())||!AtlasSmokeStreetViews.ready(mc,mark.view().name())||
                 !AtlasSmokeMarketLife.ready(mc,mark.view())||!AtlasSmokeLamps.ready(mc,mark.view())||!AtlasSmokeGreen.ready(mc,mark.view())||!AtlasSmokeRoadFolk.ready(mc,mark.view())){
             ready=steady=drained=0;ssFrames=frames;return;
         }
@@ -434,6 +441,19 @@ public final class AtlasSmoke {
     private void tick() throws IOException {
         age++;total++;
         check(age<(mark!=null&&AtlasSmokeVoyage.matches(mark.view())?160000:stage==Stage.TREK||crossing!=null?18000:7200)+(stage==Stage.SETTLE?settled:0),"timeout "+stage+" row="+index+" screen="+mc.screen);
+        if(stage==Stage.DRAIN){
+            if(departing.isAlive()||mc.getSingleplayerServer()!=null||mc.level!=null||
+                    mc.player!=null||mc.getOverlay()!=null)return;
+            check(mc.screen instanceof TitleScreen&&mc.getCurrentServer()==null,"not at the independent world boundary");
+            var home=mc.gameDirectory.toPath().toAbsolutePath().normalize();
+            check(folder(home)&&home.equals(home.toRealPath())&&save.equals(home.resolve("saves").resolve(scratch))&&
+                    save.equals(save.toRealPath())&&Files.isRegularFile(save.resolve("level.dat"),LinkOption.NOFOLLOW_LINKS)&&
+                    Files.isRegularFile(save.resolve("session.lock"),LinkOption.NOFOLLOW_LINKS)&&
+                    !net.minecraft.util.DirectoryLock.isLocked(save),"previous scratch world is not cleanly closed");
+            log("SERIES_CLOSED world="+scratch);
+            run=new AtlasSmoke(mc,home,series,job+1);
+            return;
+        }
         if(stage==Stage.TITLE){
             if(mc.screen instanceof AccessibilityOnboardingScreen)mc.setScreen(new TitleScreen());
             if(age>=35&&mc.screen instanceof TitleScreen&&mc.getOverlay()==null)world();
@@ -533,10 +553,23 @@ public final class AtlasSmoke {
     }
     private void finish(){
         if(film!=null){film.finish();film=null;}
-        next(Stage.END);disabled=true;
+        next(Stage.END);
         release();
         log("ATLAS_END errors="+errors+" world="+scratch+" views="+plan.size()+" walks="+routes+
                 " shots="+pictures+" ticks="+total+" skipped="+skipped);
+        if(series!=null&&errors==0&&skipped==0){
+            if(job+1<series.size()){
+                check(ours()&&live()&&mc.isLocalServer()&&mc.getCurrentServer()==null,"unsafe series disconnect");
+                departing=mc.getSingleplayerServer().getRunningThread();
+                mc.level.disconnect();
+                mc.clearLevel();
+                mc.setScreen(new TitleScreen());
+                next(Stage.DRAIN);
+                return;
+            }
+            log("SERIES_END worlds="+series.size());
+        }
+        disabled=true;
         mc.stop();
     }
     private static void fail(Minecraft mc,Throwable error){
@@ -579,7 +612,10 @@ public final class AtlasSmoke {
                         mc.getSingleplayerServer()!=null||mc.getCurrentServer()!=null){
                     disabled=true;log("REFUSED smoke must start in an isolated .localbuild/atlas-qa directory");return;
                 }
-                run=new AtlasSmoke(mc,location.toRealPath());
+                var home=location.toRealPath();
+                var series=AtlasSmokeSeries.open(home,System.getProperty("atlas.views"),
+                        System.getProperty("atlas.nextWorld"),Boolean.getBoolean("atlas.film"));
+                run=new AtlasSmoke(mc,home,series,0);
             }
             run.tick();
         }catch(IOException|RuntimeException|AssertionError ex){fail(mc,ex);}
