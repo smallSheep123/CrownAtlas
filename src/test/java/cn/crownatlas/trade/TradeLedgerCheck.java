@@ -13,7 +13,7 @@ public final class TradeLedgerCheck {
         journey();
         thresholds();
         invalid();
-        System.out.println("TradeLedgerCheck OK: 2 markets + cart, 468 boundaries, replay, capacity and overflow");
+        System.out.println("TradeLedgerCheck OK: 468 buy + 468 sell boundaries, replay, capacity and overflow");
     }
 
     private static TradeLedger fresh() {
@@ -69,6 +69,7 @@ public final class TradeLedgerCheck {
 
     private static void thresholds() {
         Quote quote = new Quote(KEY, 1, 0, BUY_AT_SOURCE, 3, 3);
+        Quote sale = new Quote(KEY, 2, 1, SELL_AT_DESTINATION, 3, 3);
         for (int stock = 0; stock <= 5; stock++) {
             for (int capacity = 0; capacity <= 5; capacity++) {
                 for (int coins = 0; coins <= 12; coins++) {
@@ -80,6 +81,19 @@ public final class TradeLedgerCheck {
                     if (expected == ACCEPTED) {
                         check(after.cart().units() == 3 && after.source().coins() == 10);
                         check(after.source().units() == stock - 3 && after.cart().coins() == coins - 9);
+                        test(reload(after), quote, SOURCE, STALE);
+                    }
+
+                    // Mirror the constraints on delivery. The destination already holds two units.
+                    var loaded = new TradeLedger(KEY, 1, 1, new Account(4, 5, Long.MAX_VALUE),
+                            new Account(stock, 5, 1), new Account(2, 2 + capacity, coins));
+                    var sold = test(loaded, sale, DESTINATION, expected);
+                    check(sold.source().equals(loaded.source()));
+                    if (expected == ACCEPTED) {
+                        check(sold.destination().equals(new Account(5, 2 + capacity, coins - 9)));
+                        check(sold.cart().equals(new Account(stock - 3, 5, 10)));
+                        check(sold.lastEvent() == 2 && sold.revision() == 2);
+                        test(reload(sold), sale, DESTINATION, STALE);
                     }
                 }
             }
