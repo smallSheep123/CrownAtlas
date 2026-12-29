@@ -1,7 +1,7 @@
 plugins {
     id 'net.minecraftforge.gradle' version '[6.0.24,6.2)'
 }
-version = '0.6.3'
+version = '0.6.4'
 group = 'cn.crownatlas'
 base { archivesName = 'crownatlas' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
@@ -83,6 +83,7 @@ tasks.named('processResources') {
 sourceSets {
     surveyTools {
         java.srcDir 'tools'
+        java.include 'RoadAirCheck.java'
         java.include 'Survey.java','Chart.java','Directory.java','CityPlates.java','SeatViews.java','DistrictViews.java','FieldViews.java','SignViews.java','StallViews.java','Wayfinder.java','AlbumFiles.java','BakeBanks.java','BakeVillageBanks.java','BakeCoppices.java','BakeInfill.java','LaneViews.java','HarbourViews.java','PassageBook.java',
             'SkiffLines.java','RoadSurvey.java','RoadNotesCheck.java','FenRoadCheck.java','verification/VoyageAudit.java','verification/LandfallAudit.java','verification/LakeAudit.java','verification/LegacyFleetAudit.java','verification/ShippingChart.java','SpanViews.java'
         compileClasspath = sourceSets.main.output + sourceSets.main.compileClasspath

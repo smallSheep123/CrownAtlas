@@ -184,6 +184,7 @@ public final class Survey {
         RoadNotesCheck.main();
         RoadSurvey.main("6bcde3f01cbce3e5");
         FenRoadCheck.main();
+        RoadAirCheck.main();
         VoyageAudit.main(new String[]{"tools/seatrials.tsv","tools/shoals.tsv"});
         SkiffLines.main(new String[0]);
         LegacyFleetAudit.main(new String[0]);
