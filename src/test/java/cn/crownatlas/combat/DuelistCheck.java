@@ -150,7 +150,68 @@ public final class DuelistCheck {
         }
     }
 
+    private static void turn() {
+        for (Tactics rules : new Tactics[] { SOLDIER, OFFICER }) {
+            for (double distance : new double[] { Math.nextDown(2.6), 2.6, Math.nextUp(2.6), 12 }) {
+                Duelist ai = Duelist.idle();
+                for (int t = 0; t < 200; t++) {
+                    var cue = new Cue(TARGET, Pose.GUARD, t);
+                    var side = new Sight(cue, distance, false, Set.of(Way.FORWARD));
+                    Decision action = ai.observe(t, rules, 20, false, Optional.of(side));
+                    check(action.intent() == (t < rules.reaction() ? WAIT : FACE));
+                    ai = action.after();
+                    check(ai.observe(t, rules, 20, false, Optional.of(side)).intent() == WAIT);
+                }
+                var cue = new Cue(TARGET, Pose.RECOVERY, 200);
+                var side = new Sight(cue, distance, false, Set.of());
+                for (int t = 200; t < 210; t++) {
+                    var d = ai.observe(t, rules, 20, false, Optional.of(side));
+                    check(d.intent() == FACE);
+                    ai = d.after();
+                }
+                var m = ai.memory().orElseThrow();
+                check(!m.facing() && m.visibleSince() == 0 && m.uncertainSince() == -1);
+                var copy = new Memory(m.cue(), m.since(), m.visibleSince(), m.uncertainSince(), m.facing());
+                ai = new Duelist(ai.tick(), Optional.of(copy), ai.readyAt());
+                // Turning towards the very same recovery is not an instant counter.
+                var front = new Sight(cue, 2.6, true, Set.of());
+                for (int t = 0; t <= rules.reaction(); t++) {
+                    var d = ai.observe(210 + t, rules, 20, false, Optional.of(front));
+                    check(d.intent() == (t < rules.reaction() ? WAIT : COUNTER));
+                    ai = d.after();
+                }
+            }
+        }
+    }
+
+    private static void turnLimits() {
+        Duelist ai = Duelist.idle();
+        for (int i = 0; i < 16; i++) ai = step(ai, i, feint(i)).after();
+        var side = new Sight(feint(16).cue(), 2.6, false, Set.of());
+        var view = Optional.of(side);
+        check(step(ai, 16, side).intent() == FACE);
+        check(step(ai, 17, side).intent() == WAIT);
+        check(step(step(ai, 16, null).after(), 17, side).intent() == WAIT);
+        check(step(ai, 16, new Sight(new Cue(new UUID(7, 1), Pose.GUARD, 2), 2, false, Set.of())).intent() == WAIT);
+        check(ai.observe(16, SOLDIER, 20, true, view).intent() == WAIT);
+        check(ai.observe(16, SOLDIER, 7, false, view).intent() == WAIT);
+        check(ai.observe(16, SOLDIER, 8, false, view).intent() == FACE);
+        var cooldown = new Duelist(15, Optional.of(new Memory(side.cue(), 15, 0, -1, false)), 17);
+        check(step(cooldown, 16, side).intent() == WAIT);
+        check(step(step(cooldown, 16, side).after(), 17, side).intent() == FACE);
+        // The first 15 ticks of uncertainty cannot be banked across a turn.
+        ai = step(ai, 16, side).after();
+        for (int t = 17; t <= 33; t++) {
+            var d = step(ai, t, feint(t));
+            check(d.intent() == (t == 33 ? ATTACK : WAIT));
+            ai = d.after();
+        }
+        invalid(() -> new Memory(side.cue(), 15, 0, 10, false));
+    }
+
     public static void main(String[] args) {
+        turn();
+        turnLimits();
         pursuit();
         pressure();
         pressureLimits();
@@ -228,6 +289,6 @@ public final class DuelistCheck {
         } catch (ArithmeticException expected) {
             // No negative cooldown.
         }
-        System.out.println("DuelistCheck OK reaction=6/3 cooldown=16 pursuit, repeated feints, visibility, paths, stamina, replay");
+        System.out.println("DuelistCheck OK reaction=6/3 cooldown=16 pursuit, turning, repeated feints, visibility, paths, stamina, replay");
     }
 }
