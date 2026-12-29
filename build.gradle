@@ -1,7 +1,7 @@
 plugins {
     id 'net.minecraftforge.gradle' version '[6.0.24,6.2)'
 }
-version = '0.7.0-alpha.6'
+version = '0.7.0-alpha.7'
 group = 'cn.crownatlas'
 base { archivesName = 'crownatlas' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
@@ -88,7 +88,7 @@ tasks.named('processResources') {
 sourceSets {
     surveyTools {
         java.srcDir 'tools'
-        java.include 'RoadAirCheck.java','SailingLaneCheck.java','VesselCourseCheck.java','PassageClearanceCheck.java','SeaLedgerCheck.java','PilgrimWayCheck.java','DeckMotionCheck.java','PortWorkdayCheck.java','SurveyMapCheck.java','QuayRelayCheck.java','ShipWatchCheck.java','CrewWorkCheck.java','HelmSweepCheck.java','GreenWayCheck.java','WetRoadCheck.java','EscortCourseCheck.java','EscortHullCheck.java','HookCastCheck.java','PortGullCheck.java','RailCourseCheck.java','RailSeaCheck.java'
+        java.include 'RoadAirCheck.java','SailingLaneCheck.java','VesselCourseCheck.java','PassageClearanceCheck.java','SeaLedgerCheck.java','PilgrimWayCheck.java','DeckMotionCheck.java','PortWorkdayCheck.java','SurveyMapCheck.java','QuayRelayCheck.java','ShipWatchCheck.java','CrewWorkCheck.java','HelmSweepCheck.java','GreenWayCheck.java','WetRoadCheck.java','EscortCourseCheck.java','EscortHullCheck.java','HookCastCheck.java','PortGullCheck.java','RailCourseCheck.java','RailSeaCheck.java','LanternRoadCheck.java','DeckSparCheck.java'
         java.include 'Survey.java','Chart.java','Directory.java','CityPlates.java','SeatViews.java','DistrictViews.java','FieldViews.java','SignViews.java','StallViews.java','Wayfinder.java','AlbumFiles.java','BakeBanks.java','BakeVillageBanks.java','BakeCoppices.java','BakeInfill.java','LaneViews.java','HarbourViews.java','PassageBook.java',
             'SkiffLines.java','RoadSurvey.java','RoadNotesCheck.java','FenRoadCheck.java','verification/VoyageAudit.java','verification/LandfallAudit.java','verification/LakeAudit.java','verification/LegacyFleetAudit.java','verification/ShippingChart.java','SpanViews.java'
         compileClasspath = sourceSets.main.output + sourceSets.main.compileClasspath
@@ -124,7 +124,7 @@ tasks.register('shippingChart',JavaExec) {
     maxHeapSize = '288m'
 }
 // Per-tick geometry and stream checks run independently from the game client.
-['SailingLaneCheck','VesselCourseCheck','PassageClearanceCheck','SeaLedgerCheck','PilgrimWayCheck','DeckMotionCheck','PortWorkdayCheck','SurveyMapCheck','QuayRelayCheck','ShipWatchCheck','CrewWorkCheck','HelmSweepCheck','GreenWayCheck','WetRoadCheck','EscortCourseCheck','EscortHullCheck','HookCastCheck','PortGullCheck','RailCourseCheck','RailSeaCheck'].each { probe ->
+['SailingLaneCheck','VesselCourseCheck','PassageClearanceCheck','SeaLedgerCheck','PilgrimWayCheck','DeckMotionCheck','PortWorkdayCheck','SurveyMapCheck','QuayRelayCheck','ShipWatchCheck','CrewWorkCheck','HelmSweepCheck','GreenWayCheck','WetRoadCheck','EscortCourseCheck','EscortHullCheck','HookCastCheck','PortGullCheck','RailCourseCheck','RailSeaCheck','LanternRoadCheck','DeckSparCheck'].each { probe ->
     tasks.register(probe.uncapitalize(),JavaExec) {
         dependsOn 'surveyToolsClasses'
         classpath = sourceSets.surveyTools.runtimeClasspath + sourceSets.main.compileClasspath
@@ -132,8 +132,8 @@ tasks.register('shippingChart',JavaExec) {
         maxHeapSize = '384m'
     }
 }
-tasks.register('sailingChecks') { dependsOn 'sailingLaneCheck','vesselCourseCheck','passageClearanceCheck','seaLedgerCheck','deckMotionCheck','helmSweepCheck','shipWatchCheck','crewWorkCheck','railSeaCheck','railCourseCheck','escortCourseCheck','escortHullCheck','hookCastCheck' }
-tasks.named('check') { dependsOn 'surveyMap','vesselCourseCheck','seaLedgerCheck','pilgrimWayCheck','portWorkdayCheck','surveyMapCheck','quayRelayCheck','shipWatchCheck','crewWorkCheck','helmSweepCheck','greenWayCheck','wetRoadCheck','portGullCheck','railCourseCheck','escortCourseCheck','escortHullCheck','hookCastCheck' }
+tasks.register('sailingChecks') { dependsOn 'sailingLaneCheck','vesselCourseCheck','passageClearanceCheck','seaLedgerCheck','deckMotionCheck','helmSweepCheck','shipWatchCheck','crewWorkCheck','railSeaCheck','railCourseCheck','escortCourseCheck','escortHullCheck','hookCastCheck','deckSparCheck' }
+tasks.named('check') { dependsOn 'surveyMap','vesselCourseCheck','seaLedgerCheck','pilgrimWayCheck','portWorkdayCheck','surveyMapCheck','quayRelayCheck','shipWatchCheck','crewWorkCheck','helmSweepCheck','greenWayCheck','wetRoadCheck','portGullCheck','railCourseCheck','lanternRoadCheck','deckSparCheck','escortCourseCheck','escortHullCheck','hookCastCheck' }
 jar {
     // SpurSurvey supplies the actual junction signs. Survey is in a
     // separate source set and cannot be included in the distribution.

@@ -16,6 +16,7 @@ final class StreetLifeGround {
     private static final double R=.31;
     private Vec3 around,after,previous;
     private int stalled,retry,yieldTicks;
+    private int peer=-1,glance;
     int probes,scans;
     Vec3 probe(ServerLevel level,double x,double y,double z){
         probes++;
@@ -47,6 +48,7 @@ final class StreetLifeGround {
     }
 
     void stop(Wayfarer mob){
+        peer=-1;glance=0;
         around=after=previous=null;
         stalled=retry=yieldTicks=0;
         mob.getNavigation().stop();
@@ -128,7 +130,10 @@ final class StreetLifeGround {
             if(other==mob||!other.isAlive()||Math.abs(other.getY()-here.y)>1.6)continue;
             double dx=other.getX()-here.x,dz=other.getZ()-here.z;
             double ahead=dx*heading.x+dz*heading.z;
-            if(ahead>.02&&ahead<2.95&&Math.abs(dx*heading.z-dz*heading.x)<.90)return true;
+            if(ahead>.02&&ahead<2.95&&Math.abs(dx*heading.z-dz*heading.x)<.90){
+                peer=other.getId();glance=24;
+                return true;
+            }
         }
         return false;
     }
@@ -169,6 +174,7 @@ final class StreetLifeGround {
         var heading=diff.normalize();
         if(around==null&&--retry<=0){
             retry=5;
+            peer=-1;glance=0;
             if(blocked(level,here,heading,road?3:diff.length())||stalled>=18||road&&pedestrian(level,mob,heading)){
                 if(!sidestep(level,here,heading)){
                     if(road)yieldTicks=5;
@@ -178,6 +184,13 @@ final class StreetLifeGround {
         }
         var point=around==null?goal:around;
         var v=point.subtract(here).multiply(1,0,1).normalize();
+        // The existing avoidance query identified this passer-by. Turn the
+        // head briefly only after stepping aside, without steering the feet.
+        if(road&&around!=null&&after==null&&glance>0){
+            glance--;
+            if(level.getEntity(peer) instanceof Wayfarer other&&other.isAlive()&&mob.distanceToSqr(other)<16)
+                mob.getLookControl().setLookAt(other,10,5);
+        }
         Vec3 forward=here.add(v.scale(.5));
         // The mob remains on its last support when the next chunk is not
         // ticking or the route has lost its footing. No snapping to a node.

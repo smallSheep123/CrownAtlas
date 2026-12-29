@@ -335,7 +335,7 @@ public final class AtlasSmoke {
         if(!place||!flight||!sky||!full||sections<1||!AtlasSmokeWeather.ready(mc,mark.view())||
                 !AtlasSmokeLife.ready(mark.view())||!AtlasSmokePorts.ready(mark.view())||!AtlasSmokePortWorkday.ready(mark.view())||
                 !AtlasSmokeRoadBudget.ready(mc,mark.view())||
-                !AtlasSmokeGreen.ready(mc,mark.view())||!AtlasSmokeRoadFolk.ready(mc,mark.view())){
+                !AtlasSmokeLamps.ready(mc,mark.view())||!AtlasSmokeGreen.ready(mc,mark.view())||!AtlasSmokeRoadFolk.ready(mc,mark.view())){
             ready=steady=drained=0;ssFrames=frames;return;
         }
         if(mark.view().boat()&&boat==null){

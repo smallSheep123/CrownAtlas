@@ -22,8 +22,7 @@ final class DeckHands {
     // A ship owns at most five transient actors. The UUID index temporarily
     // hides a body during chunk handoff, so do not add it a second time.
     private final Wayfarer[] actors=new Wayfarer[POSTS.length];
-    private int delay;
-    private double lockedX,lockedZ;
+    private DeckSpar spar;
     private ShipWatch watch;
     ShipWatch.Task task(){return watch==null?ShipWatch.Task.NONE:watch.task();}
     ShipWatch.Task available(){return watch==null?ShipWatch.Task.NONE:watch.available();}
@@ -43,6 +42,7 @@ final class DeckHands {
     }
     void dismiss(ServerLevel level){
         watch=null;
+        spar=null;
         for(int i=0;i<POSTS.length;i++){
             var w=find(level,i);
             if(w!=null)w.discard();
@@ -59,51 +59,71 @@ final class DeckHands {
         var look=player.getLookAngle().multiply(1,0,1);
         return diff.horizontalDistanceSqr()<.12||look.normalize().dot(diff.normalize())>.25;
     }
+    boolean clearStrike(Windship ship,ServerPlayer player){
+        var frame=ship.frame();
+        return spar!=null&&spar.floor.open(frame.u(player.getX(),player.getZ()),frame.v(player.getX(),player.getZ()));
+    }
+    private boolean prepare(ServerLevel level,ShipRecord trip,Windship ship,ShipFrame f,ServerPlayer player){
+        double px=f.u(player.getX(),player.getZ()),pz=f.v(player.getX(),player.getZ());
+        boolean fresh=spar==null||spar.start!=trip.drillStart;
+        if(fresh)spar=new DeckSpar(trip.drillStart);
+        var floor=spar.floor;
+        floor.scene(trip.load,px,pz);
+        for(int i=0;i<4;i++)floor.avoid(x[i],z[i]);
+        for(var other:level.players())if(other!=player&&!other.isSpectator()&&ship.aboard(other))
+            floor.avoid(f.u(other.getX(),other.getZ()),f.v(other.getX(),other.getZ()));
+        if(fresh){
+            if(!spar.place(px,pz)){spar=null;return false;}
+            if(actors[4]!=null&&!actors[4].isRemoved()){
+                floor.x=x[4];floor.z=z[4];
+            }
+            x[4]=floor.x;z[4]=floor.z;
+        }
+        return true;
+    }
     private Wayfarer.Activity exchange(ServerLevel level,ShipRecord trip,ServerPlayer player,Wayfarer foe,
-                                        double px,double pz,double distance){
+                                        double px,double pz){
         boolean braced=player.isShiftKeyDown()&&player.getMainHandItem().isEmpty();
         if(braced&&!trip.guarding&&trip.windup>0&&facing(player,foe))trip.lastGuard=trip.sailingTicks;
         trip.guarding=braced;
-        if(trip.counter>0){
-            trip.counter--;
-            return OPENING;
-        }
-        if(trip.windup>0){
-            if(--trip.windup>0){
+        var move=spar.play(px,pz,foe.hasLineOfSight(player),trip.sailingTicks-trip.lastGuard<10&&facing(player,foe),
+                trip.guardHits,trip.blockedStrikes,trip.windup,trip.counter);
+        trip.counter=spar.counter;
+        trip.windup=spar.windup;
+        return switch(move){
+            case GUARD -> GUARD;
+            case STEP -> FIGHT;
+            case OPENING -> OPENING;
+            case RAISE -> {
+                player.displayClientMessage(SailText.get("swingSoon"),true);
+                yield WINDUP;
+            }
+            case WINDUP -> {
                 if(trip.windup==10)player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
                         "journey.crownatlas.braceNow",net.minecraft.network.chat.Component.keybind("key.sneak")),true);
-                return WINDUP;
+                yield WINDUP;
             }
-            foe.swing(InteractionHand.MAIN_HAND);
-            boolean evaded=distance>=2.7||Math.hypot(px-lockedX,pz-lockedZ)>=1.08||!foe.hasLineOfSight(player);
-            boolean parry=!evaded&&trip.sailingTicks-trip.lastGuard<10&&facing(player,foe);
-            if(parry||evaded){
-                trip.counter=parry?22:16;
+            case PARRY,EVADE -> {
+                foe.swing(InteractionHand.MAIN_HAND);
+                boolean parry=move==DeckSpar.Action.PARRY;
                 if(parry)trip.parries++;
                 level.playSound(null,foe.blockPosition(),parry?net.minecraft.sounds.SoundEvents.SHIELD_BLOCK:
                         net.minecraft.sounds.SoundEvents.PLAYER_ATTACK_SWEEP,net.minecraft.sounds.SoundSource.PLAYERS,.41f,1.19f);
                 player.displayClientMessage(SailText.get(parry?"parried":"missed")
                         .copy().append("  ").append(SailText.get("strikeNow")),true);
-            }else{
+                yield OPENING;
+            }
+            case HIT -> {
+                foe.swing(InteractionHand.MAIN_HAND);
                 trip.hostileHits++;trip.revision++;
                 level.playSound(null,foe.blockPosition(),net.minecraft.sounds.SoundEvents.PLAYER_ATTACK_WEAK,
                         net.minecraft.sounds.SoundSource.PLAYERS,.4f,.85f);
                 boolean lost=trip.hostileHits>=3;
                 if(lost)trip.stopDrill();
                 player.displayClientMessage(SailText.get(lost?"trainingLost":"tagged"),true);
+                yield GUARD;
             }
-            delay=22+(int)Math.floorMod(trip.sailingTicks,12);
-            return trip.counter>0?OPENING:FIGHT;
-        }
-        if(--delay<=0&&distance<2.65&&foe.hasLineOfSight(player)){
-            // A visibly raised practice sword marks a committed strike. Once
-            // raised it no longer follows a sidestep to a new deck position.
-            trip.windup=20-Math.min(trip.guardHits*2,4);
-            lockedX=px;lockedZ=pz;
-            player.displayClientMessage(SailText.get("swingSoon"),true);
-            return WINDUP;
-        }
-        return FIGHT;
+        };
     }
     private void plan(ServerLevel level,Windship ship,ShipRecord trip,ShipFrame f){
         if(watch==null)watch=new ShipWatch();
@@ -155,16 +175,21 @@ final class DeckHands {
     }
     void tick(ServerLevel level,Windship ship,ShipRecord trip){
         var f=ship.frame();
-        int clock=(int)(level.getGameTime()%1200);
         plan(level,ship,trip,f);
         for(int i=0;i<POSTS.length;i++){
             var mob=find(level,i);
             if(i==4&&!trip.training()){
                 if(mob!=null)mob.discard();
                 actors[i]=null;
-                delay=30;
+                spar=null;
                 x[i]=LX[i];z[i]=LZ[i];
                 continue;
+            }
+            ServerPlayer partner=null;
+            if(i==4){
+                if(level.getEntity(trip.customer) instanceof ServerPlayer player&&player.isAlive()&&
+                        !player.isSpectator()&&ship.aboard(player)&&prepare(level,trip,ship,f,player))partner=player;
+                else if(mob==null)continue;
             }
             if(mob==null){
                 mob=Wayfarer.create(level,POSTS[i],"deck/"+trip.id+"/"+i);
@@ -183,36 +208,18 @@ final class DeckHands {
                 if(!mob.busy())pose(mob,watch.hand(i),ship.getYRot());
                 continue;
             }
-            // The practice opponent keeps the original targeting and exchange rules.
-            double targetX=LX[i],targetZ=LZ[i];
-            Wayfarer.Activity action=WORK;
-            float facing=0;
-            if(level.getEntity(trip.customer) instanceof ServerPlayer player&&ship.aboard(player)){
-                double px=f.u(player.getX(),player.getZ()),pz=f.v(player.getX(),player.getZ());
-                // Cross the centre only through the clear waist, never through
-                // the mast or the cargo stack. The flagged exercise deals no damage.
-                double lane=px<0?-1.54:1.54;
-                boolean change=x[i]*lane<0;
-                targetX=change&&Math.abs(z[i])>.18?x[i]:lane;
-                targetZ=change?0:Mth.clamp(pz+(pz<z[i]?1.45:-1.45),-8,9);
-                facing=(float)-Math.toDegrees(Math.atan2(px-x[i],pz-z[i]));
-                double distance=Math.hypot(px-x[i],pz-z[i]);
-                if(distance<1.96||trip.windup>0||trip.counter>0){targetX=x[i];targetZ=z[i];}
-                action=exchange(level,trip,player,mob,px,pz,distance);
-            }
-            double dx=targetX-x[i],dz=targetZ-z[i],d=Math.hypot(dx,dz);
-            if(!mob.busy()&&d>.05){
-                double stride=Math.min(.1,d);
-                x[i]+=stride*dx/d;z[i]+=stride*dz/d;
+            Wayfarer.Activity action=GUARD;
+            if(partner!=null&&!mob.busy()){
+                action=exchange(level,trip,partner,mob,f.u(partner.getX(),partner.getZ()),f.v(partner.getX(),partner.getZ()));
+                x[i]=spar.floor.x;z[i]=spar.floor.z;
             }
             mob.setPos(f.wx(x[i],z[i]),67,f.wz(x[i],z[i]));
             mob.setDeltaMovement(Vec3.ZERO);
             if(mob.busy())continue;
-            float yaw=Mth.approachDegrees(mob.getYRot(),ship.getYRot()+facing,18);
+            float yaw=ship.getYRot()+(spar==null?0:spar.yaw);
             mob.setYRot(yaw);mob.setYBodyRot(yaw);mob.setYHeadRot(yaw);
-            mob.setXRot(trip.windup>0?-12:action==WORK?14:0);
+            mob.setXRot(trip.windup>0?-12:action==OPENING?12:0);
             mob.setActivity(action);
-            if(action==WORK&&(clock+i*9)%61==0)mob.swing(InteractionHand.MAIN_HAND);
         }
     }
 }

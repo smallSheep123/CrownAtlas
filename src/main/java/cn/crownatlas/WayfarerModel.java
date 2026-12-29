@@ -139,12 +139,55 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         return job==MATE||job==HAND||job==PILOT||job==WATCH||job==RAIDER;
     }
     @Override public void setupAnim(Wayfarer npc,float stride,float speed,float age,float yaw,float pitch){
+        pose(npc,stride,speed,age,yaw,pitch);
+        if(RoadLanternLayer.carried(npc))RoadLanternLayer.pose(this,npc,stride,speed,age);
+    }
+    private void practice(Wayfarer.Activity action,float breath){
+        // The wooden sword keeps the same lead foot, including after a
+        // deflection. An opening is the only pose with the point lowered.
+        if(action!=Wayfarer.Activity.FIGHT){
+            rightLeg.xRot=-.21f;
+            leftLeg.xRot=.19f;
+            rightLeg.yRot=-.14f;
+            leftLeg.yRot=.25f;
+        }
+        if(attackTime>0){
+            float cut=Mth.sin(Mth.HALF_PI*attackTime);
+            body.yRot=.27f-.73f*cut;
+            rightArm.setRotation(-2.55f+1.81f*cut,.4f-1.28f*cut,.37f-.43f*cut);
+            leftArm.setRotation(-1.22f+.49f*cut,.42f,-.33f);
+            rightLeg.xRot-=.16f*cut;
+            return;
+        }
+        switch(action){
+            case WINDUP -> {
+                body.yRot=.30f;
+                rightArm.setRotation(-2.55f+breath*.035f,.40f,.37f);
+                leftArm.setRotation(-1.22f,.42f,-.33f);
+                leftLeg.xRot+=.12f;
+            }
+            case OPENING -> {
+                head.xRot+=.17f;
+                rightArm.setRotation(-.22f,-.63f,.63f);
+                leftArm.setRotation(-.58f,.32f,-.42f);
+                body.yRot=-.27f;
+            }
+            default -> {
+                body.yRot=.13f;
+                rightArm.setRotation(-1.08f+.07f*breath,-.55f,.17f);
+                leftArm.setRotation(-.92f+.05f*breath,.35f,-.13f);
+            }
+        }
+    }
+    private void pose(Wayfarer npc,float stride,float speed,float age,float yaw,float pitch){
         // Reset manual offsets on the shared humanoid rig before vanilla
         // applies walking, riding, injury, swimming and attack transforms.
         var job=npc.role();
         var action=npc.activity();
         int key=npc.identity().hashCode();
         boolean casting=job==RAIDER&&npc.identity().startsWith("deck/escort/");
+        boolean spar=job==RAIDER&&npc.identity().endsWith("/4")&&npc.identity().startsWith("deck/")&&
+                !npc.identity().startsWith("deck/escort/");
         boolean glass=job==WATCH&&npc.getMainHandItem().is(net.minecraft.world.item.Items.SPYGLASS);
         head.zRot=0;
         body.yRot=0;
@@ -154,6 +197,10 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         if((casting||atStation(job,action))&&!npc.isSwimming()){
             speed=0;
             stride=0;
+        }else if(spar&&action==Wayfarer.Activity.FIGHT){
+            // Footwork follows local motion, not the hull's cruising speed.
+            speed=.39f;
+            stride=(age+(key&31))*.40f;
         }else if(action==Wayfarer.Activity.WALK&&npc.identity().startsWith("deck/")){
             // The deck scheduler advances 1/16 of a metre per local step.
             // World drift at full sail must not turn the walk into a sprint.
@@ -185,6 +232,10 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         if(npc.isDeadOrDying()||npc.isSwimming())return;
         if(casting){
             CutterPose.apply(this,action,npc.actingFor(age),breath);
+            return;
+        }
+        if(spar){
+            practice(action,breath);
             return;
         }
         if(attackTime>0)return;
