@@ -105,6 +105,9 @@ public final class MapGenerator extends ChunkGenerator {
                 if(t.kind()==4)SlopingStreet.banks(p,CityPlan.of(t));
                 else if(p.intersects(t.x()-183,t.z()-183,t.x()+183,t.z()+183))SlopingStreet.pasture(p,t);
             }
+            FenLanding.paint(p);
+            ReedLane.paint(p);
+            RidgeRefuge.paint(p);
             Heightmap.primeHeightmaps(chunk,EnumSet.of(Heightmap.Types.OCEAN_FLOOR_WG,Heightmap.Types.WORLD_SURFACE_WG));
             return chunk;
         },Util.backgroundExecutor());

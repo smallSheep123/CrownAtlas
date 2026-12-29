@@ -1,0 +1,11 @@
+# Reed Bay, lane opposite the inn. Start on the original eastbound sightline.
+sky_reed_street 800.5 ground 38.5 -90 0 1800 F1 0 86
+# Compare identical street-level poses before and during rain.
+sky_reed_mender 815.5 ground 38.5 -34 -4 11800 F1 0 88
+rain_reed_mender 815.5 ground 38.5 -34 -4 11800 F1 0 108
+rain_reed_door 822.5 ground 40.5 18 -3 11900 F1 0 72
+# Exact feet Y under the shelter. The roof must not become the camera floor.
+rain_reed_work 821.5 69 45.5 55 8 11800 F1 0 68
+rain_reed_bench 822.5 69 46.5 141 -2 11800 F1 0 68
+# Leave the recess on foot through the open centre of the awning.
+rain_reed_exit 820.5 69 46.5 180 0 11800 F1 38 68

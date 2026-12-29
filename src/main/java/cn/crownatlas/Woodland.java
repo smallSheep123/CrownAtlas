@@ -76,6 +76,7 @@ final class Woodland {
                 int x=i*5+v%4,z=j*5+(v>>7)%4;
                 if(!p.intersects(x-6,z-6,x+6,z+6))continue;
                 var c=p.cell(x,z);
+                if(RidgeRefuge.leaveOpen(x,z))continue;
                 if((!gaps.isEmpty()&&ForestOpening.leaveOpen(gaps,x,z))||c.reserved()||c.spur()||c.dist()<8.2||c.water()||c.y()>253||
                    c.y()>218&&!Windbreak.possible(c)||landmarkView(x,z))continue;
                 int y=c.y(),d=c.district();

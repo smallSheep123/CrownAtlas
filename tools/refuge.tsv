@@ -1,0 +1,9 @@
+# The low lantern stands east of the road's crest. Look right, then walk
+# south along the same x, from the live carriageway to the sheltered floor.
+# name x feet z yaw pitch time hud walkTicks settleTicks
+refuge_fork 1581.5 ground 34.5 -39 -8 11250 F1 0 72
+rain_refuge_climb 1593.5 ground 36.5 0 -6 11500 F1 139 72
+rain_refuge_eaves 1593.5 133 49.5 0 -12 11600 F1 0 65
+rain_refuge_sill 1593.5 137 66.5 -13 8 11600 F1 0 70
+rain_refuge_dry 1595.5 137 68.5 139 2 12400 F1 0 65
+sky_refuge_bench 1592.5 137 65.5 -86 6 8200 F1 0 72

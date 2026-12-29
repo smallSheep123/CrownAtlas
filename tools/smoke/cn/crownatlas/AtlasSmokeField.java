@@ -149,6 +149,7 @@ final class AtlasSmokeField {
         boolean flying=v.boat()||v.walk()==0&&(v.airborne()&&!support||surface.wet&&v.height()==Height.GROUND);
         if(!flying&&(wet||!support))return unavailable(v,surface,y,"no dry support");
         level.setDayTime(v.time());
+        AtlasSmokeWeather.set(level,v);
         p.setGameMode(flying?GameType.CREATIVE:GameType.ADVENTURE);
         p.getAbilities().flying=flying;
         p.onUpdateAbilities();

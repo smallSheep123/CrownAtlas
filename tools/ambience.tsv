@@ -1,0 +1,8 @@
+# Walk past a roof lip and into the room. Compare timber, leaf and water cues.
+sky_inn   -5.5 ground 19.5 90 -14 3200 F1 0 54
+rain_inn  -5.5 ground 19.5 90 -14 3200 F1 0 76
+rain_inn_room -12.5 82.125 19.5 -90 -4 3200 F1 0 54
+rain_home_room 13.5 83.125 19.5 90 -5 3200 F1 0 58
+sky_oak   1227.5 ground 40.5 180 -22 3500 F1 0 117
+sky_timber_pier 2328.5 ground 38.5 -56.31 0 2600 F1 0 120
+rain_timber_pier 2338.5 ground 50.5 -90 3 2600 F1 0 118
