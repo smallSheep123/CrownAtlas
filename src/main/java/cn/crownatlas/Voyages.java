@@ -34,7 +34,7 @@ final class Voyages {
             EntityType.Builder.<Windship>of(Windship::new,MobCategory.MISC)
                     .sized(1,1).clientTrackingRange(12).updateInterval(1).noSave().noSummon().fireImmune()
                     .build("crownatlas:windship"));
-    private static final String VERSION="4";
+    private static final String VERSION="5";
     private static final SimpleChannel SAIL=NetworkRegistry.newSimpleChannel(
             ResourceLocation.tryParse("crownatlas:sailing"),()->VERSION,VERSION::equals,VERSION::equals);
     private record Request(int id,UUID uuid,SailOrder action,long revision){}
@@ -240,7 +240,8 @@ final class Voyages {
         if(fail==null){
             v.revision++;
             book.setDirty();
-            ship.present(v.course,v.load,v.docked(),v.training());
+            ship.present(v.course,v.load,v.docked(),v.training(),book.hold(v));
+            FreightWire.sync(p);
             if(op==UNLOAD)StreetLife.unloaded(p.serverLevel(),v.port(),v.id,v.run,v.delivered);
             if(op==CAST)VoyageBook.gate(p.serverLevel(),v.course.from(),false);
         }
@@ -268,7 +269,11 @@ final class Voyages {
             case TO4,TO5,TO6,TO7,TO8 -> v.course=VesselCourse.start(v.port(),op.destination());
             case PASSAGE,HAND,WATCH,CAPTAIN -> {
                 if(book.occupied(c.to()))return "reserve";
-                if(!book.bookPassage(v,p.getUUID(),ShipRecord.Job.valueOf(op.name()),c.to()))
+                var role=ShipRecord.Job.valueOf(op.name());
+                int parcels=book.market().pack(p.getUUID()).size();
+                if(parcels>VoyageBook.allowance(role))return "freight.capacity";
+                for(int i=0;i<parcels;i++)if(!DeckParts.parcelFree(l,ship,i))return "freight.busy";
+                if(!book.bookPassage(v,p.getUUID(),role,c.to()))
                     return op==PASSAGE?"noMoney":"inUse";
             }
             case ABANDON -> {

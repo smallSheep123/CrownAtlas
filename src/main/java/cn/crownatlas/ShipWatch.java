@@ -45,6 +45,7 @@ final class ShipWatch {
     ShipWatch(){for(int i=0;i<crew.length;i++)crew[i]=new Hand(deck.feet(i));}
     Hand hand(int i){return crew[i];}
     int searches(){return deck.searches;}
+    void parcels(int mask){deck.parcels(mask);}
     Task task(){return offer;}
     Task available(){return stoodBy?Task.NONE:offer;}
     boolean help(Task t){

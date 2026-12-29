@@ -143,6 +143,10 @@ final class SailClientPanel extends Screen {
                     if(state.balance()<VoyageBook.FARE)fare.append("\n").append(get("fareShort"));
                     button.setTooltip(Tooltip.create(fare));
                 }
+                if((order==WATCH||order==CAPTAIN||order==HAND)&&Freight.kind(FreightClient.carried(minecraft.player),1)!=null){
+                    button.active=false;
+                    button.setTooltip(Tooltip.create(FreightClient.msg("capacity")));
+                }
                 if(order==FULL&&state.sail()==2||order==HALF&&state.sail()==1||order==REEF&&state.sail()==0)
                     button.active=false;
             }
@@ -178,6 +182,63 @@ final class SailClientPanel extends Screen {
         g.fill(x,y+10,x+15,y+11,INK);
         g.fill(x+2,y+11,x+13,y+12,INK);
         g.fill(x+4,y+13,x+12,y+14,0xff80a497);
+    }
+    /** The cargo belongs to the person. Never infer their balance or
+     * ownership from the number of wage crates visible on a nearby ship. */
+    private void belongings(GuiGraphics g,int mx,int my){
+        int note=FreightClient.receipt(minecraft.player);
+        if(note==0)return;
+        int count=Freight.kind(note,1)==null?1:2;
+        boolean stowed=Freight.worn(note)==0;
+        int space=Math.min(185,x-17);
+        if(space<45)return;
+        boolean narrow=space<132;
+        int edge=x-space-9,at=edge+7,span=space-14;
+        int cost=0;
+        var lines=new ArrayList<Component>();
+        var colors=new ArrayList<Integer>();
+        lines.add(FreightClient.msg(stowed?"stowed":"pack",count,2));colors.add(GOLD);
+        for(int i=0;i<count;i++){
+            var kind=Freight.kind(note,i);
+            var cord=Freight.cord(note,i);
+            cost+=kind.cost;
+            var name=FreightClient.name(kind);
+            lines.add(FreightClient.msg("carry",FreightClient.name(cord),name));
+            colors.add(FreightClient.colour(cord));
+            lines.add(FreightClient.msg("rumor",port(kind.buyer),Freight.note(note,i),name));
+            colors.add(MUTED);
+        }
+        lines.add(FreightClient.msg("cost",cost));colors.add(INK);
+        lines.add(FreightClient.msg(stowed?"ship":count>1?"capacity":"choice"));colors.add(MUTED);
+        int full=17;
+        for(var line:lines)full+=font.wordWrapHeight(line,span)+5;
+        narrow|=full>height-14;
+        int panel=narrow?36+count*19:full;
+        int py=Math.min(height-7-panel,y);
+        g.fill(edge-1,py-1,edge+space+1,py+panel+1,0xffab8853);
+        g.fillGradient(edge,py,edge+space,py+panel,0xf9242420,0xfa141718);
+        int top=py+8;
+        if(!narrow){
+            for(int k=0;k<lines.size();k++){
+                var line=lines.get(k);
+                g.drawWordWrap(font,line,at,top,span,colors.get(k));
+                top+=font.wordWrapHeight(line,span)+5;
+                if(k==0||k==2*count)g.fill(at,top-3,at+span,top-2,EDGE);
+            }
+        }else{
+            g.drawCenteredString(font,""+count+"/2",edge+space/2,top,GOLD);
+            for(int i=0;i<count;i++){
+                var name=FreightClient.name(Freight.kind(note,i));
+                top+=18;
+                g.fill(edge+3,top-3,edge+5,top+12,FreightClient.colour(Freight.cord(note,i)));
+                g.drawString(font,font.substrByWidth(name,span).getString(),at,top,INK,false);
+            }
+            if(mx>=edge&&mx<edge+space&&my>=py&&my<py+panel){
+                var wrap=new ArrayList<net.minecraft.util.FormattedCharSequence>();
+                for(var line:lines)wrap.addAll(font.split(line,Math.min(194,width-30)));
+                g.renderTooltip(font,wrap,mx,my);
+            }
+        }
     }
     private void manifest(GuiGraphics g){
         var route=port(state.from()).copy().append("  →  ").append(port(state.to()));
@@ -239,6 +300,7 @@ final class SailClientPanel extends Screen {
             super.render(g,mouseX,mouseY,delta);
             return;
         }
+        belongings(g,mouseX,mouseY);
         manifest(g);
         int ruleY=y+(compact?64:87);
         g.fill(left,ruleY,right,ruleY+1,EDGE);

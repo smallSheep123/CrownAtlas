@@ -42,7 +42,7 @@ final class Travellers {
             EntityType.Builder.<Wayfarer>of(Wayfarer::new,MobCategory.MISC)
                     .sized(.6f,1.83f).clientTrackingRange(6).updateInterval(2).noSave().noSummon()
                     .build("crownatlas:wayfarer"));
-    private static final String VERSION="3";
+    private static final String VERSION="4";
     private static final SimpleChannel WIRE=NetworkRegistry.newSimpleChannel(
             ResourceLocation.tryParse("crownatlas:journey"),()->VERSION,VERSION::equals,VERSION::equals);
     record Hello(int id,UUID uuid,int session,WhiteSailRelay.Offer offer){}
@@ -67,13 +67,17 @@ final class Travellers {
                     var player=ctx.getSender();
                     if(player!=null)ctx.enqueueWork(()->{
                         if(player.level().getEntity(msg.id) instanceof Wayfarer w&&
-                                w.getUUID().equals(msg.uuid)&&w.conversation()==msg.session&&w.speakingTo(player))w.endConversation();
+                                w.getUUID().equals(msg.uuid)&&w.conversation()==msg.session&&w.speakingTo(player)){
+                            FreightWire.release(player);w.endConversation();
+                        }
                     });
                     ctx.setPacketHandled(true);
                 },Optional.of(NetworkDirection.PLAY_TO_SERVER));
         WhiteSailWire.register(WIRE);
+        FreightWire.register(WIRE);
     }
     static void open(ServerPlayer player,Wayfarer actor){
+        FreightWire.release(player);
         WIRE.send(PacketDistributor.PLAYER.with(()->player),new Hello(actor.getId(),actor.getUUID(),actor.conversation(),
                 WhiteSailRelay.view(player,actor)));
     }

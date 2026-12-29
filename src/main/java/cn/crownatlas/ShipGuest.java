@@ -192,6 +192,9 @@ final class ShipGuest {
             actor=null;return;
         }
         float heading=ashore||missed?SailingLane.berth(landing).yaw():ship.getYRot();
+        // BOARD/LEAVE can overlap the hull while the passenger is still
+        // walking a fixed ramp. Only the DECK phase follows a moving ship.
+        Windship aboard=path.phase()==GuestWalk.Phase.DECK?ship:null;
         if(!present()){
             if(level.getEntity(Wayfarer.stableId(level,ID))!=null)return;
             var w=Wayfarer.create(level,Wayfarer.Role.TRAVELLER,origin==6?ID:HOME);
@@ -199,9 +202,10 @@ final class ShipGuest {
             if(origin==7)w.setUUID(Wayfarer.stableId(level,ID));
             w.setNoAi(true);w.setNoGravity(true);w.noPhysics=true;w.setInvulnerable(true);
             w.moveTo(x,path.y(),z,heading+side*(float)path.yaw,0);
+            if(aboard!=null)w.deckFoot(aboard,side*path.u(),path.v());
             if(!level.addFreshEntity(w))return;
             actor=w;
-        }
+        }else actor.deckFoot(aboard,side*path.u(),path.v());
         put(actor,f,heading);
         if(!actor.busy()&&path.beyondGate(origin)&&owner.handOver(this,actor,origin==7)){
             path=null;actor=null;owner=null;

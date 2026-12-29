@@ -21,4 +21,19 @@ record ShipFrame(double x,double z,double c,double s){
     }
     static double crateX(int i){return (i&1)==0?3:-3;}
     static double crateZ(int i){return -4+i/2;}
+
+    // The two small loads sit in line just forward of the after mast.
+    // Their slots are independent of the six numbered freight cases.
+    static final double PARCEL_U=.31,PARCEL_V=.24,PARCEL_H=.50;
+    static double parcelX(int slot){return 0;}
+    static double parcelZ(int slot){return slot==0?-3.80:-3.10;}
+    double parcelHalfX(){return Math.abs(c)*PARCEL_U+Math.abs(s)*PARCEL_V;}
+    double parcelHalfZ(){return Math.abs(s)*PARCEL_U+Math.abs(c)*PARCEL_V;}
+    // A rotated box plus a 60 cm body projects at most .31+.24+.30√2
+    // metres onto either local axis, even at a 45-degree turn.
+    static boolean nearParcel(int mask,double u,double v){
+        if(mask==0||Math.abs(u)>=1)return false;
+        return (mask&1)!=0&&Math.abs(v-parcelZ(0))<1||
+                (mask&2)!=0&&Math.abs(v-parcelZ(1))<1;
+    }
 }

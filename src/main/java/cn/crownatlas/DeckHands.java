@@ -71,7 +71,7 @@ final class DeckHands {
         boolean fresh=spar==null||spar.start!=trip.drillStart;
         if(fresh)spar=new DeckSpar(trip.drillStart);
         var floor=spar.floor;
-        floor.scene(trip.load,px,pz);
+        floor.scene(trip.load,px,pz,ship.parcelMask());
         for(int i=0;i<4;i++)floor.avoid(x[i],z[i]);
         guest.avoid(floor);
         for(var other:level.players())if(other!=player&&!other.isSpectator()&&ship.aboard(other))
@@ -131,6 +131,7 @@ final class DeckHands {
     }
     private void plan(ServerLevel level,Windship ship,ShipRecord trip,ShipFrame f){
         if(watch==null)watch=new ShipWatch();
+        watch.parcels(ship.parcelMask());
         watch.clearVisitors();
         guest.avoid(watch);
         for(var p:level.players())if(ship.aboard(p))
@@ -204,11 +205,12 @@ final class DeckHands {
                 mob.noPhysics=true;
                 mob.setInvulnerable(true);
                 mob.moveTo(f.wx(x[i],z[i]),67,f.wz(x[i],z[i]),ship.getYRot(),0);
-                if(i==4)mob.deckFoot(ship,x[i],z[i]);
+                mob.deckFoot(ship,x[i],z[i]);
                 if(!level.addFreshEntity(mob))continue;
                 actors[i]=mob;
             }
             if(i<4){
+                mob.deckFoot(ship,x[i],z[i]);
                 mob.setPos(f.wx(x[i],z[i]),67,f.wz(x[i],z[i]));
                 mob.setDeltaMovement(Vec3.ZERO);
                 if(!mob.busy())pose(mob,watch.hand(i),ship.getYRot());

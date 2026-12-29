@@ -1,0 +1,178 @@
+package cn.crownatlas;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.WeakHashMap;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.network.NetworkDirection;
+import net.minecraftforge.network.PacketDistributor;
+import net.minecraftforge.network.simple.SimpleChannel;
+import static cn.crownatlas.Freight.*;
+
+/** Offers exist only during a live face-to-face exchange. The client can
+ * choose a row and the binding cord. All prices and balances stay server-side. */
+final class FreightWire {
+    private FreightWire(){}
+    private static SimpleChannel wire;
+    static int port(Wayfarer w){
+        if(w.role()==Wayfarer.Role.TRAVELLER&&w.identity().equals(SaltStreet.FACTOR))return 6;
+        if(w.role()==Wayfarer.Role.FOREMAN){
+            int id=4+w.variant();
+            if(Freight.port(id)&&w.identity().equals("harbour/"+id))return id;
+        }
+        return 0;
+    }
+    record Choice(int id,UUID actor,int session,long token,int row,Cord cord){}
+    record Line(Good good,long serial,Cord cord,int unit,int left,int rumour){
+        boolean buying(){return serial==0;}
+        void write(FriendlyByteBuf b){
+            b.writeEnum(good).writeVarLong(serial).writeEnum(cord).writeVarInt(unit).writeVarInt(left).writeVarInt(rumour);
+        }
+        static Line read(FriendlyByteBuf b){
+            return new Line(b.readEnum(Good.class),b.readVarLong(),b.readEnum(Cord.class),b.readVarInt(),b.readVarInt(),b.readVarInt());
+        }
+    }
+    record View(int id,UUID actor,int session,long token,int port,long cash,Result result,List<Line> rows){
+        void write(FriendlyByteBuf b){
+            b.writeVarInt(id).writeUUID(actor).writeVarInt(session).writeVarLong(token)
+                    .writeVarInt(port).writeVarLong(cash).writeEnum(result).writeVarInt(rows.size());
+            for(var line:rows)line.write(b);
+        }
+        static View read(FriendlyByteBuf b){
+            int id=b.readVarInt();UUID uuid=b.readUUID();int session=b.readVarInt();long token=b.readVarLong();
+            int port=b.readVarInt();long cash=b.readVarLong();var result=b.readEnum(Result.class);
+            int n=b.readVarInt();
+            if(n<0||n>4)throw new IllegalArgumentException("cargo rows");
+            var items=new ArrayList<Line>(n);
+            for(int i=0;i<n;i++)items.add(Line.read(b));
+            return new View(id,uuid,session,token,port,cash,result,List.copyOf(items));
+        }
+    }
+    private record Quote(View view,long revision,long expires){}
+    record Pack(int id,UUID player,int stamp){}
+    private static long next;
+    private static final Map<ServerPlayer,Quote> quotes=new WeakHashMap<>();
+    private static final Map<ServerPlayer,Integer> sent=new WeakHashMap<>();
+    static List<Line> lines(Freight market,UUID who,int port){
+        var lines=new ArrayList<Line>(4);
+        for(var g:GOODS)if(g.home==port){
+            var ask=market.ask(g,port,true);
+            lines.add(new Line(g,0,Cord.RED,ask.unit(),ask.available(),ask.rumour()));
+        }
+        for(var b:market.pack(who)){
+            var bid=market.ask(b.good(),port,false);
+            lines.add(new Line(b.good(),b.serial(),b.cord(),bid.unit(),bid.available(),0));
+        }
+        return List.copyOf(lines);
+    }
+    static void release(ServerPlayer p){quotes.remove(p);}
+    private static void answer(ServerPlayer p,Choice request){
+        var level=p.serverLevel();
+        if(!p.isAlive()||p.isSpectator()||!(level.getChunkSource().getGenerator() instanceof MapGenerator)||
+                !(level.getEntity(request.id) instanceof Wayfarer w)||!w.isAlive()||!w.speakingTo(p)||
+                w.conversation()!=request.session||!w.getUUID().equals(request.actor)||
+                w.distanceToSqr(p)>25||!w.hasLineOfSight(p)||!p.hasLineOfSight(w)||
+                !w.getUUID().equals(Wayfarer.stableId(level,w.identity())))return;
+        int port=port(w);
+        if(port==0)return;
+        var book=VoyageBook.get(level);
+        long now=level.getGameTime();
+        var who=p.getUUID();
+        var receipt=quotes.remove(p);
+        if(book.locked()||book.contract(who)!=null){
+            respond(p,new View(request.id,request.actor,request.session,0,port,book.coins(who),Result.AWAY,List.of()));
+            return;
+        }
+        var market=book.atMarket(now);
+        Result result=Result.OPEN;
+        if(request.token!=0||request.row!=-1){
+            result=Result.STALE;
+            if(receipt!=null&&now<receipt.expires&&market.revision==receipt.revision){
+                var view=receipt.view;
+                if(request.id==view.id&&request.actor.equals(view.actor)&&request.session==view.session&&
+                        view.port==port&&view.token==request.token&&request.row>=0&&request.row<view.rows.size()&&
+                        view.cash==book.coins(who)){
+                    var row=view.rows.get(request.row);
+                    result=book.trade(who,receipt.revision,port,row.good,row.serial,request.cord);
+                    market=book.market();
+                    sync(p);
+                }
+            }
+        }
+        if(++next<=0)next=1;
+        var view=new View(request.id,request.actor,request.session,next,port,book.coins(who),result,lines(market,who,port));
+        quotes.put(p,new Quote(view,market.revision,now+1200));
+        respond(p,view);
+    }
+    private static void respond(ServerPlayer p,View view){
+        wire.send(PacketDistributor.PLAYER.with(()->p),view);
+    }
+    static void ask(Wayfarer w,int session){
+        wire.sendToServer(new Choice(w.getId(),w.getUUID(),session,0,-1,Cord.RED));
+    }
+    static void choose(View v,int row,Cord cord){
+        wire.sendToServer(new Choice(v.id,v.actor,v.session,v.token,row,cord));
+    }
+    private static int stamp(ServerPlayer p){
+        var level=p.serverLevel();
+        return level.getChunkSource().getGenerator() instanceof MapGenerator?VoyageBook.get(level).onFoot(p.getUUID()):0;
+    }
+    static void sync(ServerPlayer p){
+        var level=p.serverLevel();
+        int code=0;
+        if(level.getChunkSource().getGenerator() instanceof MapGenerator){
+            var book=VoyageBook.get(level);
+            code=book.market().receipt(p.getUUID(),book.contract(p.getUUID())!=null);
+        }
+        Integer previous=sent.put(p,code);
+        if(previous!=null&&previous==code)return;
+        wire.send(PacketDistributor.PLAYER.with(()->p),new Pack(p.getId(),p.getUUID(),code));
+        if(previous==null?Freight.worn(code)!=0:Freight.worn(previous)!=Freight.worn(code))
+            wire.send(PacketDistributor.TRACKING_ENTITY.with(()->p),new Pack(p.getId(),p.getUUID(),Freight.worn(code)));
+    }
+    private static void tracking(PlayerEvent.StartTracking event){
+        if(event.getTarget() instanceof ServerPlayer other&&event.getEntity() instanceof ServerPlayer viewer)
+            wire.send(PacketDistributor.PLAYER.with(()->viewer),new Pack(other.getId(),other.getUUID(),stamp(other)));
+    }
+    static void register(SimpleChannel c){
+        wire=c;
+        c.registerMessage(5,Choice.class,(m,b)->b.writeVarInt(m.id).writeUUID(m.actor).writeVarInt(m.session)
+                        .writeVarLong(m.token).writeVarInt(m.row).writeEnum(m.cord),
+                b->new Choice(b.readVarInt(),b.readUUID(),b.readVarInt(),b.readVarLong(),b.readVarInt(),b.readEnum(Cord.class)),
+                (m,s)->{
+                    var ctx=s.get();var p=ctx.getSender();
+                    if(p!=null)ctx.enqueueWork(()->answer(p,m));
+                    ctx.setPacketHandled(true);
+                },Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        c.registerMessage(6,View.class,View::write,View::read,(m,s)->{
+            var ctx=s.get();ctx.enqueueWork(()->FreightClient.receive(m));ctx.setPacketHandled(true);
+        },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        c.registerMessage(7,Pack.class,(m,b)->b.writeVarInt(m.id).writeUUID(m.player).writeVarInt(m.stamp),
+                b->new Pack(b.readVarInt(),b.readUUID(),b.readVarInt()),(m,s)->{
+                    var ctx=s.get();ctx.enqueueWork(()->FreightClient.wear(m));ctx.setPacketHandled(true);
+                },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        var bus=MinecraftForge.EVENT_BUS;
+        bus.addListener(FreightWire::tracking);
+        bus.addListener((PlayerEvent.PlayerLoggedOutEvent e)->{
+            if(e.getEntity() instanceof ServerPlayer p){sent.remove(p);release(p);}
+        });
+        bus.addListener((PlayerEvent.PlayerChangedDimensionEvent e)->{
+            if(e.getEntity() instanceof ServerPlayer p){sent.remove(p);release(p);sync(p);}
+        });
+        // Covers cancellation after walking ashore, death and restored trips.
+        // No per-frame inventory packets or queries against remote districts.
+        bus.addListener((TickEvent.PlayerTickEvent e)->{
+            if(e.phase==TickEvent.Phase.END&&e.player instanceof ServerPlayer p&&(p.tickCount==3||p.tickCount%20==0)){
+                if(p.tickCount==3)sent.remove(p);
+                sync(p);
+            }
+        });
+    }
+}

@@ -1,0 +1,199 @@
+package cn.crownatlas;
+
+import cn.crownatlas.trade.TradeLedger;
+import cn.crownatlas.trade.TradeLedger.Account;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+
+/** Private goods at the five seaports. No chunk, player object or copy of a
+ * player's silver lives here. Use the same purse as the fare and the wage.
+ * A proposal is committed by VoyageBook on the owning level's server thread. */
+final class Freight {
+    static final int FIRST=4,PORTS=5,QUANTITY=12,CASH=36,TURN=12000;
+    static final long LIMIT=Long.MAX_VALUE/2;
+    enum Good {
+        CANVAS(4,5,2),FISH(5,4,2),SALT(6,7,2),WICK(7,6,2),CANDLES(7,8,2),AMBER(8,7,3);
+        final int home,buyer,cost;
+        Good(int home,int buyer,int cost){this.home=home;this.buyer=buyer;this.cost=cost;}
+    }
+    enum Cord { RED,BLUE,GREEN }
+    enum Result { OPEN,BOUGHT,SOLD,RETURNED,FULL,POOR,WAIT,STALE,AWAY }
+    static final Good[] GOODS=Good.values();
+    static final Cord[] CORDS=Cord.values();
+    static boolean port(int n){return n>=FIRST&&n<FIRST+PORTS;}
+    record Bale(long serial,Good good,Cord cord,int rumour){
+        Bale {
+            if(serial<1||serial>LIMIT)throw new IllegalArgumentException("parcel identifier");
+            Objects.requireNonNull(good);Objects.requireNonNull(cord);
+            if(rumour<good.cost||rumour>good.cost+3)throw new IllegalArgumentException("unquoted price");
+        }
+        int stamp(){return good.ordinal()+1|(cord.ordinal()<<3);}
+    }
+    static int stamp(List<Bale> pack){
+        return pack.isEmpty()?0:pack.get(0).stamp()|(pack.size()==2?pack.get(1).stamp()<<5:0);
+    }
+    static Good kind(int code,int slot){
+        int g=(code>>(5*slot))&7;
+        return g>0&&g<=GOODS.length?GOODS[g-1]:null;
+    }
+    static Cord cord(int code,int slot){
+        int c=(code>>(5*slot+3))&3;
+        return c<CORDS.length?CORDS[c]:Cord.RED;
+    }
+    record Offer(Good good,int at,int available,int unit,int rumour) {}
+    record Proposal(Freight after,long cash,Result result) {}
+    private static final List<Bale> EMPTY=List.of();
+    final long revision,period;
+    private final Account[] counters;
+    final Map<UUID,List<Bale>> packs;
+    private static int ix(Good g,int port){
+        if(!port(port))throw new IllegalArgumentException("not a trading port");
+        return g.ordinal()*PORTS+port-FIRST;
+    }
+    Account counter(Good g,int port){return counters[ix(g,port)];}
+    List<Bale> pack(UUID player){return packs.getOrDefault(player,EMPTY);}
+    int stamp(UUID player){return stamp(pack(player));}
+    // The low ten bits are the visible colours and goods. The rest is
+    // the owner's own purchase-day note and is never broadcast to bystanders.
+    int receipt(UUID player,boolean stowed){
+        var lots=pack(player);
+        if(lots.isEmpty())return 0;
+        int code=stamp(lots)|(stowed?1<<16:0);
+        for(int i=0;i<lots.size();i++)code|=lots.get(i).rumour()<<(10+3*i);
+        return code;
+    }
+    static int note(int receipt,int slot){return receipt>>(10+3*slot)&7;}
+    static int worn(int receipt){return (receipt&(1<<16))!=0?0:receipt&1023;}
+    static Freight open(){
+        var counters=new Account[GOODS.length*PORTS];
+        for(var g:GOODS)for(int i=FIRST;i<FIRST+PORTS;i++)
+            counters[ix(g,i)]=i==g.home?new Account(QUANTITY,QUANTITY,0):new Account(0,QUANTITY,CASH);
+        return new Freight(0,0,counters,Map.of());
+    }
+    private Freight(long revision,long period,Account[] counters,Map<UUID,List<Bale>> packs){
+        this.revision=revision;
+        this.period=period;
+        this.counters=counters;
+        this.packs=packs;
+    }
+    static Freight restore(long revision,long period,Account[] bins,Map<UUID,List<Bale>> packs){
+        if(revision<0||revision>LIMIT||period<0||period>Long.MAX_VALUE/TURN||
+                bins.length!=GOODS.length*PORTS)throw new IllegalArgumentException("bad port records");
+        var ids=new HashSet<Long>();
+        int[] totals=new int[GOODS.length];
+        Map<UUID,List<Bale>> dry=new HashMap<>();
+        for(var e:packs.entrySet()){
+            var goods=List.copyOf(e.getValue());
+            if(goods.isEmpty()||goods.size()>2)throw new IllegalArgumentException("load");
+            for(var bale:goods){
+                if(!ids.add(bale.serial)||bale.serial>revision)throw new IllegalArgumentException("repeated goods");
+                totals[bale.good.ordinal()]++;
+            }
+            dry.put(e.getKey(),goods);
+        }
+        for(var g:GOODS){
+            for(int i=FIRST;i<FIRST+PORTS;i++){
+                Account box=bins[ix(g,i)];
+                if(box.capacity()!=QUANTITY||(i==g.home?
+                        box.coins()<(QUANTITY-box.units())*g.cost||box.coins()>LIMIT:
+                        box.coins()>CASH))throw new IllegalArgumentException("invalid market");
+                totals[g.ordinal()]+=Math.toIntExact(box.units());
+            }
+            if(totals[g.ordinal()]!=QUANTITY)throw new IllegalArgumentException("missing goods");
+        }
+        return new Freight(revision,period,bins.clone(),Map.copyOf(dry));
+    }
+
+    // Local households consume at most one lot of each import per half day
+    // of actual server time. Each consumed lot funds its replacement at the
+    // producer. No turnover of goods currently on someone's back or aboard.
+    Freight atOpening(long gameTime){
+        if(revision!=0||gameTime/TURN<=period)return this;
+        return new Freight(0,gameTime/TURN,counters,packs);
+    }
+    Freight advance(long gameTime){
+        long next=gameTime/TURN;
+        if(next<=period||revision>=LIMIT)return this;
+        long elapsed=Math.min(QUANTITY,next-period);
+        var revised=counters.clone();
+        for(var g:GOODS){
+            int origin=ix(g,g.home);
+            for(int port=FIRST;port<FIRST+PORTS;port++){
+                if(port==g.home)continue;
+                int i=ix(g,port);
+                Account sale=counters[i],local=revised[origin];
+                long count=Math.min(sale.units(),elapsed);
+                if(count==0)continue;
+                revised[origin]=new Account(local.units()+count,QUANTITY,local.coins()-count*g.cost);
+                revised[i]=new Account(sale.units()-count,QUANTITY,Math.min(CASH,sale.coins()+count*(g.cost+3)));
+            }
+        }
+        return new Freight(revision+1,next,revised,packs);
+    }
+    int price(Good g,int port){
+        if(port==g.home)return g.cost-1;
+        int premium=g.buyer==port?3:1;
+        return g.cost+Math.max(0,premium-(int)counter(g,port).units());
+    }
+    Offer ask(Good g,int port,boolean buying){
+        var a=counter(g,port);
+        if(buying){
+            if(g.home!=port)throw new IllegalArgumentException("not produced here");
+            return new Offer(g,port,(int)a.units(),g.cost,price(g,g.buyer));
+        }
+        int bid=price(g,port);
+        long capacity=a.capacity()-a.units(),money=a.coins();
+        int accept=0;
+        while(accept<capacity){
+            int value=port==g.home?bid:Math.max(g.cost,bid-accept);
+            if(money<value)break;
+            money-=value;accept++;
+        }
+        return new Offer(g,port,accept,bid,0);
+    }
+    // The server selects the price, physical stop, actor, purse and capacity.
+    // A positive parcel serial selects an exact sale. Zero requests a purchase.
+    Proposal trade(UUID player,long cash,long expected,int port,Good g,long serial,Cord cord){
+        Objects.requireNonNull(player);Objects.requireNonNull(g);Objects.requireNonNull(cord);
+        if(expected!=revision||revision>=LIMIT||serial<0||cash<0)return new Proposal(this,cash,Result.STALE);
+        boolean buy=serial==0;
+        if(!port(port)||buy&&port!=g.home)return new Proposal(this,cash,Result.AWAY);
+        var pack=pack(player);
+        if(buy&&pack.size()>=2)return new Proposal(this,cash,Result.FULL);
+        Bale selected=null;int copies=0;
+        for(var b:pack)if(b.good==g){
+            copies++;
+            if(b.serial==serial)selected=b;
+        }
+        if(!buy&&selected==null)return new Proposal(this,cash,Result.STALE);
+        int source=buy||port!=g.home?g.home:g.buyer;
+        int destination=buy?g.buyer:port;
+        int unit=buy?g.cost:price(g,port);
+        var key=new TradeLedger.Key("port/"+source,player.toString(),"port/"+destination,g.name());
+        var data=new TradeLedger(key,revision,revision,counter(g,source),
+                new Account(copies,2-pack.size()+copies,cash),counter(g,destination));
+        var q=new TradeLedger.Quote(key,revision+1,revision,buy?TradeLedger.Side.BUY_AT_SOURCE:
+                TradeLedger.Side.SELL_AT_DESTINATION,1,unit);
+        if(!buy&&cash>Long.MAX_VALUE-unit||buy&&data.source().coins()>LIMIT-unit)
+            return new Proposal(this,cash,Result.WAIT);
+        var proposal=data.propose(q,buy?TradeLedger.Stop.SOURCE:TradeLedger.Stop.DESTINATION);
+        if(proposal.status()!=TradeLedger.Status.ACCEPTED)
+            return new Proposal(this,cash,buy&&proposal.status()==TradeLedger.Status.SHORT_CASH?Result.POOR:Result.WAIT);
+        var result=proposal.after();
+        var changed=counters.clone();
+        changed[ix(g,source)]=result.source();
+        changed[ix(g,destination)]=result.destination();
+        var carried=new HashMap<>(packs);
+        if(buy){
+            var b=new Bale(revision+1,g,cord,price(g,g.buyer));
+            carried.put(player,pack.isEmpty()?List.of(b):List.of(pack.get(0),b));
+        }else if(pack.size()==1)carried.remove(player);
+        else carried.put(player,List.of(pack.get(0)==selected?pack.get(1):pack.get(0)));
+        return new Proposal(new Freight(result.revision(),period,changed,Map.copyOf(carried)),result.cart().coins(),
+                buy?Result.BOUGHT:port==g.home?Result.RETURNED:Result.SOLD);
+    }
+}

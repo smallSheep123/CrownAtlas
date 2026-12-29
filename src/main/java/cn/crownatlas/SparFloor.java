@@ -12,7 +12,7 @@ final class SparFloor {
     private final short[] prev=new short[SIZE],queue=new short[SIZE],route=new short[SIZE];
     private final boolean[] deck=new boolean[SIZE];
     private double[] people=new double[12];
-    private int count,load=-1,len,retry;
+    private int count,load=-1,len,retry,parcelMask;
     private double lastX,lastZ,px,pz;
     double x,z;
     int plots;
@@ -22,18 +22,24 @@ final class SparFloor {
     private static int cell(double x,double z){return ((int)round(z*4)+42)*WIDTH+(int)round(x*4)+12;}
 
     static boolean walkable(double x,double z,int cargo){
+        return walkable(x,z,cargo,0);
+    }
+    static boolean walkable(double x,double z,int cargo,int parcels){
         double a=abs(x),b=abs(z);
         if(a>3||b>10.5||b>7.8&&a>2.2||b>8.8&&a>1.25||b>9.8&&a>.20)return false;
         if(a<1.14&&abs(b-5)<1.14||a<1.04&&abs(z+8)<1.16)return false;
         for(int i=0;i<cargo;i++)if(abs(x-ShipFrame.crateX(i))<1.45&&abs(z-ShipFrame.crateZ(i))<1.45)return false;
-        return true;
+        return !ShipFrame.nearParcel(parcels,x,z);
     }
     void scene(int cargo,double playerX,double playerZ){
+        scene(cargo,playerX,playerZ,0);
+    }
+    void scene(int cargo,double playerX,double playerZ,int parcels){
         count=0;
         px=playerX;pz=playerZ;
-        if(cargo==load)return;
-        load=cargo;
-        for(int i=0;i<SIZE;i++)deck[i]=walkable(u(i),v(i),cargo);
+        if(cargo==load&&parcels==parcelMask)return;
+        load=cargo;parcelMask=parcels;
+        for(int i=0;i<SIZE;i++)deck[i]=walkable(u(i),v(i),cargo,parcels);
         len=retry=0;
     }
     void avoid(double x,double z){
@@ -74,7 +80,7 @@ final class SparFloor {
         if(d<1e-6)return false;
         double step=min(1,speed/d);
         a=x+dx*step;b=z+dz*step;
-        if(!walkable(a,b,load)||!walkable((x+a)*.5,(z+b)*.5,load)||blocked(a,b,px,pz))return false;
+        if(!walkable(a,b,load,parcelMask)||!walkable((x+a)*.5,(z+b)*.5,load,parcelMask)||blocked(a,b,px,pz))return false;
         for(int j=0;j<count;j+=2)if(blocked(a,b,people[j],people[j+1]))return false;
         x=a;z=b;return true;
     }
