@@ -6,6 +6,14 @@ import java.nio.file.*;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.BiPredicate;
+import java.util.function.Consumer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.item.ItemStack;
+import net.minecraftforge.client.event.ClientChatReceivedEvent;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickBlock;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
@@ -68,7 +76,11 @@ final class AtlasSmokeReedVault implements AtlasSmokeRegional {
     private int age,waypoint,aimed;
     private boolean pending,accepted;
 
+    private final Reverse guard;
     AtlasSmokeReedVault(ServerPlayer p,Path save,String scratch,long seed){
+        this(p,save,scratch,seed,false);
+    }
+    AtlasSmokeReedVault(ServerPlayer p,Path save,String scratch,long seed,boolean reverse){
         this.save=save;this.scratch=scratch;this.seed=seed;owner=p.getUUID();
         original=p.serverLevel().getServer().getRunningThread();
         marker=save.resolve(".atlas-reed-vault");
@@ -76,8 +88,15 @@ final class AtlasSmokeReedVault implements AtlasSmokeRegional {
         check(FirstStop.REED.feet().equals(p.blockPosition())&&p.getInventory().isEmpty()&&
                 p.serverLevel().getDayTime()==1500,"unexpected Reed Bay start");
         last=p.position();host(p,false);
+        guard=reverse?new Reverse():null;
     }
-    @Override public List<String> frames(){return SHOTS;}
+    private static final String DRY_EXIT="regional_vault_dry_exit";
+    @Override public List<String> frames(){
+        if(guard==null)return SHOTS;
+        var photos=new java.util.ArrayList<>(SHOTS);
+        photos.add(3,DRY_EXIT);
+        return List.copyOf(photos);
+    }
     private void host(ServerPlayer p,boolean back){
         var level=p.serverLevel();var s=level.getServer();
         check(Boolean.getBoolean("atlas.smoke")&&s.isSameThread()&&(s.getRunningThread()!=original)==back&&
@@ -130,6 +149,7 @@ final class AtlasSmokeReedVault implements AtlasSmokeRegional {
                     l.getBlockState(RELIC).is(Blocks.LODESTONE),"vault not pristine at first sight");
             wet=true;log("VAULT_WATER wet=true cells="+WATER.size()+" gate=closed at="+last);
         }
+        if(guard!=null&&step==Step.WEST_USE){guard.sample(p);return;}
         if(!first&&clicks==1&&wetRoom(l,true)){
             first=true;log("VAULT_WEST wet=true gate=closed");
         }
@@ -144,7 +164,7 @@ final class AtlasSmokeReedVault implements AtlasSmokeRegional {
             claimed=true;log("VAULT_REWARD id=reed_warden swords=1");
         }
         if(!shortcut&&all(l,SHORTCUT,Blocks.AIR)){
-            check(claimed&&clicks==4&&openRoom(l,true),"outside shortcut or unlatched too early");
+            check(claimed&&clicks==(guard==null?4:7)&&openRoom(l,true),"outside shortcut or unlatched too early");
             shortcut=true;log("VAULT_LATCH open=true inside="+last);
         }
         if(shortcut){
@@ -171,7 +191,7 @@ final class AtlasSmokeReedVault implements AtlasSmokeRegional {
             log("VAULT_LOGIN world="+scratch+" dry=true claimed=true shortcut=true swords=1 feet="+last);
             reopened=true;
         }
-        if(clicks==5&&++after>=24&&!retried){
+        if(clicks==(guard==null?5:8)&&(guard==null||guard.handled==8&&guard.notices==8)&&++after>=24&&!retried){
             check(returned&&reopened&&inventory.equals(p.getInventory().save(new ListTag()))&&
                     l.getBlockState(RELIC).is(Blocks.LODESTONE),"second visit changed loot");
             retried=true;
@@ -235,7 +255,11 @@ final class AtlasSmokeReedVault implements AtlasSmokeRegional {
             next();
         }
     }
-    private void next(){age=aimed=waypoint=0;step=Step.values()[step.ordinal()+1];}
+    private void next(){
+        age=aimed=waypoint=0;
+        if(guard!=null&&step==Step.WEST_USE)guard.trial=Trial.values()[guard.trial.ordinal()+1];
+        else step=Step.values()[step.ordinal()+1];
+    }
     private void go(Minecraft mc,double[][] route){
         var to=route[waypoint];
         if(walk.go(mc,to[0],to[1],.27)&&mc.player.onGround()&&++waypoint==route.length)next();
@@ -243,11 +267,14 @@ final class AtlasSmokeReedVault implements AtlasSmokeRegional {
             mc.options.keyJump.setDown(true);
     }
     private void shot(Minecraft mc,BiPredicate<Minecraft,String> capture,int index,boolean ready){
+        shot(mc,capture,SHOTS.get(index),ready);
+    }
+    private void shot(Minecraft mc,BiPredicate<Minecraft,String> capture,String label,boolean ready){
         if(!pending){
             aimed=ready?aimed+1:0;
             if(aimed<3)return;
         }
-        pending=!capture.test(mc,SHOTS.get(index));
+        pending=!capture.test(mc,label);
         if(!pending)next();
     }
     private boolean look(Minecraft mc,BlockPos pos){
@@ -257,18 +284,20 @@ final class AtlasSmokeReedVault implements AtlasSmokeRegional {
         return walk.face(mc,pos.getX()+c.x,pos.getY()+c.y,pos.getZ()+c.z);
     }
     private void use(Minecraft mc,BlockPos pos){
-        if(!mc.player.getMainHandItem().isEmpty()){
+        if(!mc.player.getMainHandItem().isEmpty()&&!(guard!=null&&guard.trial==Trial.FULL&&
+                pos.equals(RELIC)&&guard.fillers(mc.player,0)&&mc.player.getMainHandItem().is(Items.FLINT))){
             if(age%10==1)KeyMapping.click(mc.options.keyHotbarSlots[1].getKey());
             return;
         }
         if(!look(mc,pos)||!mc.player.onGround()||!(mc.hitResult instanceof BlockHitResult hit)||
                 hit.getType()!=HitResult.Type.BLOCK||!hit.getBlockPos().equals(pos))return;
-        log("VAULT_USE index="+(++clicks)+" step="+step+" at="+pos+" face="+hit.getDirection()+
+        log("VAULT_USE index="+(++clicks)+" step="+step+(guard==null?"":"/"+guard.trial)+" at="+pos+" face="+hit.getDirection()+
                 " feet="+mc.player.position());
         KeyMapping.click(mc.options.keyUse.getKey());next();
     }
     @Override public boolean drive(Minecraft mc,BiPredicate<Minecraft,String> capture){
         walk.stop(mc);mc.options.keyJump.setDown(false);
+        if(guard!=null&&guard.failure!=null)throw new IllegalStateException(guard.failure);
         check(++age<2200,"vault timeout "+step+" screen="+mc.screen);
         if(step==Step.SAVE||step==Step.TITLE||step==Step.LOGIN){
             try{reload(mc);}catch(IOException e){throw new UncheckedIOException(e);}
@@ -276,7 +305,7 @@ final class AtlasSmokeReedVault implements AtlasSmokeRegional {
         }
         if(mc.level==null||mc.player==null||mc.getOverlay()!=null)return false;
         check(mc.screen==null,"unexpected vault menu "+mc.screen);
-        if(age%200==0)log("VAULT_WAIT step="+step+" waypoint="+waypoint+" at="+mc.player.position()+
+        if(age%200==0)log("VAULT_WAIT step="+step+(guard==null?"":"/"+guard.trial)+" waypoint="+waypoint+" at="+mc.player.position()+
                 " hit="+mc.hitResult+" wet="+wet+" west="+first+" dry="+dry+" claimed="+claimed+
                 " shortcut="+shortcut+" clicks="+clicks+" rejoined="+reopened);
         switch(step){
@@ -284,7 +313,7 @@ final class AtlasSmokeReedVault implements AtlasSmokeRegional {
             case ENTRY->shot(mc,capture,0,walk.face(mc,739.5,71.9,101.5));
             case DOWN->go(mc,DOWN);
             case WET->shot(mc,capture,1,walk.face(mc,741.5,59.7,120)&&wet&&wetRoom(mc.level,false));
-            case WEST_USE->use(mc,WEST);
+            case WEST_USE->{if(guard!=null)guard.drive(mc,capture);else use(mc,WEST);}
             case FIRST->shot(mc,capture,2,look(mc,WEST)&&first&&wetRoom(mc.level,true));
             case RIM->go(mc,RIM);
             case EAST_USE->use(mc,EAST);
@@ -309,10 +338,261 @@ final class AtlasSmokeReedVault implements AtlasSmokeRegional {
     }
     @Override public void verify(ServerPlayer p){
         host(p,true);
-        check(step==Step.DONE&&!pending&&clicks==5&&wet&&first&&dry&&claimed&&shortcut&&crossed&&exited&&
+        check(step==Step.DONE&&!pending&&clicks==(guard==null?5:8)&&wet&&first&&dry&&claimed&&shortcut&&crossed&&exited&&
                 reopened&&returned&&retried&&distance>155&&hasSword(p)&&inventory.equals(p.getInventory().save(new ListTag()))&&
                 openRoom(p.serverLevel(),true),"incomplete vault walk "+distance);
+        if(guard!=null){guard.verify(p);return;}
         log("REGIONAL_VAULT_OK wet=true dry=true claimed=true shortcut=true rejoin=true swords=1 clicks=5"+
                 " retry=true walked="+distance+" feet="+last);
+    }
+
+    // Only the five-argument QA route owns listeners or an inventory fixture.
+    private enum Trial { RIM,EAST,FIRST,BACK,WEST,LOW,REOPEN,HIGH,SURFACE,LAND,REENTER,AT_WEST,
+        RECLOSE,SECOND,CROSS,ALTAR,
+        PACK,FULL,REFUSED,TAKE,PAID }
+    private final class Reverse {
+        private static final String MARK="crownatlas:qa_vault_guard";
+        private final double[][] back={{738.5,122.5},{738.5,118.5},{739.5,118.5}};
+        private final List<BlockPos> targets=List.of(EAST,WEST,WEST,WEST,RELIC,RELIC,RETURN,RELIC);
+        private final int[] revision={0,1,2,3,4,4,5,6,6};
+        private final Consumer<RightClickBlock> before=e->packet(e,false);
+        private final Consumer<RightClickBlock> result=e->packet(e,true);
+        private final Consumer<ClientChatReceivedEvent.System> feedback=this::message;
+        private volatile Trial trial=Trial.RIM;
+        private volatile int received,handled,notices;
+        private volatile boolean drained,reflood,armed,packed,space;
+        private volatile boolean dryExit,dryReturn;
+        private int upRows,downRows;
+        private volatile String failure;
+        private int delay;
+        private RightClickBlock seen;
+        private long lastTick=-1;
+
+        Reverse(){
+            var bus=MinecraftForge.EVENT_BUS;
+            bus.addListener(EventPriority.HIGHEST,false,RightClickBlock.class,before);
+            bus.addListener(EventPriority.LOWEST,true,RightClickBlock.class,result);
+            bus.addListener(EventPriority.LOWEST,false,ClientChatReceivedEvent.System.class,feedback);
+        }
+        void close(){
+            var bus=MinecraftForge.EVENT_BUS;
+            bus.unregister(before);bus.unregister(result);bus.unregister(feedback);
+        }
+        // One server-side event object must travel through the production HIGH
+        // handler. A client click, an off-hand attempt or a timer cannot count.
+        private void packet(RightClickBlock e,boolean end){
+            if(!(e.getEntity() instanceof ServerPlayer p)||e.getHand()!=InteractionHand.MAIN_HAND||
+                    !owner.equals(p.getUUID())||!targets.contains(e.getPos()))return;
+            try{
+                int n=handled+1;
+                host(p,n==8);
+                var l=p.serverLevel();
+                check(n<=targets.size()&&n==clicks&&e.getLevel()==l&&targets.get(n-1).equals(e.getPos())&&
+                        p.distanceToSqr(Vec3.atCenterOf(e.getPos()))<25,"unexpected main-hand event");
+                var s=ReedChamberData.get(l).snapshot();
+                int expected=revision[end?n:n-1];
+                check(s!=null&&s.revision()==expected&&s.doorOpen()==(expected>=6)&&
+                        s.lowWater()==(expected==2||expected>=4),"wrong revision, door or water");
+                var saved=p.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG);
+                if(expected<5){
+                    check(s.claimant()==null&&s.receipt()==0&&!saved.contains(ReedChamberData.MARK),
+                            "premature world or player receipt");
+                }else{
+                    var stamp=saved.getCompound(ReedChamberData.MARK);
+                    check(owner.equals(s.claimant())&&s.receipt()==5&&stamp.getLong("receipt")==5&&
+                            owner.equals(stamp.getUUID("owner"))&&hasSword(p),"lost or duplicate sword receipt");
+                }
+                if(n==4)check(dryExit&&dryReturn,"redrained before high-water round trip");
+                if(n==5)check(fillers(p,0)&&p.getInventory().getFreeSlot()<0,"not actually full");
+                if(n==6&&!end)check(fillers(p,1)&&p.getInventory().getFreeSlot()==0,"not one free slot");
+                if(n==8)check(inventory.equals(p.getInventory().save(new ListTag())),"changed retry inventory");
+                if(!end){
+                    check(!e.isCanceled()&&seen==null&&received==handled&&l.getGameTime()>lastTick,"duplicate packet");
+                    lastTick=l.getGameTime();seen=e;received=n;
+                }else{
+                    check(e==seen&&e.isCanceled()&&e.getCancellationResult()==InteractionResult.SUCCESS,
+                            "production did not consume this event");
+                    seen=null;handled=n;
+                }
+                log("VAULT_GUARD_"+(end?"HANDLED":"REQUEST")+" index="+n+" t="+l.getGameTime()+
+                        " target="+e.getPos()+" revision="+s.revision()+" receipt="+s.receipt()+
+                        " free="+p.getInventory().getFreeSlot()+" swords="+p.getInventory().countItem(Items.IRON_SWORD));
+            }catch(AssertionError|RuntimeException bad){failure=bad.toString();}
+        }
+        private void message(ClientChatReceivedEvent.System e){
+            if(!e.isOverlay()||!(e.getMessage().getContents() instanceof TranslatableContents text))return;
+            int expected=switch(text.getKey()){
+                case "journey.crownatlas.reed.full"->5;
+                case "journey.crownatlas.reed.taken"->6;
+                case "journey.crownatlas.reed.empty"->8;
+                default->0;
+            };
+            if(expected==0)return;
+            if(clicks!=expected||notices!=(expected==5?0:expected==6?5:6))failure="unmatched notice "+text.getKey();
+            notices=expected;
+            log("VAULT_GUARD_NOTICE index="+expected+" key="+text.getKey());
+        }
+        private boolean fillers(Player p,int start){
+            var bag=p.getInventory();
+            if(bag.items.size()!=36||bag.countItem(Items.FLINT)!=36-start||
+                    !p.getOffhandItem().isEmpty()||!p.containerMenu.getCarried().isEmpty())return false;
+            for(int i=start;i<36;i++){
+                var stack=bag.getItem(i);
+                if(!stack.is(Items.FLINT)||stack.getCount()!=1||stack.getTag()==null||
+                        !stack.getTag().getString(MARK).equals(token+" "+i))return false;
+            }
+            return true;
+        }
+        private void authorize(ServerPlayer p){
+            host(p,false);
+            try{
+                var home=save.getParent().getParent();
+                check(armed&&scratch.matches("AtlasQA-[a-f0-9-]{36}")&&
+                        home.getFileName().toString().matches("atlas-qa(?:-[a-zA-Z0-9]+)?")&&
+                        home.getParent().endsWith(".localbuild")&&home.equals(home.toRealPath())&&
+                        save.equals(home.resolve("saves").resolve(scratch))&&save.equals(save.toRealPath())&&
+                        Files.notExists(marker,LinkOption.NOFOLLOW_LINKS)&&p.containerMenu==p.inventoryMenu&&
+                        p.containerMenu.getCarried().isEmpty()&&p.distanceToSqr(Vec3.atCenterOf(RELIC))<16&&
+                        p.onGround()&&p.getInventory().items.size()==36&&p.getInventory().selected==0,
+                        "unsafe disposable inventory");
+            }catch(IOException e){throw new UncheckedIOException(e);}
+        }
+        private void sync(ServerPlayer p){
+            p.getInventory().setChanged();p.inventoryMenu.broadcastChanges();
+        }
+        private boolean eastOnly(Level l){
+            return lever(l,WEST,false)&&lever(l,EAST,true)&&lever(l,RETURN,false)&&
+                    all(l,WATER,Blocks.WATER)&&all(l,GATE,Blocks.WAXED_OXIDIZED_CUT_COPPER)&&
+                    all(l,SHORTCUT,Blocks.WAXED_OXIDIZED_CUT_COPPER);
+        }
+        // Walk the same stair twice before the next lever click. Count the
+        // eleven distinct stair rows under the server's measured path, not
+        // the camera's aim or the number of client key presses.
+        private void highWaterWalk(ServerPlayer p){
+            var l=p.serverLevel();
+            var s=ReedChamberData.get(l).snapshot();
+            check(s!=null&&s.revision()==3&&!s.lowWater()&&!s.doorOpen()&&s.receipt()==0&&
+                    s.claimant()==null&&!claimed&&!shortcut&&p.getInventory().isEmpty()&&eastOnly(l)&&
+                    !p.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG).contains(ReedChamberData.MARK),
+                    "high-water walk changed the room or inventory");
+            int row=p.blockPosition().getZ()-105;
+            if(row>=0&&row<11){
+                int x=p.blockPosition().getX();
+                check(x>=738&&x<=740&&l.getBlockState(new BlockPos(x,70-row,105+row))
+                        .is(Blocks.STONE_BRICK_STAIRS),"left the dry vault stair");
+                if(dryExit)downRows|=1<<row;else upRows|=1<<row;
+            }
+            if(!p.onGround()||abs(last.x-739.5)>.45)return;
+            if(!dryExit&&abs(last.z-95.5)<.45&&abs(last.y-71)<.05){
+                host(p,false);
+                check(clicks==3&&upRows==0x7ff&&l.getBlockState(p.blockPosition().below()).is(Blocks.PACKED_MUD),
+                        "incomplete high-water ascent");
+                log("VAULT_GUARD_DRY_EXIT dryExit=true wet=true gate=closed shortcut=false claimed=false"+
+                        " revision=3 receipt=0 clicks=3 stairs="+Integer.bitCount(upRows)+" feet="+last);
+                dryExit=true;
+            }else if(dryExit&&abs(last.z-118.5)<.45&&abs(last.y-60)<.05){
+                host(p,false);
+                check(clicks==3&&downRows==0x7ff,"incomplete high-water descent");
+                log("VAULT_GUARD_DRY_RETURN dryReturn=true wet=true revision=3 clicks=3 stairs="+
+                        Integer.bitCount(downRows)+" feet="+last);
+                dryReturn=true;
+            }
+        }
+        void sample(ServerPlayer p){
+            var l=p.serverLevel();
+            if(handled==1&&!first&&eastOnly(l)){
+                first=true;log("VAULT_GUARD_EAST wet=true gate=closed");
+            }
+            if(handled==2&&first&&!drained&&openRoom(l,false)){
+                drained=true;log("VAULT_GUARD_WEST dry=true gate=open");
+            }
+            if(handled==3&&drained&&!reflood&&eastOnly(l)){
+                reflood=true;log("VAULT_GUARD_REFLOOD wet=true gate=closed");
+            }
+            if(handled==3&&reflood&&!dryReturn)highWaterWalk(p);
+            if(handled==4&&reflood&&!dry&&openRoom(l,false)){
+                dry=true;log("VAULT_GUARD_REDRAIN dry=true gate=open");
+            }
+            var bag=p.getInventory();
+            if(armed&&!packed){
+                authorize(p);
+                check(dry&&handled==4&&bag.isEmpty()&&openRoom(l,false),"nonempty test inventory");
+                for(int i=0;i<36;i++){
+                    var piece=new ItemStack(Items.FLINT);
+                    piece.getOrCreateTag().putString(MARK,token+" "+i);
+                    bag.setItem(i,piece);
+                }
+                sync(p);check(fillers(p,0),"fixture not complete");
+                log("VAULT_GUARD_PACK localQA=true original=0 flint=36 world="+scratch);
+                packed=true;
+            }
+            if(handled==5&&notices==5&&!space&&++delay>=8){
+                authorize(p);
+                check(fillers(p,0)&&bag.getFreeSlot()<0&&ReedChamberData.get(l).snapshot().receipt()==0,
+                        "full pack spent or changed");
+                bag.setItem(0,ItemStack.EMPTY);sync(p);
+                log("VAULT_GUARD_FULL refused=true receipt=0 freed=1 remaining=35");
+                space=true;
+            }
+            if(handled==6&&notices==6&&!claimed){
+                authorize(p);
+                check(space&&hasSword(p)&&fillers(p,1),"one slot retry changed the wrong stacks");
+                for(int i=1;i<36;i++)bag.setItem(i,ItemStack.EMPTY);
+                sync(p);inventory=bag.save(new ListTag());
+                check(inventory.size()==1&&hasSword(p),"leftover fixture");
+                log("VAULT_GUARD_REWARD id=reed_warden swords=1 receipt=5 remaining=0");
+                claimed=true;
+            }
+        }
+        void drive(Minecraft mc,BiPredicate<Minecraft,String> capture){
+            switch(trial){
+                case RIM->go(mc,RIM);
+                case EAST->use(mc,EAST);
+                case FIRST->shot(mc,capture,2,first&&eastOnly(mc.level)&&look(mc,EAST));
+                case BACK->go(mc,back);
+                case WEST->use(mc,WEST);
+                case LOW->{if(age>=8&&drained&&openRoom(mc.level,false))next();}
+                case REOPEN->use(mc,WEST);
+                case HIGH->{if(age>=8&&reflood&&eastOnly(mc.level))next();}
+                case SURFACE->go(mc,OUT);
+                case LAND->shot(mc,capture,DRY_EXIT,dryExit&&mc.player.onGround()&&eastOnly(mc.level)&&
+                        walk.face(mc,739.5,71.9,101.5));
+                case REENTER->go(mc,DOWN);
+                case AT_WEST->{if(dryReturn&&eastOnly(mc.level)&&look(mc,WEST))next();}
+                case RECLOSE->use(mc,WEST);
+                case SECOND->shot(mc,capture,3,dry&&openRoom(mc.level,false)&&walk.face(mc,741.5,61,125));
+                case CROSS->go(mc,RIM);
+                case ALTAR->go(mc,ALTAR);
+                case PACK->{
+                    var p=mc.player;
+                    if(!armed&&age>=12&&p.onGround()&&p.getDeltaMovement().horizontalDistance()<.005&&look(mc,RELIC)){
+                        try{identify(mc,false);}catch(IOException e){throw new UncheckedIOException(e);}
+                        check(mc.isLocalServer()&&mc.getCurrentServer()==null&&mc.getSingleplayerServer()!=null&&
+                                mc.getSingleplayerServer().getRunningThread()==original&&owner.equals(p.getUUID())&&
+                                p.getInventory().isEmpty()&&p.getInventory().selected==0,"wrong guard client");
+                        armed=true;
+                    }
+                    if(packed&&fillers(p,0)&&p.getMainHandItem().is(Items.FLINT))next();
+                }
+                case FULL->use(mc,RELIC);
+                case REFUSED->{if(space&&fillers(mc.player,1)&&mc.player.getMainHandItem().isEmpty())next();}
+                case TAKE->use(mc,RELIC);
+                case PAID->{
+                    if(claimed&&hasSword(mc.player)&&mc.player.getInventory().countItem(Items.FLINT)==0){
+                        age=0;step=Step.REWARD;
+                    }
+                }
+            }
+        }
+        void verify(ServerPlayer p){
+            close();
+            var s=ReedChamberData.get(p.serverLevel()).snapshot();
+            check(failure==null&&received==8&&handled==8&&notices==8&&drained&&reflood&&dryExit&&dryReturn&&space&&
+                    p.getInventory().countItem(Items.FLINT)==0&&s.revision()==6&&s.receipt()==5&&
+                    owner.equals(s.claimant())&&s.doorOpen()&&s.lowWater(),"incomplete vault countertest "+failure);
+            log("REGIONAL_VAULT_GUARD_OK wet=true dry=true claimed=true shortcut=true rejoin=true swords=1 clicks=8"+
+                    " retry=true handled="+handled+" full=true reverse=true reflood=true receipt=5 revision=6 dryExit=true dryReturn=true"+
+                    " walked="+distance+" feet="+last);
+        }
     }
 }

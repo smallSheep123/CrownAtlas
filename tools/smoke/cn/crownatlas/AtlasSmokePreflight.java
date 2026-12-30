@@ -18,12 +18,13 @@ final class AtlasSmokePreflight {
             "regional_west","regional_load","regional_charter","regional_wild","regional_inn","regional_village","regional_bridge","regional_home","regional_grain",
             "regional_picket","regional_guide","regional_shops","regional_patrol","regional_march","regional_day","regional_hunt","regional_company","regional_stride");
     static boolean rye(String name){return RYE.contains(name);}
-    static boolean fromMain(String name){return rye(name)||REGIONAL.contains(name)||name.equals("regional_vault");}
+    static boolean vault(String name){return name.equals("regional_vault")||name.equals("regional_vault_guard");}
+    static boolean fromMain(String name){return rye(name)||REGIONAL.contains(name)||vault(name);}
     static boolean survival(String name){
         return switch(name){
             case "regional_saddle","regional_saddlebags","regional_land","regional_iron","regional_estate","regional_works","regional_relief","regional_asking","rye_free","rye_mail","rye_loot","rye_use","regional_charter","regional_picket","regional_village","regional_bridge","regional_home","regional_grain",
                     "regional_patrol","regional_march","regional_day","regional_hunt","regional_company","regional_stride"->true;
-            case "regional_vault"->true;
+            case "regional_vault","regional_vault_guard"->true;
             default->false;
         };
     }
@@ -53,7 +54,7 @@ final class AtlasSmokePreflight {
     // preflight a table. Physical access remains a separate in-game check.
     static void tag(View v){
         String s=v.name();
-        if(s.equals("regional_vault"))
+        if(vault(s))
             require(v.equals(new View(s,746.5,70,42.5,AtlasSmokeViews.Height.EXACT,110,0,1500,false,0,32)),s);
         else if(s.startsWith("rye_")||s.startsWith("regional_"))
             require(fromMain(s)&&v.equals(new View(s,.5,84,64.5,AtlasSmokeViews.Height.EXACT,180,0,1500,false,0,32)),s);

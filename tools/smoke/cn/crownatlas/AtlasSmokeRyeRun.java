@@ -32,7 +32,7 @@ final class AtlasSmokeRyeRun {
 
     private static void checkOrigin(ServerPlayer p,View view){
         var level=p.serverLevel();
-        var start=view.name().equals("regional_vault")?FirstStop.REED:FirstStop.MAIN;
+        var start=AtlasSmokePreflight.vault(view.name())?FirstStop.REED:FirstStop.MAIN;
         var pos=start.feet();
         check(level.getChunkSource().getGenerator() instanceof MapGenerator gen&&gen.start==start&&
                 level.getSharedSpawnPos().equals(pos)&&p.blockPosition().equals(pos)&&
@@ -72,6 +72,7 @@ final class AtlasSmokeRyeRun {
             case "regional_relief" -> new AtlasSmokePatrol(p);
             case "regional_coach" -> new AtlasSmokeCoach(p);
             case "regional_vault" -> new AtlasSmokeReedVault(p,save,scratch,seed);
+            case "regional_vault_guard" -> new AtlasSmokeReedVault(p,save,scratch,seed,true);
             case "regional_west" -> new AtlasSmokeWest(p);
             case "regional_load" -> new AtlasSmokeLoad(p);
             case "regional_charter" -> new AtlasSmokeCharter(p);
