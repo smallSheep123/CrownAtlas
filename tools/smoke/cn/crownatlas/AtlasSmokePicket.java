@@ -40,6 +40,7 @@ public final class AtlasSmokePicket implements AtlasSmokeRegional {
     private static final AABB CAMP=new AABB(48,65,-32,138,107,44);
     @Override public List<String> frames(){return PHOTOS;}
     private final UUID owner;
+    private final AtlasSmokeRiposte probe;
     private final int purse;
     private Vec3 last;
     private double walked;
@@ -60,6 +61,7 @@ public final class AtlasSmokePicket implements AtlasSmokeRegional {
     // A traveller returning from a paid ride has only enough for a sword.
     // No shield, virtual purchases or inventory assumptions from later legs.
     AtlasSmokePicket(ServerPlayer p,int purse){
+        probe=new AtlasSmokeRiposte(p,purse==6?"picket":"day");
         this.purse=purse;
         owner=p.getUUID();last=p.position();
         oldDamage=p.getStats().getValue(Stats.CUSTOM.get(Stats.DAMAGE_TAKEN));
@@ -126,6 +128,7 @@ public final class AtlasSmokePicket implements AtlasSmokeRegional {
                 check(f.isAlive()&&f.onWatch()&&owner.equals(f.owner())&&f.getHealth()==FULL&&
                         f.getMainHandItem().is(f.slot()==BOWMAN?Items.BOW:Items.STONE_SWORD),"bad sentry");
                 roster.put(f.getId(),f.getUUID());slots|=1<<(f.slot()-GUARDS);
+                probe.watch(f);
             }
             check(p.getX()<75&&slots==7&&roster.size()==3,"duplicate or late sentry");
             sentries=Map.copyOf(roster);
@@ -161,6 +164,7 @@ public final class AtlasSmokePicket implements AtlasSmokeRegional {
         if(live<remaining){
             log("SOLO_DOWN left="+live+" feet="+p.position()+" hp="+p.getHealth());
             if(live==0){
+                probe.finish();
                 relief=RoadCamp.get(level).save(new CompoundTag()).getLong("relief");
                 var grant=RoadCamp.get(level).find();
                 check(grant!=null&&owner.equals(grant.owner())&&grant.attempt()==relief,"no field recovery after clear");

@@ -41,6 +41,7 @@ final class AtlasSmokeHunt implements AtlasSmokeRegional {
     private final AtlasSmokeTrailWalk walk=new AtlasSmokeTrailWalk(false);
     private final AtlasSmokeWild forest;
     private final AtlasSmokeCompany company;
+    private final AtlasSmokeRiposte probe;
     private final Path save;
     private final String scratch;
     private final long seed;
@@ -64,6 +65,7 @@ final class AtlasSmokeHunt implements AtlasSmokeRegional {
     }
     AtlasSmokeHunt(ServerPlayer p,Path save,String scratch,long seed,AtlasSmokeCompany company){
         this.company=company;
+        probe=new AtlasSmokeRiposte(p,company==null?"hunt":"company");
         this.save=save;this.scratch=scratch;this.seed=seed;
         var level=p.serverLevel();
         outbound=level.getServer().getRunningThread();
@@ -100,8 +102,10 @@ final class AtlasSmokeHunt implements AtlasSmokeRegional {
                 log("HUNT_POSTED beforeTalk=true hidden=true at="+npc.position()+" from="+p.position());
             }
             check(enemy==npc.getId(),"outlaw replaced while tracked");
+            probe.watch(npc);
         }
         if(!cleared&&won){
+            probe.finish();
             boolean aided=company!=null&&company.guardHit();
             check(step==Step.DUEL&&(hits>0||aided)&&p.getMainHandItem().is(Items.IRON_SWORD),"unearned victory");
             bladeWear=p.getMainHandItem().getDamageValue();
