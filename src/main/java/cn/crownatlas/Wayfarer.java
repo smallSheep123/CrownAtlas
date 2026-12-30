@@ -320,7 +320,8 @@ public final class Wayfarer extends PathfinderMob {
     }
     @Override protected InteractionResult mobInteract(Player player,InteractionHand hand){
         if(hand!=InteractionHand.MAIN_HAND||player.isSpectator()||!isAlive()||
-                identity().startsWith("deck/adrift/")||identity().startsWith("deck/raid/"))return InteractionResult.PASS;
+                identity().startsWith("deck/adrift/")||identity().startsWith("deck/raid/")||
+                identity().startsWith("deck/lighter/"))return InteractionResult.PASS;
         if(player instanceof ServerPlayer visitor){
             if(visitor.distanceToSqr(this)>25||!hasLineOfSight(visitor)||role()==Role.RAIDER||activity()==Activity.FIGHT)
                 return InteractionResult.PASS;

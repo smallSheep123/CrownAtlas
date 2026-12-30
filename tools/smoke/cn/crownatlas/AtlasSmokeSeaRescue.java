@@ -22,7 +22,7 @@ final class AtlasSmokeSeaRescue {
     static boolean drive(Minecraft mc,Mark mark){
         if(active==null){
             if(!mc.player.onGround()||mc.player.position().distanceToSqr(mark.position())>.04)return false;
-            active=new AtlasSmokeSeaRescue(mc,mark.view().name().equals("rescue_rail"));
+            active=new AtlasSmokeSeaRescue(mc,mark.view().name());
         }
         try{
             boolean done=active.tick(mc);
@@ -50,6 +50,7 @@ final class AtlasSmokeSeaRescue {
     private final int body;
     private final float health;
     private final boolean rail;
+    private final AtlasSmokeSwimmer fairway;
     private volatile int under;
     private double lipStart,maxLead;
     private Vec3 pocket;
@@ -117,6 +118,7 @@ final class AtlasSmokeSeaRescue {
         var c=v.course;
         ticks++;
         if(v.onDuty()){
+            if(fairway!=null)fairway.sample(p,ship,v);
             check(v.owns(p)&&v.run==1&&book.contract(who)==v&&v.load==1&&v.job==ShipRecord.Job.CAPTAIN&&
                     book.occupied(7)&&!v.protection&&!v.training()&&v.raidState==0,"contract lost or changed");
             if(helm==0&&c.manual()){
@@ -198,8 +200,9 @@ final class AtlasSmokeSeaRescue {
     private int clock,changed,views,launched,wetAt,nearAt,hint,window,waiting;
     private double sideStep,verticalStep;
     private boolean high;
-    private AtlasSmokeSeaRescue(Minecraft mc,boolean rail){
-        this.rail=rail;
+    private AtlasSmokeSeaRescue(Minecraft mc,String name){
+        rail=name.equals("rescue_rail");
+        fairway=name.equals("rescue_fairway")?new AtlasSmokeSwimmer():null;
         host=mc.getSingleplayerServer();who=mc.player.getUUID();body=mc.player.getId();
         health=mc.player.getHealth();last=mc.player.position();ui=new AtlasSmokeHelm(mc,false,false);
     }
@@ -228,7 +231,7 @@ final class AtlasSmokeSeaRescue {
         var delta=p.position().subtract(last);
         sideStep=max(sideStep,delta.horizontalDistance());verticalStep=max(verticalStep,abs(delta.y));
         last=p.position();
-        check(age<(phase==Phase.PILOT?(rail?2250:1650):450)&&p.getId()==body&&p.isAlive()&&p.getHealth()>=health&&
+        check(age<(phase==Phase.PILOT?(fairway!=null?4400:rail?2250:1650):450)&&p.getId()==body&&p.isAlive()&&p.getHealth()>=health&&
                 !p.isPassenger()&&!p.getAbilities().flying&&sideStep<1.55&&verticalStep<1.35&&!mc.isPaused(),
                 "sea rescue "+phase+" feet="+last+" age="+age+" server="+reading+" step="+sideStep+"/"+verticalStep);
         Windship ship=null;
@@ -268,7 +271,7 @@ final class AtlasSmokeSeaRescue {
             }
             case PILOT -> {
                 face(mc,ship,0,-8,12);
-                if(c.progress()>=(rail?577:166)&&c.speed()>=.49&&!c.pilotage()){ui.board(mc);next(Phase.TAKE);}
+                if(c.progress()>=(fairway!=null?AtlasSmokeSwimmer.START-8:rail?577:166)&&c.speed()>=.49&&!c.pilotage()){ui.board(mc);next(Phase.TAKE);}
             }
             case TAKE -> {if(age>10&&ui.clicked(mc,HELM))next(Phase.WHEEL);}
             case WHEEL -> {
@@ -294,6 +297,15 @@ final class AtlasSmokeSeaRescue {
                 }
             }
             case OUT -> {
+                if(fairway!=null){
+                    face(mc,ship,-26,-7,-6);
+                    if(u<18.6)mc.options.keyUp.setDown(true);
+                    else if(fairway.held>=24){
+                        check(!SailClient.canRescue()&&c.anchor()&&c.speed()==0,"distant rescue");
+                        ui.board(mc);next(Phase.NEGATIVE);
+                    }
+                    break;
+                }
                 face(mc,ship,-15,z,-6);
                 if(u<7.65)mc.options.keyUp.setDown(true);
                 else if(age>7){
@@ -302,7 +314,8 @@ final class AtlasSmokeSeaRescue {
                 }
             }
             case NEGATIVE -> {
-                face(mc,ship,-3,-6,-18);
+                if(fairway!=null)fairway.watch(mc);
+                else face(mc,ship,-3,-6,-18);
                 check(mc.screen==null&&!SailClient.canRescue()&&u>7.1,"remote board/rescue");
                 if(age>=16&&photo(mc,"water"))next(Phase.SWIM);
             }
@@ -363,6 +376,7 @@ final class AtlasSmokeSeaRescue {
     }
     private int verify(ServerPlayer p){
         if(failure!=null)throw failure;
+        if(fairway!=null)fairway.verify();
         var v=VoyageBook.get(p.serverLevel()).find(hull);
         check(gate&&v==manifest&&v.owns(p)&&v.course.progress()>parked.progress()+6&&v.load==1&&
                 v.revision==parkedRevision+2&&v.wage()==0&&v.onDuty()&&v.atWheel==wheel&&
