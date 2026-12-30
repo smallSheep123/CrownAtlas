@@ -1,13 +1,26 @@
 package cn.crownatlas;
 
 import cn.crownatlas.combat.Duelist.Pose;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.SwordItem;
+import net.minecraft.world.level.storage.LevelResource;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.RenderLivingEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
@@ -27,15 +40,83 @@ public final class AtlasSmokeRiposte {
     private static volatile AtlasSmokeRiposte active;
     private final String route;
     private final UUID owner;
+    private final Path save;
     private final HashMap<UUID,Foe> roster=new HashMap<>();
+    private volatile Set<UUID> visible=Set.of();
     private UUID aimed,last;
     private long aimedAt=-1,lastAt=-1;
     private int hits,front,chain,longest,winds,cuts,landed,blocks,misses,immune,cancel,ready;
     private double push;
-    AtlasSmokeRiposte(ServerPlayer p,String route){owner=p.getUUID();this.route=route;}
+    AtlasSmokeRiposte(ServerPlayer p,String route){
+        owner=p.getUUID();this.route=route;
+        save=p.serverLevel().getServer().getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize();
+    }
     void watch(RoadFighter f){
         roster.computeIfAbsent(f.getUUID(),id->new Foe(f.slot()));
+        if(visible.size()!=roster.size())visible=Set.copyOf(roster.keySet());
         active=this;
+    }
+    // Optional frames are owned by the render thread. They neither steer the
+    // observer nor enter the survey's capture queue or required photo count.
+    private record Frame(String pose,int slot,float age,int span,double gap,double dot){}
+    private Frame candidate;
+    private final Set<String> taken=new HashSet<>();
+    @SubscribeEvent public static void rendered(RenderLivingEvent.Post<?,?> e){
+        var run=active;
+        if(run==null||!(e.getEntity() instanceof RoadFighter f)||run.taken.size()==3||
+                !run.visible.contains(f.getUUID())||!f.raider()||!f.isAlive()||
+                !(f.getMainHandItem().getItem() instanceof SwordItem))return;
+        float partial=e.getPartialTick(),age=f.ageInPose(f.tickCount+partial);
+        int span=f.windupTicks();
+        String pose=switch(f.pose()){
+            case WINDUP -> age>=2.5&&age<=5?"raise":age>=span-3.5&&age<span?"lock":null;
+            case RECOVERY -> age>=1.5&&age<=6?"recover":null;
+            default -> null;
+        };
+        if(pose==null||run.taken.contains(pose))return;
+        var mc=Minecraft.getInstance();var p=mc.player;
+        if(p==null||p!=mc.getCameraEntity()||!p.isAlive()||!run.owner.equals(p.getUUID())||
+                f.level()!=mc.level||f.isInvisibleTo(p)||!mc.options.getCameraType().isFirstPerson()||
+                mc.screen!=null||mc.getOverlay()!=null||mc.isPaused()||
+                mc.hitResult instanceof EntityHitResult hit&&hit.getEntity()!=f)return;
+        var feet=f.getPosition(partial);
+        var d=p.getPosition(partial).subtract(feet);
+        double gap=d.length();
+        if(gap<1||gap>4||!RoadMelee.inArc(d.x,d.z,Mth.rotLerp(partial,f.yBodyRotO,f.yBodyRot),.7))return;
+        var view=feet.add(0,f.getBbHeight()*.68,0).subtract(mc.gameRenderer.getMainCamera().getPosition());
+        double dot=p.getViewVector(partial).dot(view.normalize());
+        if(dot<.955||run.candidate!=null&&dot<=run.candidate.dot||!p.hasLineOfSight(f))return;
+        run.candidate=new Frame(pose,f.slot(),age,span,gap,dot);
+    }
+    @SubscribeEvent(priority=EventPriority.LOWEST)
+    public static void frame(TickEvent.RenderTickEvent e){
+        var run=active;
+        if(run==null)return;
+        var frame=run.candidate;run.candidate=null;
+        if(e.phase!=TickEvent.Phase.END||frame==null||!run.taken.add(frame.pose))return;
+        try{run.photo(Minecraft.getInstance(),frame);}
+        catch(IOException|RuntimeException ex){log("RIPOSTE_PHOTO skipped="+frame.pose+" reason="+ex);}
+    }
+    private void photo(Minecraft mc,Frame f)throws IOException{
+        var server=mc.getSingleplayerServer();
+        if(!Boolean.getBoolean("atlas.smoke")||active!=this||mc.player==null||!owner.equals(mc.player.getUUID())||
+                !mc.isLocalServer()||mc.getCurrentServer()!=null||server==null||server.getPlayerCount()!=1||
+                !server.isSingleplayerOwner(mc.player.getGameProfile())||mc.screen!=null||mc.getOverlay()!=null||
+                !save.equals(server.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize()))return;
+        var home=mc.gameDirectory.toPath().toAbsolutePath().normalize();
+        var dir=home.resolve("screenshots");var world=save.getFileName().toString();
+        if(home.getParent()==null||!home.getParent().endsWith(".localbuild")||
+                !home.getFileName().toString().matches("atlas-qa(?:-[a-zA-Z0-9]+)?")||
+                !world.startsWith("AtlasQA-")||!world.equals("AtlasQA-"+UUID.fromString(world.substring(8)))||
+                !world.equals(server.getWorldData().getLevelName())||!save.equals(home.resolve("saves").resolve(world))||
+                !home.equals(home.toRealPath())||!save.equals(save.toRealPath())||!dir.equals(dir.toRealPath())||
+                !route.matches("picket|day|hunt|company"))return;
+        var file=dir.resolve("blade_"+route+"_"+f.pose+".png");
+        if(!Files.notExists(file,LinkOption.NOFOLLOW_LINKS))return;
+        Screenshot.grab(mc.gameDirectory,file.getFileName().toString(),mc.getMainRenderTarget(),
+                reply->log("RIPOSTE_PHOTO file="+file.getFileName()+" slot="+f.slot+" age="+fmt(f.age)+
+                        " span="+f.span+" gap="+fmt(f.gap)+" dot="+fmt(f.dot)+
+                        " saved="+(Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS)&&file.toFile().length()>100)));
     }
     private static Foe find(RoadFighter f){
         var run=active;
