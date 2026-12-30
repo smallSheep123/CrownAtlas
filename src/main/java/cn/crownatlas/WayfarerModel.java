@@ -194,6 +194,15 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
                 leftArm.setRotation(-.16f-.97f*point,.21f*point,-.10f-.27f*point);
             }
         }
+        if(npc.activity()==Wayfarer.Activity.IDLE&&!npc.getMainHandItem().isEmpty()&&CounterErrand.prop(npc.identity())&&
+                (npc.getMainHandItem().is(net.minecraft.world.item.Items.ARROW)||npc.getMainHandItem().is(net.minecraft.world.item.Items.STICK))){
+            // Offer the sample towards the other person's palm. At rest
+            // there is no hammer, arrow-trimming stroke or walking swing.
+            float extend=Mth.clamp(npc.actingFor(age)/14,0,1);
+            rightArm.setRotation(Mth.lerp(extend,rightArm.xRot,-1.31f),-.41f,.03f);
+            leftArm.setRotation(-.51f,.23f,-.04f);
+            head.xRot=.30f;
+        }
         if(RoadLanternLayer.carried(npc))RoadLanternLayer.pose(this,npc,stride,speed,age);
         else if(npc.greeting()!=0&&attackTime<=0)acknowledge(npc,age);
         if(npc.onWindship()&&attackTime<=0&&!npc.isSwimming()&&npc.isAlive())cover(npc,age);

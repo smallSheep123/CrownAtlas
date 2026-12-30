@@ -219,6 +219,7 @@ public final class AtlasSmoke {
             if(ordinaryMap)return new Mark(view,p.position(),AtlasSmokeField.ground(p.serverLevel(),p.getX(),p.getZ()),false);
             if(doorstep==null){
                 var at=AtlasSmokeField.place(p,AtlasSmokeRoadFolk.choose(p,view));
+                if(AtlasSmokeCounterErrand.matches(view))AtlasSmokeCounterErrand.begin(p,at);
                 if(AtlasSmokeThrough.matches(view))AtlasSmokeThrough.begin(p,at);
                 if(AtlasSmokeNorth.matches(view))AtlasSmokeNorth.begin(p,at);
                 if(AtlasSmokeNorthGate.matches(view))AtlasSmokeNorthGate.begin(p,at);
@@ -341,6 +342,13 @@ public final class AtlasSmoke {
             if(AtlasSmokePack.drive(mc)){
                 release();
                 server(Stage.ARRIVE,AtlasSmokePack::arrive);
+            }
+            return;
+        }
+        if(AtlasSmokeCounterErrand.matches(mark.view())){
+            if(AtlasSmokeCounterErrand.drive(mc)){
+                release();
+                server(Stage.ARRIVE,AtlasSmokeCounterErrand::arrive);
             }
             return;
         }

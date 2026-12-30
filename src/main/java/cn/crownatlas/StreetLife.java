@@ -103,6 +103,8 @@ final class StreetLife extends SavedData {
 
     static final class Resident {
         final CounterFolk.Member keeper;
+        final CounterErrand order;
+        long serving;
         final RoadApproach approach;
         long readyAt=-1;
         final FootTraffic.Purpose errand;
@@ -122,8 +124,9 @@ final class StreetLife extends SavedData {
 
         Resident(Route route){
             errand=FootTraffic.job(route.id());
-            this.route=route;
             duty=MarketLife.job(route.id());
+            order=duty==MarketLife.Job.FLETCHER?new CounterErrand():null;
+            this.route=order==null?route:CounterErrand.branch(route);
             patrol=PierWatch.round(route.id());
             keeper=CounterFolk.member(route.id());
             approach=keeper==null?null:new RoadApproach();
@@ -141,6 +144,7 @@ final class StreetLife extends SavedData {
             tag.putString("shift",shift.name());
             tag.putBoolean("obstructed",yielding);
             if(shore!=null)shore.delivery.write(tag);
+            if(order!=null)order.write(tag);
             if(saltBag)tag.putBoolean("saltBag",true);
             tag.putLong("absentUntil",absentUntil);
             tag.putLong("fleeUntil",fleeUntil);
@@ -163,6 +167,7 @@ final class StreetLife extends SavedData {
             lastPresent=t.getLong("lastPresent");
             yielding=t.getBoolean("obstructed");
             if(shore!=null)shore.delivery.read(t);
+            if(order!=null)order.read(t);
             saltBag=SaltStreet.SALTER.equals(route.id())&&t.getBoolean("saltBag");
             if(t.contains("x",Tag.TAG_DOUBLE)){
                 var a=new Vec3(t.getDouble("x"),t.getDouble("y"),t.getDouble("z"));
@@ -230,6 +235,7 @@ final class StreetLife extends SavedData {
             if(mob.onGround()&&!mob.isInWaterOrBubble())saved=mob.position();
             if(mob.hurtTime>0||mob.isOnFire())fleeUntil=now+140;
             if(mob.busy()&&now>=fleeUntil){
+                serving=0;
                 // Speaking suspends both kinds of transport. Keep the
                 // load in his hands until he can actually put it down.
                 gait.stop(mob);
@@ -237,6 +243,12 @@ final class StreetLife extends SavedData {
                 return false;
             }
             var current=shift(level);
+            if(serving>0&&serving>=now&&current==Shift.DAY&&current==shift){
+                gait.stop(mob);mob.setActivity(IDLE);
+                return true;
+            }
+            if(order!=null&&CounterErrand.shop(goal)&&!order.valid(level.getDayTime()))
+                order.cancel(this,mob);
             // Finish the current carry before taking another assignment.
             // The two jobs never share a bundle, a price or an unload count.
             boolean handling=shore!=null&&shore.delivery.active();
@@ -286,7 +298,8 @@ final class StreetLife extends SavedData {
             Stop target=route.stops()[leg];
             // Stop on the aisle centre before turning into a one-block
             // recess. Advancing every leg as a broad street cuts the corner.
-            boolean reached=keeper==null?close(mob,target):closeToCounter(mob,target);
+            boolean browsing=order!=null&&CounterErrand.inLane(this);
+            boolean reached=keeper!=null||browsing?closeToCounter(mob,target):close(mob,target);
             // A passer-by may stand on an unmarked turn indefinitely.
             // Cut the corner on foot only after checking the whole detour.
             // Never count an occupied light or a rest stop as inspected.
@@ -317,6 +330,10 @@ final class StreetLife extends SavedData {
                         }
                         return true;
                     }
+                    if(order!=null&&shift==Shift.DAY&&CounterErrand.shop(node)){
+                        order.waitAt(level,this,mob);
+                        return true;
+                    }
                     if(shift!=Shift.DAY||wait>0){
                         if(salt){
                             saltBag=shift==Shift.DAY&&SaltStreet.bundleAt(node,wait,saltBag);
@@ -328,7 +345,7 @@ final class StreetLife extends SavedData {
                         if(wait>0)wait--;
                         return wait>0||now%20==0;
                     }
-                    goal=nextWork();
+                    goal=order!=null&&CounterErrand.initial(this,level)?CounterErrand.WOOD:nextWork();
                 }
                 if(route==QUAY&&node==0&&shift==Shift.DAY&&goal==route.outward())
                     WhiteSailRelay.porter(level,mob,node);
@@ -342,7 +359,9 @@ final class StreetLife extends SavedData {
                 mob.setHauling(saltBag);
             }
             else if(hauler)mob.setHauling(shift==Shift.DAY&&goal==route.outward());
-            if(!gait.advance(level,mob,target,shift==Shift.DANGER)){
+            boolean moving=order!=null&&CounterErrand.inLane(this)?
+                    order.advance(level,this,mob,target,shift==Shift.DANGER):gait.advance(level,mob,target,shift==Shift.DANGER);
+            if(!moving){
                 // A blocked doorstep is not permission to warp. Return to the
                 // previous stop and retry after a short pause.
                 gait.stop(mob);
