@@ -18,6 +18,7 @@ public final class RaidResumeCheck {
     private static final UUID PLAYER=new UUID(18,101);
     private static int saved,bad,stepsSaved,duels,manual,delayed,ages;
     private static boolean damaged;
+    private static int broken;
     private static RaidFight.State combat(long now,int steps,int side){
         if(steps<64)return null;
         int age=steps-64;
@@ -32,7 +33,7 @@ public final class RaidResumeCheck {
         long guard=age<43?-100:t+43,hit=age<86?-100:t+86;
         return new RaidFight.State(side*(3-min(.8,age*.03)),RaidLadderPath.FORE,wind,
                 opening,age>=50?1:0,age>=86?2:0,age>=140?2:0,age<32?80:60,
-                rest,guard,guard,hit,age<41?0:-179.3f,brain);
+                rest,guard,guard,hit,age<41?0:-179.3f,brain,-100);
     }
     private static void corrupt(ShipRecord v,CompoundTag original,Consumer<CompoundTag> mutation){
         var changed=original.copy();
@@ -94,6 +95,31 @@ public final class RaidResumeCheck {
                 a.handoff()==b.handoff()&&a.hanging()==b.hanging()&&a.hook()==b.hook()&&
                 a.turnWindow()==b.turnWindow()&&a.beamTick()==b.beamTick(),"timeline diverged");
     }
+    private static void watch(ShipRecord v,RaidResume original){
+        var d=original.duel();
+        for(int age:new int[]{0,6,7,18,44}){
+            var contact=new RaidFight.State(d.u(),d.v(),0,max(0,18-age),d.parries(),d.hits(),d.wounds(),
+                    d.breath(),max(0,10-age),d.guard(),d.press(),d.hit(),d.locked(),d.brain(),v.sailingTicks-age);
+            var frame=new RaidResume(original.owner(),v.id,v.run,v.sailingTicks,v.job,v.load,original.company(),
+                    original.steps(),original.yaw(),original.motion(),original.mark(),contact);
+            var tag=v.write();
+            for(int retry=0;retry<3;retry++){
+                frame.write(tag);
+                check(tag.getCompound("intercept").getInt("format")==2,"spent blade version");
+                frame=RaidResume.read(v,tag);
+                check(frame!=null&&frame.attached(v,1,0)&&frame.fight().state().equals(contact)&&
+                        frame.fight().disarmed(v.sailingTicks)==(age>=7),"rearmed on reload");
+                broken++;
+            }
+            if(broken==3){
+                corrupt(v,tag,t->t.getCompound("duel").remove("covered"));
+                corrupt(v,tag,t->t.getCompound("duel").putLong("covered",v.sailingTicks+1));
+                corrupt(v,tag,t->t.getCompound("duel").putLong("covered",v.sailingTicks-146));
+                corrupt(v,tag,t->t.getCompound("duel").putInt("covered",(int)v.sailingTicks));
+                corrupt(v,tag,t->t.putInt("format",1));
+            }
+        }
+    }
     private static void test(VesselCourse start,long pre,int side,int wind,int action){
         var v=new ShipRecord(start.from());
         v.commission(PLAYER,action==0?ShipRecord.Job.HAND:ShipRecord.Job.CAPTAIN,start.to());
@@ -126,6 +152,7 @@ public final class RaidResumeCheck {
                 var twice=new CompoundTag();read.write(twice);
                 check(twice.getCompound("intercept").equals(tag.getCompound("intercept")),"reload during grace");
                 if(!damaged&&steps==210){corruptions(fresh,tag,read);damaged=true;}
+                if(steps==210)watch(fresh,read);
                 b=read.course();same(a,b);
                 check(v.course.equals(read.motion()),"pilot was reset");
                 saved++;
@@ -158,7 +185,8 @@ public final class RaidResumeCheck {
             for(int side:new int[]{1,-1})for(int wind:new int[]{-20,0,20})
                 for(int action=0;action<=2;action++)test(c,pre,side,wind,action);
         }
-        check(manual>0&&ages>0&&duels>0&&bad>0,"scenario coverage");
+        check(manual>0&&ages>0&&duels>0&&bad>0&&broken>=180,"scenario coverage");
+        System.out.println("WATCH_RESTORE retained="+broken);
         System.out.printf("RaidResumeCheck pairs=108 reloads=%d manual=%d cast=%d ladder=%d fighting=%d waits=%d forged=%d%n",
                 saved,manual,ages,stepsSaved-duels,duels,delayed,bad);
     }

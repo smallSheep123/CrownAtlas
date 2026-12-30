@@ -74,6 +74,28 @@ final class DeckHands {
         for(int i=0;i<4;i++)floor.avoid(x[i],z[i]);
         guest.avoid(floor);
     }
+    // Only the real, stationary watch on this hull can cross a blade.
+    // This is called at contact, after the traveller's own defence.
+    boolean intercept(ServerPlayer player,Windship ship,Wayfarer foe,SparFloor scene){
+        var level=player.serverLevel();
+        var guard=find(level,3);
+        if(guard==null||watch==null||!watch.alarm.aboard||!watch.alarm.cover||watch.alarm.spent||
+                guard.role()!=WATCH||guard.busy()||guard.activity()!=GUARD||!ship.aboard(guard)||
+                !guard.getMainHandItem().is(Items.WOODEN_SWORD))return false;
+        double at=scene.crossBlade(x[3],z[3]);
+        if(at<0)return false;
+        double dx=foe.getX()-guard.getX(),dz=foe.getZ()-guard.getZ();
+        float angle=(float)Math.toDegrees(Math.atan2(-dx,dz));
+        if(Math.abs(Mth.wrapDegrees(angle-guard.getYRot()))>62||!guard.hasLineOfSight(foe))return false;
+        guard.swing(InteractionHand.MAIN_HAND,true);
+        double cx=Mth.lerp(at,foe.getX(),player.getX()),cz=Mth.lerp(at,foe.getZ(),player.getZ());
+        var splinters=new net.minecraft.core.particles.ItemParticleOption(
+                net.minecraft.core.particles.ParticleTypes.ITEM,guard.getMainHandItem());
+        level.sendParticles(splinters,cx,guard.getY()+1.18,cz,8,.12,.13,.12,.06);
+        level.playSound(null,cx,guard.getY()+1.18,cz,net.minecraft.sounds.SoundEvents.SHIELD_BREAK,
+                net.minecraft.sounds.SoundSource.NEUTRAL,.88f,1.13f);
+        return true;
+    }
     boolean clearStrike(Windship ship,ServerPlayer player){
         var frame=ship.frame();
         return spar!=null&&spar.floor.open(frame.u(player.getX(),player.getZ()),frame.v(player.getX(),player.getZ()));
@@ -211,6 +233,10 @@ final class DeckHands {
             boolean aboard=actor!=null&&actor.isAlive()&&actor.onWindship();
             watch.alarm.set(raid.side(),frame.u(boat.getX(),boat.getZ()),frame.v(boat.getX(),boat.getZ()),
                     aboard,aboard?frame.u(actor.getX(),actor.getZ()):0,aboard?frame.v(actor.getX(),actor.getZ()):0);
+            if(aboard){
+                watch.avoid(watch.alarm.u,watch.alarm.v);
+                watch.alarm.spent=raid.fight().disarmed(trip.sailingTicks);
+            }
         }else watch.alarm.set(0,0,0,false,0,0);
         watch.alarm.cover=trip.raidState==1&&Wayfarer.underHook(ship.alert());
         previous=f;

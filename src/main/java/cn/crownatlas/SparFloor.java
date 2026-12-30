@@ -92,14 +92,33 @@ final class SparFloor {
     // Entity line-of-sight only considers world blocks. Blades must also
     // clear the moving ship's spars, helm, cargo and other people.
     private boolean open(double x,double z,double a,double b){
+        return open(x,z,a,b,false);
+    }
+    private boolean open(double x,double z,double a,double b,boolean fromCrew){
         if(crosses(x,z,a,b,0,5,.51)||crosses(x,z,a,b,0,-5,.51)||
                 crosses(x,z,a,b,0,HelmShape.WHEEL.v(),.46)||
                 crosses(x,z,a,b,0,HelmShape.POST.v(),.31))return false;
         for(int i=0;i<load;i++)if(crosses(x,z,a,b,ShipFrame.crateX(i),ShipFrame.crateZ(i),.70))return false;
-        for(int j=0;j<count;j+=2)if(crosses(x,z,a,b,people[j],people[j+1],.54))return false;
+        for(int j=0;j<count;j+=2){
+            if(fromCrew&&people[j]==x&&people[j+1]==z)continue;
+            if(crosses(x,z,a,b,people[j],people[j+1],.54))return false;
+        }
         return true;
     }
     boolean open(double a,double b){return open(x,z,a,b);}
+    // The lookout meets the blade between the two fighters, not the
+    // boarder's body. Return the contact fraction or -1 for no safe cut.
+    double crossBlade(double u,double v){
+        double friend=sq(px-u)+sq(pz-v);
+        if(friend<.78*.78||friend>2.65*2.65||sq(x-u)+sq(z-v)>3.5*3.5)return -1;
+        double dx=px-x,dz=pz-z,q=sq(dx)+sq(dz);
+        if(q<.60*.60||q>2.70*2.70)return -1;
+        double t=max(.16,min(.78,((u-x)*dx+(v-z)*dz)/q));
+        double a=x+dx*t,b=z+dz*t;
+        if(sq(a-u)+sq(b-v)>1.86*1.86||crosses(u,v,a,b,px,pz,.34)||
+                !open(u,v,a,b,true))return -1;
+        return t;
+    }
     boolean towards(double a,double b){return move(a,b,.12);}
     boolean shift(double side,double radial){
         len=retry=0;

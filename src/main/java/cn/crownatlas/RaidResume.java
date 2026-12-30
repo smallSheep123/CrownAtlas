@@ -64,6 +64,7 @@ record RaidResume(UUID owner,UUID hull,long run,long tick,ShipRecord.Job job,int
                 d.breath()>=0&&d.breath()<=80&&d.rest()>=0&&d.rest()<=14&&
                 (d.windup()==0||d.opening()+d.rest()==0&&b.readyAt()==tick+d.windup()+5)&&
                 stamp(d.guard(),land)&&stamp(d.press(),land)&&stamp(d.hit(),land)&&d.guard()<=d.press()&&
+                (d.covered()==-100||d.covered()>=land+18&&d.covered()<=tick)&&
                 (d.hits()==0||d.hit()>=land)&&b.tick()==tick&&b.readyAt()<=tick+23&&
                 (b.readyAt()==0||b.readyAt()>=land+23)&&m!=null&&m.cue().opponent().equals(owner)&&
                 m.cue().motion()<=steps-63&&m.visibleSince()>=land;
@@ -71,7 +72,10 @@ record RaidResume(UUID owner,UUID hull,long run,long tick,ShipRecord.Job job,int
 
     private CompoundTag data(){
         var t=new CompoundTag();
-        t.putInt("format",1);t.putUUID("owner",owner);t.putUUID("hull",hull);
+        // Old duels have no watch intervention. A missing field must not
+        // silently rearm a spent lookout in a newer contact.
+        t.putInt("format",duel!=null&&duel.covered()>=0?2:1);
+        t.putUUID("owner",owner);t.putUUID("hull",hull);
         if(mark.contracted())t.putBoolean("protection",true);
         t.putLong("run",run);t.putLong("clock",tick);t.putLong("started",tick-mark.ticks());
         t.putString("job",job.name());t.putInt("cargo",cargo);t.putInt("company",company);
@@ -127,6 +131,7 @@ record RaidResume(UUID owner,UUID hull,long run,long tick,ShipRecord.Job job,int
         t.putInt("windup",d.windup());t.putInt("opening",d.opening());t.putInt("parries",d.parries());
         t.putInt("hits",d.hits());t.putInt("wounds",d.wounds());t.putInt("breath",d.breath());t.putInt("rest",d.rest());
         t.putLong("guard",d.guard());t.putLong("press",d.press());t.putLong("hit",d.hit());
+        if(d.covered()>=0)t.putLong("covered",d.covered());
         t.putLong("tick",d.brain().tick());t.putLong("ready",d.brain().readyAt());
         var m=d.brain().memory().orElseThrow();
         t.putString("pose",m.cue().pose().name());t.putLong("motion",m.cue().motion());
@@ -141,6 +146,6 @@ record RaidResume(UUID owner,UUID hull,long run,long tick,ShipRecord.Job job,int
         return new RaidFight.State(t.getDouble("u"),t.getDouble("v"),t.getInt("windup"),
                 t.getInt("opening"),t.getInt("parries"),t.getInt("hits"),t.getInt("wounds"),
                 t.getInt("breath"),t.getInt("rest"),t.getLong("guard"),t.getLong("press"),
-                t.getLong("hit"),t.getFloat("locked"),brain);
+                t.getLong("hit"),t.getFloat("locked"),brain,t.contains("covered")?t.getLong("covered"):-100);
     }
 }

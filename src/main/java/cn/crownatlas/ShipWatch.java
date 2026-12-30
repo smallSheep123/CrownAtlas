@@ -45,9 +45,9 @@ final class ShipWatch {
     static final class Alarm {
         int side;
         double boatU,boatV,u,v;
-        boolean aboard,cover;
+        boolean aboard,cover,spent;
         void set(int side,double boatU,double boatV,boolean aboard,double u,double v){
-            this.side=side;this.boatU=boatU;this.boatV=boatV;
+            this.side=side;this.boatU=boatU;this.boatV=boatV;spent=false;
             this.aboard=side!=0&&aboard;
             this.u=this.aboard?u:boatU;this.v=this.aboard?v:boatV;
         }
@@ -154,9 +154,11 @@ final class ShipWatch {
                     int lee=-alarm.side;
                     sentry(MATE,lee*1.5,-6.5,Pose.GUARD,alarm.boatV< -17?Gear.GLASS:Gear.EMPTY);
                     sentry(HAND,lee*2.75,3.5,Pose.SHELTER,Gear.EMPTY);
-                    // Five cells farther forward leave a view from the
-                    // sheltered rail to the ladder. Never enter the bout.
-                    sentry(WATCH,lee*1.5,6.5,Pose.GUARD,alarm.cover?Gear.SWORD:Gear.EMPTY);
+                    // The watch holds the same side of the bow throughout.
+                    // After the wooden blade breaks, protect the sword arm.
+                    boolean spent=alarm.aboard&&alarm.spent;
+                    sentry(WATCH,lee*1.5,6.5,spent?Pose.SHELTER:Pose.GUARD,
+                            alarm.cover&&!spent?Gear.SWORD:Gear.EMPTY);
                     break;
                 }
                 if(flank!=0){
