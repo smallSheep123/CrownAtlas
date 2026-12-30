@@ -1,6 +1,7 @@
 package cn.crownatlas;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -23,6 +24,7 @@ final class VoyageBook extends SavedData {
     private final Map<UUID,Long> purses=new HashMap<>();
     private final Map<UUID,RoadCharts> roadCharts=new HashMap<>();
     final SaddleBook mounts=new SaddleBook();
+    final HousePurchase house=new HousePurchase();
     private final Map<UUID,Long> passages=new HashMap<>();
     long completed(UUID who){return passages.getOrDefault(who,0L);}
     private Freight freight=Freight.open();
@@ -53,7 +55,15 @@ final class VoyageBook extends SavedData {
         book.whiteSail=QuayRelay.read(t);
         book.packWork=PackWork.read(t);
         try{
-            int outer=SaddleBook.unwrap(t);
+            int houseLayer=t.getInt("version");
+            int stableLayer=HousePurchase.unwrap(t,houseLayer);
+            // This branch's SaddleBook still reads its layer from the tag in both checks.
+            var stable=t;
+            if(stableLayer!=t.getInt("version")){
+                stable=t.copy();
+                stable.putInt("version",stableLayer);
+            }
+            int outer=SaddleBook.unwrap(stable);
             if((outer==10)!=t.contains("beforeRoadSheets")||outer==10&&
                     (!t.contains("beforeRoadSheets",Tag.TAG_INT)||t.getInt("beforeRoadSheets")<1||
                      t.getInt("beforeRoadSheets")>9))throw new IllegalArgumentException("Unpaired road sheets");
@@ -100,7 +110,7 @@ final class VoyageBook extends SavedData {
                 if(balance<0||book.purses.put(entry.getUUID("player"),balance)!=null)
                     throw new IllegalArgumentException("bad account");
             }
-            book.mounts.verify(t,book.purses.keySet());
+            book.mounts.verify(stable,book.purses.keySet());
             if(outer==10&&book.roadCharts.isEmpty())throw new IllegalArgumentException("Missing road purchases");
             for(Tag a:vessels){
                 var v=new ShipRecord((CompoundTag)a);
@@ -142,6 +152,7 @@ final class VoyageBook extends SavedData {
             TravelTime.verify(t,book.consignment);
             if(t.contains(ConsignmentSave.KEY)!=book.consignment.used())
                 throw new IllegalArgumentException("invalid carrier receipts");
+            book.house.read(t,houseLayer);
         }catch(RuntimeException invalid){
             book.ships.clear();book.purses.clear();book.passages.clear();book.roadCharts.clear();book.mounts.clear();
             book.locked=true;book.unsupported=t.copy();
@@ -175,6 +186,7 @@ final class VoyageBook extends SavedData {
             account.putUUID("player",player);account.putLong("silver",money);
             if(roadCharts.containsKey(player))account.putIntArray("roadSheets",roadCharts.get(player).ids());
             mounts.write(account,player);
+            house.write(account,player);
             if(completed(player)>0)account.putLong("passages",completed(player));
             balances.add(account);
         });
@@ -204,7 +216,12 @@ final class VoyageBook extends SavedData {
             t.putInt("beforeRoadSheets",t.getInt("version"));t.putInt("version",10);
         }else t.remove("beforeRoadSheets");
         mounts.wrap(t);
+        house.wrap(t);
         return t;
+    }
+    boolean ownsHouse(UUID who){return !locked&&house.owns(who);}
+    boolean allowsHouse(UUID who,Collection<HouseDeed.Cell> affected){
+        return !locked&&house.allows(who,affected);
     }
     RoadCharts charts(UUID who){
         var sheets=roadCharts.get(who);
