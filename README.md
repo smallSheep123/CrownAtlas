@@ -1,4 +1,8 @@
-# 山河行记 0.7.0-alpha.43　同行与猎棚（整合候选）
+# 山河行记 0.7.0-alpha.44　第一匹马
+
+[累计版本手记](docs/playable-versions.md)　[买马与驮货](docs/north-stable.md)　[居民作息](docs/village-day.md)　[陆战反击](docs/road-riposte.md)
+
+先不花开局的六枚银币。找马丁独自护送粮队，岔路按 K 走林径，到桦林驿棚交货。拿到另外六枚银币后，回青禾北站旁的马厩。
 
 [**下一段路和验收目标**](docs/next-journey.md)　[完整开发路线](docs/roadmap.md)
 
