@@ -1,6 +1,8 @@
-# 山河行记 0.7.0-alpha.47　白桦驿铁匠铺
+# 山河行记 0.7.0-alpha.48　长桥巡兵和马背指路
 
-[累计版本手记](docs/playable-versions.md)　[白桦驿铁匠铺](docs/birch-forge.md)　[马背驿运](docs/land-trade.md)　[长桥商队与粮价](docs/bridge-road.md)　[买马与驮货](docs/north-stable.md)　[居民作息](docs/village-day.md)　[陆战反击](docs/road-riposte.md)
+[累计版本手记](docs/playable-versions.md)　[长桥巡兵和马背指路](docs/bridge-patrol.md)　[白桦驿铁匠铺](docs/birch-forge.md)　[马背驿运](docs/land-trade.md)　[长桥商队与粮价](docs/bridge-road.md)　[买马与驮货](docs/north-stable.md)　[居民作息](docs/village-day.md)　[陆战反击](docs/road-riposte.md)
+
+青禾的第一车粮有巡兵来救。跟在拉尔夫后面走一趟，或者留在村里等明天的粮价。自己驮货时，骑在马上按 K 看往哪儿送。
 
 想把攒下的银币花在一份产业上，白天进白桦驿找铁匠休。三十六银买下铺面和两份铁。出门冒险，过几天回来看看柜上积了多少钱。
 
