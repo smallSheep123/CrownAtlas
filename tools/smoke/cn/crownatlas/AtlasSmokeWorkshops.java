@@ -126,7 +126,9 @@ final class AtlasSmokeWorkshops implements AtlasSmokeRegional {
                     (seated==0||stride<=CoachMotion.STRIDE+.002),"carriage discontinuity "+stride);
             driven=d;
             seated++;
-            if(!trail&&abs(p.getZ()-BLAZE.getZ())<18){
+            // This bend turns from east to west immediately before the
+            // blaze. Compare its side at the crossing, not on the approach.
+            if(!trail&&abs(p.getZ()-(BLAZE.getZ()+.5))<.55){
                 var l=p.serverLevel();
                 check(l.hasChunkAt(BLAZE)&&l.getBlockState(BLAZE).is(Blocks.ORANGE_WOOL)&&
                         l.getBlockState(BLAZE.above().west()).is(Blocks.LANTERN)&&p.getX()<BLAZE.getX(),

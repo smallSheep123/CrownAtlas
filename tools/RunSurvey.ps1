@@ -104,6 +104,13 @@ function Assert-SurveyRegional {
     } elseif ($Name -eq 'regional_shops') {
         if (($order -join ',') -cne 'regional_shops_bake,regional_shops_baker,regional_shops_oven,regional_shops_ticket,regional_shops_ride,regional_shops_forge,regional_shops_smith,regional_shops_anvil' -or
             @($Section -cmatch '^\[ATLAS\] REGIONAL_SHOPS_OK( |$)').Count -ne 1) {throw 'Incomplete working households'}
+    } elseif ($Name -eq 'regional_day') {
+        if (($order -join ',') -cne 'regional_day_desk,regional_day_guide,regional_day_ticket,regional_day_ride,regional_day_exit,regional_day_armed,regional_day_watch,regional_day_fight,regional_day_far,regional_day_choice,regional_day_taken,regional_day_resale,regional_day_paid,regional_day_rejoin,regional_day_cold' -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_day .* mode=SURVIVAL ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_PICKET_OK enemies=3 bows=1 silver=0 .* startingSilver=4 ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] ROAD_DAY_DISK silver=1 ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] ROAD_DAY_REJOIN silver=1 ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_DAY_OK guide=true fare=2 voluntaryExit=true start=6 sword=4 shields=0 camp=3 bow=1 sold=1 silver=1 disk=true rejoin=true ').Count -ne 1) {throw 'Incomplete survival road day'}
     } elseif ($Name -eq 'regional_block') {
         if (($order -join ',') -cne 'regional_block_start,regional_block_refused,regional_block_wait,regional_block_refund' -or
             @($Section -cmatch '^\[ATLAS\] REGIONAL_BLOCK_OK refused=1 receipts=1 refunds=1 silver=6 restored=true ').Count -ne 1 -or
@@ -567,7 +574,7 @@ try {
     $tour='ration_walk','ration_apple','ration_shifts','citizen_market','citizen_tools',
         'helm','helm_posts','helm_bindings','helm_handoff','shoal_salt','shoal_signal'
     $rye='rye_rearm','rye_safe','rye_battle','rye_flee','rye_loss','rye_free','rye_slain','rye_bow','rye_guard','rye_lane','rye_mail','rye_loot','rye_use'
-    $regional='regional_map','regional_coach','regional_block','regional_west','regional_load','regional_charter','regional_wild','regional_inn','regional_picket','regional_guide','regional_shops'
+    $regional='regional_map','regional_coach','regional_block','regional_west','regional_load','regional_charter','regional_wild','regional_inn','regional_picket','regional_guide','regional_shops','regional_day'
     if ($Then -and ($Then -in $regional -or $Route -in $regional)) {throw 'Use -NextWorld for independent regional journeys'}
     if ($Then -and ($Then -in $rye -or $Route -in $rye)) {throw 'Use -NextWorld for independent escort worlds'}
     $jobs=@($Route)

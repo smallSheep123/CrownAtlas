@@ -10,11 +10,17 @@ Minecraft Java 1.20.1，Forge 47.4.10，JDK 17。新建普通「山河行记」�
 
 - **乘车须知** 开局自带 6 银，买图并坐完两段车还剩 2 银。马车全程实跑，默认按 `左 Shift` 可提前下车且车费不退，有未结束的押粮或航程时无法乘车。
 
+- **认车站** 和绘图师或车夫说话，点要去的站点行，右上角会显示青色指引和到上车点的距离。离站点约 6 格时，指引自行消失。问路和标站免费，自己的地图旗帜仍然保留。旁边的购图和车票按钮才会扣银。
+
+- **西行换乘** 青禾十字街往西出村，花 2 银到石松寨。穿镇往西走约 230 格，再从弯道旁的站点花 4 银到石闸埠。两段实乘共约 2,654 格。只带开局 6 银走完全程，途中就先别买图和装备。车站只通邻近路段，四段均有返程，回来还要另付车钱。
+
+- **离开大路** 新生成区块内，从青禾向白桦驿走到北路约 Z −481 附近，在路东找橙色灯，转入林地跟随八处路标。猎棚有可用的工作台和一块能吃的蛋糕。新加入的工位在青禾面包坊、白桦铁匠铺和两处旅舍。白天入内等人走到柜台边再右键，对话时会停步。
+
 ## 东面的林地
 
 在青禾村找马丁接一趟[押粮委托](first-escort.md)，跟驮骡到岔口，先观察东面的火堆。单人世界里，营地初有两名刀手和一名弓手。即使没人接活，他们也会守在路边。走近能被发现，绕林径可避开他们。战斗时 **K** 看队伍。路上有人受伤，交货后可以花钱治疗。大路交货 9 银，林径 6 银。
 
-单人驻营记录独立保存。绕行、退出或重新接活不会清空营地。清剿后至少要过 48,000 个世界游戏刻，且满足离开营地及没有正在执行的委托，才会重新驻人。多人联机沿用旧流程，暂不提供共享驻营保证。
+可先[单独清营取装备](road-spoils.md)。单人驻营记录独立保存。绕行、退出或重新接活不会清空营地。清剿后至少要过 48,000 个世界游戏刻，且满足离开营地及没有正在执行的委托，才会重新驻人。多人联机沿用旧流程，暂不提供共享驻营保证。
 
 ## 找路和车费
 
@@ -27,6 +33,8 @@ Minecraft Java 1.20.1，Forge 47.4.10，JDK 17。新建普通「山河行记」�
 
 查看路图时，虚线是购图获得的道路，问路免费。没到过的地形依旧留白。地图画幅是东西 49,152 格、南北 40,960 格，图外仍能行走，探索记录只覆盖画幅内。道路尽头可能还有野地，别把路的终点当作大陆尽头。按 **Z** 只在关图后生效，和其他模组冲突时可在原版控制页面改键。
 
+公开建筑和街道可用 `/landcharter on` 试行拆建保护，默认关闭。单人房主或有权限的管理者可切换。这个开关只处理部分破坏与放置情形，水火流动、活塞等机制未全面覆盖。
+
 新生成的青禾村南口、白桦驿南侧、苇湾西口、柳岸北街、橡木坡东侧分别有谷仓、信号塔、渔网吊机、船棚和锯木场。旧区块不补写。
 
 ## 复测入口
@@ -36,6 +44,9 @@ Minecraft Java 1.20.1，Forge 47.4.10，JDK 17。新建普通「山河行记」�
 ```powershell
 .\gradlew.bat build
 .\gradlew.bat regionalRoadCheck regionalChartCheck waystationSitesCheck roadCampCheck coachMotionCheck localCraftCheck surveyMapCheck
+.\tools\RunSurvey.ps1 -Profile AtlasWest -Route regional_west -Distance 6
+.\tools\RunSurvey.ps1 -Profile AtlasShop -Route regional_shops -Distance 6
+.\tools\RunSurvey.ps1 -Profile AtlasForest -Route regional_wild -NextWorld "regional_inn,regional_charter" -Distance 6
 .\tools\RunSurvey.ps1 -Profile AtlasNorth1 -Route regional_map -Distance 6
 .\tools\RunSurvey.ps1 -Profile AtlasNorth2 -Route regional_coach -Distance 6
 .\tools\RunSurvey.ps1 -Profile AtlasNorth3 -Route regional_block -Distance 6

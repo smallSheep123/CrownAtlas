@@ -70,6 +70,7 @@ final class AtlasSmokeRyeRun {
             case "regional_picket" -> new AtlasSmokePicket(p);
             case "regional_guide" -> new AtlasSmokeGuide(p);
             case "regional_shops" -> new AtlasSmokeWorkshops(p);
+            case "regional_day" -> new AtlasSmokeRoadDay(p,save,scratch,seed);
             case "regional_map" -> new AtlasSmokeRegionalMap(p);
             case "regional_block" -> new AtlasSmokeRegionalBlock(p,save,scratch);
             default -> null;
