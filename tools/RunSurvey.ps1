@@ -75,7 +75,22 @@ function Assert-SurveyRegional {
         $order+=$id
         $seen[$id]=$true
     }
-    if ($Name -eq 'regional_coach') {
+    if ($Name -eq 'regional_vault') {
+        $uses=@($Section -cmatch '^\[ATLAS\] VAULT_USE ')
+        $actions='WEST_USE','EAST_USE','TAKE','OPEN','RETRY'
+        if (($order -join ',') -cne 'regional_vault_entry,regional_vault_water,regional_vault_first,regional_vault_second,regional_vault_reward,regional_vault_exit,regional_vault_rejoin' -or
+            @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:reed ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_vault .* mode=SURVIVAL ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] VAULT_DISK world=AtlasQA-[a-f0-9-]{36} swords=1 ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] VAULT_LOGIN world=AtlasQA-[a-f0-9-]{36} dry=true claimed=true shortcut=true swords=1 ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_VAULT_OK wet=true dry=true claimed=true shortcut=true rejoin=true swords=1 clicks=5 retry=true ').Count -ne 1 -or
+            $uses.Count -ne $actions.Count) {throw 'Incomplete Reed Bay vault journey'}
+        for ($i=0;$i -lt $actions.Count;$i++) {
+            if ($uses[$i] -cnotmatch "^\[ATLAS\] VAULT_USE index=$($i+1) step=$($actions[$i]) ") {
+                throw "Unexpected vault interaction $($uses[$i])"
+            }
+        }
+    } elseif ($Name -eq 'regional_coach') {
         if (($order -join ',') -cne 'regional_coach_desk,regional_coach_road,regional_coach_birch,regional_coach_north,regional_coach_city,regional_coach_left' -or
             @($Section -cmatch '^\[ATLAS\] REGIONAL_COACH_OK rides=3 arrivals=2 shift=1 silver=2 ').Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] COACH_CHANGE from=1 here=0 next=2 gap=240').Count -ne 1 -or
@@ -712,6 +727,7 @@ try {
     $rye='rye_rearm','rye_safe','rye_battle','rye_flee','rye_loss','rye_free','rye_slain','rye_bow','rye_guard','rye_lane','rye_mail','rye_loot','rye_use'
     $regional='regional_map','regional_coach','regional_block','regional_west','regional_load','regional_charter','regional_wild','regional_inn','regional_village','regional_picket','regional_guide','regional_shops','regional_day','regional_patrol','regional_march','regional_hunt','regional_company','regional_stride'
     $regional+='regional_saddle','regional_saddlebags','regional_land','regional_iron','regional_works','regional_bridge','regional_home','regional_grain'
+    $regional+='regional_vault'
     if ($Then -and ($Then -in $regional -or $Route -in $regional)) {throw 'Use -NextWorld for independent regional journeys'}
     if ($Then -and ($Then -in $rye -or $Route -in $rye)) {throw 'Use -NextWorld for independent escort worlds'}
     $jobs=@($Route)

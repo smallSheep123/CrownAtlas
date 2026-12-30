@@ -2120,5 +2120,17 @@
   "journey.crownatlas.works.stale": "Ledger changed, check again before acting",
   "journey.crownatlas.works.hint": "Visit the Birchpost smith to buy the shop for %s silver",
   "journey.crownatlas.works.next": "Caravan expects %s iron tomorrow, not guaranteed",
-  "journey.crownatlas.works.stop": "Low grain tomorrow, iron caravan may not come"
+  "journey.crownatlas.works.stop": "Low grain tomorrow, iron caravan may not come",
+  "journey.crownatlas.reed.loot": "Reedbay Warden's Arming Sword",
+  "journey.crownatlas.reed.taken": "You take the %s.",
+  "journey.crownatlas.reed.empty": "There is nothing left to take.",
+  "journey.crownatlas.reed.full": "Your pack is full. Free up a slot first.",
+  "journey.crownatlas.reed.gate": "The bolt slides open, clearing a shortcut back.",
+  "journey.crownatlas.reed.inside": "This door is barred from the inside.",
+  "journey.crownatlas.reed.high": "The water is still too high to pass.",
+  "journey.crownatlas.reed.low": "The water drops, opening the passage ahead.",
+  "journey.crownatlas.reed.shift": "The rushing water shifts, though the chamber has not drained yet.",
+  "journey.crownatlas.reed.stuck": "Something is jamming the mechanism. Clear it and try again.",
+  "journey.crownatlas.reed.failed": "The mechanism is broken here. Nothing was used.",
+  "journey.crownatlas.reed.carved": "Old water marks are etched along the wall for a closer look."
 }

@@ -2118,5 +2118,17 @@
   "journey.crownatlas.works.stale": "账目刚有变动，请重新查看",
   "journey.crownatlas.works.hint": "去白桦驿找铁匠，花%s银可买下铁匠铺托管",
   "journey.crownatlas.works.next": "预计明日商队补铁%s份，随行情变动，不作保证",
-  "journey.crownatlas.works.stop": "预计明日缺粮，可能没有商队前来补铁"
+  "journey.crownatlas.works.stop": "预计明日缺粮，可能没有商队前来补铁",
+  "journey.crownatlas.reed.loot": "苇湾渡守佩剑",
+  "journey.crownatlas.reed.taken": "你取走了%s。",
+  "journey.crownatlas.reed.empty": "里面已经空了。",
+  "journey.crownatlas.reed.full": "行囊满了，先腾出一格再来拿。",
+  "journey.crownatlas.reed.gate": "门闩拉开了，现在能从这边抄近道回去。",
+  "journey.crownatlas.reed.inside": "门从里面闩着，得绕到内侧才能开。",
+  "journey.crownatlas.reed.high": "水还太深，过不去。",
+  "journey.crownatlas.reed.low": "水位退下去了，前面的路露了出来。",
+  "journey.crownatlas.reed.shift": "暗处的水声变了，但水还没排干。",
+  "journey.crownatlas.reed.stuck": "有杂物卡住了机件，清开后再试。",
+  "journey.crownatlas.reed.failed": "这处机件已经坏了，东西没有消耗。",
+  "journey.crownatlas.reed.carved": "墙面上留着几道旧水位线，可以凑近看看。"
 }

@@ -124,6 +124,7 @@ public final class MapGenerator extends ChunkGenerator {
             RedWorkshops.paint(p);
             LocalCraft.paint(p);
             WildReach.paint(p);
+            ReedVault.paint(p);
             Heightmap.primeHeightmaps(chunk,EnumSet.of(Heightmap.Types.OCEAN_FLOOR_WG,Heightmap.Types.WORLD_SURFACE_WG));
             return chunk;
         },Util.backgroundExecutor());
