@@ -34,12 +34,14 @@ import cn.crownatlas.BirchWorks.Mode;
 final class AtlasSmokeWorks implements AtlasSmokeRegional {
     private static final List<String> SHOTS=List.of("regional_works_forge","regional_works_quote",
             "regional_works_cancel","regional_works_bought","regional_works_arms","regional_works_rejoin",
-            "regional_works_earned","regional_works_paid","regional_works_pause");
+            "regional_works_earned","regional_works_paid","regional_works_pause",
+            "regional_works_transfer","regional_works_sold");
     private static final List<Routes.Point> ROAD=RegionalRoads.at(0,Routes.N).line().stream()
             .takeWhile(p->p.z()>-750).toList();
     private static final double[][] FORGE={{-87.5,-752.5},{-87.5,-784.5},{-108.5,-784.5},{-108.5,-783.5}};
     private enum Step { ROAD,ENTER,WORK,ASK,MENU,BUYING,QUOTE,CANCEL,CONFIRM,BOUGHT,ARMS,SAVE,TITLE,LOGIN,
-        ASK_AGAIN,MENU_AGAIN,REJOIN,DAY,ASK_DAY,MENU_DAY,EARNED,PAID,PAUSE,REST,ASK_REST,MENU_REST,PAUSED,DONE }
+        ASK_AGAIN,MENU_AGAIN,REJOIN,DAY,ASK_DAY,MENU_DAY,EARNED,PAID,PAUSE,REST,ASK_REST,MENU_REST,PAUSED,
+        CHECK_SALE,DECLINE_SALE,CONFIRM_SALE,TRANSFERRED,DONE }
     private final AtlasSmokeTrailWalk walk=new AtlasSmokeTrailWalk(false);
     private final UUID owner,smith;
     private final Thread original;
@@ -318,7 +320,26 @@ final class AtlasSmokeWorks implements AtlasSmokeRegional {
             }
             case PAUSED->{
                 check(!ui.action(COLLECT).active,"unearned silver");state(v,ui.cash(),6,Mode.PAUSE,stock[2],0,5);
-                if(photo.test(mc,SHOTS.get(8))){ui.onClose();next();}
+                if(photo.test(mc,SHOTS.get(8)))click(ui,SELL);
+            }
+            case CHECK_SALE->{
+                check(ui.confirming()&&ui.token()==previous,"unexpected transfer");
+                state(v,ui.cash(),6,Mode.PAUSE,stock[2],0,5);
+                if(photo.test(mc,SHOTS.get(9))){press(ui,ui.cancel());next();}
+            }
+            case DECLINE_SALE->{
+                check(!ui.confirming()&&ui.token()==previous,"unexpected sale after cancellation");
+                state(v,ui.cash(),6,Mode.PAUSE,stock[2],0,5);
+                log("WORKS_KEEP owner=true silver=5");click(ui,SELL);
+            }
+            case CONFIRM_SALE->{
+                check(ui.confirming()&&ui.token()==previous,"expected sale confirmation");click(ui,SELL);
+            }
+            case TRANSFERRED->{
+                check(ui.token()!=previous&&!ui.confirming()&&v.owner()==null&&v.revision()==7&&ui.cash()==29&&
+                        v.mode()==Mode.TOOLS&&v.made()==0&&v.till()==0&&v.stock()==2&&!ui.action(BUY).active,
+                        "closing balance "+ui.cash()+" "+v);
+                if(photo.test(mc,SHOTS.get(10))){ui.onClose();next();}
             }
             default->throw new IllegalStateException("unexpected works shop "+step);
         }
@@ -365,8 +386,9 @@ final class AtlasSmokeWorks implements AtlasSmokeRegional {
     @Override public void verify(ServerPlayer p){
         host(p,true);
         check(step==Step.DONE&&funded&&rejoined&&visits==4&&clocks==2&&days==2&&distance>840,"incomplete works");
-        ledger(VoyageBook.get(p.serverLevel()),p.serverLevel().getDayTime(),6,Mode.PAUSE,stock[2],0,5);
-        log("REGIONAL_WORKS_OK cost=36 earned=5 silver=5 made=1 arms=true paused=true rejoin=true duplicate=false"+
+        var book=VoyageBook.get(p.serverLevel());
+        check(!book.locked()&&book.works.owner()==null&&book.coins(owner)==29,"seller not paid");
+        log("REGIONAL_WORKS_OK cost=36 earned=5 silver=29 made=1 arms=true paused=true rejoin=true duplicate=false sold=24"+
                 " walked="+distance+" visits="+visits+" stock="+stock[2]+" clockAdvances="+clocks+" fixture=30");
     }
 }

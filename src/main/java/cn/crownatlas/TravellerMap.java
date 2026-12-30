@@ -48,6 +48,8 @@ final class TravellerMap implements AutoCloseable {
         var view=new ChartView(l,t,span,span,bx,bz,scale);
         var pin=source.pin();
         boolean marked=pin!=null&&source.canPin(pin.getX(),pin.getZ());
+        var guide=ChartClient.guide();
+        var asked=guide==null?ChartClient.asking():null;
         g.fill(l-4,t-4,r+4,b+4,WOOD);g.renderOutline(l-3,t-3,span+6,span+6,EDGE);
         g.enableScissor(l,t,r,b);
         try{
@@ -67,6 +69,10 @@ final class TravellerMap implements AutoCloseable {
                 }
                 if(marked)waypoint(g,view,pin);
                 CoachGuide.draw(g,view,source,true);
+                if(asked!=null){
+                    var edge=PostDirections.edge(span,asked.pos().getX()+.5-pos.x,asked.pos().getZ()+.5-pos.z);
+                    if(edge!=null)direction(g,l+span/2+edge.x(),t+span/2+edge.y(),edge);
+                }
                 bearing(g,l+span/2,t+span/2,p.getViewYRot(partial));
             });
         }finally{g.disableScissor();}
@@ -76,12 +82,21 @@ final class TravellerMap implements AutoCloseable {
         g.fill(mid-nw-3,t-3,mid+nw+4,t+9,WOOD);
         g.drawCenteredString(mc.font,north,mid,t-1,PALE);
         Component info;
-        var guide=ChartClient.guide();
         if(guide!=null){
             var metres=Waystation.msg("coach.stopNumber",CoachGuide.distance(guide));
             var name=Waystation.town(guide.to());
             info=mc.font.width(name)+mc.font.width(metres)+8<=span?
                     name.copy().append(" ").append(metres):metres;
+        }else if(asked!=null){
+            // Use the same narrow strip as the coordinates, expanding left
+            // only within the right half. Keep the battle HUD clear.
+            int room=w-6-w/2-20;
+            info=ChartCompass.caption(mc.font,asked,asked.metres(pos),room);
+            int width=mc.font.width(info)+10;
+            int start=min(mid-width/2,w-6-width);
+            g.fill(start,b+3,start+width,b+16,0xe52b2118);
+            g.drawCenteredString(mc.font,info,start+width/2,b+5,PALE);
+            return;
         }else if(marked){
             int dx=pin.getX(),dz=pin.getZ(),id=RoadCharts.centre(dx,dz);
             var range=Waystation.msg("roads.metres",(int)round(hypot(dx+.5-pos.x,dz+.5-pos.z)));
@@ -93,6 +108,15 @@ final class TravellerMap implements AutoCloseable {
         int width=min(span+8,mc.font.width(info)+10);
         g.fill(mid-width/2,b+3,mid+(width+1)/2,b+16,0xe52b2118);
         g.drawCenteredString(mc.font,ChartFrame.shorten(mc.font,info,width-4),mid,b+5,PALE);
+    }
+    private static void direction(GuiGraphics g,int x,int y,PostDirections.Offset edge){
+        double r=hypot(edge.x(),edge.y()),nx=edge.x()/r,ny=edge.y()/r;
+        for(int j=-5;j<=5;j++)for(int i=-5;i<=5;i++){
+            double forward=i*nx+j*ny,side=abs(i*ny-j*nx);
+            if(forward< -3||forward>4||side>(4-forward)*.72||forward< -1.2-side)continue;
+            int ink=forward<-.15-side||side>(3-forward)*.72?WOOD:forward>1?PALE:ChartCompass.ASK;
+            g.fill(x+i,y+j,x+i+1,y+j+1,ink);
+        }
     }
     private static void bearing(GuiGraphics g,int x,int y,double yaw){
         double cs=cos(toRadians(yaw)),sn=sin(toRadians(yaw));

@@ -50,7 +50,24 @@ public final class ChartClient {
     static int scale(){return mc.screen instanceof ChartScreen c&&c.view()!=null?c.view().scale():0;}
     static BlockPos pin(){return chart!=null&&chart.valid()?chart.pin:null;}
     static CoachMotion.Service guide(){return chart!=null&&chart.valid()?chart.guide.current():null;}
-    static void guide(CoachMotion.Service target){if(chart!=null&&chart.valid())chart.guide.choose(target);}
+    static void guide(CoachMotion.Service target){
+        if(chart==null||!chart.valid()||target==null)return;
+        chart.directions.clear();
+        chart.guide.choose(target);
+    }
+    static PostDirections.Place asking(){return chart!=null&&chart.valid()?chart.directions.current():null;}
+    static void ask(PostDirections.Place target){
+        if(chart==null||!chart.valid()||chart.interrupted(chart.sailing()))return;
+        var result=chart.directions.choose(target,mc.player.position());
+        if(result==PostDirections.Reply.IGNORE)return;
+        chart.guide.clear();
+        if(result==PostDirections.Reply.ARRIVE)arrived(target);
+        else mc.player.displayClientMessage(Waystation.msg(result==PostDirections.Reply.CANCEL?
+                "find.off":"find."+target.key()+"Way"),false);
+    }
+    private static void arrived(PostDirections.Place place){
+        mc.player.displayClientMessage(Waystation.msg("find.arrive",Waystation.msg("find."+place.key())),false);
+    }
     static boolean known(int x,int z){return chart!=null&&chart.valid()&&chart.known(x,z);}
     private static void clear(){
         if(chart!=null){chart.paper.close();chart.mini.close();}
@@ -61,6 +78,7 @@ public final class ChartClient {
         if(e.getLevel().isClientSide()&&chart!=null&&chart.level==e.getLevel())chart.lastActors=Long.MIN_VALUE;
     }
     @SubscribeEvent public static void removed(EntityLeaveLevelEvent e){
+        if(chart!=null&&chart.level==e.getLevel()&&chart.owner.equals(e.getEntity().getUUID()))chart.directions.clear();
         if(e.getLevel().isClientSide()&&chart!=null&&chart.level==e.getLevel()&&
                 (e.getEntity() instanceof Windship||e.getEntity() instanceof Wayfarer||
                         e.getEntity() instanceof RoadFighter))chart.lastActors=Long.MIN_VALUE;
@@ -68,7 +86,14 @@ public final class ChartClient {
     @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event){
         if(event.phase!=TickEvent.Phase.END)return;
         if(chart!=null&&!chart.valid())clear();
-        if(chart!=null)chart.guide.tick(chart.sailing());
+        if(chart!=null){
+            boolean sailing=chart.sailing();
+            chart.guide.tick(sailing);
+            if(chart.directions.current()!=null){
+                var place=chart.directions.tick(mc.player.position(),chart.interrupted(sailing));
+                if(place!=null)arrived(place);
+            }
+        }
         while(Keys.MINI.consumeClick())if(chart!=null&&mc.screen==null)chart.mini.cycle();
         boolean open=false;
         while(Keys.MAP.consumeClick())open=true;
@@ -101,6 +126,7 @@ public final class ChartClient {
         final ChartPaper paper=new ChartPaper();
         final TravellerMap mini=new TravellerMap();
         final CoachGuide guide=new CoachGuide();
+        final PostDirections directions=new PostDirections();
         RoadCharts roads=RoadCharts.empty();
         final SurveyWake wake=new SurveyWake();
         int[] course=new int[0];
@@ -118,12 +144,20 @@ public final class ChartClient {
             return chart==this&&mc.level==level&&mc.player!=null&&owner.equals(mc.player.getUUID());
         }
         @Override public boolean sailing(){return SailClient.onDeck();}
+        private boolean interrupted(boolean sailing){
+            var p=mc.player;
+            var ride=p.getVehicle();
+            return sailing||!p.isAlive()||p.isRemoved()||p.isSpectator()||ride instanceof CoachEntity||
+                    ride instanceof net.minecraft.world.entity.vehicle.Boat||
+                    ride instanceof net.minecraft.world.entity.vehicle.AbstractMinecart;
+        }
         @Override public boolean known(int x,int z){return sheet.known(x,z);}
         @Override public RoadCharts roads(){return roads;}
         @Override public BlockPos pin(){return pin;}
         @Override public void pin(BlockPos value){
             if(!valid()||value!=null&&!canPin(value.getX(),value.getZ()))return;
             guide.clear();
+            directions.clear();
             SurveyChannel.mark(token,value);
         }
         @Override @SuppressWarnings("deprecation") public void paint(GuiGraphics g,ChartView v){

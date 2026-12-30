@@ -1,18 +1,28 @@
 package cn.crownatlas;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 
 import static java.lang.Math.*;
 
-/** A sighting compass, never a minimap. Only the player's own position and one
- * previously confirmed pin are used. Noon on the dial is straight ahead. */
+/** A sighting compass. A public direction temporarily takes the place of
+ * the player's saved pin. Noon on the dial is straight ahead. */
 final class ChartCompass {
+    static final int ASK=0xff80f4f0;
     private static final int BRASS=0xffc29c5c,HIGH=0xffffe3a2,EDGE=0xff39251b,
             FLAG=0xffa63d2f,ROSE=0xfff58060;
     private static final int[] WIDTH={12,12,12,12,11,11,10,10,9,8,7,5,3};
     private ChartCompass(){}
+    // Keep the range intact when a translated destination has a long name.
+    static Component caption(Font font,PostDirections.Place target,int metres,int room){
+        var range=Waystation.msg("roads.metres",metres);
+        int space=room-font.width(range)-font.width(" ");
+        if(space<font.width("…")+8)return range;
+        var label=ChartFrame.shorten(font,Waystation.msg("find."+target.key()),space);
+        return label.copy().append(" ").append(range);
+    }
 
     @SuppressWarnings("deprecation")
     static void render(GuiGraphics g,ChartScreen.Source source,float partialTick){
@@ -31,15 +41,19 @@ final class ChartCompass {
         int x=width-21,y=row+13;
         double yaw=toRadians(p.getViewYRot(partialTick)),sn=sin(yaw),cs=cos(yaw);
         var guide=ChartClient.guide();
-        var pin=guide==null?source.pin():CoachGuide.location(guide);
-        boolean marked=guide!=null||pin!=null&&source.canPin(pin.getX(),pin.getZ());
+        var asked=guide==null?ChartClient.asking():null;
+        var pin=guide!=null?CoachGuide.location(guide):asked!=null?asked.pos():source.pin();
+        boolean marked=guide!=null||asked!=null||pin!=null&&source.canPin(pin.getX(),pin.getZ());
         var pos=marked?p.getPosition(partialTick):null;
         double dx=marked?pin.getX()+.5-pos.x:0,dz=marked?pin.getZ()+.5-pos.z:0;
         double distance=marked?hypot(dx,dz):0;
         int metres=(int)round(distance);
-        Component label=guide!=null?Waystation.msg("coach.stopNumber",metres):marked?ChartScreen.text("distance",metres):null;
+        int room=x-21-(sailing?(row==7?width/2:274):width/2);
+        Component label=guide!=null?Waystation.msg("coach.stopNumber",metres):
+                asked!=null?caption(mc.font,asked,asked.metres(pos),room):
+                marked?ChartScreen.text("distance",metres):null;
         int w=marked?mc.font.width(label):0;
-        boolean showDistance=marked&&x-20-w>(sailing?(row==7?width/2:274):width/2);
+        boolean showDistance=marked&&w<=room;
         // North uses the inner needle. The waypoint needle rides the rim,
         // so the two remain visible when the pin is due north.
         g.drawManaged(()->{
@@ -56,20 +70,21 @@ final class ChartCompass {
             g.fill(x-2,y-13,x+3,y-11,HIGH);g.fill(x-1,y-11,x+2,y-10,HIGH);
             g.fill(x-11,y,x-9,y+1,BRASS);g.fill(x+10,y,x+12,y+1,BRASS);
             g.fill(x,y+10,x+1,y+12,BRASS);
-            pointer(g,x,y,sn,cs,false);
-            if(marked&&distance>=1)pointer(g,x,y,(-cs*dx-sn*dz)/distance,(sn*dx-cs*dz)/distance,true);
+            pointer(g,x,y,sn,cs,false,HIGH);
+            if(marked&&distance>=1)pointer(g,x,y,(-cs*dx-sn*dz)/distance,(sn*dx-cs*dz)/distance,true,
+                    asked==null?ROSE:ASK);
             g.fill(x-1,y-1,x+2,y+2,EDGE);
-            g.fill(x,y,x+1,y+1,marked&&distance<1?ROSE:BRASS);
+            g.fill(x,y,x+1,y+1,marked&&distance<1?(asked==null?ROSE:ASK):BRASS);
         });
         if(showDistance)g.drawString(mc.font,label,x-16-w,row+3,0xfff7da9e,false);
     }
-    private static void pointer(GuiGraphics g,int x,int y,double rx,double ry,boolean mark){
+    private static void pointer(GuiGraphics g,int x,int y,double rx,double ry,boolean mark,int tip){
         int min=mark?9:-6,max=mark?13:8;
         for(int i=min;i<=max;i++){
             int r=mark?(13-i)/2:i<0?0:(9-i)/3;
             for(int j=-r;j<=r;j++){
                 int u=x+(int)round(i*rx+j*ry),v=y+(int)round(i*ry-j*rx);
-                int c=mark?(j==0?ROSE:FLAG):i<0?0xff9a845b:j>0?BRASS:HIGH;
+                int c=mark?(j==0?tip:tip==ASK?0xff256568:FLAG):i<0?0xff9a845b:j>0?BRASS:HIGH;
                 g.fill(u,v,u+1,v+1,c);
             }
         }

@@ -136,6 +136,19 @@ public final class BirchWorksWireCheck {
         order(b,49500,Act.TOOLS);
         order(b,73500,Act.COLLECT);
         check(b.coins(OWNER)==7&&quote(b,73500).till()==0&&quote(b,73500).made()==2,"net total");
+        var due=quote(b,97500);
+        check(Act.SELL.ordinal()==5&&due.till()==2&&allowed(packet(7,Long.MAX_VALUE-26,due),Act.SELL)&&
+                !allowed(packet(7,Long.MAX_VALUE-25,due),Act.SELL),"full sale price and overflow");
+        order(b,97500,Act.SELL);
+        var vacant=round(packet(orders+1,b.coins(OWNER),quote(b,97500)));
+        check(vacant.previous()==orders&&vacant.view().owner()==null&&vacant.cash()==33&&
+                vacant.view().revision()==due.revision()+1&&vacant.view().stock()==2&&
+                vacant.view().till()==0&&vacant.view().made()==0,"vacant page after transfer");
+        for(var a:Act.values())check(!allowed(vacant,a),"no sale or free buyback on a vacant page");
+        b.credit(OWNER,3);
+        order(b,97500,Act.BUY);
+        order(b,97500,Act.SELL);
+        check(quote(b,97500).owner()==null&&b.coins(OWNER)==24,"no second profit");
         round(new Page(0,5,OWNER,ACTOR,SMITH,SESSION,0,null,0));
         bad(new Page(0,0,OWNER,ACTOR,SMITH,SESSION,0,null,0));
         bad(new Page(5,5,OWNER,ACTOR,SMITH,SESSION,0,v,1));

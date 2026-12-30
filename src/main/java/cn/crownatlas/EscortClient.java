@@ -455,6 +455,10 @@ public final class EscortClient {
                     offer.camp()==-2?Component.translatable("journey.crownatlas.camp.closed"):msg("choice");
             else if(c.active())purpose=msg("muleHp",(int)ceil(c.hp[MULE])).copy().append("    ")
                     .append(c.stage==Stage.ROAD?msg("offer",HIGH,LOW):msg("wage",c.pay()));
+            else if(offer.place()==Place.FIELD&&offer.message()!=null&&
+                    offer.message().getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents text&&
+                    (text.getKey().equals("journey.crownatlas.land.goalFeed")||
+                     text.getKey().equals("journey.crownatlas.land.goalIron")))purpose=LandTradeWire.msg("handoff");
             else if(offer.place()==Place.FIELD&&c.count()>0)purpose=Waystation.msg("party.sash");
             else if(offer.place()==Place.FARM)purpose=msg("offer",HIGH,LOW).copy().append("    ").append(msg("decide"));
             else purpose=msg(offer.place()==Place.SHELTER?"shelterHelp":"fieldHelp");

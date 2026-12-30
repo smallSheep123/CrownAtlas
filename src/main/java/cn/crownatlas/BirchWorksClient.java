@@ -67,6 +67,7 @@ final class BirchWorksClient extends Screen {
         notice=switch(selected){
             case BUY->msg("bought");
             case COLLECT->msg("paid",snapshot().till());
+            case SELL->msg("sold",next.cash()-page.cash());
             default->msg("changed",order(next.view().mode()));
         };
         page=next;confirming=false;selected=null;wait=0;
@@ -74,7 +75,7 @@ final class BirchWorksClient extends Screen {
     }
     private void send(Act a){
         if(waiting()||!allowed(page,a))return;
-        if(a==Act.BUY&&!confirming){
+        if((a==Act.BUY||a==Act.SELL)&&!confirming){
             confirming=true;rebuildWidgets();return;
         }
         selected=a;wait=80;notice=null;
@@ -116,11 +117,20 @@ final class BirchWorksClient extends Screen {
             }
             return;
         }
+        if(confirming){
+            add(Act.SELL,0,2,179,msg("sellConfirm"));
+            cancel=slot(1,2,179,msg("cancel"),b->decline());
+            cancel.active=!waiting();
+            return;
+        }
         add(Act.TOOLS,0,3,155,order(Mode.TOOLS));
         add(Act.ARMS,1,3,155,order(Mode.ARMS));
         add(Act.PAUSE,2,3,155,order(Mode.PAUSE));
-        add(Act.COLLECT,0,2,179,msg("collect",snapshot().till()));
-        slot(1,2,179,FreightClient.msg("close"),b->onClose());
+        add(Act.COLLECT,0,3,179,msg("collect",snapshot().till()));
+        slot(1,3,179,FreightClient.msg("close"),b->onClose());
+        add(Act.SELL,2,3,179,msg("sell"));
+        if(!waiting()&&!allowed(page,Act.SELL))
+            buttons.get(Act.SELL).setTooltip(Tooltip.create(msg("saleBlocked")));
     }
     @Override public boolean isPauseScreen(){return false;}
     @Override public void tick(){
@@ -162,13 +172,23 @@ final class BirchWorksClient extends Screen {
     }
     private void deed(GuiGraphics g){
         var v=snapshot();
-        pair(g,msg(confirming?"confirm":"offer",v.price()),29,confirming?GOLD:INK);
+        if(!confirming&&notice!=null)pair(g,notice,29,GREEN);
+        else pair(g,msg(confirming?"confirm":"offer",v.price()),29,confirming?GOLD:INK);
         line(g,msg("resources"),54,MUTED);
         work(g,71,Items.IRON_HOE,Mode.TOOLS);
         work(g,95,Items.IRON_SWORD,Mode.ARMS);
         pair(g,msg("supply"),121,MUTED);
         if(cash()<v.price())line(g,EscortWire.msg("funds"),156,WARN);
         else forecastLine(g,151,GREEN);
+    }
+    private void transfer(GuiGraphics g){
+        var v=snapshot();
+        pair(g,msg("transfer"),29,GOLD);
+        pair(g,msg("salePrice",SALE),55,INK);
+        pair(g,msg("saleTill",v.till()),78,INK);
+        pair(g,msg("saleTotal",SALE+v.till()),103,GREEN);
+        pair(g,msg("saleStock",v.stock()),128,WARN);
+        pair(g,msg("saleAgain",v.price()),152,MUTED);
     }
     private void shop(GuiGraphics g){
         var v=snapshot();
@@ -205,7 +225,9 @@ final class BirchWorksClient extends Screen {
         g.drawString(font,ChartFrame.shorten(font,getTitle(),room-span-8),left,y+9,GOLD,false);
         g.drawString(font,purse,left+room-span,y+9,GOLD,false);
         g.fill(left,y+22,left+room,y+23,0xff715c40);
-        if(snapshot().owner()==null)deed(g);else shop(g);
+        if(snapshot().owner()==null)deed(g);
+        else if(confirming)transfer(g);
+        else shop(g);
         super.render(g,mx,my,dt);
     }
 }

@@ -67,6 +67,7 @@ final class AtlasSmokeRyeRun {
             case "regional_land" -> new AtlasSmokeSaddle(p,save,scratch,seed,new AtlasSmokeLandTrade());
             case "regional_iron" -> new AtlasSmokeSaddle(p,save,scratch,seed,new AtlasSmokeLandTrade(true));
             case "regional_estate" -> new AtlasSmokeEstate(p,save,scratch,seed);
+            case "regional_asking" -> new AtlasSmokeAsking(p);
             case "regional_works" -> new AtlasSmokeWorks(p,save,scratch,seed);
             case "regional_relief" -> new AtlasSmokePatrol(p);
             case "regional_coach" -> new AtlasSmokeCoach(p);

@@ -77,6 +77,7 @@ final class BirchWorksWire {
     }
     static boolean allowed(Page page,Act a){
         var v=page.view;
+        if(v==null||v.revision()>=Freight.LIMIT||a==null)return false;
         if(v.owner()==null)return a==Act.BUY&&page.cash>=v.price();
         if(!v.owner().equals(page.customer))return false;
         return switch(a){
@@ -84,6 +85,7 @@ final class BirchWorksWire {
             case ARMS->v.mode()!=Mode.ARMS;
             case PAUSE->v.mode()!=Mode.PAUSE;
             case COLLECT->v.till()>0&&page.cash<=Long.MAX_VALUE-v.till();
+            case SELL->canSell(page.cash,v.till());
             case BUY->false;
         };
     }

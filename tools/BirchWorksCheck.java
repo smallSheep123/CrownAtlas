@@ -112,8 +112,58 @@ public final class BirchWorksCheck {
         check(b.isDirty()&&view(b,T+DAY).stock()==5&&!b.works.settle(T+DAY,6,2),"excess delivery not held off the books");
         iron(b,T+DAY);
         check(view(b,T+DAY).stock()==6&&b.coins(OWNER)==0,"another rider can supply the forge");
-        act(b,T+DAY,COLLECT,5);
+        act(b,T+DAY,SELL,29);
+        b=reload(b);
+        check(b.works.owner()==null&&!b.works.settle(T+2*DAY,b.ironSupply(),2),"no output after sale");
+        iron(b,T+2*DAY);
+        var offer=view(b,T+2*DAY);
+        long cash=b.coins(RIDER);
+        check(offer.stock()==2&&offer.till()==0&&offer.made()==0&&offer.supplied()==8&&
+                b.works.act(b,RIDER,T+2*DAY,offer,cash,BUY)&&b.coins(RIDER)==cash-36,"new buyer opens a fresh shop");
+        var opened=view(b,T+2*DAY);
+        check(RIDER.equals(opened.owner())&&opened.stock()==2&&opened.made()==0&&opened.till()==0&&
+                opened.mode()==Mode.TOOLS&&!b.works.act(b,OWNER,T+2*DAY,opened,29,SELL),"old owner cannot sell");
         reload(b);
+    }
+    private static void resale()throws IOException{
+        var b=fresh();
+        var original=view(b,T);
+        act(b,T,BUY,-36);
+        var first=view(b,T);
+        check(!b.works.act(b,RIDER,T,first,b.coins(RIDER),SELL)&&
+                !b.works.act(b,OWNER,T,first,1,SELL),"not the owner or wrong purse");
+        act(b,T,SELL,24);
+        b=reload(b);
+        var sold=view(b,T);
+        check(sold.owner()==null&&sold.revision()==2&&b.coins(OWNER)==24&&
+                !b.works.act(b,OWNER,T,sold,24,BUY)&&!b.works.act(b,OWNER,T,sold,24,COLLECT),"no free buyback");
+        bad(b,t->t.putLong("sold",1));
+        bad(b,t->t.putInt("sold",2));
+        bad(b,t->t.putUUID("owner",OWNER));
+        bad(b,t->t.putLong("till",24));
+        b.credit(OWNER,12);
+        check(!b.works.act(b,OWNER,T,original,36,BUY),"expired first purchase, same funds");
+        act(b,T,BUY,-36);
+        b=reload(b);
+        check(view(b,T).revision()==3&&!b.works.act(b,OWNER,T,first,0,SELL),"expired first sale, identical owner and cash");
+        act(b,T+DAY,COLLECT,2);
+        act(b,T+DAY,SELL,24);
+        check(reload(b).coins(OWNER)==26,"withdrawn profits not paid twice");
+    }
+    private static void saleLimit()throws IOException{
+        var b=fresh();
+        act(b,T,BUY,-36);
+        var expired=view(b,T);
+        long at=T+DAY;
+        check(!b.works.act(b,OWNER,at,expired,0,SELL),"closure changes sale offer");
+        b.credit(OWNER,Long.MAX_VALUE-SALE-1);
+        b.setDirty(false);
+        var old=save(b);
+        check(!b.works.act(b,OWNER,at,view(b,at),b.coins(OWNER),SELL)&&!b.isDirty()&&old.equals(save(b)),
+                "no partial payment or lost stock on overflow");
+        b.credit(OWNER,-1);
+        act(b,at,SELL,26);
+        check(reload(b).coins(OWNER)==Long.MAX_VALUE,"one exact payout, including newly closed day");
     }
     private static void elapsed()throws IOException{
         var b=fresh();
@@ -156,7 +206,7 @@ public final class BirchWorksCheck {
         bad(b,t->t.putString("mode","SELL"));
     }
     public static void main(String[] args)throws IOException{
-        ordinary();station();elapsed();corrupt();
+        ordinary();station();resale();saleLimit();elapsed();corrupt();
         System.out.printf("BIRCH_WORKS_OK checks=%d compressed=%d rejected=%d%n",checks,reads,rejected);
     }
 }

@@ -7,6 +7,9 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import cn.crownatlas.PostDirections.Place;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RenderGuiEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -104,9 +107,63 @@ public final class WaystationClient {
         final Offer offer;
         final Board board;
         final Component transfer;
-        private Button ticket,chart;
+        private Button ticket,chart,places;
         private int left,top,w,h,age;
-        private boolean sent;
+        private boolean sent,browsing;
+        private final java.util.EnumMap<Place,Button> nearby=new java.util.EnumMap<>(Place.class);
+        Button places(){return places;}
+        Button place(Place destination){return nearby.get(destination);}
+        private Place[] suggestions(){
+            // Access through the cartographer, not the driver's ticket rows.
+            if(offer.to()>=0)return new Place[0];
+            return switch(offer.from()){
+                case 0->new Place[]{Place.STABLE,Place.POST,Place.SMITH,Place.ALLEY,Place.HOME};
+                case 1->new Place[]{Place.SMITH,Place.STABLE};
+                case 3->new Place[]{Place.ALLEY,Place.POST};
+                default->new Place[0];
+            };
+        }
+        private void browse(boolean value){
+            if(sent)return;
+            browsing=value;
+            clearWidgets();
+            setFocused(null);
+            init();
+        }
+        private void ask(Place place){
+            if(sent||!browsing||!nearby.containsKey(place)||actor.isRemoved()||!actor.isAlive())return;
+            ChartClient.ask(place);
+            onClose();
+        }
+        private final class PlaceRow extends Button {
+            final Place place;
+            final ItemStack icon;
+            final Component note;
+            PlaceRow(int x,int y,int w,int h,Place target){
+                super(x,y,w,h,msg("find."+target.key()),b->Desk.this.ask(target),DEFAULT_NARRATION);
+                place=target;
+                icon=new ItemStack(switch(place){
+                    case STABLE->Items.SADDLE;
+                    case POST->Items.WHEAT;
+                    case SMITH->Items.ANVIL;
+                    case ALLEY->Items.LANTERN;
+                    case HOME->Items.OAK_DOOR;
+                });
+                note=msg("find."+place.key()+"Note");
+                setTooltip(Tooltip.create(msg("find."+place.key()+"Way")));
+            }
+            @Override protected void renderWidget(GuiGraphics g,int mx,int my,float dt){
+                int x=getX(),y=getY(),w=getWidth(),h=getHeight();
+                boolean hot=isHoveredOrFocused()||ChartClient.asking()==place;
+                g.fill(x,y,x+w,y+h,hot?0xff345747:0x22244f3e);
+                g.fill(x,y,x+2,y+h,hot?0xffffd17b:0xff45755a);
+                if(h>=16)g.renderItem(icon,x+5,y+(h-16)/2);
+                int start=h>=16?26:6,divide=min(118,w/3);
+                int baseline=y+(h-8)/2;
+                line(g,Desk.this.font,getMessage(),x+start,baseline,divide-start-4,hot?0xffffe3a3:GREEN);
+                line(g,Desk.this.font,note,x+divide,baseline,w-divide-4,hot?0xfff7eddb:INK);
+            }
+        }
         private final java.util.Map<Integer,Button> guides=new java.util.HashMap<>();
         Button guideRow(int to){return guides.get(to);}
         private void point(CoachMotion.Service route){
@@ -157,7 +214,19 @@ public final class WaystationClient {
         }
         @Override protected void init(){
             w=min(386,width-10);h=min(212,height-10);left=(width-w)/2;top=(height-h)/2;
-            guides.clear();
+            guides.clear();nearby.clear();
+            ticket=chart=places=null;
+            var options=suggestions();
+            if(browsing&&options.length>0){
+                int gap=min(26,(h-79)/options.length);
+                for(int i=0;i<options.length;i++){
+                    var entry=options[i];
+                    nearby.put(entry,addRenderableWidget(new PlaceRow(left+12,top+27+i*gap,w-24,gap-1,entry)));
+                }
+                places=addRenderableWidget(new TravellerClient.Reply(left+8,top+h-24,w/2-11,msg("find.back"),b->browse(false)));
+                addRenderableWidget(new TravellerClient.Reply(left+w/2+3,top+h-24,w/2-11,EscortWire.msg("close"),b->onClose()));
+                return;
+            }
             int step=spacing(offer.from(),top+29,top+h-52);
             int row=stationY(offer.from(),top+29,step);
             for(var service:board.rows()){
@@ -166,7 +235,7 @@ public final class WaystationClient {
                 guides.put(service.to(),addRenderableWidget(button));
                 row+=step;
             }
-            int y=top+h-24,unit=(w-14)/(offer.to()<0?2:3);
+            int y=top+h-24,unit=(w-14)/(offer.to()<0&&options.length==0?2:3);
             chart=addRenderableWidget(new TravellerClient.Reply(left+8,y,unit-3,msg(offer.owned()?"roads.owned":
                     offer.cash()<RoadCharts.PRICE?"roads.broke":"roads.map"),b->buy(false)));
             chart.active=!offer.owned()&&offer.cash()>=RoadCharts.PRICE;
@@ -176,6 +245,8 @@ public final class WaystationClient {
                 ticket=addRenderableWidget(new TravellerClient.Reply(left+8+unit,y,unit-3,label,b->buy(true)));
                 ticket.active=!offer.busy()&&offer.cash()>=offer.fare();
                 ticket.setTooltip(Tooltip.create(msg(offer.busy()?"coach.busy":offer.cash()<offer.fare()?"coach.funds":"coach.terms")));
+            }else if(options.length>0){
+                places=addRenderableWidget(new TravellerClient.Reply(left+8+unit,y,unit-3,msg("find.ask"),b->browse(true)));
             }
             addRenderableWidget(new TravellerClient.Reply(left+w-6-unit,y,unit-3,EscortWire.msg("close"),b->onClose()));
         }
@@ -196,10 +267,10 @@ public final class WaystationClient {
             g.fill(left+4,top+22,left+w-4,top+h-28,0xffead5a7);
             var balance=msg("roads.balance",offer.cash());
             int right=left+w-11-font.width(balance);
-            line(g,font,getTitle(),left+11,top+8,right-left-16,GOLD);
+            line(g,font,browsing?msg("find.title"):getTitle(),left+11,top+8,right-left-16,GOLD);
             g.drawString(font,balance,right,top+8,GOLD,false);
-            directions(g,font,offer.from(),left+13,top+29,w-26,top+h-52,this);
-            var detail=offer.to()<0?msg("roads.learn"):offer.busy()?msg("coach.busy"):
+            if(!browsing)directions(g,font,offer.from(),left+13,top+29,w-26,top+h-52,this);
+            var detail=browsing?msg("find.hint"):offer.to()<0?msg("roads.learn"):offer.busy()?msg("coach.busy"):
                     offer.cash()<offer.fare()?msg("coach.funds"):msg("coach.destination",town(offer.to())).copy().append("    ")
                             .append(msg("coach.section",CoachMotion.metres(offer.from(),offer.to()),offer.fare()));
             g.fill(left+13,top+h-48,left+w-13,top+h-47,0x624f3519);

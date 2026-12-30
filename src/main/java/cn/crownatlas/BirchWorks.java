@@ -7,12 +7,12 @@ import net.minecraft.nbt.Tag;
 /** One managed smithy at Birch Post. Time is the world's day clock, never wall time.
  * The owner's personal silver stays in the voyage ledger. */
 final class BirchWorks {
-    static final int PRICE=36;
+    static final int PRICE=36,SALE=24;
     private static final int CAP=6,INITIAL=2,TOOLS=2,ARMS=5;
     private static final long DAY=24_000L;
     private static final int VERSION=15;
     private static final String KEY="birchWorks",PREVIOUS="beforeBirchWorks";
-    enum Act {BUY,TOOLS,ARMS,PAUSE,COLLECT}
+    enum Act {BUY,TOOLS,ARMS,PAUSE,COLLECT,SELL}
     enum Mode {TOOLS,ARMS,PAUSE}
     record View(long revision,UUID owner,Mode mode,int stock,long till,long made,long day,
                 long supplied,int price,int local,int arms,int tools){}
@@ -26,8 +26,14 @@ final class BirchWorks {
         }
     }
     private Shop shop;
+    // A second purchase on the same day must not revive the first deed's
+    // quote, even if the new owner, stock, mode and purse all match.
+    private long soldRevision;
     UUID owner(){return shop==null?null:shop.owner;}
-    void clear(){shop=null;}
+    void clear(){shop=null;soldRevision=0;}
+    static boolean canSell(long cash,long till){
+        return cash>=0&&till>=0&&cash<=Long.MAX_VALUE-SALE-till;
+    }
 
     private static int local(int grain){return grain==3?0:1;}
     private Shop project(long clock,long supplied,int grain){
@@ -54,8 +60,8 @@ final class BirchWorks {
         shop=next;
         return true;
     }
-    private static View describe(Shop s,long clock,long supplied,int grain){
-        if(s==null)return new View(0,null,Mode.TOOLS,INITIAL,0,0,clock/DAY,supplied,PRICE,local(grain),ARMS,TOOLS);
+    private View describe(Shop s,long clock,long supplied,int grain){
+        if(s==null)return new View(soldRevision,null,Mode.TOOLS,INITIAL,0,0,clock/DAY,supplied,PRICE,local(grain),ARMS,TOOLS);
         return new View(s.revision,s.owner,s.mode,s.stock,s.till,s.made,
                 Math.max(clock/DAY,s.since/DAY+s.days),s.supplied,PRICE,local(grain),ARMS,TOOLS);
     }
@@ -70,13 +76,21 @@ final class BirchWorks {
         var s=project(clock,supplied,grain);
         if(!describe(s,clock,supplied,grain).equals(offer))return false;
         if(act==Act.BUY){
-            if(s!=null||cash<PRICE)return false;
+            if(s!=null||cash<PRICE||soldRevision>=Freight.LIMIT)return false;
             book.credit(who,-PRICE);
-            shop=new Shop(who,clock,supplied,1,0,supplied,Mode.TOOLS,INITIAL,0,0);
+            shop=new Shop(who,clock,supplied,soldRevision+1,0,supplied,Mode.TOOLS,INITIAL,0,0);
+            soldRevision=0;
             return true;
         }
         if(s==null||!s.owner.equals(who)||s.revision>=Freight.LIMIT)return false;
-        if(act==Act.COLLECT){
+        if(act==Act.SELL){
+            // The same server-side quote includes any newly closed day.
+            // Transfer the stock with the shop and pay its till exactly once.
+            if(!canSell(cash,s.till))return false;
+            book.credit(who,SALE+s.till);
+            soldRevision=s.revision+1;
+            shop=null;
+        }else if(act==Act.COLLECT){
             if(s.till==0||cash>Long.MAX_VALUE-s.till)return false;
             book.credit(who,s.till);
             shop=s.change(s.mode,0);
@@ -104,11 +118,17 @@ final class BirchWorks {
         t.putInt("stock",s.stock);t.putLong("till",s.till);t.putLong("made",s.made);
         return t;
     }
+    private static CompoundTag sold(long revision){
+        var t=new CompoundTag();
+        t.putInt("v",2);
+        t.putLong("sold",revision);
+        return t;
+    }
     void wrap(CompoundTag t){
-        if(shop==null){t.remove(KEY);t.remove(PREVIOUS);return;}
+        if(shop==null&&soldRevision==0){t.remove(KEY);t.remove(PREVIOUS);return;}
         t.putInt(PREVIOUS,t.getInt("version"));
         t.putInt("version",VERSION);
-        t.put(KEY,row(shop));
+        t.put(KEY,shop==null?sold(soldRevision):row(shop));
     }
     int unwrap(CompoundTag t,int version){
         if(version!=VERSION){
@@ -118,7 +138,14 @@ final class BirchWorks {
         int previous=t.getInt(PREVIOUS);
         var tag=t.getCompound(KEY);
         if(!t.contains("version",Tag.TAG_INT)||!t.contains(PREVIOUS,Tag.TAG_INT)||
-                previous<1||previous>=VERSION||!tag.hasUUID("owner"))throw invalid();
+                previous<1||previous>=VERSION)throw invalid();
+        if(tag.contains("sold")){
+            long revision=tag.getLong("sold");
+            if(revision<2||revision>Freight.LIMIT||!sold(revision).equals(tag))throw invalid();
+            soldRevision=revision;
+            return previous;
+        }
+        if(!tag.hasUUID("owner"))throw invalid();
         var s=new Shop(tag.getUUID("owner"),tag.getLong("since"),tag.getLong("opening"),
                 tag.getLong("revision"),tag.getLong("days"),tag.getLong("supplied"),
                 Mode.valueOf(tag.getString("mode")),tag.getInt("stock"),tag.getLong("till"),tag.getLong("made"));
