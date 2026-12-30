@@ -3,6 +3,7 @@ package cn.crownatlas;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -16,6 +17,7 @@ final class SaddleBook {
     private final Map<UUID,UUID> horses=new HashMap<>();
 
     UUID owned(UUID rider){return horses.get(rider);}
+    boolean issued(UUID horse){return horse!=null&&horses.containsValue(horse);}
     void clear(){horses.clear();}
 
     // The chunk (or the rider's RootVehicle) can come from a different
@@ -26,13 +28,15 @@ final class SaddleBook {
 
     boolean buy(VoyageBook book,UUID rider,UUID horse,long quote){
         if(book.mounts!=this||book.locked()||!valid(rider,horse)||quote<PRICE||
-                book.coins(rider)!=quote||owned(rider)!=null||horses.containsValue(horse))return false;
+                book.coins(rider)!=quote||owned(rider)!=null||issued(horse)||book.account(horse))return false;
         book.credit(rider,-PRICE);
         horses.put(rider,horse);
         return true;
     }
     boolean lost(VoyageBook book,UUID rider,UUID horse){
-        if(book.mounts!=this||book.locked()||!horses.remove(rider,horse))return false;
+        if(book.mounts!=this||book.locked()||horse==null||!horse.equals(owned(rider)))return false;
+        book.loseMountCargo(horse);
+        horses.remove(rider);
         book.setDirty();
         return true;
     }
@@ -57,8 +61,9 @@ final class SaddleBook {
         if(!valid(rider,horse)||horses.putIfAbsent(rider,horse)!=null)
             throw new IllegalArgumentException("Invalid or duplicate mount");
     }
-    void verify(CompoundTag tag){
-        if((tag.getInt("version")==VERSION)==horses.isEmpty()||new HashSet<>(horses.values()).size()!=horses.size())
+    void verify(CompoundTag tag,Set<UUID> accounts){
+        if((tag.getInt("version")==VERSION)==horses.isEmpty()||new HashSet<>(horses.values()).size()!=horses.size()||
+                horses.values().stream().anyMatch(accounts::contains))
             throw new IllegalArgumentException("Missing stable records");
     }
     void write(CompoundTag row,UUID rider){
