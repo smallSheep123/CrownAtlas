@@ -170,6 +170,29 @@ final class FreightMesh {
             }else block(FLAX,0x6a9ba4,x,h-.25,z,3.63,3.37,3.96);
         }
     }
+    private Face[] provisions(Rations.Kind kind){
+        boolean apples=kind==Rations.Kind.APPLE;
+        basket(7);
+        band(4.9,1.5,9.22,6.92);
+        if(apples){
+            for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j+=2){
+                double x=i*4.52,z=j*2.15,h=i==0?10.93:10.25;
+                block(FLAX,i==j?0xb33725:0xd14e31,x,6.9,z,4.19,h-6.9,3.85);
+                if(!far){
+                    block(BARK,0x77512d,x,h,z,.54,1,.57);
+                    block(FLAX,0x86ac49,x+.87,h+.16,z,1.29,.5,1.55);
+                }
+            }
+        }else{
+            for(int i=0;i<3;i++){
+                double y=6.88+i*1.71;
+                hoop(FLAX,i==1?0xcc873a:0xebb45b,rim(y,7.66,5.34),rim(y+1.7,7.36,5.04),true,true);
+            }
+            block(FLAX,LINEN,-1,11.93,0,2.44,.4,10.25);
+            if(!far)for(int i=0;i<3;i++)block(BARK,RUSSET,2+i*.56,11.98,i*1.67-2,1.73,.26,.61);
+        }
+        return b.freeze();
+    }
     private Face[] make(Freight.Good good){
         switch(good){
             case SALT->salt();
@@ -196,6 +219,12 @@ final class FreightMesh {
         for(int lod=0;lod<2;lod++)for(var kind:Freight.GOODS)for(var cord:Freight.CORDS)
             LOADS[lod][kind.ordinal()*Freight.CORDS.length+cord.ordinal()]=new FreightMesh(cord,lod==1).make(kind);
     }
+    private static final Face[][][] MEALS=new Face[2][2][];
+    static{
+        for(int lod=0;lod<2;lod++)for(var kind:Rations.Kind.values())
+            MEALS[lod][kind.ordinal()]=new FreightMesh(kind==Rations.Kind.APPLE?Freight.Cord.GREEN:Freight.Cord.RED,lod==1).provisions(kind);
+    }
+    static Face[] meal(Rations.Kind kind,boolean far){return MEALS[far?1:0][kind.ordinal()];}
     static Face[] lot(int stamp,int slot,boolean far){
         var kind=Freight.kind(stamp,slot);
         return kind==null?null:LOADS[far?1:0][kind.ordinal()*Freight.CORDS.length+Freight.cord(stamp,slot).ordinal()];

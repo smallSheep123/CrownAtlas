@@ -18,7 +18,8 @@ final class FreightClient {
     private static final int INK=0xffeee3c7,FADED=0xffc1bcaa,HONEY=0xfff3c577,GREEN=0xffa4d6b1,
             IRON=0xff615945,ERR=0xfff0aa89;
     private static final int[] COLORS={0xffda694e,0xff6eadd7,0xff67b88c};
-    static int receipt(Player p){return p==null?0:worn.getOrDefault(p,0);}
+    static int receipt(Player p){return p==null?0:Rations.freight(worn.getOrDefault(p,0));}
+    static Rations.Kind provisions(Player p){return p==null?null:Rations.parcel(worn.getOrDefault(p,0));}
     static int carried(Player p){return Freight.worn(receipt(p));}
     static void wear(FreightWire.Pack pack){
         var mc=Minecraft.getInstance();
@@ -59,7 +60,7 @@ final class FreightClient {
         step=Math.min(35,(buttons-y-75)/slots());
         margin=w>216?30:23;
         verb=Math.min(127,(w-margin-5)/2);
-        int current=0;
+        int current=provisions(Minecraft.getInstance().player)==null?0:1;
         for(var item:view.rows())if(!item.buying())current++;
         count=current;
         for(int i=0;i<view.rows().size();i++){

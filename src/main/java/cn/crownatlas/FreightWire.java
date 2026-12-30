@@ -72,7 +72,7 @@ final class FreightWire {
         }
         return List.copyOf(lines);
     }
-    static void release(ServerPlayer p){quotes.remove(p);}
+    static void release(ServerPlayer p){quotes.remove(p);RationWire.release(p);}
     private static void answer(ServerPlayer p,Choice request){
         var level=p.serverLevel();
         if(!p.isAlive()||p.isSpectator()||!(level.getChunkSource().getGenerator() instanceof MapGenerator)||
@@ -82,6 +82,8 @@ final class FreightWire {
                 !w.getUUID().equals(Wayfarer.stableId(level,w.identity())))return;
         int port=port(w);
         if(port==0)return;
+        // Entering the freight panel retires the earlier personal handover.
+        RationWire.release(p);
         var book=VoyageBook.get(level);
         long now=level.getGameTime();
         var who=p.getUUID();
@@ -122,20 +124,22 @@ final class FreightWire {
     }
     private static int stamp(ServerPlayer p){
         var level=p.serverLevel();
-        return level.getChunkSource().getGenerator() instanceof MapGenerator?VoyageBook.get(level).onFoot(p.getUUID()):0;
+        if(!(level.getChunkSource().getGenerator() instanceof MapGenerator))return 0;
+        var book=VoyageBook.get(level);
+        return book.onFoot(p.getUUID())|book.rations.emblem(p.getUUID());
     }
     static void sync(ServerPlayer p){
         var level=p.serverLevel();
         int code=0;
         if(level.getChunkSource().getGenerator() instanceof MapGenerator){
             var book=VoyageBook.get(level);
-            code=book.market().receipt(p.getUUID(),book.contract(p.getUUID())!=null);
+            code=book.market().receipt(p.getUUID(),book.contract(p.getUUID())!=null)|book.rations.emblem(p.getUUID());
         }
         Integer previous=sent.put(p,code);
         if(previous!=null&&previous==code)return;
         wire.send(PacketDistributor.PLAYER.with(()->p),new Pack(p.getId(),p.getUUID(),code));
-        if(previous==null?Freight.worn(code)!=0:Freight.worn(previous)!=Freight.worn(code))
-            wire.send(PacketDistributor.TRACKING_ENTITY.with(()->p),new Pack(p.getId(),p.getUUID(),Freight.worn(code)));
+        if(previous==null?Rations.visible(code)!=0:Rations.visible(previous)!=Rations.visible(code))
+            wire.send(PacketDistributor.TRACKING_ENTITY.with(()->p),new Pack(p.getId(),p.getUUID(),Rations.visible(code)));
     }
     private static void tracking(PlayerEvent.StartTracking event){
         if(event.getTarget() instanceof ServerPlayer other&&event.getEntity() instanceof ServerPlayer viewer)

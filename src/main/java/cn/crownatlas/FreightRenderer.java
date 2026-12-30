@@ -43,7 +43,8 @@ public final class FreightRenderer extends RenderLayer<AbstractClientPlayer,Play
             float stride,float speed,float partial,float age,float yaw,float pitch){
         if(player.isSpectator()||player.isInvisible()||!player.isAlive()||!getParentModel().body.visible)return;
         int code=FreightClient.carried(player);
-        if(code==0)return;
+        var provisions=FreightClient.provisions(player);
+        if(code==0&&provisions==null)return;
         double dist=Minecraft.getInstance().getEntityRenderDispatcher().distanceToSqr(player);
         if(dist>=48*48)return;
         var chest=player.getItemBySlot(EquipmentSlot.CHEST);
@@ -51,7 +52,7 @@ public final class FreightRenderer extends RenderLayer<AbstractClientPlayer,Play
                 &&player.getCloakTextureLocation()!=null);
         // The cape swings independently of the torso. Keep its full swept
         // volume clear by moving small satchels to the front of the harness.
-        boolean pair=Freight.kind(code,1)!=null;
+        boolean pair=Freight.kind(code,1)!=null||provisions!=null&&code!=0;
         boolean far=dist>=17*17;
         float scale=breast?(pair?.38f:.55f):(pair?.61f:.69f);
         float skin=chest.isEmpty()?.149f:.199f;
@@ -62,7 +63,7 @@ public final class FreightRenderer extends RenderLayer<AbstractClientPlayer,Play
         stack.mulPose((breast?Axis.XP:Axis.ZP).rotationDegrees(180));
         if(!far)WindshipRenderer.draw(out,stack,light,FreightMesh.HARNESS);
         for(int i=0;i<2;i++){
-            var batch=FreightMesh.lot(code,i,far);
+            var batch=provisions!=null&&i==(code==0?0:1)?FreightMesh.meal(provisions,far):FreightMesh.lot(code,i,far);
             if(batch==null)continue;
             stack.pushPose();
             double x=breast&&pair?(i==0?-.123:.123):0;
