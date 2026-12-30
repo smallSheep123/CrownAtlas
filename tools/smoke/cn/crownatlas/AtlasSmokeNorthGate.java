@@ -14,6 +14,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -61,7 +62,7 @@ public final class AtlasSmokeNorthGate {
             var load=walker.getClass().getDeclaredMethod("load",CompoundTag.class);load.setAccessible(true);
             var clock=new CompoundTag();
             clock.putLong("time",level.getGameTime());
-            clock.putDouble("phase",road.phase(lane==0?road.length()-40:39,lane==0));
+            clock.putDouble("phase",road.phase(lane==0?road.length()-44:43,lane==0));
             load.invoke(walker,clock);
             log("GATE_CLOCK "+id+" from="+road.locate(clock.getDouble("phase"))+" to="+end+" visitor="+start);
         }catch(ReflectiveOperationException e){throw new IllegalStateException(e);}
@@ -155,7 +156,23 @@ public final class AtlasSmokeNorthGate {
                 " m="+metres+" talk="+talk+" rain="+rain+" follow="+following+" rest="+rest);
     }
 
-    private enum Step { FACE, WALK_UP, WAIT, GREET, ANSWER, CLOSE, WATCH, FOLLOW, END }
+    private final AtlasSmokeGlow glow=new AtlasSmokeGlow();
+    @SubscribeEvent(priority=EventPriority.NORMAL)
+    public static void street(RenderLevelStageEvent e){
+        var s=current;
+        if(s==null||s.failure!=null||e.getStage()!=RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES)return;
+        try{s.glow.pixels.before(e,s.stage);}
+        catch(RuntimeException problem){s.failure=problem;}
+    }
+    @SubscribeEvent(priority=EventPriority.LOWEST)
+    public static void light(RenderLevelStageEvent e){
+        var s=current;
+        if(s==null||s.failure!=null||e.getStage()!=RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES)return;
+        try{s.glow.observe(e,s.stage,s.body,s.uuid);}
+        catch(RuntimeException problem){s.failure=problem;}
+    }
+
+    enum Step { FACE, WALK_UP, WAIT, GREET, ANSWER, CLOSE, WATCH, FOLLOW, END }
     private volatile Step stage=Step.FACE;
     private int age,photos,lamplit,lanternTalk;
     private CompletableFuture<Boolean> photo;
@@ -253,6 +270,7 @@ public final class AtlasSmokeNorthGate {
         var s=current;
         check(s!=null&&s.ready&&s.failure==null&&s.observer.equals(p.getUUID())&&s.photos==4&&
                 s.lamplit>85&&s.lanternTalk>=12,"missing night gear or evidence");
+        s.glow.verify(s.id);
         log("GATE_OK "+s.id+" at="+s.last+" walking="+s.walk+" metres="+s.metres+" approach="+s.approach+
                 " following="+s.following+" rain="+s.rain+" lit="+s.lamplit+" talk="+s.talk+" litTalk="+s.lanternTalk+
                 " lateral="+s.gap+" peak="+s.peak+" unsupported="+s.maxAir+" rest="+s.rest+" photos="+s.photos);

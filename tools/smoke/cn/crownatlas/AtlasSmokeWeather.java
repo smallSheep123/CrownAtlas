@@ -41,8 +41,32 @@ public final class AtlasSmokeWeather {
         return Math.abs(level.getRainLevel(1)-(wet(v)?1:0))<.005f&&
                 Math.abs(level.getThunderLevel(1)-(storm(v)?1:0))<.005f;
     }
+    private static RainBeads.Sample daylight;
+    private static void beads(Minecraft mc,View v){
+        var s=RainBeads.sample(mc.level);
+        boolean day=v.name().equals("rain_beads_day"),weave=Boolean.getBoolean("atlas.weave");
+        var pos=mc.gameRenderer.getMainCamera().getBlockPosition();
+        AtlasSmoke.check(mc.level.isRainingAt(pos)&&mc.level.getDayTime()==v.time()&&s.enabled()==weave,
+                "rain/clock/pack mismatch "+s);
+        if(day){daylight=s;AtlasSmokeGlow.quiet(v.name());}
+        else AtlasSmoke.check(daylight!=null,"run rainbeads as a single route");
+        int pulses=s.ticks()-(day?0:daylight.ticks());
+        int draws=s.drops()-(day?0:daylight.drops());
+        int tries=s.attempts()-(day?0:daylight.attempts());
+        int sound=s.voices()-(day?0:daylight.voices());
+        if(weave){
+            int max=RainBeads.budget(1,Minecraft.useFancyGraphics(),
+                    mc.options.particles().get()==net.minecraft.client.ParticleStatus.DECREASED);
+            AtlasSmoke.check(pulses>=20&&draws>0&&draws<=tries&&tries<=max*pulses&&sound>0&&
+                    s.rgb()==RainBeads.colour(mc.level.getSkyDarken(1f))&&(day||daylight.rgb()!=s.rgb()),
+                    "rain impacts or tone "+s+" daylight="+daylight);
+        }else AtlasSmoke.check(s.ticks()==0&&s.drops()==0&&s.voices()==0,"modified plain rain "+s);
+        log("RAIN_BEADS view="+v.name()+" enabled="+s.enabled()+" ticks="+pulses+" attempts="+tries+
+                " drops="+draws+" voices="+sound+" rgb="+Integer.toHexString(s.rgb()));
+    }
     static void inspect(Minecraft mc,View v){
         if(!scene(v)&&!v.name().startsWith("refuge_"))return;
+        if(v.name().startsWith("rain_beads_"))beads(mc,v);
         AtlasSmokeWetRoad.inspect(mc,v.name());
         AtlasSmokeTide.inspect(mc,v.name());
         if(v.name().startsWith("sky_reef_")||v.name().startsWith("storm_reef_")){
@@ -53,7 +77,10 @@ public final class AtlasSmokeWeather {
             AtlasSmoke.check(below?!path.visible(mc.level):path.visible(mc.level)&&path.view().faces>0,
                     "reflection state "+v.name());
             var reef=StormSail.TIDE.reef();
-            if(below)AtlasSmoke.check(reef==null,"underwater crest");
+            if(below){
+                AtlasSmoke.check(reef==null,"underwater crest");
+                AtlasSmokeGlow.quiet(v.name());
+            }
             else{
                 AtlasSmoke.check(reef!=null&&reef.probes<=32&&reef.foam>0&&
                         reef.foam+reef.spray<=ReefBreak.HIGH_LIMIT,"reef break "+v.name());

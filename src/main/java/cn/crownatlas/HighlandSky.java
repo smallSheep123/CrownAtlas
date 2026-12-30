@@ -1,5 +1,7 @@
 package cn.crownatlas;
 
+import net.minecraft.client.Camera;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.DimensionSpecialEffects;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.api.distmarker.Dist;
@@ -15,6 +17,9 @@ public final class HighlandSky {
         event.register(KEY,
                 new DimensionSpecialEffects.OverworldEffects(){
                     @Override public float getCloudHeight(){return 464f;}
+                    @Override public boolean tickRain(ClientLevel level,int tick,Camera camera){
+                        return RainBeads.tick(level,tick,camera);
+                    }
                 });
     }
 }
