@@ -49,6 +49,8 @@ final class EscortMarch {
     private static Vec3 pos(Spot p){return new Vec3(p.x(),p.y(),p.z());}
     private final Map<UUID,Line> live=new HashMap<>();
     private final RoadWatch watch=new RoadWatch();
+    int scout(ServerPlayer p,UUID contract){return watch.scout(p,contract);}
+    final FreeMarch free=new FreeMarch();
     private Wayfarer farmer,keeper;
     private static Wayfarer post(ServerLevel l,String id,Point at,Wayfarer w){
         ServerPlayer nearest=null;
@@ -82,7 +84,7 @@ final class EscortMarch {
         return w;
     }
     void tick(ServerLevel l,VoyageBook book){
-        if(book.locked())return;
+        if(book.locked()){free.close();return;}
         long tick=l.getGameTime();
         if(tick%5==0){
             farmer=post(l,FARM,HIRER,farmer);
@@ -98,7 +100,9 @@ final class EscortMarch {
                 line.retire();it.remove();
             }
         }
-        watch.tick(l,book);
+        free.prepare(l);
+        watch.tick(l,book,free);
+        free.march();
         for(ServerPlayer p:l.players()){
             RoadVigor.tick(p,book);
             if(p.isRemoved()||!p.isAlive()||p.isSpectator())continue;
@@ -122,6 +126,7 @@ final class EscortMarch {
         if(event.isCanceled()||!(event.getEntity() instanceof ServerPlayer p)||
                 !(p.serverLevel().getChunkSource().getGenerator() instanceof MapGenerator))return;
         var b=VoyageBook.get(p.serverLevel());
+        if(b.march.free.travelling(p.getUUID()))b.march.free.close();
         var c=b.escorts.live(p.getUUID());
         if(c==null||!c.active())return;
         b.march.finish(p,b,c,Result.SLAIN);

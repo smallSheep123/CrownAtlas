@@ -17,6 +17,35 @@ import static java.lang.Math.*;
 final class Waystation {
     private Waystation(){}
     record Offer(long token,int actor,UUID npc,int session,int from,int to,long cash,int fare,boolean owned,boolean busy){}
+    /** A coachman serves a directed departure. A map seller has no home
+     * gate. Sort just the desk's rows, keeping the shared guide identities. */
+    record Board(CoachMotion.Service here,List<CoachMotion.Service> rows){
+        static Board at(int from,int to){
+            var lines=CoachMotion.services(from);
+            for(var s:lines)if(s.to()==to){
+                if(lines.get(0)==s)return new Board(s,lines);
+                var ordered=new ArrayList<>(lines);
+                ordered.remove(s);ordered.add(0,s);
+                return new Board(s,List.copyOf(ordered));
+            }
+            return new Board(null,lines);
+        }
+        CoachMotion.Service transfer(){
+            if(here==null||rows.size()!=2||here.from()!=1&&here.from()!=5)return null;
+            return rows.get(1);
+        }
+        Component advice(){
+            var next=transfer();
+            if(next==null)return null;
+            return switch(next.dir()){
+                case Routes.N->msg("coach.nextNorth");
+                case Routes.S->msg("coach.nextSouth");
+                case Routes.W->msg("coach.crossWest",town(next.to()));
+                case Routes.E->msg("coach.crossEast",town(next.to()));
+                default->null;
+            };
+        }
+    }
     private record Choice(long token,boolean coach){}
     private record Pending(Offer offer,long expires){}
     private record Post(int from,int to,double x,double y,double z,float yaw){
@@ -182,8 +211,8 @@ final class Waystation {
                 switch(end){
                     case ARRIVED->{
                         tell(r,"coach.arrived",town(a.to));
-                        if(a.to==1)tell(r,a.from==0?"coach.nextNorth":"coach.nextSouth");
-                        if(a.to==5)tell(r,a.from==0?"coach.crossWest":"coach.crossEast",town(a.from==0?78:0));
+                        var advice=Board.at(a.to,a.from).advice();
+                        if(advice!=null)r.displayClientMessage(advice,false);
                     }
                     case LEFT->tell(r,"coach.leave");
                     case BLOCKED->{

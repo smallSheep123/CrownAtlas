@@ -188,8 +188,33 @@ public final class RoadCampCheck {
                     !EscortMarch.defends(slot,1,1,Math.nextDown(225d)),"pursuit outside self-defence limits "+slot);
         }
     }
+    private static void forkReport(){
+        // Unseen is never "clear". Presence at an unseen post must not
+        // change the number returned for the bodies actually observed.
+        for(boolean fire:new boolean[]{false,true}){
+            check(RoadWatch.reportCount(RoadCamp.LEGACY,0,fire)==RoadCamp.LEGACY,"public world");
+            check(RoadWatch.reportCount(RoadCamp.BROKEN,0,fire)==RoadCamp.BROKEN,"broken camp");
+            check(RoadWatch.reportCount(0,0,fire)==(fire?0:-3),"unobserved empty camp");
+            for(int live=1;live<=3;live++){
+                check(RoadWatch.reportCount(live,0,fire)==-3,"unseen picket");
+                for(int visible=1;visible<=live;visible++)
+                    check(RoadWatch.reportCount(live,visible,fire)==visible,"revealed a hidden watchman");
+            }
+        }
+        check(RoadWatch.reportCount(0,1,true)==-3,"inconsistent cold fire");
+        check(SurveyWalk.actorRadius(-1,80)==0&&SurveyWalk.actorRadius(80,0)==0,"stale observer");
+        check(SurveyWalk.actorRadius(112,112)==64&&SurveyWalk.actorRadius(80,80)==64,"body tracking cap");
+        check(SurveyWalk.actorRadius(80,32)==32&&SurveyWalk.actorRadius(24,80)==24,"weather transition");
+        check(SurveyWalk.actorRadius(80,12)==12,"underground observer");
+        for(int i=GUARDS;i<MULE;i++){
+            var at=RoadWatch.post(i);
+            check(ChartSight.loaded((x,z)->true,68.5,2.1,at.x(),at.z()),"visible fork post");
+            check(!ChartSight.loaded((x,z)->x!=5,68.5,2.1,at.x(),at.z()),"ray crossed missing chunk");
+            check(!ChartSight.loaded((x,z)->true,.5,45.5,at.x(),at.z()),"saw picket from Martin");
+        }
+    }
     public static void main(String[] args)throws Exception{
-        trail();encounters();oldJobs();casualties();riposte();
+        trail();encounters();oldJobs();casualties();riposte();forkReport();
         damaged(t->t.putInt("format",2));damaged(t->t.putBoolean("extra",false));
         damaged(t->t.remove("guard0"));damaged(t->t.putFloat("guard2",21));
         damaged(t->t.putDouble("guard2",20));damaged(t->t.putLong("relief",12));

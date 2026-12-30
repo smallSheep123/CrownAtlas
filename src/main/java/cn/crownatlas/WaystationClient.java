@@ -45,7 +45,8 @@ public final class WaystationClient {
         int step=spacing(id,top,bottom);
         int y=top;
         Component guidance;
-        if(id==0&&desk!=null&&desk.offer.to()>0){
+        if(desk!=null&&desk.transfer!=null)guidance=desk.transfer;
+        else if(id==0&&desk!=null&&desk.offer.to()>0){
             int via=desk.offer.to(),end=via==5?78:2;
             guidance=msg("coach.via",fare(0,via)+fare(via,end),town(via),town(end));
         }else if(id==0)guidance=msg("roads.first");
@@ -101,22 +102,25 @@ public final class WaystationClient {
     static final class Desk extends Screen {
         final Wayfarer actor;
         final Offer offer;
+        final Board board;
+        final Component transfer;
         private Button ticket,chart;
         private int left,top,w,h,age;
         private boolean sent;
         private final java.util.Map<Integer,Button> guides=new java.util.HashMap<>();
         Button guideRow(int to){return guides.get(to);}
         private void point(CoachMotion.Service route){
-            if(sent||actor.isRemoved()||!actor.isAlive())return;
+            if(sent||route==board.here()||actor.isRemoved()||!actor.isAlive())return;
             ChartClient.guide(route);
             onClose();
         }
         private final class StopRow extends Button {
             final CoachMotion.Service route;
-            StopRow(int x,int y,int w,int h,CoachMotion.Service s){
-                super(x,y,w,h,stopName(s),b->Desk.this.point(s),DEFAULT_NARRATION);
+            StopRow(int x,int y,int w,int h,CoachMotion.Service s,boolean here){
+                super(x,y,w,h,stopName(s,here),b->Desk.this.point(s),DEFAULT_NARRATION);
                 route=s;
-                setTooltip(Tooltip.create(msg(ChartClient.guide()==s?"coach.remove":"coach.advice")));
+                active=!here;
+                setTooltip(Tooltip.create(msg(here?"coach.here":ChartClient.guide()==s?"coach.remove":"coach.advice")));
             }
             @Override protected void renderWidget(GuiGraphics g,int mx,int my,float dt){
                 int x=getX(),y=getY(),w=getWidth(),h=getHeight();
@@ -127,15 +131,22 @@ public final class WaystationClient {
                 line(g,Desk.this.font,getMessage(),x+21,y+(h-8)/2,w-25,hot?0xffffe3a3:GREEN);
             }
         }
-        private static Component stopName(CoachMotion.Service route){
-            var direction=msg("roads."+RegionalRoads.direction(route.dir()));
-            var label=msg("coach.uiStop",direction).copy().append("   ");
+        private static Component gate(CoachMotion.Service route){
+            return msg("coach.uiStop",msg("roads."+RegionalRoads.direction(route.dir())));
+        }
+        private static Component stopName(CoachMotion.Service route,boolean here){
+            var label=gate(route).copy().append("   ");
             int gap=CoachGuide.distance(route);
-            return label.append(gap<7?msg("roads.stand",town(route.to())):
+            return label.append(here||gap<7?msg("roads.stand",town(route.to())):
                     msg("coach.setRow",town(route.to()),fare(route.from(),route.to()),gap));
         }
         Desk(Wayfarer actor,Offer offer){
-            super(msg("roads.where",town(offer.from())));this.actor=actor;this.offer=offer;
+            this(actor,offer,Board.at(offer.from(),offer.to()));
+        }
+        private Desk(Wayfarer actor,Offer offer,Board board){
+            super(board.here()==null?msg("roads.where",town(offer.from())):
+                    town(offer.from()).copy().append("   ").append(gate(board.here())));
+            this.actor=actor;this.offer=offer;this.board=board;this.transfer=board.advice();
         }
         Button ride(){return ticket;}
         Button map(){return chart;}
@@ -149,9 +160,9 @@ public final class WaystationClient {
             guides.clear();
             int step=spacing(offer.from(),top+29,top+h-52);
             int row=stationY(offer.from(),top+29,step);
-            for(var service:CoachMotion.services(offer.from())){
+            for(var service:board.rows()){
                 if(row+10>top+h-52)break;
-                var button=new StopRow(left+13,row-1,w-26,step-1,service);
+                var button=new StopRow(left+13,row-1,w-26,step-1,service,service==board.here());
                 guides.put(service.to(),addRenderableWidget(button));
                 row+=step;
             }

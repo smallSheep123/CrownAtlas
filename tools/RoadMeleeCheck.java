@@ -109,12 +109,81 @@ public final class RoadMeleeCheck {
             check(!RoadMelee.inArc(z,-x,y,.64),"side");
         }
     }
+    private static Sight at(double d,Pose pose,boolean forward){
+        return new Sight(new Cue(TWO,pose,0),d,true,forward?Set.of(Way.FORWARD):Set.of());
+    }
+    private static void approach(){
+        int starts=0;
+        for(int slot:new int[]{3,5}){
+            for(Pose cue:new Pose[]{Pose.OPEN,Pose.RECOVERY}){
+                var man=actor(slot);
+                int began=-1,end=-1,steps=0;
+                for(int t=0;t<40;t++){
+                    var act=man.tick(t,at(3.1,cue,true),false,true);
+                    if(act.pose()==Pose.WINDUP&&began<0){
+                        began=t;
+                        check(t>=3&&t<=7,"reaction bypassed");
+                        check(man.untilHit(t)>=10,"hidden step");
+                        starts++;
+                    }
+                    if(act.swing()){
+                        check(act.locked()&&man.effort.points()==80,"unpaid step");
+                        end=t;break;
+                    }
+                    if(began<0)continue;
+                    check(man.effort.points()==100,"premature bill");
+                    check(!man.needsForward(t,1.25)&&man.needsForward(t,1.88)==(man.untilHit(t)>RoadMelee.LOCK),
+                            "footing must stop at contact or lock");
+                    if(man.untilHit(t)>RoadMelee.LOCK){
+                        check(!act.locked()&&act.intent()==Intent.CLOSE,"standing outside reach");
+                        steps++;
+                    }else check(act.locked()&&act.intent()==Intent.WAIT,"tracking through lock");
+                }
+                check(began>=0&&end-began>=10&&end-began<=16&&steps==end-began-RoadMelee.LOCK,
+                        "missing opening step");
+            }
+            for(int kind=0;kind<6;kind++){
+                var man=actor(slot);
+                for(int t=0;t<40;t++){
+                    var target=at(kind==0?3.9:3.1,kind==1?Pose.GUARD:Pose.OPEN,kind!=2);
+                    if(kind==3)target=new Sight(target.cue(),3.1,false,target.ways());
+                    var action=man.tick(t,target,kind==4,kind!=5);
+                    check(action.pose()==Pose.OPEN&&!action.swing(),"illegal start "+kind);
+                }
+            }
+            for(int kind=0;kind<7;kind++){
+                var man=actor(slot);
+                int t=0;
+                while(t<20&&man.tick(t++,at(3.1,Pose.OPEN,true),false,true).pose()!=Pose.WINDUP){}
+                check(t<20,"no preparation");
+                int until=man.untilHit(t);
+                for(int n=t;n<=t+until;n++){
+                    Sight seen=switch(kind){
+                        case 0 -> null;
+                        case 1 -> sight(ONE,Pose.OPEN,0);
+                        case 2 -> at(3.1,Pose.OPEN,true);
+                        case 3 -> at(3.1,Pose.OPEN,false);
+                        case 4 -> at(4.9,Pose.OPEN,true);
+                        case 5 -> at(1.1,Pose.OPEN,true);
+                        default -> at(3.1,Pose.OPEN,true);
+                    };
+                    var action=man.tick(n+(kind==6?100:0),seen,false,kind!=2);
+                    if(kind<3||kind==6)check(!action.swing()&&man.effort.points()==100,"stale lunge "+kind);
+                    else check(action.intent()!=Intent.CLOSE,"unsafe advance "+kind);
+                    if(kind==2)check(!man.needsForward(n,1.88),"companion inherited the solo step");
+                }
+            }
+        }
+        check(RoadMelee.REACH==2.12&&RoadMelee.LOCK==5,"changed hit distance or lock");
+        System.out.println("ROAD_APPROACH_OK openings="+starts+" blockedStarts=12 interruptions=14");
+    }
     public static void main(String... args){
         for(int a=0;a<3;a++)for(int b=3;b<6;b++)for(int mask=0;mask<4;mask++)
             duel(a,b,(mask&1)!=0,(mask&2)!=0);
         for(int slot=0;slot<6;slot++)for(int kind=0;kind<4;kind++)interrupt(slot,kind);
         direction();
         pressure();
+        approach();
         check(swings==delivery+blocked&&blocked>0&&guards>=blocked&&maxWait<150,"guard did not resolve");
         System.out.println("ROAD_MELEE_OK duels="+rounds+" swings="+swings+" primedBlocks="+blocked+
                 " clear="+delivery+" cancelled="+missed+" longestOpening="+maxWait+" checks="+checked);

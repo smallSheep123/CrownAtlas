@@ -7,6 +7,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
@@ -71,6 +72,25 @@ final class SurveyWalk {
         var s=active.get(p);
         if(s!=null&&!s.start&&s.world==p.serverLevel())
             SurveyChannel.sheets(p,s.token,VoyageBook.get(s.world).charts(p.getUUID()));
+    }
+    // Same ceiling as ChartClient.detects. A scope put away or a storm
+    // arriving between survey ticks can narrow sight immediately. Neither
+    // an old chart nor bought road directions grant a live observation.
+    static int actorRadius(int surveyed,int current){
+        return Math.max(0,Math.min(64,Math.min(surveyed,current)));
+    }
+    static int actorRadius(ServerPlayer p){
+        var s=active.get(p);
+        if(s==null||s.world!=p.serverLevel()||s.start||s.map.locked()||!p.isAlive()||
+                p.isRemoved()||p.isSpectator()||p.hasDisconnected())return 0;
+        return actorRadius(s.range,s.sight(p));
+    }
+    static boolean surveyed(ServerPlayer p,Vec3 feet,int radius){
+        if(radius<=0||p.position().distanceToSqr(feet)>radius*radius)return false;
+        var at=BlockPos.containing(feet);
+        if(!SurveyMap.known(p,at.getX(),at.getZ()))return false;
+        var source=p.serverLevel().getChunkSource();
+        return ChartSight.loaded((x,z)->source.getChunkNow(x,z)!=null,p.getX(),p.getZ(),feet.x,feet.z);
     }
 
     private final SurveyMap map;

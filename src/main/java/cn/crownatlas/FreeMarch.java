@@ -1,0 +1,243 @@
+package cn.crownatlas;
+
+import java.util.Arrays;
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import static cn.crownatlas.EscortLedger.*;
+
+/**
+ * Opt-in guard detail, one per private overworld. Temporary bodies follow
+ * real footsteps between jobs. Only the existing roster and wounds survive
+ * logout. A signed convoy and a free party never own the same hire.
+ */
+final class FreeMarch {
+    private static final int LEASH=32,GATHER=10;
+    private final RoadFighter[] guards=new RoadFighter[GUARDS];
+    private final RoadFighter[] danger=new RoadFighter[MULE-GUARDS];
+    private final FreeMarchRoster.Hire[] keys=new FreeMarchRoster.Hire[GUARDS];
+    private final long[] cursors=new long[GUARDS];
+    private final FreeMarchTrail trail=new FreeMarchTrail();
+    private FreeMarchRoster roster;
+    private ServerPlayer leader;
+    private long tick,alertUntil;
+    private boolean ready;
+
+    boolean travelling(UUID owner){return roster!=null&&roster.company.owner.equals(owner);}
+    boolean fighting(ServerPlayer p){
+        return p==leader&&leader!=null&&p.serverLevel().getGameTime()<alertUntil;
+    }
+    int present(){
+        int n=0;
+        for(var f:guards)if(f!=null&&f.isAlive()&&!f.isRemoved())n++;
+        return n;
+    }
+    // A request to travel is not itself a bodyguard. A fighter has to be
+    // present and close enough to intervene before solo tactics change.
+    boolean accompanied(ServerPlayer p){
+        if(!ready||p!=leader||roster==null)return false;
+        for(int i=0;i<GUARDS;i++){
+            var g=guards[i];
+            if(nearby(g)&&g.distanceToSqr(p)<=GATHER*GATHER&&roster.current(keys[i]))return true;
+        }
+        return false;
+    }
+    // Query only on a fresh K request. A stale body, an unloaded patch, or
+    // a soldier still taking the bend cannot make the party look assembled.
+    int gathered(ServerPlayer p){
+        if(p==null||p!=leader||roster==null||!eligible(p,p.serverLevel()))return 0;
+        int n=0;
+        for(int i=0;i<GUARDS;i++){
+            var g=guards[i];
+            if(nearby(g)&&roster.current(keys[i])&&g.distanceToSqr(p)<=GATHER*GATHER&&
+                    p.serverLevel().getEntity(g.getUUID())==g)n++;
+        }
+        return n;
+    }
+    private static boolean eligible(ServerPlayer p,ServerLevel l){
+        return p!=null&&l.getServer().isSameThread()&&p.level()==l&&l.getEntity(p.getUUID())==p&&
+                l.getChunkSource().getGenerator() instanceof MapGenerator&&RoadCamp.single(l)&&
+                p.isAlive()&&!p.isRemoved()&&!p.hasDisconnected()&&!p.isSpectator()&&!p.isCreative();
+    }
+    private static boolean aboard(ServerPlayer p){
+        if(p.isPassenger()||p.isSleeping()||p.isFallFlying()||p.getAbilities().flying)return true;
+        double height=p.getY()-SailingLane.DECK_Y;
+        return height>=-.08&&height<2.85&&!p.serverLevel().getEntitiesOfClass(Windship.class,
+                p.getBoundingBox().inflate(16,4,16),s->s.aboard(p)).isEmpty();
+    }
+    boolean available(ServerPlayer p,VoyageBook book){
+        var l=p.serverLevel();
+        if(!eligible(p,l)||VoyageBook.get(l)!=book||aboard(p))return false;
+        if(leader!=null)return leader==p&&roster.canWalk();
+        var c=book.escorts.live(p.getUUID());
+        return c!=null&&FreeMarchRoster.start(book,p.getUUID(),c.revision)!=null;
+    }
+    boolean follow(ServerPlayer p,VoyageBook book,long expected){
+        var l=p.serverLevel();
+        if(leader!=null||!eligible(p,l)||VoyageBook.get(l)!=book||aboard(p))return false;
+        var hires=FreeMarchRoster.start(book,p.getUUID(),expected);
+        if(hires==null)return false;
+        leader=p;roster=hires;
+        return true;
+    }
+    // Merely speaking does not revoke the march. While being chased, or
+    // before the detail has caught up, no one can be treated from afar.
+    boolean atCounter(ServerPlayer p){
+        if(leader==null)return true;
+        if(p!=leader||roster==null||!roster.canWalk()||!eligible(p,p.serverLevel())||fighting(p))return false;
+        for(var g:guards)if(g!=null&&g.isAlive()&&g.distanceToSqr(p)>GATHER*GATHER)return false;
+        return true;
+    }
+    boolean dismiss(ServerPlayer p,long expected){
+        if(p!=leader||roster==null||roster.company.revision!=expected||!atCounter(p))return false;
+        close();
+        return true;
+    }
+    private void equip(int i,RoadFighter g){
+        if(g.getHealth()!=roster.company.hp[i])g.setHealth(roster.company.hp[i]);
+        g.gear(roster.company.kit(i)?1:0);
+    }
+    // Mirror a successful HEAL or KIT immediately, before another physical
+    // hit in the same tick can overwrite the newly purchased treatment.
+    void equip(ServerPlayer p){
+        if(p!=leader||roster==null||!roster.canWalk())return;
+        for(int i=0;i<GUARDS;i++){
+            var g=guards[i];
+            if(g!=null&&g.isAlive()&&roster.current(keys[i]))equip(i,g);
+        }
+    }
+    private void retire(int i){
+        var old=guards[i];
+        guards[i]=null;keys[i]=null;cursors[i]=-1;
+        if(old!=null){
+            old.enlist(null);
+            if(!old.isRemoved())old.discard();
+        }
+    }
+    private void pack(){
+        for(int i=0;i<GUARDS;i++)retire(i);
+        trail.clear();Arrays.fill(danger,null);ready=false;
+    }
+    void close(){
+        pack();roster=null;leader=null;alertUntil=0;
+    }
+    // The authoritative damage hook runs immediately, even if the player
+    // quits or starts a job before the next level tick. A discard is not death.
+    void hurt(RoadFighter f){
+        if(roster==null||f.raider()||f!=guards[f.slot()])return;
+        if(roster.damage(keys[f.slot()],f.getHealth())==FreeMarchRoster.Change.DEAD&&
+                !leader.hasDisconnected()&&!leader.isRemoved())
+            leader.displayClientMessage(Waystation.msg("party.casualty",f.getName()),false);
+    }
+    void prepare(ServerLevel l){
+        if(leader==null)return;
+        ready=false;
+        Arrays.fill(danger,null);
+        if(!eligible(leader,l)||!roster.canWalk()){close();return;}
+        if(aboard(leader)){pack();return;}
+        tick=l.getGameTime();
+        for(int i=0;i<GUARDS;i++){
+            var g=guards[i];
+            if(g==null)continue;
+            if(g.isDeadOrDying())hurt(g);
+            if(g.isRemoved()||!roster.current(keys[i])){retire(i);continue;}
+            if(g.distanceToSqr(leader)>LEASH*LEASH){
+                // Never scan a rectangle between far-apart map regions.
+                if(tick>=alertUntil&&(!l.isPositionEntityTicking(g.blockPosition())||
+                        leader.getLookAngle().dot(g.position().subtract(leader.position()))<0))retire(i);
+                continue;
+            }
+            equip(i,g);
+        }
+        if(!roster.canWalk()){close();return;}
+        if(leader.onGround()&&!leader.isInWaterOrBubble())trail.mark(leader.position());
+        ready=true;
+    }
+
+    // Only the watch's existing sight/alarm decision can start a fight.
+    // Passing within a few metres on the forest path is not an attack.
+    static boolean intercept(boolean contacted,double guardToPlayer,double enemyToPlayer,double separation){
+        return contacted&&guardToPlayer<=GATHER*GATHER&&enemyToPlayer<=9*9&&separation<=11*11;
+    }
+    private boolean nearby(RoadFighter f){
+        return f!=null&&RoadCompany.present(f,f.owner(),leader)&&
+                f.distanceToSqr(leader)<=LEASH*LEASH&&leader.serverLevel().isPositionEntityTicking(f.blockPosition());
+    }
+    private boolean sees(RoadFighter g,RoadFighter enemy){
+        return intercept(danger[enemy.slot()-GUARDS]==enemy,g.distanceToSqr(leader),enemy.distanceToSqr(leader),g.distanceToSqr(enemy))&&
+                RoadFooting.loaded(leader.serverLevel(),g.position(),enemy.position(),1)&&g.hasLineOfSight(enemy);
+    }
+    LivingEntity target(ServerPlayer p,RoadFighter raider,boolean contacted){
+        if(!contacted)return null;
+        if(!ready||p!=leader||!raider.raider()||!raider.onWatch()||!nearby(raider))return p;
+        danger[raider.slot()-GUARDS]=raider;
+        alertUntil=tick+80;
+        LivingEntity target=p;
+        for(var g:guards)if(nearby(g)&&raider.distanceToSqr(g)<raider.distanceToSqr(target)&&sees(g,raider))
+            target=g;
+        return target;
+    }
+    // This is an exception to the different run IDs only for these bodies.
+    // The regular damage source, owner, life and world checks still apply.
+    boolean opponents(RoadFighter a,RoadFighter b){
+        if(!ready||a.raider()==b.raider())return false;
+        var g=a.raider()?b:a;
+        var r=a.raider()?a:b;
+        return guards[g.slot()]==g&&danger[r.slot()-GUARDS]==r&&r.onWatch()&&
+                roster.current(keys[g.slot()])&&nearby(g)&&nearby(r);
+    }
+
+    private boolean clear(Vec3 at){
+        var l=leader.serverLevel();
+        var eye=leader.getEyePosition();
+        if(!FreeMarchTrail.rear(leader.position(),leader.getLookAngle(),at)||
+                !l.isPositionEntityTicking(BlockPos.containing(at))||
+                !RoadFooting.loaded(l,leader.position(),at,1))return false;
+        var feet=StreetLifeGround.footing(l,at.x,at.y,at.z);
+        if(feet==null||Math.abs(feet.y-at.y)>.1||!l.getWorldBorder().isWithinBounds(BlockPos.containing(feet)))return false;
+        for(var g:guards)if(g!=null&&!FreeMarchTrail.apart(g.position(),feet))return false;
+        // A previous footprint behind a closed gate is not a spawn point.
+        return l.clip(new ClipContext(eye,feet.add(0,1.4,0),ClipContext.Block.COLLIDER,
+                ClipContext.Fluid.NONE,leader)).getType()==HitResult.Type.MISS;
+    }
+    private RoadFighter join(int slot,int rank){
+        if(tick<alertUntil||(tick+slot)%5!=0)return null;
+        var hire=roster.hire(slot);
+        if(hire==null)return null;
+        var spot=trail.join(rank,this::clear);
+        if(spot==null)return null;
+        // RoadCompany checks exact body collision with all other actors as
+        // well as occupancy by this UUID before adding anything to the level.
+        var g=RoadFighter.spawn(leader.serverLevel(),hire.walkId(),hire.owner(),slot,false,
+                spot.feet(),leader.getYRot(),roster.company.hp[slot]);
+        if(g==null)return null;
+        g.enlist(this);
+        keys[slot]=hire;cursors[slot]=spot.sequence();
+        g.setCustomName(EscortWire.msg("name"+roster.company.name(slot)));
+        g.gear(roster.company.kit(slot)?1:0);
+        return guards[slot]=g;
+    }
+    void march(){
+        if(!ready)return;
+        if(!leader.isAlive()||!roster.canWalk()){close();return;}
+        for(int i=0;i<GUARDS;i++){
+            if(roster.company.hp[i]<=0)continue;
+            int rank=roster.rank(i);
+            var g=guards[i]==null?join(i,rank):guards[i];
+            if(!nearby(g))continue;
+            boolean retreat=g.getHealth()<=roster.company.retreatHealth();
+            RoadFighter foe=null;
+            if(!retreat)for(var r:danger)if(nearby(r)&&opponents(g,r)&&sees(g,r)&&
+                    (foe==null||g.distanceToSqr(r)<g.distanceToSqr(foe)))foe=r;
+            var target=trail.lead(rank,cursors[i],g.position());
+            if(target!=null)cursors[i]=target.sequence();
+            Vec3 goal=target==null?g.position():target.feet();
+            g.order(leader,goal,foe,retreat);
+        }
+    }
+}

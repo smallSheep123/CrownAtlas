@@ -139,7 +139,7 @@ public final class EscortClient {
             sending=60;
             EscortWire.choose(offer,act,index);
             switch(act){
-                case HIRE,HEAL,KIT,FOOD,GIVE,WEAPON,SHIELD,BOW,ARROWS,MAIL,TAKE_BLADE,TAKE_BOW,SELL_SPOIL->{}
+                case HIRE,HEAL,KIT,FOOD,GIVE,WEAPON,SHIELD,BOW,ARROWS,MAIL,TAKE_BLADE,TAKE_BOW,SELL_SPOIL,FOLLOW,STAND_DOWN->{}
                 default->onClose();
             }
         }
@@ -361,6 +361,10 @@ public final class EscortClient {
                     add(x+w-115,lower+21,107,Act.WEAPON,0,msg("personal"),ARM);
                 }
                 if(permitted(c,at,Act.START,0))opts.add(new Option(Act.START,msg("departure")));
+                if(at==Place.FIELD&&!c.active()&&c.count()>0){
+                    if(offer.following())opts.add(new Option(Act.STAND_DOWN,Waystation.msg("party.standDown")));
+                    else if(offer.mayCall())opts.add(new Option(Act.FOLLOW,Waystation.msg("party.setOut")));
+                }
                 if(permitted(c,at,Act.DIRECT,0)){
                     opts.add(new Option(Act.DIRECT,msg("main",HIGH)));
                     opts.add(new Option(Act.WOODS,msg("bypass",LOW)));
@@ -399,6 +403,10 @@ public final class EscortClient {
             if(offer.message()!=null)return offer.message();
             if(offer.salvage()!=0)return withinReach()?salvageHelp():closer();
             if(offer.resale()>0)return RoadKit.msg("sellOffer");
+            if(!c.active()&&offer.place()==Place.FIELD&&c.count()>0){
+                if(offer.following())return Waystation.msg(offer.gathered()==0?"party.meet":"party.guardian");
+                return Waystation.msg(offer.mayCall()?"party.ready":"party.wait");
+            }
             if(c.stage==Stage.FORK)return msg("fork");
             if(c.active()&&offer.place()==Place.SHELTER&&c.stage!=Stage.ARRIVED)return msg("noPay");
             if(c.active())return direction(c.stage,false,c.paused);
@@ -415,7 +423,7 @@ public final class EscortClient {
         private void info(GuiGraphics g){
             var c=offer.team();
             int left=x+10+side,room=x+w-8-left;
-            var name=actor!=null?actor.line("name").copy().append("   ").append(actor.line("title")):msg("title");
+            var name=actor!=null?actor.line("name").copy().append("   ").append(actor.line("title")):Waystation.msg("party.open");
             var cash=msg("purse",offer.cash());
             var load=offer.load();
             var burden=load.slowPercent()>0?
@@ -443,16 +451,20 @@ public final class EscortClient {
             Component purpose;
             if(c.stage==Stage.FORK)purpose=offer.camp()>0?Component.translatable("journey.crownatlas.camp.forkWarn",offer.camp()):
                     offer.camp()==0?Component.translatable("journey.crownatlas.camp.forkSafe"):
+                    offer.camp()==-3?Waystation.msg("camp.forkUnknown"):
                     offer.camp()==-2?Component.translatable("journey.crownatlas.camp.closed"):msg("choice");
             else if(c.active())purpose=msg("muleHp",(int)ceil(c.hp[MULE])).copy().append("    ")
                     .append(c.stage==Stage.ROAD?msg("offer",HIGH,LOW):msg("wage",c.pay()));
+            else if(offer.place()==Place.FIELD&&c.count()>0)purpose=Waystation.msg("party.sash");
             else if(offer.place()==Place.FARM)purpose=msg("offer",HIGH,LOW).copy().append("    ").append(msg("decide"));
             else purpose=msg(offer.place()==Place.SHELTER?"shelterHelp":"fieldHelp");
             fit(g,purpose,left,first-24,room,GREEN);
             var stock=msg("morale",c.morale,c.food);
             fit(g,stock,left,first-12,room,INK);
             int width=font.width(stock)+12;
-            fit(g,msg("hiredCount",c.count()),left+width,first-12,room-width,INK);
+            var count=c.active()?msg("hiredCount",c.count()):offer.following()?
+                    Waystation.msg("party.present",offer.gathered(),c.count()):Waystation.msg("party.stationed",c.count());
+            fit(g,count,left+width,first-12,room-width,INK);
         }
         @Override public void render(GuiGraphics g,int mx,int my,float dt){
             renderBackground(g);
@@ -493,7 +505,12 @@ public final class EscortClient {
             fit(g,msg("foodPrice",offer.cost(),offer.tomorrow()),x+10,lower+15,room,GREEN);
             var trend=msg(offer.cost()<2?"reliefTag":offer.cost()>2?"shortageTag":"normalTag");
             if(lower+37<=actionLine-2)fit(g,trend,x+10,lower+27,room,offer.cost()>2?RED:INK);
-            if(lower+49<=actionLine-2)fit(g,msg(offer.place()==Place.FARM?"help":"healHint"),x+10,lower+39,room,INK);
+            if(lower+49<=actionLine-2){
+                var hint=c.active()?msg("healHint"):offer.place()==Place.FARM?
+                        Waystation.msg("party.first",key()):offer.place()==Place.FIELD&&offer.following()?
+                        Waystation.msg("party.auto"):Waystation.msg("party.wounds");
+                fit(g,hint,x+10,lower+39,room,INK);
+            }
             super.render(g,mx,my,dt);
         }
     }

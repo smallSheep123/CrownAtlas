@@ -4,7 +4,11 @@ import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import static cn.crownatlas.EscortLedger.*;
 import static cn.crownatlas.EscortTrail.*;
@@ -25,6 +29,45 @@ final class RoadWatch {
     static Point post(int i){return i==GUARDS?FRONT:slot(i);}
     boolean posted(RoadFighter f){return f.raider()&&watch[f.slot()-GUARDS]==f;}
 
+    private static final int UNKNOWN=-3;
+    private static final BlockPos FIRE=new BlockPos(96,85,12);
+    static int reportCount(int state,int visible,boolean sawColdFire){
+        if(state<0)return state;
+        if(visible>0&&visible<=state)return visible;
+        return state==0&&visible==0&&sawColdFire?0:UNKNOWN;
+    }
+    // The empty camp has no actor to raycast. Confirm the actual, known
+    // firepit is in sight on a suitable site, just as RoadCampVisual would.
+    private static boolean seesFire(ServerPlayer p,int radius){
+        var l=p.serverLevel();
+        var centre=Vec3.atCenterOf(FIRE);
+        if(!SurveyWalk.surveyed(p,centre,radius))return false;
+        var soil=l.getBlockState(FIRE.below());
+        return (soil.is(BlockTags.DIRT)||soil.is(Blocks.PACKED_MUD)||soil.is(Blocks.GRAVEL))&&
+                l.getBlockState(FIRE).isAir()&&l.getBlockState(FIRE.above()).isAir()&&l.canSeeSky(FIRE)&&
+                l.clip(new ClipContext(p.getEyePosition(),centre,ClipContext.Block.COLLIDER,
+                        ClipContext.Fluid.NONE,p)).getType()==HitResult.Type.MISS;
+    }
+    // Only a fresh fork menu asks for this observation. Do not materialise
+    // missing sentries or infer their location from the durable camp ledger.
+    int scout(ServerPlayer p,UUID contract){
+        var l=p.serverLevel();
+        int state=RoadCamp.state(l);
+        if(state<0)return state;
+        int radius=SurveyWalk.actorRadius(p);
+        if(radius==0||contract==null)return UNKNOWN;
+        if(state==0)return reportCount(0,0,seesFire(p,radius));
+        if(!contract.equals(run)||!p.getUUID().equals(owner))return UNKNOWN;
+        int seen=0;
+        for(var f:watch){
+            if(f==null||!f.onWatch()||!contract.equals(f.run())||!owner.equals(f.owner())||
+                    !RoadCompany.present(f,owner,p)||l.getEntity(f.getId())!=f||f.isInvisibleTo(p)||
+                    !SurveyWalk.surveyed(p,f.position(),radius)||!p.hasLineOfSight(f))continue;
+            seen++;
+        }
+        return reportCount(state,seen,false);
+    }
+
     /** The northern trail approaches to within nine blocks of the bow.
      * Nearness alone is not an order to shoot someone taking the detour. */
     static boolean exposed(double x,double z){
@@ -38,7 +81,7 @@ final class RoadWatch {
         }
         owner=run=null;alarm=retry=0;
     }
-    void tick(ServerLevel l,VoyageBook book){
+    void tick(ServerLevel l,VoyageBook book,FreeMarch free){
         if(!RoadCamp.single(l)){
             retire();engaged=null;camp=null;
             return;
@@ -90,8 +133,11 @@ final class RoadWatch {
                     (now<alarm||!active&&exposed(p.getX(),p.getZ()))&&
                     RoadFooting.loaded(l,f.position(),p.position(),1)&&f.hasLineOfSight(p);
             if(hostile)alarm=now+80;
-            f.order(p,home[j],hostile?p:null,false);
-            if(hostile&&!active)visible|=1<<j;
+            var target=free.target(p,f,hostile);
+            f.order(p,home[j],target,false);
+            // A swordsman fencing a guard should finish his movement toward
+            // that guard. Do not overwrite it with a flank around the player.
+            if(target==p&&!active)visible|=1<<j;
         }
         flank.tick(now,p,watch,visible);
         if(tryPosts)retry=now+10;

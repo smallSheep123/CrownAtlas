@@ -39,6 +39,7 @@ public final class RoadFighter extends PathfinderMob {
     static final float HEALTH=20;
     private static final EntityDataAccessor<Integer> SLOT=SynchedEntityData.defineId(RoadFighter.class,EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> STANCE=SynchedEntityData.defineId(RoadFighter.class,EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Boolean> FREELANCE=SynchedEntityData.defineId(RoadFighter.class,EntityDataSerializers.BOOLEAN);
     private static final Pose[] POSES=Pose.values();
     private static final int WITHDRAW=4;
     private UUID run,owner;
@@ -46,6 +47,13 @@ public final class RoadFighter extends PathfinderMob {
     private RoadMelee melee;
     private RoadArcher archer;
     private RoadWatch post;
+    private FreeMarch party;
+    void enlist(FreeMarch group){
+        party=group;
+        entityData.set(FREELANCE,group!=null);
+    }
+    boolean freelance(){return entityData.get(FREELANCE);}
+    boolean protectsAgainst(RoadFighter other){return party!=null&&party.opponents(this,other);}
     void atPost(RoadWatch watch){post=watch;}
     boolean onWatch(){return post!=null&&post.posted(this);}
     void reportPost(){if(post!=null)post.report(this);}
@@ -73,6 +81,7 @@ public final class RoadFighter extends PathfinderMob {
         super.defineSynchedData();
         entityData.define(SLOT,0);
         entityData.define(STANCE,0);
+        entityData.define(FREELANCE,false);
     }
     @Override public void onSyncedDataUpdated(EntityDataAccessor<?> field){
         super.onSyncedDataUpdated(field);
@@ -81,6 +90,8 @@ public final class RoadFighter extends PathfinderMob {
     @Override public boolean shouldBeSaved(){return false;}
     @Override public boolean removeWhenFarAway(double d){return false;}
     @Override public boolean canBeLeashed(Player p){return false;}
+    @Override public boolean isPushable(){return !freelance()&&super.isPushable();}
+    @Override public void push(Entity other){if(!freelance())super.push(other);}
     @Override public boolean shouldDropExperience(){return false;}
     @Override protected boolean shouldDropLoot(){return false;}
     @Override protected void dropEquipment(){}
@@ -138,7 +149,10 @@ public final class RoadFighter extends PathfinderMob {
         if(level().isClientSide||!(attacker instanceof RoadFighter||attacker instanceof ServerPlayer)||
                 !RoadCompany.hostile(this,attacker))return false;
         boolean hurt=super.hurt(source,amount);
-        if(hurt||isDeadOrDying())reportPost();
+        if(hurt||isDeadOrDying()){
+            reportPost();
+            if(party!=null)party.hurt(this);
+        }
         if(hurt&&archer!=null)archer.interrupt();
         return hurt;
     }
@@ -246,8 +260,15 @@ public final class RoadFighter extends PathfinderMob {
         }
         var signal=cue(enemy);
         double distance=distanceTo(enemy);
-        var ways=feet.ways(enemy.position(),distance>RoadMelee.REACH,signal.pose()==Pose.GUARD,melee.tired());
-        var act=melee.tick(now,new Sight(signal,distance,facing(enemy,.63),ways),gear()==1);
+        boolean solo=false;
+        if(enemy==player&&raider()&&archer==null&&onWatch()){
+            var book=VoyageBook.get(level);
+            // An order to assemble cannot protect someone still travelling
+            // alone. A live companion actually close enough to help can.
+            solo=!book.escorts.active(owner)&&!book.march.free.accompanied(player);
+        }
+        var ways=feet.ways(enemy.position(),melee.needsForward(now,distance),signal.pose()==Pose.GUARD,melee.tired());
+        var act=melee.tick(now,new Sight(signal,distance,facing(enemy,.63),ways),gear()==1,solo);
         stance(act.pose(),false);
         if(!act.locked())face(enemy,yaw);
         if(act.swing())cut(enemy);

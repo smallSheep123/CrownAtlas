@@ -88,7 +88,45 @@ public final class WaystationSitesCheck {
             addresses++;
         }
     }
+    private static void station(int from,int to,int gate,int next,String key){
+        var shared=CoachMotion.services(from);
+        var before=List.copyOf(shared);
+        var board=Waystation.Board.at(from,to);
+        var local=board.here();
+        check(local!=null&&local==board.rows().get(0)&&local.dir()==gate&&local.from()==from&&
+                local.to()==to&&local.stop()==CoachMotion.station(from,to),"wrong driver "+from+" -> "+to);
+        check(shared.equals(before)&&board.rows().size()==shared.size()&&board.rows().containsAll(shared),
+                "moved or lost a public stand");
+        var transfer=board.transfer();
+        var hint=board.advice();
+        if(next<0){
+            check(transfer==null&&hint==null,"invented transfer");return;
+        }
+        check(transfer!=null&&transfer==board.rows().get(1)&&transfer.from()==from&&transfer.to()==next&&
+                transfer.dir()==(gate+2)%4&&shared.stream().anyMatch(s->s==transfer),"wrong transfer");
+        var a=local.stop();var b=transfer.stop();
+        var gap=hypot(a.x()-b.x(),a.z()-b.z());
+        check(gap>150&&gap<510&&DX[gate]*(a.x()-b.x())+DZ[gate]*(a.z()-b.z())>100,"bad guide "+gap);
+        check(hint!=null&&hint.equals(from==1?Waystation.msg(key):Waystation.msg(key,Waystation.town(next))),
+                "wrong transfer advice "+from+" -> "+to);
+        System.out.printf("WAYSTATION_CHANGE from=%d here=%d gate=%d next=%d other=%d metres=%.2f%n",
+                from,to,gate,next,transfer.dir(),gap);
+    }
+    private static void coaches(){
+        station(1,0,Routes.S,2,"coach.nextNorth");station(1,2,Routes.N,0,"coach.nextSouth");
+        station(5,0,Routes.E,78,"coach.crossWest");station(5,78,Routes.W,0,"coach.crossEast");
+        station(0,1,Routes.N,-1,null);station(0,5,Routes.W,-1,null);
+        station(2,1,Routes.S,-1,null);station(78,5,Routes.E,-1,null);
+        for(var t:Atlas.graph.towns){
+            var seller=Waystation.Board.at(t.id(),-1);
+            check(seller.here()==null&&seller.transfer()==null&&seller.advice()==null&&
+                    seller.rows().equals(CoachMotion.services(t.id())),"map seller claimed a stand "+t);
+        }
+        for(int id:new int[]{1,5})check(Waystation.Board.at(id,77).here()==null&&
+                Waystation.Board.at(id,77).transfer()==null,"unknown coach filled in");
+    }
     public static void main(String... args){
+        coaches();
         var badOldFallback=new HashSet<Integer>();
         for(var t:Atlas.graph.towns){
             office(t);

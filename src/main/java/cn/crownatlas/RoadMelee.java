@@ -9,9 +9,12 @@ import java.util.UUID;
  * part of a cut cannot redirect it to somebody else. */
 final class RoadMelee {
     static final double REACH=2.12,PURSUIT=19;
+    // Distance to START the visible step, never an extension to the blade.
+    private static final double STEP=3.48;
     static final int LOCK=5;
     final RoadReserve effort;
-    private final Tactics tactics;
+    private final Tactics tactics,stepTactics;
+    private boolean stepping;
     private final int preparation;
     private Duelist mind=Duelist.idle();
     private Pose pose=Pose.OPEN;
@@ -23,6 +26,7 @@ final class RoadMelee {
         // Different tempos prevent identical squads trading synchronized hits.
         preparation=13+Math.floorMod(5*slot,4);
         tactics=new Tactics(3+Math.floorMod(slot*3,5),27,RoadEffort.RULES.swing(),RoadEffort.RULES.impact(),REACH,PURSUIT);
+        stepTactics=new Tactics(tactics.reaction(),tactics.commitment(),tactics.strikeCost(),tactics.guardCost(),STEP,PURSUIT);
     }
     Pose pose(){return pose;}
     boolean tired(){return effort.tired();}
@@ -33,6 +37,7 @@ final class RoadMelee {
     int untilHit(long now){return pose==Pose.WINDUP?(int)Math.max(0,attackAt-now):0;}
     private void change(Pose next,long until){
         if(next!=pose)motion++;
+        if(next!=Pose.WINDUP)stepping=false;
         pose=next;end=until;
     }
     void disengage(){
@@ -44,9 +49,22 @@ final class RoadMelee {
         return new Act(pose,Intent.WAIT,false,pose==Pose.WINDUP&&attackAt-now<=LOCK);
     }
     Act tick(long now,Sight enemy,boolean shield){
+        return tick(now,enemy,shield,false);
+    }
+    // RoadFooting still checks the actual next footfall before every order.
+    // After lock, a dodge or a shove can turn this swing into a paid miss.
+    boolean needsForward(long now,double distance){
+        return distance>REACH||stepping&&attackAt-now>LOCK&&distance>1.35;
+    }
+    private Act step(long now,Sight enemy){
+        if(!stepping||attackAt-now<=LOCK||!enemy.facing()||enemy.distance()>STEP+.25||
+                enemy.distance()<=1.35||!enemy.ways().contains(Way.FORWARD))return waitForMove(now);
+        return new Act(pose,Intent.CLOSE,false,false);
+    }
+    Act tick(long now,Sight enemy,boolean shield,boolean solo){
         if(now<=observed)return waitForMove(now);
         advance(now,false);
-        if(now!=observed+1||enemy==null||enemy.distance()>PURSUIT||
+        if(now!=observed+1||enemy==null||enemy.distance()>PURSUIT||stepping&&(!solo||shield)||
                 !enemy.cue().opponent().equals(quarry))disengage();
         observed=now;
         if(enemy==null||enemy.distance()>PURSUIT)return waitForMove(now);
@@ -54,10 +72,13 @@ final class RoadMelee {
         boolean strike=pose==Pose.WINDUP&&now==attackAt;
         if(strike)change(Pose.RECOVERY,now+RoadReserve.RECOVERY);
         else if(now>=end)change(Pose.OPEN,0);
-        var choice=mind.observe(now,tactics,effort.points(),pose!=Pose.OPEN||effort.recovering(),Optional.of(enemy));
+        boolean opening=solo&&!shield&&pose==Pose.OPEN&&enemy.facing()&&
+                enemy.distance()>REACH&&enemy.distance()<=STEP&&enemy.ways().contains(Way.FORWARD)&&
+                enemy.cue().pose()!=Pose.GUARD;
+        var choice=mind.observe(now,opening?stepTactics:tactics,effort.points(),pose!=Pose.OPEN||effort.recovering(),Optional.of(enemy));
         mind=choice.after();
         if(strike)return new Act(pose,Intent.WAIT,effort.commit(false),true);
-        if(pose!=Pose.OPEN)return waitForMove(now);
+        if(pose!=Pose.OPEN)return step(now,enemy);
         var action=choice.intent();
         if(action==Intent.GUARD){
             if(shield&&effort.canRaise()){
@@ -72,6 +93,8 @@ final class RoadMelee {
         if(action==Intent.ATTACK||action==Intent.COUNTER){
             attackAt=now+(action==Intent.ATTACK?preparation:10);
             change(Pose.WINDUP,attackAt);
+            stepping=opening;
+            if(stepping)return step(now,enemy);
         }
         return new Act(pose,action,false,false);
     }
