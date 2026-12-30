@@ -26,6 +26,7 @@ public class Proof {
     private static final boolean SALT=Boolean.getBoolean("atlas.salt");
     private static final boolean REDRIDGE=Boolean.getBoolean("atlas.redridge");
     private static final boolean FARM=Boolean.getBoolean("atlas.farm");
+    private static final boolean ROAD=Boolean.getBoolean("atlas.road");
     private static final String UPGRADE=System.getProperty("atlas.upgrade","");
     private static String world;
     private static CompletableFuture<String> result;
@@ -173,7 +174,7 @@ public class Proof {
                 verify(Files.isRegularFile(root.resolve("proof-only.txt")),"not a QA folder");
                 verify(root.getFileName().toString().startsWith("forge-proof-"),"wrong root");
                 if(!UPGRADE.isEmpty()){
-                    verify(!FARM&&!SALT&&!REDRIDGE&&reel==0,"upgrade needs a dedicated copy");
+                    verify(!FARM&&!ROAD&&!SALT&&!REDRIDGE&&reel==0,"upgrade needs a dedicated copy");
                     world=UPGRADE;
                     mc.options.pauseOnLostFocus=false;
                     stage=8;
@@ -182,9 +183,10 @@ public class Proof {
                 }
                 world="JarQA-"+UUID.randomUUID();
                 verify(!Files.exists(root.resolve("saves").resolve(world)),"unexpected world");
-                verify(!FARM||!SALT&&!REDRIDGE&&reel==0,"farm proof needs an independent main world");
-                var set=new LevelSettings(world,FARM?GameType.SURVIVAL:GameType.ADVENTURE,false,
-                        FARM?Difficulty.NORMAL:Difficulty.PEACEFUL,false,new GameRules(),WorldDataConfiguration.DEFAULT);
+                boolean survival=FARM||ROAD;
+                verify(!survival||FARM!=ROAD&&!SALT&&!REDRIDGE&&reel==0,"survival proof needs an independent main world");
+                var set=new LevelSettings(world,survival?GameType.SURVIVAL:GameType.ADVENTURE,false,
+                        survival?Difficulty.NORMAL:Difficulty.PEACEFUL,false,new GameRules(),WorldDataConfiguration.DEFAULT);
                 if(reel!=0)Postcards.init(mc);
                 mc.options.pauseOnLostFocus=false;
                 stage=1;
@@ -207,7 +209,7 @@ public class Proof {
                 verify(mc.options.renderDistance().get()==12&&mc.options.simulationDistance().get()==6,
                         "expected render distance 12 and simulation distance 6");
                 System.out.println("ATLAS_PROOF map="+installed+" seed=143748 render=12 simulation=6");
-                if(SALT||REDRIDGE||FARM){stage=7;return;}
+                if(SALT||REDRIDGE||FARM||ROAD){stage=7;return;}
                 stage=2;
                 result=CompletableFuture.supplyAsync(()->read(host.overworld()),host);
                 // Keep each port on the integrated server's thread. The production
@@ -226,7 +228,7 @@ public class Proof {
                 stage=3;
                 mc.stop();
             }else if(stage==7){
-                String evidence=FARM?FarmProof.tick(mc):REDRIDGE?RedridgeProof.tick(mc):SaltProof.tick(mc);
+                String evidence=ROAD?RoadProof.tick(mc):FARM?FarmProof.tick(mc):REDRIDGE?RedridgeProof.tick(mc):SaltProof.tick(mc);
                 if(evidence==null)return;
                 System.out.println("ATLAS_PROOF PASS "+evidence);
                 stage=3;

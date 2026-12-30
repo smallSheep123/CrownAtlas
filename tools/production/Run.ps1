@@ -6,10 +6,12 @@ param(
     [string]$LibraryRoot='../../.minecraft',
     [switch]$Redridge,
     [switch]$Farm,
-    [switch]$Upgrade
+    [switch]$Upgrade,
+    [switch]$Road
 )
 $ErrorActionPreference='Stop'
 $project=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).ProviderPath
+if ($Road -and ($Farm -or $Upgrade -or $Salt -or $Redridge -or $Reel -ne 0)) {throw 'Road proof requires a fresh survival world'}
 if ($Upgrade -and ($Farm -or $Salt -or $Redridge -or $Reel -ne 0)) {throw 'Upgrade requires its own Day39a copy'}
 if ($Farm -and ($Salt -or $Redridge -or $Reel -ne 0)) {throw 'Farm requires its own main-preset world'}
 if ($Redridge -and ($Salt -or $Reel -ne 0)) {throw 'Redridge requires its own fresh world'}
@@ -70,10 +72,10 @@ if ($hash.Hash -ne (Get-FileHash -LiteralPath $jar).Hash) {throw 'Package copy m
 'Production jar '+$hash.Hash
 $modulePath=@($entries|Where-Object {(Split-Path $_ -Leaf) -match '^(bootstraplauncher-|securejarhandler-|asm-|JarJarFileSystems-)'})
 if ($modulePath.Count -ne 8){throw ('bad module path '+$modulePath.Count)}
-$heap=if ($Salt -or $Farm -or $Upgrade) {'-Xmx2160m'} else {'-Xmx4G'}
+$heap=if ($Salt -or $Farm -or $Upgrade -or $Road) {'-Xmx2160m'} else {'-Xmx4G'}
 $vm=@('-Xms384m',$heap,'-XX:ActiveProcessorCount=5','-Dfile.encoding=UTF-8','-Datlas.proof=true',('-Datlas.expectedVersion='+$expected),('-Datlas.salt='+[bool]$Salt),('-Datlas.redridge='+[bool]$Redridge),('-Datlas.postcards='+$Reel),'-Djava.net.preferIPv4Stack=true',
      ('-DignoreList=bootstraplauncher,securejarhandler,asm-commons,asm-util,asm-analysis,asm-tree,asm,JarJarFileSystems,client-extra,fmlcore,javafmllanguage,lowcodelanguage,mclanguage,forge-,'+$flavor+'.jar'),
-     ('-Datlas.farm='+[bool]$Farm),('-Datlas.upgrade='+$upgradeName),
+     ('-Datlas.farm='+[bool]$Farm),('-Datlas.upgrade='+$upgradeName),('-Datlas.road='+[bool]$Road),
      '-DmergeModules=jna-5.12.1.jar,jna-platform-5.12.1.jar',('-DlibraryDirectory='+$libs),
      '-p',($modulePath -join ';'),'--add-modules','ALL-MODULE-PATH',
      '--add-opens','java.base/java.util.jar=cpw.mods.securejarhandler','--add-opens','java.base/java.lang.invoke=cpw.mods.securejarhandler',
@@ -118,6 +120,21 @@ try{
             }
         }
         $events[0..6]
+    } elseif ($Road) {
+        $events=@((Select-String -LiteralPath $record -Pattern 'ATLAS_PROOF (ROAD |PASS )').Line)
+        $focus=@($events -cmatch 'ATLAS_PROOF ROAD (spawn|gear|watch|fight|clear|claim|reopen|sold)( |$)')
+        $stages=@($focus | ForEach-Object {($_ -split 'ATLAS_PROOF ROAD ')[1].Split(' ')[0]})
+        if (($stages -join ',') -cne 'spawn,gear,watch,fight,clear,claim,reopen,sold' -or
+            @($events -cmatch 'ATLAS_PROOF PASS road=true survival=true blade=true shield=true hired=0 seen=3 killed=3 pickedBow=1 duplicate=false sold=1 silver=1 deliveries=0 shots=6 ').Count -ne 1) {
+            throw 'Incomplete release journey'
+        }
+        foreach ($shot in 'armed','watch','fight','choice','taken','sold') {
+            $file=Get-Item -LiteralPath "$profile/screenshots/road_$shot.png"
+            if ($file.PSIsContainer -or $file.Length -lt 23000 -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                throw "Missing road screenshot $shot"
+            }
+        }
+        $focus
     } elseif ($Farm) {
         $events=@((Select-String -LiteralPath $record -Pattern 'ATLAS_PROOF (FARM |PASS )').Line)
         $proofs=@(
