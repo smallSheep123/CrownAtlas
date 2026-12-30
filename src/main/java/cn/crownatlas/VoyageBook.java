@@ -25,6 +25,7 @@ final class VoyageBook extends SavedData {
     final SaddleBook mounts=new SaddleBook();
     final BridgeRoad bridge=new BridgeRoad();
     final LandLedger land=new LandLedger();
+    final BirchWorks works=new BirchWorks();
     private final Map<UUID,Long> passages=new HashMap<>();
     long completed(UUID who){return passages.getOrDefault(who,0L);}
     private Freight freight=Freight.open();
@@ -55,7 +56,8 @@ final class VoyageBook extends SavedData {
         book.whiteSail=QuayRelay.read(t);
         book.packWork=PackWork.read(t);
         try{
-            int bridge=book.land.unwrap(t,t.getInt("version"));
+            int cargo=book.works.unwrap(t,t.getInt("version"));
+            int bridge=book.land.unwrap(t,cargo);
             int stable=book.bridge.journey.unwrap(t,bridge);
             int outer=SaddleBook.unwrap(t,stable);
             if((outer==10)!=t.contains("beforeRoadSheets")||outer==10&&
@@ -145,11 +147,13 @@ final class VoyageBook extends SavedData {
             book.consignment=ConsignmentSave.read(t,book.freight,book.goods,book.purses);
             TravelTime.verify(t,book.consignment);
             book.land.verify(book);
+            book.works.verify(book);
             if(t.contains(ConsignmentSave.KEY)!=book.consignment.used())
                 throw new IllegalArgumentException("invalid carrier receipts");
         }catch(RuntimeException invalid){
             book.ships.clear();book.purses.clear();book.passages.clear();book.roadCharts.clear();book.mounts.clear();
             book.land.clear();
+            book.works.clear();
             book.locked=true;book.unsupported=t.copy();
             com.mojang.logging.LogUtils.getLogger().error("Cannot safely resume shipping. Leaving the original ledger untouched.",invalid);
         }
@@ -212,6 +216,7 @@ final class VoyageBook extends SavedData {
         mounts.wrap(t);
         bridge.journey.wrap(t);
         land.wrap(t);
+        works.wrap(t);
         return t;
     }
     RoadCharts charts(UUID who){
@@ -241,6 +246,10 @@ final class VoyageBook extends SavedData {
     }
     static int allowance(ShipRecord.Job job){return job==ShipRecord.Job.PASSAGE?2:1;}
     Freight market(){return freight;}
+    long ironSupply(){return land.supplied();}
+    void settleWorks(long clock){
+        if(!locked&&works.settle(clock,ironSupply(),grainPrice(clock)))setDirty();
+    }
     int grainPrice(long clock){
         return land.quote(clock,bridge.journey.quote(clock,escorts.quote(clock)));
     }
@@ -282,6 +291,7 @@ final class VoyageBook extends SavedData {
         level.setDayTime(level.getDayTime()+ticks);
         passageMarket(level.getGameTime(),start,p->HarbourGoods.unattended(level,p));
         if(escorts.revision!=0)escorts.dawn(level.getDayTime());
+        settleWorks(level.getDayTime());
         setDirty();
     }
     /** Match goods.tick then due at each affected time. A return and a
@@ -615,6 +625,7 @@ final class VoyageBook extends SavedData {
             mail.clear();
         }
         if(escorts.revision!=0&&escorts.dawn(level.getDayTime()))setDirty();
+        if(now%20==0)settleWorks(level.getDayTime());
         if(now%10==0&&!level.players().isEmpty()){
             for(var h:Tidewater.cities){
                 int port=h.style();

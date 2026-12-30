@@ -49,7 +49,8 @@ final class Travellers {
             EntityType.Builder.<PackMule>of(PackMule::new,MobCategory.MISC)
                     .sized(1.3964844f,1.6f).clientTrackingRange(6).updateInterval(2).noSave().noSummon()
                     .build("crownatlas:pack_mule"));
-    private static final String VERSION="17";
+    private record AtForge(int id,UUID uuid,int session){}
+    private static final String VERSION="18";
     private static final SimpleChannel WIRE=NetworkRegistry.newSimpleChannel(
             ResourceLocation.tryParse("crownatlas:journey"),()->VERSION,VERSION::equals,VERSION::equals);
     record Hello(int id,UUID uuid,int session,WhiteSailRelay.Offer offer,PackWork.Offer pack,Rations.Offer ration){}
@@ -78,6 +79,7 @@ final class Travellers {
                         if(player.level().getEntity(msg.id) instanceof Wayfarer w&&
                                 w.getUUID().equals(msg.uuid)&&w.conversation()==msg.session&&w.speakingTo(player)){
                             FreightWire.release(player);Waystation.release(player);CompanionWire.release(player);BridgeWire.release(player);
+                            BirchWorksWire.release(player);
                             w.endConversation();
                         }
                     });
@@ -93,6 +95,18 @@ final class Travellers {
         GreyHunter.register(WIRE);
         CompanionWire.register(WIRE);
         BridgeWire.register(WIRE);
+        BirchWorksWire.register(WIRE);
+        WIRE.registerMessage(28,AtForge.class,(m,b)->b.writeVarInt(m.id).writeUUID(m.uuid).writeVarInt(m.session),
+                b->new AtForge(b.readVarInt(),b.readUUID(),b.readVarInt()),(m,source)->{
+                    var ctx=source.get();
+                    var p=ctx.getSender();
+                    if(p!=null)ctx.enqueueWork(()->{
+                        if(p.level().getEntity(m.id) instanceof Wayfarer w&&HouseholdPlan.SMITH.equals(w.identity())&&
+                                w.getUUID().equals(m.uuid)&&w.conversation()==m.session&&w.speakingTo(p))
+                            BirchWorksWire.show(p,w);
+                    });
+                    ctx.setPacketHandled(true);
+                },Optional.of(NetworkDirection.PLAY_TO_SERVER));
         RoadVigor.register();
     }
     static void open(ServerPlayer player,Wayfarer actor){
@@ -101,6 +115,7 @@ final class Travellers {
         Waystation.release(player);
         CompanionWire.release(player);
         BridgeWire.release(player);
+        BirchWorksWire.release(player);
         if(Companion.ID.equals(actor.identity())){CompanionWire.show(player,actor);return;}
         if(GreyHunter.ID.equals(actor.identity())){GreyHunter.show(WIRE,player,actor);return;}
         if(Waystation.is(actor.identity())){Waystation.show(player,actor);return;}
@@ -110,6 +125,7 @@ final class Travellers {
                 WhiteSailRelay.view(player,actor),PackWorkWire.view(player,actor),RationWire.view(player,actor)));
     }
     static void close(Wayfarer actor,int session){WIRE.sendToServer(new Bye(actor.getId(),actor.getUUID(),session));}
+    static void works(Wayfarer actor,int session){WIRE.sendToServer(new AtForge(actor.getId(),actor.getUUID(),session));}
     private static void attributes(EntityAttributeCreationEvent event){
         event.put(ACTOR.get(),Wayfarer.stats());
         event.put(PACK.get(),PackMule.createBaseChestedHorseAttributes().build());

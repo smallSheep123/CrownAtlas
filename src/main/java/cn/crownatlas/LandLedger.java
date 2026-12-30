@@ -82,11 +82,15 @@ final class LandLedger {
             case SELL_IRON->{if(where!=Stop.NORTH||iron==0)return false;iron--;delta=live.sell;}
         }
         if(port+feed+iron>2||cash< -delta||delta>0&&cash>Long.MAX_VALUE-delta)return false;
+        // Settle elapsed days before admitting the new bundle, not with
+        // today's delivery as a source of yesterday's output.
+        if(act==Action.SELL_IRON)book.settleWorks(clock);
         book.credit(rider,delta);
         land.settleDay(live.day);
         if(act==Action.SELL_IRON){
             land.supplied++;
             land.pressure=Math.min(2,land.pressure+1);
+            book.settleWorks(clock);
         }else if(act==Action.DELIVER){
             land.delivered++;
             land.pending=Math.min(2,land.pending+1);
@@ -138,7 +142,9 @@ final class LandLedger {
             return version;
         }
         int previous=tag.getInt(PREVIOUS);
-        if(!tag.contains("version",Tag.TAG_INT)||tag.getInt("version")!=VERSION||
+        // 'version' is the layer exposed by the last outer reader. A deed
+        // or workshop may be the actual root version of the same ledger.
+        if(!tag.contains("version",Tag.TAG_INT)||
                 !tag.contains(PREVIOUS,Tag.TAG_INT)||previous<1||previous>=VERSION)throw invalid();
         var t=tag.getCompound(KEY);
         revision=t.getLong("revision");day=t.getLong("day");

@@ -47,7 +47,7 @@ $build=[IO.File]::ReadAllText((Join-Path $project 'build.gradle'))
 if($build -notmatch "(?m)^version = '([0-9A-Za-z.-]+)'\s*$"){throw 'Cannot determine map version'}
 $expected=$Matches[1]
 if ($Upgrade) {
-    $target = if ($From402) {'^0\.7\.0-alpha\.(43|44|45|46)(\.\d+)?$'} else {'^0\.7\.0-alpha\.40(\.\d+)?$'}
+    $target = if ($From402) {'^0\.7\.0-alpha\.(4[3-9]|5[0-9])(\.\d+)?$'} else {'^0\.7\.0-alpha\.40(\.\d+)?$'}
     if ($expected -notmatch $target) {throw 'Incorrect build for this upgrade sample'}
 }
 $proof=Get-Item -LiteralPath (Join-Path $project '.localbuild/production-build/libs/atlasproof-1.0.jar')

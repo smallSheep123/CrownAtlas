@@ -57,6 +57,17 @@ public final class LandTradeWireCheck {
         check(!facing(eye,front.reverse(),body)&&!facing(eye,new Vec3(1,0,0),body)&&
                 !facing(eye.add(0,0,-5),front,body)&&!facing(new Vec3(0,1,-.03),front.reverse(),body),"backwards");
         check(SaddleFreight.near(25)&&!SaddleFreight.near(25.01),"walking range");
+        // Longbridge after delivery. The player cannot move the camera in
+        // the open quote while the horse can move out of the original ray.
+        var player=new Vec3(129.93532639443882,84,1.6028224854339084);
+        var horse=new Vec3(132.15,84,1.18);
+        var eyes=player.add(0,1.62,0);
+        var gaze=Vec3.directionFromRotation(3.8739502f,-135.94618f);
+        var moved=new AABB(horse,horse.add(0,1.6,0)).inflate(.6982422,0,.6982422);
+        check(station(player,horse)==Stop.BRIDGE&&SaddleFreight.near(player.distanceToSqr(horse)),"longbridge position");
+        check(!facing(eyes,gaze,moved)&&attending(eyes,gaze,moved),"sidestep during repeat order");
+        check(!attending(eyes,gaze.reverse(),moved)&&!attending(eyes,new Vec3(0,0,-1),moved)&&
+                !attending(eyes,new Vec3(0,1,0),moved)&&!attending(eye.add(0,0,-5),front,body),"left interaction");
     }
     private static void manifest(int grain,int iron,int port){
         var a=new Freight.Bale(1,Freight.Good.SALT,Freight.Cord.RED,2);

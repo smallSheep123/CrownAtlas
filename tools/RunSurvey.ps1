@@ -129,6 +129,16 @@ function Assert-SurveyRegional {
                 $cargo[3] -cnotmatch "^\[ATLAS\] BAGS_REJOIN hand=1 horse=1 grams=11000 serial=$serial riddenTicks=[1-9]\d*$" -or
                 $cargo[4] -cne "[ATLAS] BAGS_UNLOAD hand=2 horse=0 grams=22000 serial=$serial") {throw 'Incomplete saddle manifest journey'}
         } elseif ($cargo.Count) {throw 'Unexpected test goods on ordinary ride'}
+    } elseif ($Name -eq 'regional_works') {
+        $frames='regional_works_forge,regional_works_quote,regional_works_cancel,regional_works_bought,regional_works_arms,regional_works_rejoin,regional_works_earned,regional_works_paid,regional_works_pause'
+        if (($order -join ',') -cne $frames -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_works .* mode=SURVIVAL ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] WORKS_FIXTURE source=localQA start=6 credit=30 silver=36').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] WORKS_CANCEL silver=36').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] WORKS_DISK ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] WORKS_LOGIN ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] WORKS_CLOCK localQA=true').Count -ne 2 -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_WORKS_OK cost=36 earned=5 silver=5 made=1 arms=true paused=true rejoin=true duplicate=false').Count -ne 1) {throw 'Missing smithy purchase or settlement'}
     } elseif ($Name -eq 'regional_relief') {
         $frames='regional_relief_bend,regional_relief_contact,regional_relief_result'
         if (($order -join ',') -cne $frames -or
@@ -706,7 +716,7 @@ try {
         'helm','helm_posts','helm_bindings','helm_handoff','shoal_salt','shoal_signal'
     $rye='rye_rearm','rye_safe','rye_battle','rye_flee','rye_loss','rye_free','rye_slain','rye_bow','rye_guard','rye_lane','rye_mail','rye_loot','rye_use'
     $regional='regional_map','regional_coach','regional_block','regional_west','regional_load','regional_charter','regional_wild','regional_inn','regional_village','regional_picket','regional_guide','regional_shops','regional_day','regional_patrol','regional_march','regional_hunt','regional_company','regional_stride'
-    $regional+='regional_saddle','regional_saddlebags','regional_land','regional_iron','regional_relief','regional_bridge','regional_home','regional_grain'
+    $regional+='regional_saddle','regional_saddlebags','regional_land','regional_iron','regional_works','regional_relief','regional_bridge','regional_home','regional_grain'
     if ($Then -and ($Then -in $regional -or $Route -in $regional)) {throw 'Use -NextWorld for independent regional journeys'}
     if ($Then -and ($Then -in $rye -or $Route -in $rye)) {throw 'Use -NextWorld for independent escort worlds'}
     $jobs=@($Route)

@@ -98,6 +98,17 @@ final class LandTradeWire {
         var body=horse.inflate(.18,.42,.18);
         return body.contains(eye)||body.clip(eye,eye.add(look.scale(5))).isPresent();
     }
+    // Both screens follow a real right-click on the same horse. The mouse is
+    // captured by the screen, so a sidestep must not break a second order.
+    // Require the horse to remain in front and inside a 45 degree half-angle.
+    // SaddleFreight.inspect separately enforces sight, ownership and reach.
+    static boolean attending(Vec3 eye,Vec3 look,AABB horse){
+        if(facing(eye,look,horse))return true;
+        var d=horse.getCenter().subtract(eye);
+        double dot=d.dot(look);
+        return d.x*look.x+d.z*look.z>0&&dot>0&&d.lengthSqr()<=25&&
+                2*dot*dot>=d.lengthSqr()*look.lengthSqr();
+    }
     static void register(SimpleChannel channel){
         wire=channel;
         channel.registerMessage(4,Open.class,(o,b)->b.writeLong(o.token),b->new Open(b.readLong()),(o,s)->{
@@ -131,7 +142,7 @@ final class LandTradeWire {
     }
     private static Horse target(ServerPlayer p,int actor,UUID id){
         if(!SaddleFreightWire.ready(p)||!(p.serverLevel().getEntity(actor) instanceof Horse h)||
-                !h.getUUID().equals(id)||!facing(p.getEyePosition(),p.getLookAngle(),h.getBoundingBox()))return null;
+                !h.getUUID().equals(id)||!attending(p.getEyePosition(),p.getLookAngle(),h.getBoundingBox()))return null;
         return h;
     }
     private static View preview(ServerPlayer p,Horse h){
@@ -168,6 +179,8 @@ final class LandTradeWire {
             reply(p,c.token,Result.STALE,null,null);return;
         }
         FreightWire.sync(p);
+        if(c.action==Action.SELL_IRON&&b.ironSupply()==1&&b.works.owner()==null)
+            p.displayClientMessage(Waystation.msg("works.hint",BirchWorks.PRICE),false);
         reply(p,c.token,Result.MOVED,h,preview(p,h));
     }
 }
