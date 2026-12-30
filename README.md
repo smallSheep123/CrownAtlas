@@ -1,6 +1,8 @@
-# 山河行记 0.7.0-alpha.45　长桥的粮车
+# 山河行记 0.7.0-alpha.46　马背驿运
 
-[累计版本手记](docs/playable-versions.md)　[长桥商队与粮价](docs/bridge-road.md)　[买马与驮货](docs/north-stable.md)　[居民作息](docs/village-day.md)　[陆战反击](docs/road-riposte.md)
+[累计版本手记](docs/playable-versions.md)　[马背驿运](docs/land-trade.md)　[长桥商队与粮价](docs/bridge-road.md)　[买马与驮货](docs/north-stable.md)　[居民作息](docs/village-day.md)　[陆战反击](docs/road-riposte.md)
+
+想买马后马上赚钱，到北站旁下马，空手潜行右键自己的马。免费领取粮袋，骑到长桥交货。带一份铁回北口，头一趟可以剩下七银。
 
 想看粮价变化，第一天可以不接押运。在青禾村南街等拉尔夫牵骡出发。等他回来，向马丁问粮价。也可以先自己送货买马。
 

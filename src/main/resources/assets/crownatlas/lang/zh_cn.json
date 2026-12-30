@@ -2117,11 +2117,17 @@
   "journey.crownatlas.works.paid": "已领走 %s 银",
   "journey.crownatlas.works.stale": "账目刚有变动，请重新查看",
   "journey.crownatlas.works.hint": "去白桦驿找铁匠，花%s银可买下铁匠铺托管",
+  "journey.crownatlas.works.next": "预计明日商队补铁%s份，随行情变动，不作保证",
+  "journey.crownatlas.works.stop": "预计明日缺粮，可能没有商队前来补铁",
   "journey.crownatlas.patrol.name": "长桥巡兵",
   "journey.crownatlas.patrol.rally": "一名西行巡兵正赶去长桥方向救援",
   "journey.crownatlas.patrol.pair": "两名巡兵正朝路匪营地方向行去",
   "journey.crownatlas.patrol.holding": "马丁通报巡兵正前往长桥路口",
   "journey.crownatlas.patrol.toll": "巡兵回报长桥路口尚余%s名路匪，%s名巡兵阵亡",
   "journey.crownatlas.patrol.clear": "巡兵回报长桥路口已通，%s名巡兵阵亡",
-  "journey.crownatlas.patrol.loss": "巡兵未归，长桥路口仍有敌人"
+  "journey.crownatlas.patrol.loss": "巡兵未归，长桥路口仍有敌人",
+  "journey.crownatlas.land.goalFeed": "驮粮往%s约%s格，送至长桥前桦林驿棚，到玛莎处下马",
+  "journey.crownatlas.land.goalIron": "驮铁往%s约%s格，卖给青禾北站",
+  "journey.crownatlas.land.here": "已到驿站，下马空手潜行右键驮马，点驿运交货",
+  "journey.crownatlas.land.ask": "驮货的马暂不在身边，回停马处找回后再去驿站交货"
 }
