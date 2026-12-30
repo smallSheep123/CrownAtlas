@@ -1,6 +1,8 @@
-# 山河行记 0.7.0-alpha.44　第一匹马
+# 山河行记 0.7.0-alpha.45　长桥的粮车
 
-[累计版本手记](docs/playable-versions.md)　[买马与驮货](docs/north-stable.md)　[居民作息](docs/village-day.md)　[陆战反击](docs/road-riposte.md)
+[累计版本手记](docs/playable-versions.md)　[长桥商队与粮价](docs/bridge-road.md)　[买马与驮货](docs/north-stable.md)　[居民作息](docs/village-day.md)　[陆战反击](docs/road-riposte.md)
+
+想看粮价变化，第一天可以不接押运。在青禾村南街等拉尔夫牵骡出发。等他回来，向马丁问粮价。也可以先自己送货买马。
 
 先不花开局的六枚银币。找马丁独自护送粮队，岔路按 K 走林径，到桦林驿棚交货。拿到另外六枚银币后，回青禾北站旁的马厩。
 

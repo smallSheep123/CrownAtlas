@@ -81,7 +81,11 @@ public final class BridgeJourneyCheck {
                     if(rescue)rescued=true;
                     if(robbery&&!taken){
                         var ticket=j.trip().ticket();
-                        check(j.take(ticket,t)&&!j.take(ticket,t)&&j.robbed(),"once at the hold");
+                        check(!fresh().bridge.take(v,OWNER,ticket,t)&&v.coins(OWNER)==4,"foreign batch");
+                        check(v.bridge.take(v,OWNER,ticket,t)&&!v.bridge.take(v,OWNER,ticket,t)&&
+                                j.robbed()&&v.coins(OWNER)==6,"once at the hold");
+                        v=reload(v);j=v.bridge.journey;
+                        check(j.robbed()&&!v.bridge.take(v,OWNER,ticket,t)&&v.coins(OWNER)==6,"save after theft");
                         taken=true;
                     }
                 }
@@ -102,13 +106,14 @@ public final class BridgeJourneyCheck {
         check(held==(guards>0)&&taken==robbery&&rescued==rescue,"gate");
         check(!j.schedule(6000,6000,guards,false),"second dispatch");
         check(j.quote(7100,2)==2&&j.tomorrow(7100,2)==(back?3:1),"notice");
-        check(v.escorts.revision==0&&v.escorts.view(OWNER).delivered==0&&v.coins(OWNER)==4,"no personal receipt");
+        int purse=robbery?6:4;
+        check(v.escorts.revision==0&&v.escorts.view(OWNER).delivered==0&&v.coins(OWNER)==purse,"no personal receipt");
         v=reload(v);j=v.bridge.journey;
         int price=back?3:1;
         check(j.quote(24001,2)==price&&j.quote(48001,2)==2,"daily board");
-        check(v.escorts.act(v,OWNER,Place.FARM,Act.FOOD,0,0,4,24001,2,true)==Answer.CHANGED,"stale sale");
-        check(v.escorts.act(v,OWNER,Place.FARM,Act.FOOD,0,0,4,24001,price,true)==Answer.OK,"current sale");
-        check(v.coins(OWNER)==4-price,"paid");
+        check(v.escorts.act(v,OWNER,Place.FARM,Act.FOOD,0,0,purse,24001,2,true)==Answer.CHANGED,"stale sale");
+        check(v.escorts.act(v,OWNER,Place.FARM,Act.FOOD,0,0,purse,24001,price,true)==Answer.OK,"current sale");
+        check(v.coins(OWNER)==purse-price,"paid");
         v=reload(v);j=v.bridge.journey;
         check(j.schedule(6090,24100,guards,false)&&!id.equals(j.trip().plan().batch()),"next day");
         boolean detour=back||guards==1&&!rescue;
