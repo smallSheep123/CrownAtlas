@@ -1,0 +1,14 @@
+# New world. The first camera looks away until the district activates.
+sky_counter_2_0_lane    -45.5 ground -1553.5  180 3 2400 F1 0 12
+sky_counter_2_0_work    -41.5 ground -1543.5    0 3 2600 F1 0 12
+sky_counter_2_1_work    -41.5 ground -1524.5    0 3 3100 F1 0 12
+sky_counter_2_1_talk    -41.5 ground -1525.5    0 3 3200 HUD 0 12
+sky_counter_2_2_work    -41.5 ground -1504.5    0 3 4200 F1 0 12
+sky_counter_39_1_work   -12305.5 ground 11652.5 180 4 5200 F1 0 12
+sky_counter_37_1_work   -11495.5 ground 8196.5 -90 4 6000 F1 0 12
+rain_counter_37_1_in    -11499.5 ground 8200.5   0 4 6300 F1 0 12
+rain_counter_40_1_in    -8866.5 ground -13947.5 -90 4 6800 F1 0 12
+rain_counter_39_1_coat  -12307.5 ground 11652.5 180 4 7200 F1 0 12
+rain_counter_153_0_in   17177.5 ground 1900.5   0 4 8200 F1 0 12
+sky_counter_153_0_out   17173.5 ground 1900.5   0 4 8600 F1 0 12
+sky_counter_153_0_rest  17179.5 ground 1899.5   0 4 15700 F1 0 12

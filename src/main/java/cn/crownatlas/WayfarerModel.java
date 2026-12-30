@@ -13,9 +13,14 @@ import static cn.crownatlas.Wayfarer.Role.*;
 /** Fit clothing to the moving bones, including passengers. The renderer shares
  * this rig across actors; every expression and optional layer is set per pose. */
 final class WayfarerModel extends HumanoidModel<Wayfarer> {
+    private final CounterHands hands=new CounterHands();
     private final WayfarerTailor tailor;
     private final RainWrap weather;
     private final PierWatchGear rounds;
+    private final CounterWear sellers;
+    final CounterTools trades;
+    private final java.util.List<ModelPart> dressed;
+    @Override protected Iterable<ModelPart> bodyParts(){return dressed==null?super.bodyParts():dressed;}
     private final RedWorkGear guild;
     private final SouthWalkGear south;
     private final ChandlerGear chandler;
@@ -30,6 +35,12 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         tailor=new WayfarerTailor(head,body);
         weather=new RainWrap(root);
         rounds=new PierWatchGear(root);
+        sellers=new CounterWear(root);
+        trades=new CounterTools(root);
+        var bones=new java.util.ArrayList<ModelPart>();
+        super.bodyParts().forEach(bones::add);
+        bones.add(trades.blank);
+        dressed=java.util.List.copyOf(bones);
         guild=new RedWorkGear(root);
         south=new SouthWalkGear(root);
         chandler=new ChandlerGear(root);
@@ -120,6 +131,8 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         SailmakerGear.define(root);
         SaltWorkGear.define(root);
         PierWatchGear.define(root);
+        CounterWear.define(root);
+        CounterTools.define(root);
         return LayerDefinition.create(mesh,128,128);
     }
     private void dress(Wayfarer.Role job,int n,boolean bare,boolean shirt,boolean boots){
@@ -321,7 +334,8 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         var passer=FootTraffic.job(npc.identity());
         boolean guest=ShipGuest.is(npc.identity());
         var coast=SaltStreet.job(npc.identity());
-        if(city!=null||passer!=null||guest||coast!=null){
+        var stall=CounterFolk.member(npc.identity());
+        if(city!=null||passer!=null||guest||coast!=null||stall!=null){
             tailor.select(job,npc.variant(),false,false);
             cap.visible=bonnet.visible=mantle.visible=hood.visible=helmet.visible=scarf.visible=false;
             locks.visible=pack.visible=roll.visible=cord.visible=apron.visible=false;
@@ -341,6 +355,8 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
             locks.visible=bare&&lamp==7;
         }
         rounds.select(npc,lamp,rainCap);
+        sellers.select(npc,stall,rainCap);
+        trades.hide();
         guild.select(npc,city,rainCap);
         south.select(npc,passer,rainCap);
         chandler.select(npc,guest&&GuestRoute.CHANDLER.knows(npc.identity()),rainCap);
@@ -394,6 +410,7 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         float still=Mth.clamp(1-speed*2.3f,0,1);
         head.zRot=breath*.018f*still;
         if(action!=Wayfarer.Activity.FIGHT&&still<.12f)return;
+        if(job==TRAVELLER&&hands.move(this,lids,npc,age,still))return;
         switch(action){
             case WORK -> {
                 float tug=Mth.sin(t*.23f),pull=Mth.cos(t*.23f);

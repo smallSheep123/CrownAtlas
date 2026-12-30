@@ -26,10 +26,14 @@ public final class WayfarerRenderer extends HumanoidMobRenderer<Wayfarer,Wayfare
             "crownatlas","textures/entity/wayfarer/sailmaker.png");
     private static final ResourceLocation CHANDLER=ResourceLocation.fromNamespaceAndPath(
             "crownatlas","textures/entity/wayfarer/chandler.png");
+    private static final ResourceLocation[] COUNTER=new ResourceLocation[CounterFolk.ALL.size()];
     private static final ResourceLocation[] ROUND=new ResourceLocation[5];
     private static final ResourceLocation[] SOUTH=new ResourceLocation[FootTraffic.Purpose.values().length];
     private static final ResourceLocation[] RIDGE=new ResourceLocation[MarketLife.Job.values().length];
     static {
+        for(var member:CounterFolk.ALL)
+            COUNTER[member.number()-1]=ResourceLocation.fromNamespaceAndPath("crownatlas",
+                    "textures/entity/wayfarer/stall"+member.number()+".png");
         for(int p=4;p<=8;p++)ROUND[p-4]=ResourceLocation.fromNamespaceAndPath(
                 "crownatlas","textures/entity/wayfarer/pierlamp"+p+".png");
         for(int n=0;n<SOUTH.length;n++)SOUTH[n]=ResourceLocation.fromNamespaceAndPath(
@@ -77,6 +81,8 @@ public final class WayfarerRenderer extends HumanoidMobRenderer<Wayfarer,Wayfare
     @Override public ResourceLocation getTextureLocation(Wayfarer npc){
         int lamp=PierWatch.port(npc.identity());
         if(lamp!=0)return ROUND[lamp-4];
+        var seller=CounterFolk.member(npc.identity());
+        if(seller!=null)return COUNTER[seller.number()-1];
         if(GuestRoute.SAILMAKER.knows(npc.identity()))return SAILMAKER;
         if(GuestRoute.CHANDLER.knows(npc.identity()))return CHANDLER;
         if(SaltStreet.SALTER.equals(npc.identity()))return SALTER;
@@ -89,6 +95,18 @@ public final class WayfarerRenderer extends HumanoidMobRenderer<Wayfarer,Wayfare
         return row[row.length==2?npc.identity().hashCode()&1:npc.variant()];
     }
     @Override protected void scale(Wayfarer npc,PoseStack pose,float partialTick){
+        var seller=CounterFolk.member(npc.identity());
+        if(seller!=null){
+            float width=switch(seller.craft()){
+                case FORGE,COLD -> 1.008f;
+                case CLERK,FINE -> .89f;
+                default -> .934f;
+            };
+            int key=seller.number();
+            float broad=width+(key%5-2)*.019f;
+            pose.scale(broad,CounterTools.height(key),.95f+(key%4)*.02f);
+            return;
+        }
         int lamp=PierWatch.port(npc.identity());
         if(lamp!=0){
             switch(lamp){

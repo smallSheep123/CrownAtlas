@@ -72,7 +72,7 @@ final class MarketLife {
     // Compare the real meeting place with the scheduled work and home stops.
     static String opening(Job job,Wayfarer actor){
         if(actor.level().isRaining())return "rain";
-        if(actor.level().isNight())return "night";
+        if(LanternRoad.dark(actor.level().getDayTime()))return "night";
         if(job==Job.PORTER)return actor.hauling()?"greet":"empty";
         if(job==Job.WATCH)return "greet";
         var route=StopsAtWork.ROUTES[job.ordinal()];

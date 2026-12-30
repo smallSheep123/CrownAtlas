@@ -96,7 +96,245 @@ public final class WayfarerWeave {
         new Person(new Dyes("pierlamp",0xe0a378,0x954926,0x427470,0xe3c798,0x2e5f7a,0xc99545,0x30536b,0),Brow.ARCH,"8665432223445579",2,false),
         new Person(new Dyes("pierlamp",0xd29769,0x49322a,0x5b452f,0xb09261,0x583131,0xb9812f,0x4c3026,1),Brow.HIGH,"8643332332233458",1,false)
     };
+    // Named stall keepers, portrait order follows CounterFolk.Member.number.
+    // Uniform dyes follow the home market; the overgarment follows the job.
+    private static final Person[] STALLS={
+        // 2/0 FLETCHER
+        new Person(new Dyes("stall",0xe1a37a,0x432722,0x4f3a2e,0xbcb99f,0x486658,0xbc9652,0x593829,0),Brow.LOW,"8554444554323457",1,false),
+        // 2/1 TOOLS
+        new Person(new Dyes("stall",0xd39a6f,0x2e2422,0x5e6b76,0xe1c79b,0x526076,0xb9996c,0x683b31,2),Brow.ARCH,"7532333332333447",1,false),
+        // 2/2 BALANCE
+        new Person(new Dyes("stall",0xe1a37a,0xb3aa96,0x574933,0xd2ba89,0x84372e,0xbb9648,0x48402f,0),Brow.HIGH,"8654533223434458",2,true),
+        // 19/0 BALANCE
+        new Person(new Dyes("stall",0xc27f5a,0x432722,0x37494d,0xc5a27b,0xac8e49,0x6b6a45,0x927558,3),Brow.HIGH,"8444533222334568",1,false),
+        // 19/1 SALT
+        new Person(new Dyes("stall",0xc38462,0x2e2422,0x4d4a39,0xb4a47d,0xb2944f,0x71704b,0x634f36,0),Brow.DOWN,"6332223322233357",2,false),
+        // 37/0 SCRIBE
+        new Person(new Dyes("stall",0xc27f5a,0xa69783,0x64472e,0xd2ba89,0x9d4f29,0x584430,0x7a4a36,2),Brow.GREY,"8554444554323457",2,true),
+        // 37/1 DYER
+        new Person(new Dyes("stall",0xc38462,0x604231,0x476368,0xc9b896,0xa3552f,0x5e4a36,0x7f4f3b,0),Brow.ARCH,"7532333332333447",1,false),
+        // 37/2 LOOM
+        new Person(new Dyes("stall",0xc27f5a,0x6a5b4c,0x37494d,0xc5a27b,0x435e65,0x8a785a,0x443733,3),Brow.HIGH,"8654533223434458",1,false),
+        // 39/0 TOOLS
+        new Person(new Dyes("stall",0xe1aa86,0x7f5435,0x574933,0xd4c29e,0xc9ab66,0x65643f,0x634f36,0),Brow.HIGH,"7532333332333447",1,false),
+        // 39/1 PRODUCE
+        new Person(new Dyes("stall",0x8b5036,0x984625,0x4f593e,0xbcb99f,0xbd9f5a,0x6b6a45,0xae8750,0),Brow.DOWN,"8654533223434458",1,false),
+        // 39/2 GRAIN
+        new Person(new Dyes("stall",0xe1aa86,0x8d673c,0x635234,0xe1c79b,0xc3a560,0x71704b,0x9C7538,0),Brow.LEVEL,"8754322233332458",2,false),
+        // 40/0 ICE
+        new Person(new Dyes("stall",0xcd8d6a,0x91877b,0x755034,0xc9b896,0x627986,0xd2ccbc,0xb58955,2),Brow.GREY,"7522343333343327",2,true),
+        // 40/1 FISH
+        new Person(new Dyes("stall",0xbf8963,0x7f5435,0x64472e,0xc5a27b,0x687f8c,0xd8d2c2,0x3d3540,0),Brow.DOWN,"8654332212233468",1,false),
+        // 50/0 AMBER
+        new Person(new Dyes("stall",0xbf8963,0x7f5435,0x37494d,0xe1c79b,0xb89a55,0x71704b,0x68543b,0),Brow.LEVEL,"7532333332333447",2,false),
+        // 53/0 HERBS
+        new Person(new Dyes("stall",0x8b5036,0x8d673c,0x5e6b76,0xbcb99f,0x506251,0x856d4f,0x9C7538,2),Brow.ARCH,"6332223322233357",1,false),
+        // 76/0 BALANCE
+        new Person(new Dyes("stall",0xcd8d6a,0x91877b,0x64472e,0xd4c29e,0x474a4e,0x8c5a3c,0xb58955,2),Brow.GREY,"7532333332333447",1,true),
+        // 76/1 ORE
+        new Person(new Dyes("stall",0xbf8963,0x925934,0x476368,0xbcb99f,0x4d5054,0x926042,0x404751,0),Brow.LEVEL,"8654533223434458",2,false),
+        // 76/2 TOOLS
+        new Person(new Dyes("stall",0xcd8d6a,0x69412c,0x37494d,0xe1c79b,0x53565a,0x865436,0x454c56,1),Brow.LOW,"8754322233332458",1,false),
+        // 77/0 ORE
+        new Person(new Dyes("stall",0xe5ae80,0x984625,0x574933,0xc9b896,0x5e6165,0x8c5a3c,0x4a515b,0),Brow.DOWN,"7522343333343327",1,false),
+        // 77/1 BALANCE
+        new Person(new Dyes("stall",0xcc9369,0x8d673c,0x4f593e,0xc5a27b,0x64676b,0x926042,0x57423d,0),Brow.LEVEL,"8654332212233468",1,false),
+        // 86/0 BOOKS
+        new Person(new Dyes("stall",0xe1a37a,0x604231,0x4f3a2e,0xe1c79b,0x506251,0x856d4f,0x394538,0),Brow.DOWN,"7433443222343347",1,false),
+        // 86/1 CANDLES
+        new Person(new Dyes("stall",0xd39a6f,0xa69783,0x5e6b76,0xd2ba89,0x445645,0x8b7355,0x3e4a3d,2),Brow.GREY,"7522343333343327",2,true),
+        // 86/2 HERBS
+        new Person(new Dyes("stall",0xe1a37a,0x5c3020,0x574933,0xc9b896,0x4a5c4b,0x91795b,0x9C7538,0),Brow.LOW,"8654332212233468",1,false),
+        // 94/0 TIMBER
+        new Person(new Dyes("stall",0xe1aa86,0x925934,0x37494d,0xb4a47d,0x627986,0xd2ccbc,0x46473e,3),Brow.HIGH,"8754322233332458",2,false),
+        // 94/1 FISH
+        new Person(new Dyes("stall",0x8b5036,0x69412c,0x4d4a39,0xd4c29e,0x687f8c,0xd8d2c2,0x3d3540,0),Brow.DOWN,"8444533222334568",1,false),
+        // 94/2 FELT
+        new Person(new Dyes("stall",0xe1aa86,0xa69783,0x755034,0xbcb99f,0x5c7380,0xded8c8,0x423a45,2),Brow.GREY,"6332223322233357",1,true),
+        // 104/0 HONEY
+        new Person(new Dyes("stall",0x985637,0xc28c50,0x635234,0xd2ba89,0x506251,0x856d4f,0x9C7538,0),Brow.LOW,"7433443222343347",1,false),
+        // 104/1 CANDLES
+        new Person(new Dyes("stall",0x935337,0x604231,0x4f3a2e,0xc9b896,0x445645,0x8b7355,0xb58955,2),Brow.ARCH,"7522343333343327",2,false),
+        // 105/0 SALT
+        new Person(new Dyes("stall",0xbf8963,0x925934,0x574933,0xbcb99f,0x547478,0xbeb392,0x3c4957,0),Brow.LEVEL,"8754322233332458",1,false),
+        // 105/1 ICE
+        new Person(new Dyes("stall",0xcd8d6a,0x69412c,0x4f593e,0xe1c79b,0x5a7a7e,0xb2a786,0x414e5c,0),Brow.LOW,"8444533222334568",2,false),
+        // 105/2 FISH
+        new Person(new Dyes("stall",0xbf8963,0xb3aa96,0x635234,0xd2ba89,0x608084,0xb8ad8c,0x465361,0),Brow.ARCH,"6332223322233357",1,true),
+        // 107/0 LOOM
+        new Person(new Dyes("stall",0xaf6e4b,0x2e2422,0x755034,0xc5a27b,0x4f6f73,0xbeb392,0x8a6243,2),Brow.ARCH,"8444533222334568",2,false),
+        // 107/1 DYER
+        new Person(new Dyes("stall",0xa46948,0x382729,0x64472e,0xb4a47d,0x436367,0xb2a786,0x3c4957,0),Brow.HIGH,"6332223322233357",1,false),
+        // 115/0 GRAIN
+        new Person(new Dyes("stall",0xd39a6f,0xa69783,0x37494d,0xd2ba89,0xac8e49,0x6b6a45,0xae8750,2),Brow.GREY,"8654332212233468",1,true),
+        // 129/0 SCRIBE
+        new Person(new Dyes("stall",0xe1aa86,0x69412c,0x5e6b76,0xe1c79b,0x445645,0x91795b,0x434f42,0),Brow.DOWN,"7522343333343327",1,false),
+        // 129/1 BOOKS
+        new Person(new Dyes("stall",0x8b5036,0xc28c50,0x574933,0xd2ba89,0x4a5c4b,0x856d4f,0x59423b,0),Brow.LEVEL,"8654332212233468",2,false),
+        // 130/0 FLETCHER
+        new Person(new Dyes("stall",0x985637,0x8d673c,0x635234,0xd4c29e,0x5e6165,0x8c5a3c,0x404751,0),Brow.HIGH,"8444533222334568",1,false),
+        // 135/0 FELT
+        new Person(new Dyes("stall",0xd39a6f,0x3d2923,0x4d4a39,0xb4a47d,0xc2a070,0x80513c,0x8c5443,0),Brow.DOWN,"8654332233344558",1,false),
+        // 139/0 HONEY
+        new Person(new Dyes("stall",0xcd8d6a,0x6a5b4c,0x574933,0xc5a27b,0x506251,0x856d4f,0x9C7538,0),Brow.HIGH,"8754322233332458",2,false),
+        // 142/0 SCRIBE
+        new Person(new Dyes("stall",0xe1aa86,0x3d2923,0x476368,0xc9b896,0x233e54,0xc4b595,0xb58955,0),Brow.LEVEL,"4311111100002235",1,false),
+        // 142/1 BALANCE
+        new Person(new Dyes("stall",0x8b5036,0x796a5e,0x37494d,0xc5a27b,0x29445a,0xcabb9b,0x436c6a,0),Brow.LOW,"7433443222343347",2,true),
+        // 144/0 BOOKS
+        new Person(new Dyes("stall",0xe1aa86,0x925934,0x755034,0xe1c79b,0xbc9a6a,0x744530,0x8c5443,1),Brow.LOW,"4311111100002235",1,false),
+        // 144/1 NAVIGATOR
+        new Person(new Dyes("stall",0x8b5036,0x69412c,0x64472e,0xd2ba89,0xc2a070,0x7a4b36,0x915948,0),Brow.ARCH,"7433443222343347",1,false),
+        // 153/0 FLAGS
+        new Person(new Dyes("stall",0x935337,0x5c3020,0x37494d,0xd4c29e,0x2f4a60,0xcabb9b,0x57423d,1),Brow.LOW,"8654332233344558",1,false),
+        // 163/0 NAVIGATOR
+        new Person(new Dyes("stall",0x8b5036,0x796a5e,0x5e6b76,0xb4a47d,0x405b71,0xbeaf8f,0x436c6a,4),Brow.ARCH,"7522343333343327",2,true),
+        // 163/1 LOOM
+        new Person(new Dyes("stall",0xe1aa86,0x3d2923,0x574933,0xd4c29e,0x344f65,0xc4b595,0x48716f,3),Brow.HIGH,"8654332212233468",1,false),
+        // 163/2 FLAGS
+        new Person(new Dyes("stall",0x8b5036,0xb3aa96,0x4f593e,0xbcb99f,0x3a556b,0xcabb9b,0x4d7674,0),Brow.DOWN,"7654321234554446",1,true),
+        // 164/0 AMBER
+        new Person(new Dyes("stall",0xbf8963,0x91877b,0x4d4a39,0xd2ba89,0xbc9a6a,0x744530,0xb58955,2),Brow.GREY,"6332223322233357",1,true),
+        // 164/1 FELT
+        new Person(new Dyes("stall",0xcd8d6a,0x5c3020,0x755034,0xc9b896,0xc2a070,0x7a4b36,0x874f3e,0),Brow.HIGH,"8654332233344558",2,false),
+        // 164/2 SPICES
+        new Person(new Dyes("stall",0xbf8963,0x3d2923,0x64472e,0xc5a27b,0xb69464,0x80513c,0x8c5443,0),Brow.DOWN,"4311111100002235",1,false)
+    };
+    private static final int[][] APRONS={
+        {0x6b4627,0xb28b56},
+        {0x4b3426,0xb48651},
+        {0x503638,0xc49855},
+        {0x715143,0xb59453},
+        {0x59392b,0xb99857},
+        {0x3c302f,0xb68c56},
+        {0x6E3948,0xc57b4c},
+        {0x4e6156,0xb96f40},
+        {0x5f483d,0xa88a64},
+        {0x66552e,0xa66736},
+        {0x6c5b34,0xaa6b3a},
+        {0x385357,0x97754f},
+        {0x3e595d,0x9b7953},
+        {0x715143,0xbd9c5b},
+        {0x66552e,0xaa6b3a},
+        {0x5f3f31,0xb59453},
+        {0x533c31,0xa88a64},
+        {0x594237,0xac8e68},
+        {0x5f483d,0xb0926c},
+        {0x59392b,0xb59453},
+        {0x3c302f,0xb28852},
+        {0x5b4334,0xb78945},
+        {0x786740,0xaa6b3a},
+        {0x5f483d,0xa48660},
+        {0x2c474b,0x9b7953},
+        {0x695648,0xc17748},
+        {0x72613a,0xaa6b3a},
+        {0x61493a,0xaf813d},
+        {0x715143,0xb99857},
+        {0x2c474b,0x9f7d57},
+        {0x324d51,0xa3815b},
+        {0x4e6156,0xb96f40},
+        {0x6E3948,0xbd7344},
+        {0x7e6d46,0xa66736},
+        {0x362a29,0xba905a},
+        {0x3c302f,0xae844e},
+        {0x5b4334,0xb38541},
+        {0x695648,0xc17748},
+        {0x7e6d46,0xaa6b3a},
+        {0x362a29,0xae844e},
+        {0x5f3f31,0xb99857},
+        {0x423635,0xb68c56},
+        {0x483c3b,0xba905a},
+        {0x424f6b,0xb96f40},
+        {0x362a29,0xb28852},
+        {0x4e6156,0xc17748},
+        {0x424f6b,0xc57b4c},
+        {0x6b4b3d,0xb59453},
+        {0x695648,0xbd7344},
+        {0x59392b,0xbd9c5b}
+    };
+
+    private void shopWear(int index){
+        var p=STALLS[index];
+        var d=p.dyes;
+        int leather=APRONS[index][0],fringe=APRONS[index][1];
+        int mode=(index+1)%6;
+        // Dyed wool hose and soft cuffs, separate from the boot UV.
+        int hose=switch(index%5){
+            case 0 -> 0x494034;
+            case 1 -> 0x383a3f;
+            case 2 -> 0x504135;
+            case 3 -> 0x474839;
+            default -> 0x51443b;
+        };
+        weave(0,32,32,32,hose);
+        stripe(0,51+mode%3,32,shift(hose,10));
+        for(int x=4;x<28;x+=8)bar(x,44,1,8,shift(hose,-12));
+        int boot=shift(leather,(index%4)*4-23);
+        weave(208,224,32,16,boot);
+        stripe(208,232,32,shift(boot,24));
+        for(int y=234;y<=237;y+=2)stitch(217,y,6,shift(boot,26));
+        bar(208,238,32,2,0x31281f);
+        // Two early smiths wear ash-grey linen rolled to the elbow.
+        if(index==1||index==8||index==17){
+            weave(80,46,32,4,shift(d.linen,-12));
+            weave(80,50,32,8,d.skin);
+            stripe(80,49,32,shift(d.linen,-40));
+            for(int x:new int[]{83,89,93,99,103,107})put(x,52+x%5,shift(d.skin,-37));
+        }
+        if(index%4==2||index%5==3){
+            weave(80,47,32,7,shift(d.coat,-10));
+            stripe(80,53,32,d.trim);
+        }
+        // Two shaded fabric tiles sampled by the articulated outfit.
+        weave(0,144,84,40,leather);
+        weave(84,184,84,40,fringe);
+        weave(168,104,84,40,shift(leather,-6));
+        for(int x:new int[]{1,15,35,51,75})for(int y=144;y<183;y+=7)
+            bar(x,y,1,3,shift(leather,18));
+        for(int x=0;x<81;x+=6)bar(x,162,3,1,shift(leather,-22));
+        // A collar line and uneven button track, a cuff or dyed hem.
+        stripe(32,60,48,d.trim);stripe(80,48,32,d.trim);
+        bar(44,43,8,1,shift(d.trim,7));
+        bar(46,44,4,2,d.linen);
+        for(int y=46;y<=55;y+=3){
+            int x=mode==4?43+(y-46)/2:mode==3?44:47;
+            put(x,y,shift(d.coat,-17));put(x+1,y,fringe);
+        }
+        if(mode==0||mode==3){
+            stripe(80,45,32,leather);
+            stripe(80,46,32,fringe);
+        }
+        if((index+1)%4==0){
+            // Darning and a missing thread at the forearm.
+            bar(94,44,3,5,shift(d.coat,-19));bar(95,45,1,3,d.trim);put(94,47,d.linen);
+        }
+        if((index+1)%7==0){
+            // The side locks don't touch the upper edge of either eye.
+            bar(16,19,1,6,d.hair);bar(30,19,2,4,d.hair);
+        }
+        if((index+1)%3==1)for(int x:new int[]{17,20,27,30})
+            put(x,26+(x%3==2?1:0),shift(d.skin,-21));
+        if((index+1)%9==0){
+            bar(29,17,1,4,shift(d.hair,36));bar(30,18,1,3,shift(d.hair,20));
+        }
+        // Unique rain cape dyes. The hood has no opaque pixels in front
+        // of the face; it is fitted and removed by RainWrap.
+        weave(128,224,40,32,shift(d.coat,-24));
+        weave(168,224,40,32,shift(d.coat,-7));
+        weave(208,224,48,32,d.trim);
+        stripe(168,233,32,shift(d.trim,-13));
+    }
+    private static void writeStalls()throws Exception{
+        for(int i=0;i<STALLS.length;i++){
+            var chart=new WayfarerWeave(10171+1597*i);
+            var d=STALLS[i].dyes;
+            chart.face(d,i);chart.suit(d,i);chart.shopWear(i);
+            if(!ImageIO.write(chart.img,"png",DIR.resolve("stall"+(i+1)+".png").toFile()))
+                throw new IllegalStateException("Missing PNG writer");
+        }
+    }
     private static Person person(String role,int index){
+        if(role.equals("stall"))return STALLS[index];
         if(role.equals("pierlamp"))return WATCHERS[index];
         if(role.equals("sailmaker"))return SAILMAKER;
         if(role.equals("chandler"))return CHANDLER;
@@ -155,6 +393,7 @@ public final class WayfarerWeave {
                     case ARCH -> u==1||u==2?-1:0;
                     default -> 0;
                 };
+                if(d.id.equals("stall")&&u<2&&((id+1)%3==i))off--;
                 if(p.brow!=Brow.GREY||u<3)put(outer+dx*u,21+off,brow);
                 if((p.brow==Brow.LEVEL&&p.aged||p.brow==Brow.LOW)&&u<3)
                     put(outer+dx*u,20+off,shift(brow,9));
@@ -162,7 +401,7 @@ public final class WayfarerWeave {
             int x=i==0?18:26,top=25-p.eyeDepth;
             int pupil=x+1;
             bar(x,top-1,4,1,shift(skin,p.aged?-48:-35));
-            bar(x,top,4,26-top,0xe4cfac);
+            bar(x,top,4,26-top,d.id.equals("stall")?((skin>>16&255)<160?0xbba58d:0xd7c09f):0xe4cfac);
             bar(pupil,top,2,26-top,d.eyes);
             bar(pupil,top,2,1,0x332421);
             if(p.aged)bar(x+1,26,3,1,shift(skin,-20));
@@ -751,6 +990,9 @@ public final class WayfarerWeave {
 
     public static void main(String[] args)throws Exception{
         Files.createDirectories(DIR);
+        boolean stallOnly=args.length==1&&args[0].equals("--stalls");
+        if(args.length==0||stallOnly)writeStalls();
+        if(stallOnly)return;
         boolean lampsOnly=args.length==1&&args[0].equals("--pierlamp");
         if(args.length==0||lampsOnly)for(int p=4;p<=8;p++)writeRound(p);
         if(lampsOnly)return;

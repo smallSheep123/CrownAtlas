@@ -1,0 +1,6 @@
+# Fresh world. First two cameras face away until their own stall is tracked.
+# The final two calls revisit the same greengrocer after the sky clears.
+rain_trade_snow  17177.5 ground  1900.5  0 4  8200 HUD 16 12
+rain_trade_rain -12309.5 ground 11655.5 90 4  7200 HUD 12 12
+sky_trade_night -12308.5 ground 11655.5 90 4 15700 HUD  0 12
+sky_trade_greet -12308.5 ground 11655.5 90 4  5600 HUD  0 12

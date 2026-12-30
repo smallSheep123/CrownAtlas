@@ -1,0 +1,7 @@
+# Fresh QA world only. Face an empty stall, turn away and walk,
+# then change towns. The last row closes and reloads the same save.
+sky_retail_guard  -41.5 ground -1525.5 153.43 6 3200 F1 0 12
+sky_retail_enter  -45.5 ground -1528.5     90 0 3200 F1 16 12
+sky_retail_away   -12309.5 ground 11655.5  90 0 3200 F1 0 12
+sky_retail_back   -45.5 ground -1532.5     90 0 3200 F1 0 12
+sky_retail_resume -41.5 ground -1525.5 153.43 6 3200 F1 0 12
