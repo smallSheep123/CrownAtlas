@@ -12,9 +12,14 @@ import net.minecraft.world.phys.Vec3;
 
 /** Read-only evidence, derived from the old survey's actual files. Do not
  * call a CrownAtlas reader to predict what that same reader should return. */
-record UpgradeRecord(Vec3 feet,float yaw,float pitch,long time,CompoundTag receipt,CompoundTag chart) {
+record UpgradeRecord(Vec3 feet,float yaw,float pitch,long time,CompoundTag receipt,CompoundTag chart,String version) {
     static final UUID DEV=UUID.fromString("380df991-f603-344c-a090-369bad2a924a");
-    static final String OLD="0.7.0-alpha.39";
+    private static final String OLD="0.7.0-alpha.39",PATCH="0.7.0-alpha.40.1";
+    static boolean supported(String source){return OLD.equals(source)||PATCH.equals(source);}
+    static boolean canUpgrade(String source,String target){
+        return OLD.equals(source)&&target.matches("0\\.7\\.0-alpha\\.40(\\.[0-9]+)?")||
+                PATCH.equals(source)&&target.matches("0\\.7\\.0-alpha\\.40\\.([2-9]|[1-9][0-9]+)");
+    }
     static final String BOOK="crownatlas_voyages_v1",CAMP="crownatlas_green_picket",MAP="crownatlas_chart_"+DEV;
     static final String STAMP="crownatlas:picket_spoils";
     private static void check(boolean ok,String reason){
@@ -60,12 +65,12 @@ record UpgradeRecord(Vec3 feet,float yaw,float pitch,long time,CompoundTag recei
         check(pos.size()==3&&rot.size()==2&&receipt.getInt("v")==1&&receipt.hasUUID("run")&&
                 DEV.equals(receipt.getUUID("owner"))&&receipt.getLong("attempt")>=48000,"missing recovery receipt");
         var state=new UpgradeRecord(new Vec3(pos.getDouble(0),pos.getDouble(1),pos.getDouble(2)),
-                rot.getFloat(0),rot.getFloat(1),world.getLong("Time"),receipt,data(save,MAP));
+                rot.getFloat(0),rot.getFloat(1),world.getLong("Time"),receipt,data(save,MAP),expected);
         if(before==null){
-            check(expected.equals(OLD)&&state.feet.distanceToSqr(69,83.75,2.1)<1&&
-                    Math.abs(Math.IEEEremainder(state.yaw+77,360))<4&&Math.abs(state.pitch)<6,"wrong Day39a endpoint");
+            check(supported(expected)&&state.feet.distanceToSqr(69,83.75,2.1)<1&&
+                    Math.abs(Math.IEEEremainder(state.yaw+77,360))<4&&Math.abs(state.pitch)<6,"wrong regional_day endpoint");
         }else{
-            check(!expected.equals(OLD)&&state.time>before.time&&state.receipt.equals(before.receipt),
+            check(canUpgrade(before.version,expected)&&state.time>before.time&&state.receipt.equals(before.receipt),
                     "upgraded clock or recovery identity reset");
             before.exploration(state.chart);
         }

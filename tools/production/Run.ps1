@@ -7,12 +7,16 @@ param(
     [switch]$Redridge,
     [switch]$Farm,
     [switch]$Upgrade,
-    [switch]$Road
+    [switch]$Road,
+    [switch]$From401,
+    [ValidateSet(0,1,3)][int]$Company=0
 )
 $ErrorActionPreference='Stop'
 $project=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).ProviderPath
+if ($Company -and ($Road -or $Farm -or $Upgrade -or $Salt -or $Redridge -or $Reel -ne 0)) {throw 'Company requires an independent survival world'}
+if ($From401 -and !$Upgrade) {throw 'From401 requires Upgrade'}
 if ($Road -and ($Farm -or $Upgrade -or $Salt -or $Redridge -or $Reel -ne 0)) {throw 'Road proof requires a fresh survival world'}
-if ($Upgrade -and ($Farm -or $Salt -or $Redridge -or $Reel -ne 0)) {throw 'Upgrade requires its own Day39a copy'}
+if ($Upgrade -and ($Farm -or $Salt -or $Redridge -or $Reel -ne 0)) {throw 'Upgrade requires its own copy'}
 if ($Farm -and ($Salt -or $Redridge -or $Reel -ne 0)) {throw 'Farm requires its own main-preset world'}
 if ($Redridge -and ($Salt -or $Reel -ne 0)) {throw 'Redridge requires its own fresh world'}
 if ($Salt -and $Reel -ne 0) {throw 'A harbour probe needs a dedicated world'}
@@ -54,9 +58,9 @@ $proofUser='AtlasLocal';$proofId='2a18759013c248d4a4a05aa987128cf1';$view=12
 $upgradeName=''
 if ($Upgrade) {
     . (Join-Path $PSScriptRoot 'UpgradeCopy.ps1')
-    $copy=New-AtlasUpgradeCopy $project $profile
+    $copy=New-AtlasUpgradeCopy $project $profile -From401:$From401
     $upgradeName=$copy.World;$proofUser='Dev';$proofId=$copy.Owner;$view=6
-    "Verified $($copy.Files.Count) files in the isolated Day39a copy"
+    "Verified $($copy.Files.Count) files in the isolated $($copy.Sample) copy"
 }
 @('version:3465','resourcePacks:["crownatlas:wayfarer"]','incompatibleResourcePacks:[]',('renderDistance:'+$view),'simulationDistance:6','lang:en_us','skipMultiplayerWarning:true','tutorialStep:none','onboardAccessibility:false')|Set-Content -Encoding ascii -Path ($profile+'/options.txt')
 $jar=Join-Path $project ("build/libs/crownatlas-$expected.jar")
@@ -72,10 +76,10 @@ if ($hash.Hash -ne (Get-FileHash -LiteralPath $jar).Hash) {throw 'Package copy m
 'Production jar '+$hash.Hash
 $modulePath=@($entries|Where-Object {(Split-Path $_ -Leaf) -match '^(bootstraplauncher-|securejarhandler-|asm-|JarJarFileSystems-)'})
 if ($modulePath.Count -ne 8){throw ('bad module path '+$modulePath.Count)}
-$heap=if ($Salt -or $Farm -or $Upgrade -or $Road) {'-Xmx2160m'} else {'-Xmx4G'}
+$heap=if ($Salt -or $Farm -or $Upgrade -or $Road -or $Company) {'-Xmx2160m'} else {'-Xmx4G'}
 $vm=@('-Xms384m',$heap,'-XX:ActiveProcessorCount=5','-Dfile.encoding=UTF-8','-Datlas.proof=true',('-Datlas.expectedVersion='+$expected),('-Datlas.salt='+[bool]$Salt),('-Datlas.redridge='+[bool]$Redridge),('-Datlas.postcards='+$Reel),'-Djava.net.preferIPv4Stack=true',
      ('-DignoreList=bootstraplauncher,securejarhandler,asm-commons,asm-util,asm-analysis,asm-tree,asm,JarJarFileSystems,client-extra,fmlcore,javafmllanguage,lowcodelanguage,mclanguage,forge-,'+$flavor+'.jar'),
-     ('-Datlas.farm='+[bool]$Farm),('-Datlas.upgrade='+$upgradeName),('-Datlas.road='+[bool]$Road),
+     ('-Datlas.farm='+[bool]$Farm),('-Datlas.upgrade='+$upgradeName),('-Datlas.road='+[bool]$Road),('-Datlas.company='+$Company),
      '-DmergeModules=jna-5.12.1.jar,jna-platform-5.12.1.jar',('-DlibraryDirectory='+$libs),
      '-p',($modulePath -join ';'),'--add-modules','ALL-MODULE-PATH',
      '--add-opens','java.base/java.util.jar=cpw.mods.securejarhandler','--add-opens','java.base/java.lang.invoke=cpw.mods.securejarhandler',
@@ -99,7 +103,7 @@ try{
     }
     if ($Upgrade) {
         $proofs=@(
-            'UPGRADE disk=0.7.0-alpha.39',
+            "UPGRADE disk=$($copy.Previous)",
             'UPGRADE login=1 silver=1 wear=12',
             'UPGRADE map=true stationary=true',
             'UPGRADE cleared=3 claim=false followers=0',
@@ -120,6 +124,19 @@ try{
             }
         }
         $events[0..6]
+    } elseif ($Company) {
+        $events=@((Select-String -LiteralPath $record -Pattern 'ATLAS_PROOF (COMPANY |PASS )').Line)
+        $flags=if ($Company -eq 3) {'stride=true contact=true retired=true convoy=true shots=6'} else {'stride=false contact=true retired=true convoy=true shots=5'}
+        if (@($events | Where-Object {$_.Contains("ATLAS_PROOF PASS company=$Company $flags ")}).Count -ne 1) {throw 'Incomplete company journey'}
+        $images=@('hires','contact','stop','trade','convoy')
+        if ($Company -eq 3) {$images+='north'}
+        foreach ($shot in $images) {
+            $file=Get-Item -LiteralPath "$profile/screenshots/company_$shot.png"
+            if ($file.PSIsContainer -or $file.Length -lt 23000 -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                throw "Missing company screenshot $shot"
+            }
+        }
+        $events -cmatch 'ATLAS_PROOF COMPANY (FORMED|NORTH|stride|CONTACT|STOOD_DOWN|HANDOFF|VERIFIED|convoy) '
     } elseif ($Road) {
         $events=@((Select-String -LiteralPath $record -Pattern 'ATLAS_PROOF (ROAD |PASS )').Line)
         $focus=@($events -cmatch 'ATLAS_PROOF ROAD (spawn|gear|watch|fight|clear|claim|reopen|sold)( |$)')
@@ -175,6 +192,6 @@ try{
     Pop-Location
     if ($Upgrade) {
         Assert-AtlasUpgradeFiles $copy.Source $copy.Files
-        "Verified original Day39a files unchanged ($($copy.Files.Count) files, excluding session.lock)"
+        "Verified original $($copy.Sample) files unchanged ($($copy.Files.Count) files, excluding session.lock)"
     }
 }

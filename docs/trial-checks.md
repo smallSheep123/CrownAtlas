@@ -1,6 +1,52 @@
 # 青禾村试玩记录
 
-## 0.7.0-alpha.40.1　20:30 主试玩包
+## 0.7.0-alpha.40.2　连续行军
+
+本轮只改了自由随行时未接敌的步速。民兵按各自位置跟上玩家，速度修正有上限。下车、遇敌、撤退、换成粮车护送的规则沿用上一版。近身仍按 10 格计算，超过 32 格的退场条件没变。
+
+### 三次开发客户端实测
+
+| 路线 | 留意的地方 | 实测 |
+| --- | --- | --- |
+| 南街直达北站 | 沿街按住 W，禁止奔跑、跳跃或中途开菜单 | 705 刻走 151.92 格。到站立刻打开 K 是 3/3。主路 689 个逐刻观察样本的最远距离分别为 3.57、5.88、8.06 格。没有队员缺席或换实体 |
+| 一人搭档 | 买剑和雇一人，交战时试着收队，撤退、重登后再接单 | 交战中拒绝收队，10 点生命的队员在护送时仍是 10 点。余额 1 银 |
+| 三人随行 | 交战受伤，收队，保存退出，再买粮走林径 | 转押运前后，三名护卫的生命同为 15、20、20。交货后 7 银，实走 542.46 格 |
+
+出手前队友仍有可能挡住目标。单人搭档这次有 55 个瞄准刻被挡，三人队有 38 个。两场在 3 格攻击距离内的 16 个采样刻都未受阻，两次都命中了目标。狭巷、疾跑和突然反向不在连续步行的保证范围。
+
+### 地图和车站
+
+导航在 .40.1 上另跑四个独立世界。北线过白桦驿换车，换乘需徒步约 240 格。西线经石松寨到石闸埠，车行约 2,654 格。九座王都可选，购图消费 1 银，没走过的地方没有误算成已探索。公共拆建保护开关默认关闭，试验拦下了受保护地点的一次破坏与一次放置。[B 端另测直接点燃的 TNT](https://github.com/smallSheep123/CrownAtlas/issues/103#issuecomment-8220094873)。开启时，受保护的九个命中方块均完好，开放地带仍有 76 个方块受损。连锁爆炸、水火蔓延和活塞等影响没有完整验证。
+
+### 同一份 .40.2 发布 JAR
+
+源码 `830160d9b2b6c9aef5f7ec194c4afe1f5db4132d`，离线构建共 137 项任务。正式客户端在每个实例中加载同一个文件，SHA-256 为 `0aa1e0a1850fe104a1f77cb00003a41592fd75eb3da21ba245bba3747c955db7`。验证用的 atlasproof 作为另一份模组运行，试玩包只含游戏本身。
+
+- 正式单人随行，走 286.89 格。买铁剑、雇一人，交战后收队。再到马丁处签约，伤员 15 点生命，1 银，没有重复实体。
+- 正式三人随行，走 526.51 格。向北按住 W 走 151.92 格，原三人全程都在，最远 8.06 格。掉头时短暂有一人落在 10 格外，之后追上。再向东交战，撤回买三份粮，伤势 15、20、20，余额 1 银。
+- 两次接单都追踪到驮骡出发超过 15 格，护送队和随行队没有重叠。这里证明队伍交接。完整的林径交货和重登另见上表。
+- 从 .40.1 的 Day401a 本地实机样本复制 33 个文件进入 .40.2。清空的营地不能再领，回村没有再次回售。保存重进，仍有 4,256 格探索记录、1 银和损耗 12 的铁剑。原样本除 session.lock 外的 33 份文件校验一致。
+- 新档开关地图不移位，买马丁的弓和 12 支箭，再雇一人，剩 1 银。
+- 东路独行，6 银买剑盾，步行 336.06 格。见两名刀手和一名弓手，出剑 12 次，击败三人，搜出一把耐久 64 的旧弓。重查营地仍只有一把，回村卖掉得 1 银，没有护送收入。
+
+首次独立随行验证时，自动操作跟骡按键过密，两趟都意外加速 0.18 格。改为超过 7 格开始走、近到 3.25 格停止。测试以各必经点间的最短距离核对行程，两次重跑均无疾跑或跳跃。游戏 JAR 保持不变。
+
+### 复查这批样本
+
+使用本地 Java 17、Minecraft Java 1.20.1 和 Forge 47.4.10，选择空闲的测试编号，先设好游戏资源、版本和库路径。每项自动操作都在独立世界里执行。升档测试还需要由 .40.1 创建的、包含同档日程标记的 Day401a 样本。省略 `-From401` 会使用原来的 Day39a 基线。
+
+```powershell
+.\gradlew.bat --offline --max-workers=2 build
+.\tools\RunSurvey.ps1 -Profile StrideTest -Route regional_stride -NextWorld 'regional_patrol,regional_march' -Distance 6 -Assets $assets
+.\gradlew.bat --offline --max-workers=2 -p tools/production build
+.\tools\production\Run.ps1 -Batch 187 -VersionFolder $version -LibraryRoot $mc -Company 3
+.\tools\production\Run.ps1 -Batch 188 -VersionFolder $version -LibraryRoot $mc -Company 1
+.\tools\production\Run.ps1 -Batch 189 -VersionFolder $version -LibraryRoot $mc -Upgrade -From401
+.\tools\production\Run.ps1 -Batch 190 -VersionFolder $version -LibraryRoot $mc -Farm
+.\tools\production\Run.ps1 -Batch 191 -VersionFolder $version -LibraryRoot $mc -Road
+```
+
+## 0.7.0-alpha.40.1　上一候选
 
 [召集第一支小队](free-company.md)　[去赤脊城](regional-travel.md)　[用六枚银币出门](evening-trial.md)　[双机记录](https://github.com/smallSheep123/CrownAtlas/issues/103)
 

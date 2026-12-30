@@ -64,30 +64,31 @@ final class UpgradeProof {
         if(!ok)throw new IllegalStateException("upgrade "+step+": "+reason);
     }
     private static void next(Step to){step=to;age=0;}
-    private static void verifyCopy(Minecraft mc)throws IOException{
+    private static String verifyCopy(Minecraft mc)throws IOException{
         check(profile.equals(mc.gameDirectory.toPath().toAbsolutePath().normalize())&&
                 profile.getParent().endsWith(".localbuild")&&profile.getFileName().toString().matches("forge-proof-[0-9]{1,3}")&&
                 save.equals(save.toRealPath())&&save.getParent().equals(mc.getLevelSource().getBaseDir().toRealPath()),
                 "not a private profile");
-        var token=Files.readString(profile.resolve("upgrade-copy.txt"));
-        check(token.startsWith(save.getFileName()+" "+DEV+" ")&&token.equals(Files.readString(save.resolve(".atlas-road-day"))),
-                "not the Day39a copy");
+        var proof=Files.readString(profile.resolve("upgrade-copy.txt")).split("\n",2);
+        check(proof.length==2&&supported(proof[0])&&proof[1].startsWith(save.getFileName()+" "+DEV+" ")&&
+                proof[1].equals(Files.readString(save.resolve(".atlas-road-day"))),"not a survey copy");
         try(var paths=Files.walk(save)){
             for(var path:(Iterable<Path>)paths::iterator)check(path.equals(path.toRealPath())&&
                     (Files.isDirectory(path,LinkOption.NOFOLLOW_LINKS)||Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS)),
                     "linked save entry "+path);
         }
+        return proof[0];
     }
     static void open(Minecraft mc,Path root,String world)throws IOException{
         check(world.startsWith("AtlasQA-")&&world.equals("AtlasQA-"+UUID.fromString(world.substring(8))),
                 "not a survey name");
         profile=root;save=root.resolve("saves").resolve(world);
-        verifyCopy(mc);
+        String source=verifyCopy(mc);
         check(!Files.exists(save.resolve("session.lock"))&&mc.getUser().getName().equals("Dev"),"reused profile");
         var installed=ModList.get().getModContainerById("crownatlas").orElseThrow().getModInfo().getVersion().toString();
-        check(installed.equals(TARGET)&&TARGET.matches("0\\.7\\.0-alpha\\.40(\\.[0-9]+)?")&&
+        check(installed.equals(TARGET)&&canUpgrade(source,TARGET)&&
                 mc.options.renderDistance().get()==6&&mc.options.simulationDistance().get()==6,"map build or view distance");
-        state=UpgradeRecord.read(save,OLD,null);
+        state=UpgradeRecord.read(save,source,null);
         enter(mc);
     }
     private static void enter(Minecraft mc){

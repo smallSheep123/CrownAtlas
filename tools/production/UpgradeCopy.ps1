@@ -1,4 +1,4 @@
-# Only the disposable Day39a survey is a source. No arbitrary game directory,
+# Only the disposable Day39a and Day401a surveys. No arbitrary game directory,
 # no links and no session lock copied. Hash the original again after the run.
 function Get-AtlasUpgradeFiles([string]$Root) {
     $stack=[Collections.Generic.Stack[string]]::new()
@@ -18,11 +18,20 @@ function Assert-AtlasUpgradeFiles([string]$Root,$Expected) {
     $files=@(Get-AtlasUpgradeFiles $Root)
     if ($files.Count -ne $Expected.Count -or
         (Compare-Object -ReferenceObject $Expected -DifferenceObject $files -Property Name,Hash -CaseSensitive)) {
-        throw "Day39a file mismatch in $Root"
+        throw "Survey file mismatch in $Root"
     }
 }
-function New-AtlasUpgradeCopy([string]$Project,[string]$Profile) {
-    $base=[IO.Path]::GetFullPath((Join-Path $Project '../rewards39/.localbuild/atlas-qa-Day39a/saves'))
+function New-AtlasUpgradeCopy([string]$Project,[string]$Profile,[switch]$From401) {
+    if ($From401) {
+        $sample='Day401a'
+        $previous='0.7.0-alpha.40.1'
+        $folder='.localbuild/atlas-qa-Day401a/saves'
+    } else {
+        $sample='Day39a'
+        $previous='0.7.0-alpha.39'
+        $folder='../rewards39/.localbuild/atlas-qa-Day39a/saves'
+    }
+    $base=[IO.Path]::GetFullPath((Join-Path $Project $folder))
     $qa=[IO.Path]::GetFullPath((Join-Path $Project '.localbuild'))
     if ([IO.Path]::GetDirectoryName($Profile) -ne $qa -or
         [IO.Path]::GetFileName($Profile) -cnotmatch '^forge-proof-[0-9]{1,3}$' -or
@@ -37,8 +46,17 @@ function New-AtlasUpgradeCopy([string]$Project,[string]$Profile) {
         }
     }
     $worlds=@(Get-ChildItem -LiteralPath $base -Directory -Force)
+    if ($From401) {
+        # This batch also ran regional_march and regional_patrol. Their
+        # UUIDs and directory order are unrelated to the regional_day save.
+        $worlds=@($worlds | Where-Object {
+            !($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -and
+            $_.Name -cmatch '^AtlasQA-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' -and
+            (Test-Path -LiteralPath (Join-Path $_.FullName '.atlas-road-day') -PathType Leaf)
+        })
+    }
     if ($worlds.Count -ne 1 -or ($worlds[0].Attributes -band [IO.FileAttributes]::ReparsePoint) -or
-        $worlds[0].Name -cnotmatch '^AtlasQA-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$') {throw 'Expected one Day39a world'}
+        $worlds[0].Name -cnotmatch '^AtlasQA-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$') {throw "Expected one $sample world"}
     $name=$worlds[0].Name
     $source=$worlds[0].FullName
     $lock=Get-Item -LiteralPath "$source/session.lock" -Force
@@ -52,7 +70,7 @@ function New-AtlasUpgradeCopy([string]$Project,[string]$Profile) {
         $files=@(Get-AtlasUpgradeFiles $source)
         $token=[IO.File]::ReadAllText("$source/.atlas-road-day")
         if ($token -cnotmatch ('^'+$name+' ([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}) [0-9a-f-]{36}$')) {
-            throw 'Missing Day39a save identity'
+            throw "Missing $sample save identity"
         }
         $owner=$Matches[1]
         if ($owner -cne '380df991-f603-344c-a090-369bad2a924a' -or
@@ -66,7 +84,10 @@ function New-AtlasUpgradeCopy([string]$Project,[string]$Profile) {
             [IO.File]::Copy((Join-Path $source $entry.Name),$target,$false)
         }
         Assert-AtlasUpgradeFiles $copy $files
-        [IO.File]::WriteAllText("$Profile/upgrade-copy.txt",$token)
-        [pscustomobject]@{ Source=$source; Files=$files; World=$name; Owner=$owner.Replace('-','') }
+        # Keep the source expectation outside the unmodified world. The
+        # packaged probe verifies level.dat against it before opening the copy.
+        [IO.File]::WriteAllText("$Profile/upgrade-copy.txt",$previous+"`n"+$token)
+        [pscustomobject]@{ Source=$source; Files=$files; World=$name; Owner=$owner.Replace('-','')
+            Previous=$previous; Sample=$sample }
     } finally { $handle.Dispose() }
 }
