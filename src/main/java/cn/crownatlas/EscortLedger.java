@@ -182,7 +182,7 @@ final class EscortLedger {
         if(book.locked()||book.escorts!=this)return Answer.LOCKED;
         var c=view(who);
         if(expected!=c.revision||book.coins(who)!=cash||!permitted(c,place,a,i)||
-                a==Act.FOOD&&quote(clock)!=quotedPrice)return Answer.CHANGED;
+                a==Act.FOOD&&book.bridge.journey.quote(clock,quote(clock))!=quotedPrice)return Answer.CHANGED;
         if(!EscortCapacity.order(this,c,a,clock))return Answer.CHANGED;
         if(a!=Act.ABORT&&c.active()&&!inReach)return Answer.DISTANT;
         if(a==Act.START&&(book.contract(who)!=null||who.equals(book.packWork.helper())))

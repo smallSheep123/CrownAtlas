@@ -43,6 +43,7 @@ final class HouseholdLife extends SavedData {
     private static void placed(BlockEvent.EntityPlaceEvent event) {
         if (!(event.getLevel() instanceof ServerLevel level) || !(event.getPlacedBlock().getBlock() instanceof BedBlock)
                 || !active(level)) return;
+        StreetLife.streetBed(level,event.getPos(),true);
         var data = level.getDataStorage().computeIfAbsent(HouseholdLife::load, HouseholdLife::new, KEY);
         if (data.unsupported != null) return;
         for (var shift : data.shifts) if (shift.rest.bed.owns(event.getPos())) {
@@ -58,6 +59,7 @@ final class HouseholdLife extends SavedData {
                 || event.getEntity().isSpectator() || event.getEntity().isShiftKeyDown() || !active(level)
                 || !level.isPositionEntityTicking(event.getPos())
                 || !(level.getBlockState(event.getPos()).getBlock() instanceof BedBlock)) return;
+        StreetLife.streetBed(level,event.getPos(),false);
         var data = level.getDataStorage().get(HouseholdLife::load, KEY);
         if (data == null || data.unsupported != null) return;
         for (var shift : data.shifts) if (shift.rest.bed.owns(event.getPos())) {

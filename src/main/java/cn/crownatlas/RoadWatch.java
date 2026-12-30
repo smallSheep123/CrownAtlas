@@ -73,6 +73,7 @@ final class RoadWatch {
     static boolean exposed(double x,double z){
         return x>=84&&x<=113&&z>=(x>102.5?3:-1.5)&&z<=21;
     }
+    void ring(long now){if(run!=null)alarm=Math.max(alarm,now+100);}
     private void retire(){
         flank.reset();
         for(int j=0;j<watch.length;j++){

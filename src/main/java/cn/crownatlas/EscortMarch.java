@@ -50,6 +50,7 @@ final class EscortMarch {
     private static Vec3 pos(Spot p){return new Vec3(p.x(),p.y(),p.z());}
     private final Map<UUID,Line> live=new HashMap<>();
     private final RoadWatch watch=new RoadWatch();
+    void ringAlarm(long now){watch.ring(now);}
     int scout(ServerPlayer p,UUID contract){return watch.scout(p,contract);}
     final FreeMarch free=new FreeMarch();
     private Wayfarer farmer,keeper;

@@ -42,6 +42,13 @@ public final class TravellerClient {
         if(mc.screen==null)mc.setScreen(new Conversation(actor,hello.session(),hello.offer(),hello.pack(),hello.ration()));
         else Travellers.close(actor,hello.session());
     }
+    static void bridge(BridgeWire.Offer offer){
+        var mc=Minecraft.getInstance();
+        if(mc.level==null||mc.player==null||!(mc.level.getEntity(offer.actor()) instanceof Wayfarer actor)||
+                !actor.getUUID().equals(offer.id())||!BridgeParty.is(actor.identity()))return;
+        if(mc.screen==null)mc.setScreen(new Conversation(actor,offer.session(),null,null,null,offer));
+        else Travellers.close(actor,offer.session());
+    }
 
     static Component text(String key){return Component.translatable("journey.crownatlas."+key);}
 
@@ -87,6 +94,7 @@ public final class TravellerClient {
         private final Component note,opening;
         private final PackWork.Offer escort;
         private final Rations.Offer ration;
+        private final BridgeWire.Offer bridge;
         private boolean smallPack;
         private FreightClient counter;
         FreightWire.View freight(){return counter==null?null:counter.snapshot();}
@@ -102,13 +110,21 @@ public final class TravellerClient {
             rebuildWidgets();
         }
         Conversation(Wayfarer actor,int session,WhiteSailRelay.Offer offer,PackWork.Offer escort,Rations.Offer ration){
+            this(actor,session,offer,escort,ration,null);
+        }
+        private Conversation(Wayfarer actor,int session,WhiteSailRelay.Offer offer,PackWork.Offer escort,
+                             Rations.Offer ration,BridgeWire.Offer bridge){
             super(actor.line("name"));
+            this.bridge=bridge;
             this.actor=actor;
             this.session=session;
             this.offer=offer;
             this.escort=escort;
             this.ration=ration;
-            if(escort!=null&&escort.choice()==PackWork.Choice.TAKE){
+            if(bridge!=null){
+                opening=actor.line(bridge.state().line);
+                note=bridge.token()==0?null:text("bridge.warning");
+            }else if(escort!=null&&escort.choice()==PackWork.Choice.TAKE){
                 // TAKE carries the full PackWork range from the server. The
                 // spoken price and separate walking instruction stay in sync.
                 var parts=PackWorkWire.text("offer",PackWork.PRICE,escort.remaining()).getString().split("\n",2);
@@ -202,6 +218,7 @@ public final class TravellerClient {
             if(lamp!=0)local="pierlamp."+lamp+".question";
             var keeper=CounterFolk.member(actor.identity());
             if(keeper!=null)local=keeper.stem()+".question";
+            if(BridgeParty.is(actor.identity()))local="bridge.trader.question";
             String ask=local!=null?local:actor.harbour()!=0?actor.portJob()+".question":switch(actor.role()){
                 case NETTER -> "askPort";
                 case PORTER -> "askReed";
@@ -215,6 +232,24 @@ public final class TravellerClient {
             String third=weather();
             int gap=4,half=(available-gap)/2;
             int bottom=y+h-(smallPack?22:26),questionY=bottom-(smallPack?20:22);
+            if(bridge!=null){
+                if(bridge.token()!=0){
+                    optionTop=questionY-22;
+                    addRenderableWidget(new Reply(a,optionTop,available,text("bridge.aid"),b->{
+                        b.active=false;BridgeWire.choose(bridge,false);onClose();
+                    }));
+                    addRenderableWidget(new Reply(a,questionY,available,text("bridge.take"),b->{
+                        b.active=false;BridgeWire.choose(bridge,true);onClose();
+                    }));
+                    choice("bridge.quiet",null,a,bottom,available);
+                    return;
+                }
+                if(bridge.state()!=BridgeWire.State.ROAD&&bridge.state()!=BridgeWire.State.WOODS){
+                    optionTop=bottom;
+                    choice("stop",null,a,bottom,available);
+                    return;
+                }
+            }
             optionTop=answered?bottom:questionY;
             boolean market=FreightWire.port(actor)!=0;
             boolean delivering=market&&ration!=null&&ration.action()==Rations.Action.GIVE;
@@ -266,7 +301,7 @@ public final class TravellerClient {
         private String weather(){
             var level=actor.level();
             if(level.isRaining()){
-                if(CounterFolk.member(actor.identity())==null)return "rain";
+                if(CounterFolk.member(actor.identity())==null&&!BridgeParty.is(actor.identity()))return "rain";
                 var at=actor.blockPosition().above();
                 var local=level.getBiome(at).value().getPrecipitationAt(at);
                 if(local==net.minecraft.world.level.biome.Biome.Precipitation.SNOW)return "snow";
@@ -287,6 +322,8 @@ public final class TravellerClient {
             }));
         }
         Component spoken(){
+            if(bridge!=null&&saying.equals("talk")&&bridge.state()==BridgeWire.State.WOODS)
+                return actor.line("prior");
             if(saying.equals("talk")&&actor.role()==Wayfarer.Role.FOREMAN&&Wayfarer.resident(actor.identity())==null)
                 return Component.translatable("journey.crownatlas.foreman.to"+(4+actor.variant()),
                         SailClient.Keys.BOARD.getTranslatedKeyMessage());

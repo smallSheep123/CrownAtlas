@@ -3,7 +3,7 @@ loaderVersion="[47,48)"
 license="All Rights Reserved"
 [[mods]]
 modId="crownatlas"
-version="0.7.0-alpha.44"
+version="0.7.0-alpha.45"
 displayName="Crown Atlas | 山河行记"
 description='''An independent world preset. Explore the roads of the Reedwater valley.'''
 [[dependencies.crownatlas]]

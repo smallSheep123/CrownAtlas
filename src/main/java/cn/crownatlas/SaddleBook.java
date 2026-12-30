@@ -43,8 +43,7 @@ final class SaddleBook {
     private static boolean valid(UUID rider,UUID horse){
         return Freight.carrier(rider)&&Freight.carrier(horse)&&!rider.equals(horse);
     }
-    static int unwrap(CompoundTag tag){
-        int version=tag.getInt("version");
+    static int unwrap(CompoundTag tag,int version){
         if((version==VERSION)!=tag.contains(PREVIOUS))throw new IllegalArgumentException("Unpaired stable book");
         if(version!=VERSION)return version;
         int previous=tag.getInt(PREVIOUS);
@@ -59,8 +58,8 @@ final class SaddleBook {
         if(!valid(rider,horse)||horses.putIfAbsent(rider,horse)!=null)
             throw new IllegalArgumentException("Invalid or duplicate mount");
     }
-    void verify(CompoundTag tag,Set<UUID> accounts){
-        if((tag.getInt("version")==VERSION)==horses.isEmpty()||new HashSet<>(horses.values()).size()!=horses.size()||
+    void verify(int version,Set<UUID> accounts){
+        if((version==VERSION)==horses.isEmpty()||new HashSet<>(horses.values()).size()!=horses.size()||
                 horses.values().stream().anyMatch(accounts::contains))
             throw new IllegalArgumentException("Missing stable records");
     }

@@ -1,6 +1,10 @@
 package cn.crownatlas;
 
 import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.phys.Vec3;
 import static cn.crownatlas.StreetLifeRoutes.*;
 import static cn.crownatlas.Wayfarer.Role.*;
 import static cn.crownatlas.PilgrimWay.trace;
@@ -11,6 +15,17 @@ final class GreenWay {
     private GreenWay(){}
     static final int COUNT=3;
     static final String GREEN="greenwork/0",REED="reedwork/0";
+    static final int OLD_SHELTER=7,HOME=10;
+
+    // HouseRooms, east cottage. The north side of this brown bed is
+    // partitioned off. Vanilla stands the owner at the end of the footboard.
+    static HouseholdPlan.Bedside cottage(){
+        return new HouseholdPlan.Bedside(HOME,List.of(
+                new Vec3(7.5,82,19.5),new Vec3(8.5,83,19.5),
+                new Vec3(10.5,83,19.5),new Vec3(12.5,83,19.5),
+                new Vec3(21.5,83,19.5),new Vec3(21.5,83,17.5),new Vec3(22.5,83,17.5)),
+                new BlockPos(24,83,17),Direction.EAST,false);
+    }
 
     // Only the server constructs a timetable. Skin and dialogue lookup
     // must never cause a client to initialise the world generator.
@@ -73,8 +88,11 @@ final class GreenWay {
                 new Stop(17,82,-10,0,145),new Stop(17,82,-6,0),
                 new Stop(6,82,-6,1),new Stop(4,82,0,2),
                 new Stop(-4,82,0,3),new Stop(-5,82,8,4),
-                new Stop(-5,82,14,5,90),new Stop(19,82,-10,0,-15)
-            },7,6),
+                new Stop(-5,82,14,5,90),new Stop(19,82,-10,0,-15),
+                // Keep 0..7 intact for old saves. Take the verge from the
+                // crossroads to the bottom of the cottage's single stair.
+                new Stop(4,82,8,3),new Stop(4,82,19,8),new Stop(7,82,19,9,-90)
+            },HOME,6),
             // Detached from the mender's route east of the central well.
             new Route(REED,HERB,new Stop[]{
                 new Stop(779,70,49,0,90),new Stop(779,70,43,0),

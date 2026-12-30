@@ -49,7 +49,7 @@ final class Travellers {
             EntityType.Builder.<PackMule>of(PackMule::new,MobCategory.MISC)
                     .sized(1.3964844f,1.6f).clientTrackingRange(6).updateInterval(2).noSave().noSummon()
                     .build("crownatlas:pack_mule"));
-    private static final String VERSION="16";
+    private static final String VERSION="17";
     private static final SimpleChannel WIRE=NetworkRegistry.newSimpleChannel(
             ResourceLocation.tryParse("crownatlas:journey"),()->VERSION,VERSION::equals,VERSION::equals);
     record Hello(int id,UUID uuid,int session,WhiteSailRelay.Offer offer,PackWork.Offer pack,Rations.Offer ration){}
@@ -77,7 +77,7 @@ final class Travellers {
                     if(player!=null)ctx.enqueueWork(()->{
                         if(player.level().getEntity(msg.id) instanceof Wayfarer w&&
                                 w.getUUID().equals(msg.uuid)&&w.conversation()==msg.session&&w.speakingTo(player)){
-                            FreightWire.release(player);Waystation.release(player);CompanionWire.release(player);
+                            FreightWire.release(player);Waystation.release(player);CompanionWire.release(player);BridgeWire.release(player);
                             w.endConversation();
                         }
                     });
@@ -92,6 +92,7 @@ final class Travellers {
         Waystation.register(WIRE);
         GreyHunter.register(WIRE);
         CompanionWire.register(WIRE);
+        BridgeWire.register(WIRE);
         RoadVigor.register();
     }
     static void open(ServerPlayer player,Wayfarer actor){
@@ -99,10 +100,12 @@ final class Travellers {
         FreightWire.release(player);
         Waystation.release(player);
         CompanionWire.release(player);
+        BridgeWire.release(player);
         if(Companion.ID.equals(actor.identity())){CompanionWire.show(player,actor);return;}
         if(GreyHunter.ID.equals(actor.identity())){GreyHunter.show(WIRE,player,actor);return;}
         if(Waystation.is(actor.identity())){Waystation.show(player,actor);return;}
         if(EscortMarch.named(actor.identity())){EscortWire.show(player,actor,null);return;}
+        if(BridgeParty.is(actor.identity())){BridgeWire.show(player,actor);return;}
         WIRE.send(PacketDistributor.PLAYER.with(()->player),new Hello(actor.getId(),actor.getUUID(),actor.conversation(),
                 WhiteSailRelay.view(player,actor),PackWorkWire.view(player,actor),RationWire.view(player,actor)));
     }
@@ -120,6 +123,7 @@ final class Travellers {
             PackWorkWire.sample(level,book);
             book.tick(level);
             book.march.tick(level,book);
+            book.bridge.tick(level,book);
         }
     }
 }

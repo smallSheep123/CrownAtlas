@@ -141,13 +141,15 @@ final class EscortWire {
         if(message==null&&place==Place.FIELD&&!team.active()&&salvage==0)
             message=CompanionBearing.read(p);
         long token=ThreadLocalRandom.current().nextLong(1,Long.MAX_VALUE),clock=l.getDayTime();
+        if(message==null&&place!=Place.FIELD&&!team.active()&&RoadCamp.single(l))
+            message=book.bridge.notice(l.getGameTime());
         var q=new Quote(token,w==null?-1:w.getId(),w==null?new UUID(0,0):w.getUUID(),
                 w==null?0:w.conversation(),place,team.revision,book.coins(p.getUUID()),
-                ledger.quote(clock),ledger.day(clock),l.getGameTime()+880,salvage==2||salvage==4?claim:null,salvage==4,buyback,
+                book.bridge.journey.quote(clock,ledger.quote(clock)),ledger.day(clock),l.getGameTime()+880,salvage==2||salvage==4?claim:null,salvage==4,buyback,
                 book.march.free.travelling(p.getUUID()),place==Place.FIELD&&book.march.free.available(p,book));
         prompts.put(p,q);
         wire.send(PacketDistributor.PLAYER.with(()->p),new View(token,q.actor,q.npc,q.session,place,
-                q.cash,q.cost,ledger.tomorrow(clock),q.day,team,message,
+                q.cash,q.cost,book.bridge.journey.tomorrow(clock,ledger.tomorrow(clock)),q.day,team,message,
                 CarrierDesk.Page.of(book,p.getUUID(),book.travelTime(l.getGameTime()),CarrierDesk.Reply.NONE),RoadVigor.rank(p),
                 team.stage==Stage.FORK?book.march.scout(p,team.run):-1,salvage,buyback==null?0:buyback.kind(),
                 RoadLoad.read(p,book),q.following,q.mayCall,q.following?book.march.free.gathered(p):0));

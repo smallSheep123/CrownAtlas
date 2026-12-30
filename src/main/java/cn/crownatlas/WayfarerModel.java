@@ -183,7 +183,7 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         salt.move(this,npc,age);
         poleStep=poleLift=0;
         NorthLoad.move(this,npc,stride,speed,age);
-        if(PackRoad.GUIDE.equals(npc.identity())){
+        if(PackRoad.GUIDE.equals(npc.identity())||BridgeParty.is(npc.identity())&&npc.hauling()){
             boolean checking=npc.activity()==Wayfarer.Activity.WORK;
             rightArm.setRotation(checking?-.96f+.12f*Mth.sin(age*.17f):-.42f+.045f*Mth.sin(stride*.66f),-.08f,.12f);
             if(checking)leftArm.setRotation(-.71f+.15f*Mth.cos(age*.17f),.28f,-.12f);
@@ -340,7 +340,14 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         dress(job,npc.variant(),npc.getItemBySlot(EquipmentSlot.HEAD).isEmpty(),
                 npc.getItemBySlot(EquipmentSlot.CHEST).isEmpty(),
                 npc.getItemBySlot(EquipmentSlot.FEET).isEmpty());
-        if(npc.identity().startsWith("coach/")){
+        if(BridgeParty.is(npc.identity())){
+            boolean bare=npc.getItemBySlot(EquipmentSlot.HEAD).isEmpty();
+            boolean shirt=npc.getItemBySlot(EquipmentSlot.CHEST).isEmpty();
+            tailor.select(COURIER,2,bare,false);
+            bonnet.visible=bare;
+            scarf.visible=cord.visible=false;
+            mantle.visible=roll.visible=shirt;
+        }else if(npc.identity().startsWith("coach/")){
             pack.visible=false;mantle.visible=false;
             cord.visible=npc.getItemBySlot(EquipmentSlot.CHEST).isEmpty();
         }else if(npc.identity().startsWith("roads/")){
@@ -464,6 +471,9 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         float still=Mth.clamp(1-speed*2.3f,0,1);
         head.zRot=breath*.018f*still;
         if(action!=Wayfarer.Activity.FIGHT&&still<.12f)return;
+        // His gaze is authoritative on the road, even while inspecting
+        // the line. A missing mule should leave both arms at rest.
+        if(action==Wayfarer.Activity.WORK&&BridgeParty.is(npc.identity()))return;
         if(job==TRAVELLER&&hands.move(this,lids,npc,age,still))return;
         switch(action){
             case WORK -> {

@@ -89,6 +89,9 @@ public final class WayfarerRenderer extends HumanoidMobRenderer<Wayfarer,Wayfare
         return RoadLanternLayer.carried(actor)?Math.max(8,light):light;
     }
     @Override public ResourceLocation getTextureLocation(Wayfarer npc){
+        // The grain trader uses the greying courier's face with a wool
+        // bonnet, cloak and bedroll. His HAND role never borrows a deck kit.
+        if(BridgeParty.is(npc.identity()))return SKINS[Wayfarer.Role.COURIER.ordinal()][2];
         // Both keep their traveller role. These two sheets share its UVs.
         if(Companion.ID.equals(npc.identity()))return SKINS[Wayfarer.Role.COURIER.ordinal()][1];
         if(GreyHunter.ID.equals(npc.identity()))return SKINS[Wayfarer.Role.TRAVELLER.ordinal()][1];
@@ -110,6 +113,10 @@ public final class WayfarerRenderer extends HumanoidMobRenderer<Wayfarer,Wayfare
         return row[row.length==2?npc.identity().hashCode()&1:npc.variant()];
     }
     @Override protected void scale(Wayfarer npc,PoseStack pose,float partialTick){
+        if(BridgeParty.is(npc.identity())){
+            pose.scale(.98f,.969f,.955f);
+            return;
+        }
         var seller=CounterFolk.member(npc.identity());
         if(seller!=null){
             float width=switch(seller.craft()){

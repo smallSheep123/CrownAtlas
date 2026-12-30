@@ -43,6 +43,7 @@ public final class Wayfarer extends PathfinderMob {
     private UUID speaker;
     private UUID customer;
     private VillageGlance glance;
+    private int ledMule=-1;
     private int talkUntil,session;
     int conversation(){return session;}
     private Activity before=Activity.IDLE;
@@ -143,11 +144,14 @@ public final class Wayfarer extends PathfinderMob {
         setDeltaMovement(0,ashore?getDeltaMovement().y:0,0);
         setZza(0);setXxa(0);
     }
-    @Override public boolean isPushable(){
-        return !GreyHunter.ID.equals(identity())&&!Waystation.is(identity())&&!EscortMarch.named(identity())&&!PackRoad.GUIDE.equals(identity())&&!identity().startsWith("deck/")&&!ShipGuest.street(identity())&&super.isPushable();
+    private boolean keepsFooting(){
+        String id=identity();
+        return GreyHunter.ID.equals(id)||Waystation.is(id)||EscortMarch.named(id)||PackRoad.GUIDE.equals(id)||
+                BridgeParty.is(id)||id.startsWith("deck/")||ShipGuest.street(id);
     }
+    @Override public boolean isPushable(){return !keepsFooting()&&super.isPushable();}
     @Override public void push(net.minecraft.world.entity.Entity other){
-        if(!GreyHunter.ID.equals(identity())&&!Waystation.is(identity())&&!EscortMarch.named(identity())&&!PackRoad.GUIDE.equals(identity())&&!identity().startsWith("deck/")&&!ShipGuest.street(identity()))super.push(other);
+        if(!keepsFooting())super.push(other);
     }
     @Override public boolean shouldBeSaved(){return false;}
     @Override public boolean canBeLeashed(Player player){return false;}
@@ -208,7 +212,7 @@ public final class Wayfarer extends PathfinderMob {
             case COURIER -> value==Activity.WORK?(identity().startsWith("coach/")?Items.LEAD:
                     identity().startsWith("roads/")?Items.MAP:Items.PAPER):value==Activity.WALK?Items.LEATHER:Items.AIR;
             case HERB -> value==Activity.WORK?Items.CORNFLOWER:value==Activity.WALK?Items.STICK:Items.AIR;
-            case HAND -> value==Activity.WORK?Items.LEAD:Items.AIR;
+            case HAND -> value==Activity.WORK&&(!BridgeParty.is(identity())||hauling())?Items.LEAD:Items.AIR;
             case WATCH,RAIDER -> {
                 if(role()==Role.RAIDER&&identity().startsWith("deck/raid/"))
                     yield onWindship()&&value!=Activity.REST&&value!=Activity.IDLE?Items.IRON_SWORD:Items.AIR;
@@ -241,6 +245,7 @@ public final class Wayfarer extends PathfinderMob {
     }
     Component line(String field){
         String local=identity();
+        if(BridgeParty.is(local))return Waystation.msg("bridge.trader."+field);
         if(GreyHunter.ID.equals(local))return Waystation.msg("hunt."+(switch(field){
             case "title"->"job";case "greet"->"scout";default->field;
         }));
@@ -311,6 +316,36 @@ public final class Wayfarer extends PathfinderMob {
     boolean speakingTo(Player player){return player.getUUID().equals(speaker);}
     boolean isNoticing(Player p){return !busy()&&!isSleeping()&&glance!=null&&glance.watching(p);}
     boolean watchingStreet(){return glance!=null&&glance.active();}
+    // One short-lived pair. The mule already sends its handler id and the
+    // trader's ordinary hauling flag describes whether his hand holds a line.
+    void bridgeLead(PackMule mule){
+        if(!BridgeParty.is(identity())||mule.handler()!=getId()||level()!=mule.level())return;
+        ledMule=mule.getId();
+        setHauling(true);
+    }
+    private void tendMule(){
+        if(ledMule!=-1&&(!(level().getEntity(ledMule) instanceof PackMule mule)||
+                !mule.isAlive()||mule.handler()!=getId())){
+            ledMule=-1;
+            setHauling(false);
+            if(getMainHandItem().is(Items.LEAD))setItemSlot(EquipmentSlot.MAINHAND,ItemStack.EMPTY);
+        }
+        // This walk is driven by BridgeParty. Vanilla NoAI skips both the
+        // sensing cache reset and LOOK goals. Never run MOVE or navigation.
+        if(!isNoAi()||glance==null)return;
+        getSensing().tick();
+        if(glance.active()&&!glance.canContinueToUse())glance.stop();
+        if(busy())return;
+        if(!glance.active()&&glance.canUse())glance.start();
+        if(glance.active()){
+            glance.tick();
+            getLookControl().tick();
+            return;
+        }
+        boolean checking=hauling()&&activity()==Activity.WORK;
+        setYHeadRot(Mth.approachDegrees(getYHeadRot(),getYRot()+(checking?19:0),12));
+        setXRot(Mth.approachDegrees(getXRot(),checking?26:0,6));
+    }
     void releaseCustomer(){customer=null;}
     private ServerPlayer nearbyCustomer(){
         if(customer!=null&&level() instanceof ServerLevel world&&world.getEntity(customer) instanceof ServerPlayer p
@@ -362,8 +397,11 @@ public final class Wayfarer extends PathfinderMob {
                 yBodyRot=getYRot();
                 setYHeadRot(getYRot());
             }
+            // The server sends independent head turns while the pair walks.
+            if(BridgeParty.is(identity()))yBodyRot=getYRot();
             return;
         }
+        if(BridgeParty.is(identity()))tendMule();
         if(speaker==null)return;
         var other=level().getPlayerByUUID(speaker);
         if(other==null||!other.isAlive()||other.isSpectator()||!isAlive()||tickCount>=talkUntil||
@@ -374,13 +412,14 @@ public final class Wayfarer extends PathfinderMob {
         getNavigation().stop();
         // Scripted walkers use NoAI. The vanilla look controller will not
         // turn the torso while their next scheduled heading is suspended.
-        boolean leading=PackRoad.GUIDE.equals(identity());
+        boolean trader=BridgeParty.is(identity());
+        boolean leading=PackRoad.GUIDE.equals(identity())||trader;
         if(leading||identity().startsWith("deck/")){
             float target=(float)Math.toDegrees(Math.atan2(getX()-other.getX(),other.getZ()-getZ()));
             float turn=Mth.approachDegrees(getYRot(),target,15);
             setYRot(turn);
             setYBodyRot(turn);
-            setYHeadRot(turn);
+            setYHeadRot(trader?Mth.approachDegrees(getYHeadRot(),target,18):turn);
         }
         lookAt(other,leading?0:25,18);
         getLookControl().setLookAt(other,28,25);

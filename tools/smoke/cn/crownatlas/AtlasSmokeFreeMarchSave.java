@@ -27,11 +27,11 @@ import static cn.crownatlas.EscortLedger.*;
 /** Reopen only the marked solo QA world. No editing of the ledger or
  * player data. Compare the HOME roster and the camp before and after login. */
 final class AtlasSmokeFreeMarchSave {
-    enum Stop { HOME, OUTSIDE, GREY_POST }
+    enum Stop { HOME, OUTSIDE, GREY_POST, GRAIN }
     private enum Step { STILL, TITLE, LOGIN, DONE }
     private final Path save,marker;
     private final String scratch,token;
-    private final boolean outside;
+    private final boolean outside,grain;
     private final String label;
     private final long seed;
     private final UUID owner;
@@ -50,16 +50,17 @@ final class AtlasSmokeFreeMarchSave {
     AtlasSmokeFreeMarchSave(Minecraft mc,Path save,String scratch,long seed,Stop stop){
         this.save=save;this.scratch=scratch;this.seed=seed;
         this.outside=stop==Stop.OUTSIDE;
+        grain=stop==Stop.GRAIN;
         // At the live post, save as soon as we have stopped. Keep both
         // independent client/server position checks before disconnecting.
         stillTicks=stop==Stop.GREY_POST?2:8;
-        label=stop==Stop.GREY_POST?"HUNT_POST_":outside?"FREE_MARCH_OUTSIDE_":"FREE_MARCH_";
+        label=grain?"GRAIN_":stop==Stop.GREY_POST?"HUNT_POST_":outside?"FREE_MARCH_OUTSIDE_":"FREE_MARCH_";
         var s=mc.getSingleplayerServer();
         check(Boolean.getBoolean("atlas.smoke")&&s!=null&&mc.player!=null&&mc.isLocalServer()
                 &&mc.getCurrentServer()==null&&mc.player.isAlive(),"not a local QA trip");
         owner=mc.player.getUUID();
         old=s.getRunningThread();
-        marker=save.resolve(stop==Stop.GREY_POST?".atlas-hunt-post":outside?".atlas-march-outside":".atlas-march-home");
+        marker=save.resolve(grain?".atlas-grain":stop==Stop.GREY_POST?".atlas-hunt-post":outside?".atlas-march-outside":".atlas-march-home");
         token=scratch+" "+owner+" "+UUID.randomUUID();
     }
 
@@ -94,6 +95,19 @@ final class AtlasSmokeFreeMarchSave {
                             List<Freight.Bale> hand,List<Freight.Bale> panniers){}
     private Snapshot observed(VoyageBook b,RoadCamp camp){
         var c=b.escorts.live(owner);
+        if(grain){
+            var road=b.bridge.journey;
+            check(!b.locked()&&c==null&&b.escorts.revision==0&&b.coins(owner)==6&&camp.count()>=2&&
+                    road.finished()&&!road.robbed()&&road.trip().stage()==BridgeConsignment.Stage.RETREATED,
+                    "unexpected personal account or incomplete shipment");
+            // A spectator has no escort roster. Compare the entire independent
+            // shipment, including its grain board, before, on disk and after.
+            var row=new CompoundTag();
+            road.wrap(row);
+            check(!row.getCompound("bridgeRoad").isEmpty(),"missing independent shipment");
+            return new Snapshot(row.getCompound("bridgeRoad"),b.coins(owner),camp.save(new CompoundTag()),
+                    List.of(),List.of());
+        }
         check(!b.locked()&&c!=null&&c.stage==Stage.HOME&&c.run==null&&c.failed==0&&
                 c.hp[MULE]==0&&camp.count()>=0,"unexpected active order or damaged camp");
         if(mount==null)check(c.last==Result.NONE&&c.delivered==0,"unexpected paid job");

@@ -120,6 +120,28 @@ function Assert-SurveyRegional {
     } elseif ($Name -eq 'regional_inn') {
         if (($order -join ',') -cne 'regional_inn_entry,regional_inn_work,regional_inn_talk,regional_inn_resume,regional_inn_desk' -or
             @($Section -cmatch '^\[ATLAS\] REGIONAL_INN_OK counter=true walking=true stopped=true answer=true resumed=true desk=true( |$)').Count -ne 1) {throw 'Incomplete inn survey'}
+    } elseif ($Name -eq 'regional_grain') {
+        if (($order -join ',') -cne 'regional_grain_depart,regional_grain_today,regional_grain_tomorrow,regional_grain_bought' -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_grain .* mode=SURVIVAL ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] GRAIN_DISK ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] GRAIN_LOGIN ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] GRAIN_CLOCK localQA=true time=25500( |$)').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_GRAIN_OK intercepted=true retreated=true sold=0 lost=2 returned=2 today=2 tomorrow=3 rejoin=true silver=3 food=3 receipts=0( |$)').Count -ne 1) {throw 'Incomplete independent grain trade'}
+    } elseif ($Name -eq 'regional_home') {
+        if (($order -join ',') -cne 'regional_home_work,regional_home_cross,regional_home_door,regional_home_bed,regional_home_wake,regional_home_return' -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_home .* mode=SURVIVAL ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] HOME_CLOCK ').Count -ne 2 -or
+            @($Section -cmatch '^\[ATLAS\] HOME_CLOCK localQA=true time=13200( |$)').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] HOME_CLOCK localQA=true time=25500( |$)').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] HOME_SLEEP occupied=true ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_HOME_OK work=true cross=true entered=true sleep=true wake=true exited=true same=true( |$)').Count -ne 1) {throw 'Incomplete Greenfields commute'}
+    } elseif ($Name -eq 'regional_bridge') {
+        if (($order -join ',') -cne 'regional_bridge_pair,regional_bridge_look,regional_bridge_talk,regional_bridge_resume' -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_bridge .* mode=SURVIVAL ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] BRIDGE_PAIR ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] BRIDGE_GAZE ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] BRIDGE_TALK ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_BRIDGE_OK moving=true notice=true talk=true stopped=true resumed=true grain=true same=true( |$)').Count -ne 1) {throw 'Incomplete daily bridge route'}
     } elseif ($Name -eq 'regional_village') {
         if (($order -join ',') -cne 'regional_village_look,regional_village_walk,regional_village_wheat,regional_village_bake,regional_village_evening,regional_village_bed,regional_village_dawn,regional_village_return' -or
             @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_village .* mode=SURVIVAL ').Count -ne 1 -or
@@ -650,7 +672,7 @@ try {
         'helm','helm_posts','helm_bindings','helm_handoff','shoal_salt','shoal_signal'
     $rye='rye_rearm','rye_safe','rye_battle','rye_flee','rye_loss','rye_free','rye_slain','rye_bow','rye_guard','rye_lane','rye_mail','rye_loot','rye_use'
     $regional='regional_map','regional_coach','regional_block','regional_west','regional_load','regional_charter','regional_wild','regional_inn','regional_village','regional_picket','regional_guide','regional_shops','regional_day','regional_patrol','regional_march','regional_hunt','regional_company','regional_stride'
-    $regional+='regional_saddle','regional_saddlebags'
+    $regional+='regional_saddle','regional_saddlebags','regional_bridge','regional_home','regional_grain'
     if ($Then -and ($Then -in $regional -or $Route -in $regional)) {throw 'Use -NextWorld for independent regional journeys'}
     if ($Then -and ($Then -in $rye -or $Route -in $rye)) {throw 'Use -NextWorld for independent escort worlds'}
     $jobs=@($Route)

@@ -70,6 +70,9 @@ final class AtlasSmokeRyeRun {
             case "regional_wild" -> new AtlasSmokeWild(p);
             case "regional_inn" -> new AtlasSmokeInn(p);
             case "regional_village" -> new AtlasSmokeVillage(p,save,scratch);
+            case "regional_bridge" -> new AtlasSmokeBridgeTrip(p);
+            case "regional_home" -> new AtlasSmokeGreenHome(p,save,scratch);
+            case "regional_grain" -> new AtlasSmokeGrainBoard(p,save,scratch,seed);
             case "regional_picket" -> new AtlasSmokePicket(p);
             case "regional_guide" -> new AtlasSmokeGuide(p);
             case "regional_stride" -> new AtlasSmokeStride(p);
