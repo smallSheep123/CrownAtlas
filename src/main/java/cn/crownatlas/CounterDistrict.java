@@ -113,6 +113,13 @@ final class CounterDistrict {
         group.requested=now;
         active.add(group);
     }
+    // Access only the local duty records, never a remote chunk or the world entity list.
+    StreetLife.Resident present(String id){
+        for(int i=0;i<active.size();i++)for(var r:active.get(i).keepers){
+            if(r.body!=null&&id.equals(r.route.id()))return r;
+        }
+        return null;
+    }
     boolean tick(ServerLevel level){
         if(unsupported!=null)return false;
         long now=level.getGameTime();
