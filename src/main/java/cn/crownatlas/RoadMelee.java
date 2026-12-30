@@ -38,6 +38,12 @@ final class RoadMelee {
             if(until>LOCK||until<LOCK-2||!(advance>=-.06&&Math.abs(dx*v-dz*u)<.23))return 0;
             return Math.max(0,length-Math.max(0,advance));
         }
+        static boolean waitForGround(int until,double height,double rise,int hurt){
+            // Carry only the plan through a small hit reaction. Time keeps
+            // running, even if there is no longer time for an actual step.
+            return hurt>0&&until<=LOCK&&until>LOCK-2&&height>=-.001&&height<=.19&&
+                    rise>=-.22&&rise<=.05;
+        }
     }
     RoadMelee(int slot,RoadReserve reserve){
         effort=reserve;
@@ -98,7 +104,14 @@ final class RoadMelee {
         boolean opening=(solo||contact)&&!shield&&pose==Pose.OPEN&&enemy.facing()&&
                 enemy.distance()>REACH&&enemy.distance()<=STEP&&enemy.ways().contains(Way.FORWARD)&&
                 enemy.cue().pose()!=Pose.GUARD;
-        var choice=mind.observe(now,opening?stepTactics:tactics,effort.points(),pose!=Pose.OPEN||effort.recovering(),Optional.of(enemy));
+        // A real frontal hit is one continuous threat. The attacker's
+        // swinging / cooldown / ready animation may cycle faster than a
+        // swordsman's reaction. Don't restart his recognition each frame.
+        // Still honor a raised shield, visibility, guard costs and recovery.
+        Sight read=enemy;
+        if(contact&&!shield&&enemy.cue().pose()!=Pose.GUARD)
+            read=new Sight(new Cue(quarry,Pose.RECOVERY,0),enemy.distance(),enemy.facing(),enemy.ways());
+        var choice=mind.observe(now,opening?stepTactics:tactics,effort.points(),pose!=Pose.OPEN||effort.recovering(),Optional.of(read));
         mind=choice.after();
         if(strike)return new Act(pose,Intent.WAIT,effort.commit(false),true);
         if(pose!=Pose.OPEN)return step(now,enemy);

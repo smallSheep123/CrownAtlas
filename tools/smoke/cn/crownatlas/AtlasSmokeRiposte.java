@@ -193,16 +193,17 @@ public final class AtlasSmokeRiposte {
     private final class Foe {
         final int slot;
         Foe(int slot){this.slot=slot;}
-        private long touch=-1,wind=-1,hitAt=-1;
+        private long touch=-1,wind=-1,hitAt=-1,due;
         private UUID target;
         private Vec3 start,away;
         private double peak,net;
-        private int elapsed;
+        private int elapsed,received;
         private boolean recovering;
         private float block,dealt;
         private String tag(String event,long tick){return "RIPOSTE_"+event+" t="+tick+" slot="+slot;}
         private void hit(ServerPlayer p,RoadFighter f,float damage){
             long now=f.level().getGameTime();
+            received++;
             move("next");
             start=f.position();away=start.subtract(p.position()).multiply(1,0,1).normalize();
             boolean primary=aimedAt==now&&f.getUUID().equals(aimed);
@@ -229,6 +230,19 @@ public final class AtlasSmokeRiposte {
             move("down");
             if(wind>=0){cancel++;log(tag("CANCEL",wind)+" reason=down");wind=-1;}
         }
+        // Level tick END, after movement. Sample only the front sentry's last
+        // nine preparation ticks and the contact tick. Speeds are blocks/tick.
+        private void foot(ServerLevel l,RoadFighter f,long now){
+            long eta=due-now;
+            if(slot!=3||!owner.equals(target)||eta<0||eta>=10)return;
+            var d=f.getDeltaMovement();
+            double yaw=toRadians(f.getYRot());
+            log(tag("FOOT",now)+" eta="+eta+" locked="+(eta<=RoadMelee.LOCK)+
+                    " pressing="+f.pressing()+" pose="+f.pose()+" received="+received+
+                    " sinceHit="+(hitAt<0?-1:now-hitAt)+" x="+fmt(f.getX())+" y="+fmt(f.getY())+
+                    " z="+fmt(f.getZ())+" onGround="+f.onGround()+" vy="+fmt(d.y)+
+                    " forward="+fmt(d.z*cos(yaw)-d.x*sin(yaw))+gap(f,l.getEntity(target)));
+        }
         private void step(ServerLevel l,RoadFighter f,long now){
             if(!f.isAlive()){down();return;}
             if(start!=null){
@@ -243,6 +257,7 @@ public final class AtlasSmokeRiposte {
                     var quarry=RoadMelee.class.getDeclaredField("quarry");quarry.setAccessible(true);
                     var m=(RoadMelee)engine.get(f);
                     target=(UUID)quarry.get(m);
+                    due=now+m.untilHit(now);
                     log(tag("WIND",now)+gap(f,l.getEntity(target))+" eta="+m.untilHit(now));
                 }catch(ReflectiveOperationException ex){throw new IllegalStateException(ex);}
             }else if(wind>=0&&f.pose()!=Pose.WINDUP){
@@ -250,6 +265,7 @@ public final class AtlasSmokeRiposte {
                 if(f.pose()!=Pose.RECOVERY||!f.effort().recovering()){cancel++;result="cancel";}
                 else{
                     cuts++;
+                    foot(l,f,now);
                     if(dealt>0){landed++;result="hit";}
                     else if(block>0){blocks++;result="block";}
                     else if(touch==now){immune++;result="noDamage";}
@@ -259,6 +275,7 @@ public final class AtlasSmokeRiposte {
                         " result="+result+" damage="+dealt+" blocked="+block);
                 wind=-1;
             }
+            if(wind>=0)foot(l,f,now);
             if(recovering&&!f.effort().recovering()){ready++;log(tag("READY",now)+" pose="+f.pose());}
             recovering=f.effort().recovering();
             block=dealt=0;

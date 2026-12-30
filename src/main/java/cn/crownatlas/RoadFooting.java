@@ -149,11 +149,18 @@ final class RoadFooting extends MoveControl {
     }
     private boolean flat(Step s){return s!=null&&abs(s.at().y-mob.getY())<=.601;}
     boolean plant(ServerLevel level,RoadMelee.Plant plant,int until){
-        if(plant==null||!mob.onGround()||mob.isInWaterOrBubble())return false;
+        if(plant==null||mob.isInWaterOrBubble())return false;
         double left=plant.remaining(mob.getX(),mob.getZ(),until);
         if(left<.04)return false;
         var end=mob.position().add(plant.u()*left,0,plant.v()*left);
         if(!loaded(level,mob.position(),end,1))return false;
+        if(!mob.onGround()){
+            // No movement input in the air. Recheck the ground and the
+            // original heading next tick, with no extra strike time.
+            var below=StreetLifeGround.footing(level,mob.getX(),mob.getY(),mob.getZ());
+            return below!=null&&RoadMelee.Plant.waitForGround(until,mob.getY()-below.y,
+                    mob.getDeltaMovement().y,mob.hurtTime);
+        }
         var next=free(level,end,nearby(level));
         if(!flat(next))return false;
         follow(next,1.05,plant.yaw());
