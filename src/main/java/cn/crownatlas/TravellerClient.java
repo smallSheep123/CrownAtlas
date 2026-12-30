@@ -59,7 +59,8 @@ public final class TravellerClient {
         // its two labels only while the title of this conversation is visible.
         @SubscribeEvent public static void name(RenderNameTagEvent event){
             var mc=Minecraft.getInstance();
-            if(mc.screen instanceof Conversation ui&&ui.actor==event.getEntity()&&ui.actor.level()==mc.level)
+            if(mc.screen instanceof Conversation ui&&ui.actor==event.getEntity()&&ui.actor.level()==mc.level||
+                    mc.screen instanceof EscortClient.Panel job&&job.actor==event.getEntity())
                 event.setResult(Event.Result.DENY);
         }
     }

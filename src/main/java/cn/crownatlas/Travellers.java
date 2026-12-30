@@ -47,7 +47,7 @@ final class Travellers {
             EntityType.Builder.<PackMule>of(PackMule::new,MobCategory.MISC)
                     .sized(1.3964844f,1.6f).clientTrackingRange(6).updateInterval(2).noSave().noSummon()
                     .build("crownatlas:pack_mule"));
-    private static final String VERSION="7";
+    private static final String VERSION="8";
     private static final SimpleChannel WIRE=NetworkRegistry.newSimpleChannel(
             ResourceLocation.tryParse("crownatlas:journey"),()->VERSION,VERSION::equals,VERSION::equals);
     record Hello(int id,UUID uuid,int session,WhiteSailRelay.Offer offer,PackWork.Offer pack,Rations.Offer ration){}
@@ -84,9 +84,11 @@ final class Travellers {
         FreightWire.register(WIRE);
         PackWorkWire.register(WIRE);
         RationWire.register(WIRE);
+        EscortWire.register(WIRE);
     }
     static void open(ServerPlayer player,Wayfarer actor){
         FreightWire.release(player);
+        if(EscortMarch.named(actor.identity())){EscortWire.show(player,actor,null);return;}
         WIRE.send(PacketDistributor.PLAYER.with(()->player),new Hello(actor.getId(),actor.getUUID(),actor.conversation(),
                 WhiteSailRelay.view(player,actor),PackWorkWire.view(player,actor),RationWire.view(player,actor)));
     }
@@ -103,6 +105,7 @@ final class Travellers {
             var book=VoyageBook.get(level);
             PackWorkWire.sample(level,book);
             book.tick(level);
+            book.march.tick(level,book);
         }
     }
 }

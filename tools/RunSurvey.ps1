@@ -1,5 +1,5 @@
 param(
-    [Parameter(Mandatory=$true)][ValidatePattern('^[A-Za-z0-9]{1,32}$')][string]$Profile,
+    [ValidatePattern('^[A-Za-z0-9]{1,32}$')][string]$Profile,
     [Parameter(Mandatory=$true)][ValidatePattern('^[a-z0-9_]+$')][string]$Route,
     [ValidateRange(5,20)][int]$Distance=12,
     [ValidateSet('Auto','One','Two','Three','Fresh')][string]$Compiler='Auto',
@@ -8,6 +8,7 @@ param(
     [string]$Assets='../../.minecraft/assets',
     [ValidatePattern('^[a-z0-9_]+$')][string]$Then,
     [ValidatePattern('^[a-z0-9_]+(,[a-z0-9_]+){0,2}$')][string]$NextWorld,
+    [switch]$PreflightOnly,
     [switch]$Timings,
     [switch]$DrainUploads
 )
@@ -45,6 +46,92 @@ function Open-SurveyCompiler {
         return [pscustomobject]@{Key=$item.Key;Lease=$handle}
     }
     throw 'All three survey compilers are busy. Retry with this profile after a client exits.'
+}
+function Assert-SurveyRye {
+    param([string]$Name,[string[]]$Section,[string]$Folder,[bool]$Multi)
+    $photos=Get-Item -LiteralPath "$Folder/screenshots"
+    if ($photos.Attributes -band [IO.FileAttributes]::ReparsePoint) {throw 'Redirected screenshots'}
+    $prefix=if ($Multi) {"atlas-pack_series_$($Name)_"} else {'atlas-pack_'}
+    $seen=@{}
+    $required='rye_entry','rye_hired','rye_fork','rye_action','rye_result'
+    if ($Name -eq 'rye_slain') {$required='rye_entry','rye_hired','rye_fork','rye_action','rye_death','rye_result'}
+    $index=0
+    foreach ($line in @($Section -cmatch '^\[ATLAS\] ESCORT_SHOT ')) {
+        if ($line -cnotmatch "^\[ATLAS\] ESCORT_SHOT route=$Name label=(rye_[a-z0-9_]{1,48})$") {
+            throw "Unexpected escort frame $line"
+        }
+        $id=$Matches[1]
+        if ($id -in $required) {
+            if ($index -ge $required.Count -or $id -cne $required[$index]) {throw "Out of order $id"}
+            $index++
+        }
+        $file=Get-Item -LiteralPath "$Folder/screenshots/$prefix$id.png" -ErrorAction SilentlyContinue
+        if (!$file -or $file.PSIsContainer -or $file.Length -le 100 -or
+            ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $seen.ContainsKey($id)) {
+            throw "Missing, redirected or duplicate escort frame $Name/$id"
+        }
+        $seen[$id]=$true
+    }
+    # A controller acknowledgement cannot substitute for the server result.
+    $tail=@($Section -cmatch '^\[ATLAS\] (ESCORT_RESULT|ESCORT_OK|ROW_DONE|ATLAS_END) ')
+    $outcome=switch ($Name) {
+        'rye_flee'   {'silver=1 .* combat=true nextDay=false rejoin=true'}
+        'rye_free'   {'silver=6 survivors=0 .* sword=true combat=false nextDay=true rejoin=false'}
+        'rye_safe'   {'silver=\d+ .* combat=false nextDay=true rejoin=false'}
+        'rye_battle' {'silver=\d+ .* combat=true nextDay=true rejoin=false'}
+        'rye_slain'  {'silver=4 survivors=0 dead=0 injured=false hits=0 kit=0 sword=false combat=true nextDay=false rejoin=false'}
+        'rye_loss'   {'silver=3 survivors=1 dead=0 .* combat=true nextDay=true rejoin=false'}
+        default {throw "Unknown escort $Name"}
+    }
+    if ($tail.Count -ne 4 -or $tail[0] -cnotmatch "^\[ATLAS\] ESCORT_RESULT route=$Name metres=(\d+(?:\.\d+)?) peak=\S+ signed=([a-f0-9-]{36}) $outcome inputs=(\d+)$") {
+        throw "Missing or inconsistent escort result $Name"
+    }
+    $run=$Matches[2]
+    $inputs=[int]$Matches[3]
+    $minDistance=if ($Name -in 'rye_flee','rye_slain') {119} else {180}
+    $minOrders=if ($Name -eq 'rye_slain') {3} elseif ($Name -eq 'rye_loss') {4} else {5}
+    if ([double]$Matches[1] -le $minDistance -or $inputs -lt $minOrders) {throw "Short escort $Name"}
+    $clicks=@($Section -cmatch '^\[ATLAS\] ESCORT_CLICK act=')
+    $receipt=switch ($Name) {'rye_slain' {'DIRECT'} 'rye_flee' {'ABORT'} 'rye_loss' {'HIRE'} default {'GIVE'}}
+    $count=if ($Name -eq 'rye_flee') {2} else {1}
+    if ($clicks.Count -ne $inputs -or @($clicks -cmatch " act=$receipt ").Count -ne $count) {throw "Missing $receipt $Name"}
+    $price=if ($Name -eq 'rye_loss') {3} else {1}
+    if ($Name -eq 'rye_slain') {
+        $fall=@($Section -cmatch '^\[ATLAS\] ESCORT_(SLAIN|RESPAWN|HEALTH|RESULT) ')
+        if ($inputs -ne 3 -or $clicks[0] -cnotmatch ' act=FOOD ' -or $clicks[1] -cnotmatch ' act=START ' -or
+            $fall.Count -ne 4 -or $fall[0] -cnotmatch "^\[ATLAS\] ESCORT_SLAIN run=$run owner=([a-f0-9-]{36}) raider=[34] difficulty=NORMAL$" -or
+            $fall[1] -cnotmatch "^\[ATLAS\] ESCORT_RESPAWN run=$run owner=$($Matches[1]) at=\(" -or
+            $fall[2] -cnotmatch '^\[ATLAS\] ESCORT_HEALTH difficulty=NORMAL least=0\.0 end=[1-9]' -or
+            $fall[3] -cne $tail[0]) {throw "Incomplete defeat or respawn $Name"}
+    } elseif ($Name -ne 'rye_flee' -and @($Section -cmatch "^\[ATLAS\] ESCORT_DAWN .* offer=$price$").Count -ne 1) {
+        throw "Incomplete next day $Name"
+    }
+    if ($index -ne $required.Count -or @($Section -cmatch "^\[ATLAS\] ESCORT_SPAWN route=$Name original=").Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:main ').Count -ne 1 -or
+        $tail[1] -cne "[ATLAS] ESCORT_OK route=$Name shots=$($seen.Count)" -or
+        $tail[2] -cne "[ATLAS] ROW_DONE row=1 view=$Name" -or
+        $tail[3] -cnotmatch "^\[ATLAS\] ATLAS_END errors=0 world=(AtlasQA-[a-f0-9-]{36}) views=1 walks=1 shots=$($seen.Count) .* skipped=0$") {
+        throw "Incomplete independent escort route $Name"
+    }
+    if ($Name -eq 'rye_flee') {
+        $world=$Matches[1]
+        $trail=@($Section -cmatch '^\[ATLAS\] TRAIL_')
+        $steps='QUIT','DISK','REJOIN'
+        if ($trail.Count -ne 3 -or [array]::IndexOf($Section,$trail[2]) -gt [array]::IndexOf($Section,$tail[0])) {
+            throw "Incomplete fork resume $world"
+        }
+        for ($i=0;$i -lt 3;$i++) {
+            if ($trail[$i] -cnotmatch "^\[ATLAS\] TRAIL_$($steps[$i]) world=$world (owner=[a-f0-9-]{36} run=$run metres=\S+ food=\d+ ate=true morale=\d+ silver=\d+ feet=\([^)]+\)) party=\[(.*)\]$") {
+                throw "Mismatched fork resume $world"
+            }
+            $party=($Matches[2] -split ', ' | Sort-Object) -join ', '
+            if ($i -eq 0) {$state=$Matches[1];$actors=$party}
+            $expected=if ($i -eq 1) {''} else {$actors}
+            if (!$actors -or $Matches[1] -cne $state -or $party -cne $expected) {
+                throw "Changed fork snapshot $world"
+            }
+        }
+    }
 }
 function Assert-SurveyVoyage {
     param([string]$Name,[string[]]$Section,[string]$Folder)
@@ -114,23 +201,153 @@ function Assert-SurveyVoyage {
         if (!$seen.ContainsKey($prefix+$pose)) {throw "Missing photograph $Name/$pose"}
     }
 }
+# Use the same Java parsers as the real client, even for a merged -Then
+# table. No Gradle, Forge, game folders, compiler leases or class caches.
+# The game rechecks these inputs. The preflight does not grant a bypass.
+function Test-SurveyInput {
+    param([string]$ProjectPath,[string]$Table,[string]$Following,[string[]]$Joined)
+    $java='java.exe'
+    $compiler='javac.exe'
+    if ($env:JAVA_HOME -and (Test-Path -LiteralPath "$env:JAVA_HOME/bin/javac.exe" -PathType Leaf)) {
+        $java="$env:JAVA_HOME/bin/java.exe"
+        $compiler="$env:JAVA_HOME/bin/javac.exe"
+    }
+    $build=[IO.Directory]::CreateDirectory((Join-Path $ProjectPath '.localbuild')).FullName
+    $id='survey-preflight-'+[guid]::NewGuid().ToString('N')
+    $temp=Join-Path $build $id
+    $joinedFile=Join-Path $temp 'joined.tsv'
+    $created=New-Item -Path $temp -ItemType Directory -ErrorAction Stop
+    try {
+        $sources=foreach ($name in 'Views','Series','Preflight') {
+            Join-Path $PSScriptRoot "smoke/cn/crownatlas/AtlasSmoke$name.java"
+        }
+        if ($null -ne $Joined) {
+            $Table=$joinedFile
+            [IO.File]::WriteAllLines($Table,$Joined,[Text.UTF8Encoding]::new($false))
+        }
+        $params=@($Table)
+        if ($Following) {$params+=$Following}
+        & $compiler -J-Xmx128m -J-XX:TieredStopAtLevel=1 -proc:none --release 17 -encoding UTF-8 -classpath $temp -d $temp @sources
+        if ($LASTEXITCODE -ne 0) {throw 'Could not compile the JDK 17 survey parser'}
+        & $java -Xmx80m -XX:TieredStopAtLevel=1 -cp $temp cn.crownatlas.AtlasSmokePreflight @params
+        if ($LASTEXITCODE -ne 0) {throw "Invalid survey input for $Route. No client launched."}
+    } finally {
+        # Only remove our unique scratch directory. Keep unexpected files.
+        $current=Get-Item -LiteralPath $temp -Force
+        if ($created.FullName -eq $current.FullName -and $current.Parent.FullName -eq $build -and
+            $current.Name -ceq $id -and !($current.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            $files=Join-Path $temp 'cn/crownatlas'
+            if ([IO.Directory]::Exists($files)) {
+                if (((Get-Item -LiteralPath "$temp/cn").Attributes -bor
+                     (Get-Item -LiteralPath $files).Attributes) -band [IO.FileAttributes]::ReparsePoint) {
+                    throw "Unexpected redirect under $temp"
+                }
+                foreach ($f in (Get-ChildItem -LiteralPath $files -File -Filter 'AtlasSmoke*.class')) {
+                    Remove-Item -LiteralPath $f.FullName -ErrorAction Stop
+                }
+            }
+            if ([IO.File]::Exists($joinedFile)) {Remove-Item -LiteralPath $joinedFile}
+            foreach ($dir in $files,"$temp/cn",$temp) {
+                if ([IO.Directory]::Exists($dir)) {[IO.Directory]::Delete($dir,$false)}
+            }
+        }
+    }
+}
+function Assert-SurveyTour {
+    param([string]$Name,[string[]]$Section,[string]$Folder)
+    $prefix='atlas-pack_'
+    $auto=if ($Name -eq 'helm_posts') {0} else {1}
+    $frames=@()
+    $rows=@()
+    if ($Name -in 'ration_walk','ration_apple') {
+        $kind=if ($Name -eq 'ration_walk') {'BREAD'} else {'APPLE'}
+        $rows=@("sky_$Name")
+        foreach ($id in 'price','bag','shoulder','delivery') {$frames+="series_sky_${Name}_ration_$id"}
+        if (@($Section -cmatch "^\[ATLAS\] RATION_OK kind=$kind .* silver=6>5>6>5>8 photos=4 ").Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] RATION_BAG ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] RATION_BUTTON .* dock=false$').Count -ne 3 -or
+            @($Section -cmatch '^\[ATLAS\] RATION_BUTTON .* dock=true$').Count -ne 1) {
+            throw "Incomplete delivery $Name"
+        }
+    } elseif ($Name -eq 'ration_shifts') {
+        $rows='rain_ration_crane','sky_ration_roof','sky_ration_closed'
+        $frames=$rows
+        foreach ($view in $rows) {
+            if (@($Section -cmatch "^\[ATLAS\] RATION_SHIFT_OK $view actor=").Count -ne 1) {throw "Incomplete shift $view"}
+        }
+    } elseif ($Name -eq 'citizen_tools') {
+        $rows=@('sky_citizen_tools')
+        $frames='tools_approach','tools_talk','tools_shop','tools_home'
+        if (@($Section -cmatch '^\[ATLAS\] CITIZEN_TOOLS_OK ').Count -ne 1) {throw 'Incomplete tool purchase'}
+    } elseif ($Name -eq 'citizen_market') {
+        $rows='sky_citizen_grain','rain_citizen_eaves','sky_citizen_night'
+        $frames='citizen_order','citizen_grain','citizen_return','citizen_rain','citizen_night'
+        if (@($Section -cmatch '^\[ATLAS\] CITIZEN_OK ').Count -ne 3) {throw 'Incomplete customer loop'}
+    } else {
+        $prefix='atlas-helm_'
+        $view=switch ($Name) {'helm' {'helm_salt'} 'shoal_salt' {'helm_shoal'} 'shoal_signal' {'helm_signal'} default {$Name}}
+        $rows=@($view)
+        $count=switch ($Name) {'helm_posts' {13} 'helm_handoff' {11} 'shoal_signal' {5} default {7}}
+        $pass=switch ($Name) {
+            'shoal_salt' {'SHOAL_SALT_OK wheel=both captain=true .+ paid=0$'}
+            'shoal_signal' {'SHOAL_SIGNAL_OK automatic=true salary=0 '}
+            default {"HELM_END pass=true shots=$count "}
+        }
+        foreach ($line in @($Section -cmatch '^\[ATLAS\] HELM_SHOT ')) {
+            if ($line -cnotmatch "^\[ATLAS\] HELM_SHOT (series_${view}_[a-z0-9_]+) screen=") {
+                throw "Unexpected helm photograph $Name"
+            }
+            $frames+=$Matches[1]
+        }
+        if ($frames.Count -ne $count -or @($Section -cmatch "^\[ATLAS\] $pass").Count -ne 1) {
+            throw "Incomplete steering $Name"
+        }
+    }
+    $expected=$auto+$rows.Count
+    if (@($Section -cmatch "^\[ATLAS\] ATLAS_END errors=0 .* views=$expected walks=$expected shots=$($frames.Count+2*$auto) ").Count -ne 1) {
+        throw "Incorrect walk or photograph count for $Name"
+    }
+    for ($i=0; $i -lt $rows.Count; $i++) {
+        if (@($Section -ceq "[ATLAS] ROW_DONE row=$($i+1+$auto) view=$($rows[$i])").Count -ne 1) {
+            throw "Incomplete controller row $($rows[$i])"
+        }
+    }
+    $photos=Get-Item -LiteralPath "$Folder/screenshots"
+    if ($photos.Attributes -band [IO.FileAttributes]::ReparsePoint) {throw 'Redirected screenshots'}
+    $seen=@{}
+    foreach ($id in $frames) {
+        $file=Get-Item -LiteralPath "$Folder/screenshots/$prefix$id.png" -ErrorAction SilentlyContinue
+        if (!$file -or $file.PSIsContainer -or $file.Length -le 100 -or
+            ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $seen.ContainsKey($id)) {
+            throw "Missing, redirected or duplicate photo $id"
+        }
+        $seen[$id]=$true
+    }
+}
 Push-Location -LiteralPath $project
 try {
     $views=Join-Path $PSScriptRoot "$Route.tsv"
     if (!(Test-Path -LiteralPath $views -PathType Leaf)) {throw "No such survey $Route"}
-    if (!(Test-Path -LiteralPath $Assets -PathType Container)) {throw "No local asset library at $Assets"}
+    if (!$PreflightOnly -and !$Profile) {throw 'Provide a fresh -Profile for a game run'}
+    if (!$PreflightOnly -and !(Test-Path -LiteralPath $Assets -PathType Container)) {throw "No local asset library at $Assets"}
     if ($Then -eq 'reef_perf' -or ($Route -eq 'reef_perf' -and
         ($Distance -ne 6 -or $Film -or $Then -or $NextWorld -or $PSBoundParameters['DrainUploads']))) {
         throw 'Run reef_perf alone with -Distance 6 and the default renderer'
     }
     # Unlike -Then, each route starts its own server with a fresh save.
     # All rows stay in order. The roadface_short world sets its own 5/5 view and simulation distances.
+    $tour='ration_walk','ration_apple','ration_shifts','citizen_market','citizen_tools',
+        'helm','helm_posts','helm_bindings','helm_handoff','shoal_salt','shoal_signal'
+    $rye='rye_safe','rye_battle','rye_flee','rye_loss','rye_free','rye_slain'
+    if ($Then -and ($Then -in $rye -or $Route -in $rye)) {throw 'Use -NextWorld for independent escort worlds'}
     $jobs=@($Route)
     if ($NextWorld) {
         if ($Then -or $Film) {throw 'Use -NextWorld without -Then or -Film'}
         $jobs+=$NextWorld.Split(',')
         $safe='streetfaces','greenway','greenrain','marketlife','lanternroad','foottraffic','port_workday','port_workday_outer','port_workday_loop'
+        $safe+=$rye
         $safe+='roadface','roadface_short'
+        $safe+=$tour
         $safe+='weather','seasample','streetseam','whitewalls','portbreeze','gull_coast','tideline','reef_slope'
         $safe+='pack_west','pack_turn','pack_talk','pier_watch','pier_watch_outer'
         $safe+='bridge_out','bridge_home','bridge_rain','bridge_sun','bridge_late'
@@ -144,18 +361,7 @@ try {
             }
         }
     }
-    $dest=".localbuild/atlas-qa-$Profile"
-    $log=".localbuild/$Profile.log"
-    if ((Test-Path -LiteralPath $dest) -or (Test-Path -LiteralPath $log)) {throw "Use a fresh profile name"}
-    if ($Profile -match '^Worker(One|Two|Three)$') {throw 'Reserved compiler name'}
-    $slot=$Profile
-    if ($Compiler -ne 'Fresh') {
-        $root=[IO.Directory]::CreateDirectory((Join-Path $project '.localbuild')).FullName
-        $worker=Open-SurveyCompiler $root $Compiler
-        $lease=$worker.Lease
-        $slot=$worker.Key
-    }
-    New-Item -ItemType Directory -Path $dest | Out-Null
+    $joined=$null
     if ($Film -and $Route -notin 'trek','wholetrek','lakepass') {throw 'Capture is restricted to the three travel tests'}
     $recording=if ($Film) {'true'} else {'false'}
     if ($Then -and ($Route -in 'trek','wholetrek','lakepass' -or $Then -in 'trek','wholetrek','lakepass')) {throw 'The spawn-to-water walk needs its own world'}
@@ -177,8 +383,25 @@ try {
                 $poses[$label]=$pose
             }
         }
+        $joined=[string[]]$poses.Values
+    }
+    Test-SurveyInput $project $views $NextWorld $joined
+    if ($PreflightOnly) {return}
+    $dest=".localbuild/atlas-qa-$Profile"
+    $log=".localbuild/$Profile.log"
+    if ((Test-Path -LiteralPath $dest) -or (Test-Path -LiteralPath $log)) {throw "Use a fresh profile name"}
+    if ($Profile -match '^Worker(One|Two|Three)$') {throw 'Reserved compiler name'}
+    $slot=$Profile
+    if ($Compiler -ne 'Fresh') {
+        $root=[IO.Directory]::CreateDirectory((Join-Path $project '.localbuild')).FullName
+        $worker=Open-SurveyCompiler $root $Compiler
+        $lease=$worker.Lease
+        $slot=$worker.Key
+    }
+    New-Item -ItemType Directory -Path $dest | Out-Null
+    if ($null -ne $joined) {
         $views=Join-Path $project "$dest/survey.tsv"
-        [IO.File]::WriteAllLines($views,[string[]]$poses.Values,[Text.UTF8Encoding]::new($false))
+        [IO.File]::WriteAllLines($views,$joined,[Text.UTF8Encoding]::new($false))
     }
     Write-Output "Survey profile=$Profile compiler=$slot"
     $weave=if ($Plain) {'false'} else {'true'}
@@ -203,6 +426,7 @@ try {
         $lines|Select-Object -Last 10
         throw "Check $log"
     }
+    if (!$NextWorld -and $Route -in $rye) {Assert-SurveyRye $Route $lines $dest $false}
     if ($NextWorld) {
         $starts=@($lines -match '^\[ATLAS\] SERIES_BEGIN ')
         $closed=@($lines -match '^\[ATLAS\] SERIES_CLOSED ')
@@ -236,6 +460,8 @@ try {
             }
             # Require the relevant controller to have finished inside this
             # world's own log section. No result can satisfy the next job.
+            if ($label -in $rye) {Assert-SurveyRye $label $section $dest $true}
+            if ($label -in $tour) {Assert-SurveyTour $label $section $dest}
             if ($label.StartsWith('voyage') -or $label -eq 'guest') {Assert-SurveyVoyage $label $section $dest}
             if ($label -in 'bridge_out','bridge_home','bridge_rain','bridge_sun','bridge_late') {
                 $east=if ($label -eq 'bridge_home') {'false'} else {'true'}

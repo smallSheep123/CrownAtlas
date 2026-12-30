@@ -29,6 +29,7 @@ public final class AtlasSmokeRations {
     private final ServerLevel level;
     private final UUID id;
     private final Kind meal;
+    private final String surveyView;
     private final UUID seller,worker;
     private Vec3 last,clientLast;
     private volatile double clientPeak,clientWalking;
@@ -58,7 +59,8 @@ public final class AtlasSmokeRations {
     }
     private AtlasSmokeRations(ServerPlayer p,AtlasSmokeField.Mark mark){
         level=p.serverLevel();id=p.getUUID();last=mark.position();
-        meal=mark.view().name().equals("sky_ration_apple")?Kind.APPLE:Kind.BREAD;
+        surveyView=mark.view().name();
+        meal=surveyView.equals("sky_ration_apple")?Kind.APPLE:Kind.BREAD;
         startCm=onFoot(p);startJumps=p.getStats().getValue(Stats.CUSTOM.get(Stats.JUMP));
         seller=Wayfarer.stableId(level,meal.seller);
         worker=Wayfarer.stableId(level,DESTINATION);
@@ -141,7 +143,7 @@ public final class AtlasSmokeRations {
     private void advance(){step++;age=aimed=waiting=0;}
     private void take(Minecraft mc,String key){
         check(photo==null,"parallel evidence");
-        photo=AtlasSmokePackTurn.capture(mc,"ration_"+key);
+        photo=AtlasSmokePackTurn.capture(mc,AtlasSmokeSeries.photo(surveyView,"ration_"+key));
     }
     private void bag(Minecraft mc){
         check(++bagAge<200,"inventory key not accepted");
@@ -164,7 +166,7 @@ public final class AtlasSmokeRations {
             check(split>=0&&rows>0,"route will not fit");
             log("RATION_BAG width="+ui.width+" height="+ui.height+" full="+full+" rows="+rows+" above="+split+
                     " below="+(rows-split)+" binding="+mc.options.keyInventory.getTranslatedKeyMessage().getString());
-            bagFrame=AtlasSmokePackTurn.capture(mc,"ration_bag");
+            bagFrame=AtlasSmokePackTurn.capture(mc,AtlasSmokeSeries.photo(surveyView,"ration_bag"));
             return;
         }
         if(!bagFrame.isDone())return;

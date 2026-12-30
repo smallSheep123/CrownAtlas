@@ -69,7 +69,12 @@ final class AtlasSmokeViews {
         var path=Path.of(file).toAbsolutePath().normalize();
         if(!Files.isRegularFile(path)||Files.size(path)>262144)
             throw new IOException("Bad view file "+path);
-        return parse(Files.readAllLines(path,StandardCharsets.UTF_8));
+        var views=parse(Files.readAllLines(path,StandardCharsets.UTF_8));
+        var fileName=path.getFileName().toString();
+        if((fileName.startsWith("rye_")||AtlasSmokePreflight.rye(views.get(0).name()))&&
+                (!AtlasSmokePreflight.rye(views.get(0).name())||!fileName.equals(views.get(0).name()+".tsv")))
+            throw new IllegalArgumentException("Escort survey needs its matching standalone table");
+        return views;
     }
     static List<View> parse(List<String> lines){
         var views=new ArrayList<View>();
@@ -92,8 +97,10 @@ final class AtlasSmokeViews {
                 if(walk>0&&h==Height.ABOVE)throw new IllegalArgumentException("Walk requires ground or solid absolute Y");
                 if(walk>0&&s[0].startsWith("boat_")&&(h!=Height.EXACT||y!=64))
                     throw new IllegalArgumentException("Boat requires Y=64 at the water surface");
-                views.add(new View(s[0],x,y,z,h,yaw,pitch,sky(s[6]),s.length<=7||hide(s[7]),
-                        walk,s.length<=9?85:ticks(s[9],12,2400)));
+                var view=new View(s[0],x,y,z,h,yaw,pitch,sky(s[6]),s.length<=7||hide(s[7]),
+                        walk,s.length<=9?85:ticks(s[9],12,2400));
+                AtlasSmokePreflight.tag(view);
+                views.add(view);
             }catch(IllegalArgumentException ex){
                 throw new IllegalArgumentException("View line "+(i+1)+": "+ex.getMessage(),ex);
             }
@@ -102,6 +109,7 @@ final class AtlasSmokeViews {
         for(var v:views)if(v.name().startsWith("trek_")&&
                 (!v.trek()||views.size()!=1||v.walk()!=0||v.x()!=.5||v.z()!=64.5||v.height()!=Height.GROUND))
             throw new IllegalArgumentException("Use trek_white_sail alone at the default spawn with walkTicks=0");
+        AtlasSmokePreflight.plan(views);
         return List.copyOf(views);
     }
 }

@@ -1,0 +1,313 @@
+package cn.crownatlas;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.event.entity.living.LivingDeathEvent;
+import static cn.crownatlas.EscortLedger.*;
+import static cn.crownatlas.EscortTrail.*;
+import static cn.crownatlas.EscortWire.*;
+import static java.lang.Math.*;
+
+/** Per-level materialisations. There are no chunk tickets or saved mobs.
+ * A freight run moves only with its owner. An offline owner keeps exactly
+ * the last crew, health, position and fork, with no inferred progress. */
+final class EscortMarch {
+    static final String FARM="rye/merchant",INN="rye/keeper";
+    static boolean named(String id){return FARM.equals(id)||INN.equals(id);}
+    static Place place(Wayfarer w){
+        return switch(w.identity()){case FARM->Place.FARM;case INN->Place.SHELTER;default->Place.FIELD;};
+    }
+    private static Vec3 point(Point p){return new Vec3(p.x(),p.y(),p.z());}
+    private static Vec3 pos(Spot p){return new Vec3(p.x(),p.y(),p.z());}
+    private final Map<UUID,Line> live=new HashMap<>();
+    private Wayfarer farmer,keeper;
+    private static Wayfarer post(ServerLevel l,String id,Point at,Wayfarer w){
+        ServerPlayer nearest=null;
+        double distance=52*52;
+        for(var p:NearbyPlayers.around(l,at.x(),at.z())){
+            if(p.isSpectator()||!p.isAlive())continue;
+            double d=p.distanceToSqr(at.x(),at.y(),at.z());
+            if(d<distance){nearest=p;distance=d;}
+        }
+        if(nearest==null||!l.isPositionEntityTicking(BlockPos.containing(at.x(),at.y(),at.z()))){
+            if(w!=null&&!w.isRemoved())w.discard();
+            return null;
+        }
+        if(w==null||!w.isAlive()||w.isRemoved()){
+            if(l.getEntity(Wayfarer.stableId(l,id)) instanceof Wayfarer existing)return existing;
+            var foot=StreetLifeGround.footing(l,at.x(),at.y(),at.z());
+            if(foot==null)return null;
+            w=Wayfarer.create(l,id.equals(FARM)?Wayfarer.Role.PORTER:Wayfarer.Role.HERB,id);
+            w.setInvulnerable(true);
+            w.moveTo(foot.x,foot.y,foot.z,at.yaw(),0);
+            w.setYBodyRot(at.yaw());w.setYHeadRot(at.yaw());
+            w.setActivity(Wayfarer.Activity.WORK);
+            w.setCustomNameVisible(true);
+            if(!l.noCollision(w,w.getBoundingBox())||!l.addFreshEntity(w))return null;
+        }
+        if(!w.busy()){
+            if(distance<8*8)w.getLookControl().setLookAt(nearest,36,18);
+            if(w.distanceToSqr(at.x(),at.y(),at.z())>1)
+                w.getMoveControl().setWantedPosition(at.x(),at.y(),at.z(),.6);
+            w.setActivity((l.getGameTime()/55)%4==0?Wayfarer.Activity.IDLE:Wayfarer.Activity.WORK);
+        }
+        return w;
+    }
+    void tick(ServerLevel l,VoyageBook book){
+        if(book.locked())return;
+        long tick=l.getGameTime();
+        if(tick%5==0){
+            farmer=post(l,FARM,HIRER,farmer);
+            keeper=post(l,INN,RECEIVER,keeper);
+        }
+        var it=live.entrySet().iterator();
+        while(it.hasNext()){
+            var entry=it.next();
+            var p=l.getPlayerByUUID(entry.getKey());
+            var line=entry.getValue();
+            var c=line.c;
+            if(p==null||p.isRemoved()||p.isSpectator()||!c.active()||!line.run.equals(c.run)){
+                line.retire();it.remove();
+            }
+        }
+        for(ServerPlayer p:l.players()){
+            if(p.isRemoved()||!p.isAlive()||p.isSpectator())continue;
+            var who=p.getUUID();
+            var c=book.escorts.live(who);
+            if(c==null||!c.active()){
+                if(tick%10==0&&p.distanceToSqr(HIRER.x(),HIRER.y(),HIRER.z())<32*32&&
+                        !p.getPersistentData().getBoolean("crownatlas:grainNotice")){
+                    p.getPersistentData().putBoolean("crownatlas:grainNotice",true);
+                    p.displayClientMessage(msg("notice",key()),false);
+                }
+                continue;
+            }
+            var line=live.computeIfAbsent(who,k->new Line(c));
+            if(!line.step(p,book)){
+                line.retire();live.remove(who);
+            }
+        }
+    }
+    static void death(LivingDeathEvent event){
+        if(event.isCanceled()||!(event.getEntity() instanceof ServerPlayer p)||
+                !(p.serverLevel().getChunkSource().getGenerator() instanceof MapGenerator))return;
+        var b=VoyageBook.get(p.serverLevel());
+        var c=b.escorts.live(p.getUUID());
+        if(c==null||!c.active())return;
+        b.march.finish(p,b,c,Result.SLAIN);
+    }
+    void finish(ServerPlayer p,VoyageBook b,Company c,Result r){
+        if(!c.active())return;
+        var line=live.remove(p.getUUID());
+        if(line!=null){line.snapshot(p);line.retire();}
+        boolean moved=c.stage!=Stage.ROAD;
+        b.escorts.close(b,c,r,p.serverLevel().getDayTime());
+        tell(p,switch(r){case SLAIN->"killed";case MULE->"deadMule";default->"abandoned";});
+        if(moved)tell(p,"nextHigh");
+        EscortWire.stop(p);
+    }
+    boolean inReach(ServerPlayer p,boolean delivery){
+        var line=live.get(p.getUUID());
+        if(line==null||!line.run.equals(line.c.run))return false;
+        var animal=line.herd[MULE];
+        if(animal==null||!animal.isAlive()||p.distanceToSqr(animal)>16*16)return false;
+        return !delivery||line.c.stage==Stage.ARRIVED&&animal.distanceToSqr(END.x(),END.y(),END.z())<=9;
+    }
+    void retire(UUID owner){
+        var line=live.remove(owner);
+        if(line!=null)line.retire();
+    }
+    private static final class Line {
+        final Company c;
+        final UUID run;
+        final LivingEntity[] herd=new LivingEntity[7];
+        boolean waiting,lagging;
+        long lastHint;
+        Line(Company c){this.c=c;run=c.run;}
+        void retire(){
+            for(int i=0;i<herd.length;i++){
+                var m=herd[i];
+                if(m!=null&&!m.isRemoved())m.discard();
+                herd[i]=null;
+            }
+        }
+        private boolean spawn(ServerPlayer p,int i){
+            var l=p.serverLevel();
+            var saved=c.feet[i];
+            var site=i==MULE?START:slot(i);
+            var at=saved==null?point(site):pos(saved);
+            float yaw=saved==null?site.yaw():saved.yaw();
+            // A player can log out while touching the saddle. Recover on
+            // the same patch of ground only, never farther along the road.
+            for(int pass=0;pass<=8;pass++){
+                double a=pass*.25*PI;
+                var spot=pass==0?at:at.add(.59*cos(a),0,.59*sin(a));
+                if(i==MULE){
+                    var m=RoadMule.spawn(l,run,c.owner,spot,yaw,c.hp[i]);
+                    if(m==null)continue;
+                    m.setCustomName(msg("mule"));
+                    herd[i]=m;
+                }else{
+                    var f=RoadFighter.spawn(l,run,c.owner,i,i>=GUARDS,spot,yaw,c.hp[i]);
+                    if(f==null)continue;
+                    f.gear(i<GUARDS&&c.kit(i)?1:0);
+                    f.setCustomName(i<GUARDS?msg("name"+c.name(i)):msg("bandit"));
+                    herd[i]=f;
+                }
+                return true;
+            }
+            return false;
+        }
+        private boolean snapshot(ServerPlayer p){
+            for(int i=0;i<herd.length;i++){
+                var a=herd[i];
+                if(a==null)continue;
+                if(a.isDeadOrDying()){
+                    if(c.drop(i)&&i<GUARDS)tell(p,"fallen",msg("name"+c.name(i)));
+                    herd[i]=null;
+                    continue;
+                }
+                if(a.isRemoved()){herd[i]=null;continue;}
+                c.hp[i]=a.getHealth();
+                if(abs(a.getX()-72)>135||abs(a.getZ()-12)>99||a.getY()<40||a.getY()>124)return false;
+                c.feet[i]=new Spot(a.getX(),a.getY(),a.getZ(),a.getYRot());
+            }
+            return true;
+        }
+        private static boolean available(LivingEntity a){
+            return a!=null&&a.isAlive()&&!a.isRemoved();
+        }
+        private LivingEntity target(RoadFighter f,ServerPlayer p){
+            var mule=herd[MULE];
+            LivingEntity best=null;
+            double score=19*19;
+            if(f.raider()){
+                if(!p.isCreative()&&p.distanceToSqr(f)<score&&p.distanceToSqr(mule)<15*15&&f.hasLineOfSight(p)){
+                    best=p;score=f.distanceToSqr(p);
+                }
+                if(f.distanceToSqr(mule)+9<score&&f.hasLineOfSight(mule)){
+                    best=mule;score=f.distanceToSqr(mule)+9;
+                }
+            }
+            for(int i=f.raider()?0:3;i<(f.raider()?3:6);i++){
+                var enemy=herd[i];
+                if(!available(enemy)||enemy.distanceToSqr(mule)>(!f.raider()&&c.guard?4*4:17*17))continue;
+                double d=f.distanceToSqr(enemy);
+                if(i<GUARDS&&c.withdrawn(i))d+=9;
+                if(d<score&&f.hasLineOfSight(enemy)){best=enemy;score=d;}
+            }
+            return best;
+        }
+        private void order(ServerPlayer p,Path path,boolean move){
+            var mule=(RoadMule)herd[MULE];
+            double limit=c.stage==Stage.ROAD?path.fork():path.length();
+            mule.order(p,move?point(path.at(min(limit,c.metres+1.65))):null);
+            for(int i=0;i<MULE&&c.active();i++){
+                if(!(herd[i] instanceof RoadFighter f)||!available(f))continue;
+                boolean battle=c.stage==Stage.FIGHT;
+                if(i<GUARDS&&battle&&!c.withdrawn(i)&&f.getHealth()<=c.retreatHealth()){
+                    c.falling|=1<<i;c.change();
+                    tell(p,"retreating",msg("name"+c.name(i)));
+                }
+                boolean retreat=i<GUARDS&&c.withdrawn(i);
+                LivingEntity enemy=battle&&!retreat?target(f,p):null;
+                // A friendly pair ahead and the third watching the rear.
+                // Injured volunteers leave the front even when outnumbered.
+                double along=retreat?-5:i==2?-3:2.8;
+                double side=i==2?0:i==0?-1.05:1.05;
+                if(c.stage==Stage.ARRIVED)along=i==2?-5:-2;
+                var goal=i>=GUARDS?mule.position():point(path.at(c.metres+along,side));
+                // The two front guards must leave the unloading space
+                // open, including the last right-angle turn under the eave.
+                if(i<GUARDS&&path.length()-c.metres<6.6)
+                    goal=point(path.at(path.length()-(i==2?10:7.6),i==0?-1.05:1.05));
+                f.order(p,goal,enemy,retreat);
+            }
+        }
+        private void decide(ServerPlayer p,Path path){
+            var m=herd[MULE];
+            var foot=path.project(m.getX(),m.getZ(),c.metres);
+            // A detour around a walker must rejoin the same leg. Progress
+            // comes exclusively from the mule's actual steps on this route.
+            double cap=switch(c.stage){
+                case ROAD->path.fork();
+                case DIRECT->path.fork()+12;
+                case WOODS->path.merge();
+                default->path.length();
+            };
+            if(c.stage!=Stage.FIGHT&&c.stage!=Stage.FORK&&c.stage!=Stage.ARRIVED)
+                c.metres=max(c.metres,min(cap,min(c.metres+.5,foot)));
+            var goal=path.at(cap);
+            boolean last=c.stage==Stage.CLEAR;
+            if(c.metres<cap-(last?1.45:1)||m.distanceToSqr(goal.x(),goal.y(),goal.z())>(last?3.65:2.25))return;
+            switch(c.stage){
+                case ROAD->{c.advance(Stage.FORK);tell(p,"forkHud",key());}
+                case DIRECT->{
+                    c.advance(Stage.FIGHT);
+                    for(int i=GUARDS;i<5;i++)c.hp[i]=FULL;
+                    tell(p,"ambush");
+                }
+                case WOODS->{c.advance(Stage.CLEAR);tell(p,"slipped");}
+                case CLEAR->{c.advance(Stage.ARRIVED);tell(p,"ready",msg("receiver"));}
+                default->{}
+            }
+        }
+        private boolean step(ServerPlayer p,VoyageBook b){
+            long now=p.serverLevel().getGameTime();
+            b.setDirty();
+            var path=route(c.woods);
+            if(!snapshot(p)){b.march.finish(p,b,c,Result.LOST);return false;}
+            if(c.hp[MULE]==0){b.march.finish(p,b,c,Result.MULE);return false;}
+            var anchor=c.feet[MULE]==null?point(START):pos(c.feet[MULE]);
+            double d=p.distanceToSqr(anchor);
+            if(d>42*42){
+                if(++c.absent>=240){b.march.finish(p,b,c,Result.LOST);return false;}
+                if(c.absent==1){retire();tell(p,"regroup");}
+                if(now%15==0)status(p,c,true);
+                return true;
+            }
+            c.absent=0;
+            boolean ready=true,behind=false;
+            for(int i=MULE;i>=0;i--){
+                if(c.hp[i]==0)continue;
+                if(herd[i]==null){
+                    if(now<lastHint||!spawn(p,i)){ready=false;continue;}
+                }
+                if(i<GUARDS&&herd[i].distanceToSqr(anchor)>11*11)behind=true;
+            }
+            if(!ready){
+                if(lastHint<=now){lastHint=now+5;}
+                if(now%15==0)status(p,c,true);
+                return true;
+            }
+            if(c.stage==Stage.FIGHT&&c.hp[3]==0&&c.hp[4]==0&&c.hp[5]==0){
+                c.advance(Stage.CLEAR);tell(p,"clear");
+            }
+            if(behind&&!lagging&&c.stage!=Stage.FIGHT)tell(p,"slow");
+            lagging=behind;
+            boolean tooFar=d>(waiting?9*9:14*14)||p.isPassenger()||p.isFallFlying()||p.getAbilities().flying;
+            if(waiting!=tooFar){waiting=tooFar;tell(p,tooFar?"regroup":"rally");}
+            boolean walking=!tooFar&&!behind&&!c.paused;
+            if(walking)decide(p,path);
+            boolean moving=walking&&c.stage!=Stage.FORK&&c.stage!=Stage.FIGHT&&c.stage!=Stage.ARRIVED;
+            if(moving){
+                int stock=c.food;
+                if(c.stepClock())tell(p,stock<c.count()?"hungry":"rest",c.morale);
+            }
+            order(p,path,moving);
+            if(!c.active())return false;
+            // A strike can land during this very order, before the next
+            // entity tick or a save-and-quit. Do not revive its victim.
+            if(!snapshot(p)||c.hp[MULE]==0){b.march.finish(p,b,c,c.hp[MULE]==0?Result.MULE:Result.LOST);return false;}
+            if(now%10==0)status(p,c,waiting||lagging&&c.stage!=Stage.FIGHT);
+            return true;
+        }
+    }
+}

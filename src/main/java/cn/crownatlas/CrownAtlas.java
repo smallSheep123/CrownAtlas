@@ -36,6 +36,8 @@ public final class CrownAtlas {
         ShopBoard.register(bus);
         DryingNet.register(bus);
         Travellers.register(bus);
+        RoadCompany.register(bus);
+        MinecraftForge.EVENT_BUS.addListener(net.minecraftforge.eventbus.api.EventPriority.LOWEST,EscortMarch::death);
         Voyages.register(bus);
         SurveyWalk.register();
         biomes.register(bus);
@@ -65,7 +67,7 @@ public final class CrownAtlas {
         var p=event.getPlayer();
         if(p==null||!(p.serverLevel().getChunkSource().getGenerator() instanceof MapGenerator map))return;
         var start=map.start;
-        if(start==FirstStop.MAIN||!p.blockPosition().equals(start.feet())||
+        if(!p.blockPosition().equals(start.feet())||
                 p.getPersistentData().getBoolean(start.seen()))return;
         var stats=p.getStats();
         if(stats.getValue(net.minecraft.stats.Stats.CUSTOM.get(net.minecraft.stats.Stats.PLAY_TIME))!=0||

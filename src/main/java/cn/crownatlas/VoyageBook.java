@@ -31,6 +31,8 @@ final class VoyageBook extends SavedData {
     private CompoundTag unsupported;
     QuayRelay whiteSail=new QuayRelay();
     PackWork packWork=new PackWork();
+    EscortLedger escorts=new EscortLedger();
+    final EscortMarch march=new EscortMarch();
     GuestPresence visitor=new GuestPresence();
     GuestPresence sailmaker=new GuestPresence(GuestRoute.SAILMAKER);
     GuestPresence guest(int port){
@@ -45,7 +47,7 @@ final class VoyageBook extends SavedData {
         book.whiteSail=QuayRelay.read(t);
         book.packWork=PackWork.read(t);
         try{
-            int version=t.getInt("version");
+            int version=EscortSave.unwrap(t,t.getInt("version"));
             // Version 7 wraps, rather than replacing, voyage versions 1..6.
             // A build that predates provisions will lock and preserve the ledger.
             boolean provisioned=version==7;
@@ -111,6 +113,7 @@ final class VoyageBook extends SavedData {
                 book.freight=manifest;
             }else if(t.contains(FreightSave.KEY))throw new IllegalArgumentException("ambiguous freight");
             if(provisioned)book.rations=Rations.read(t,book,book.purses);
+            book.escorts=EscortSave.read(t,book,book.purses);
         }catch(RuntimeException invalid){
             book.ships.clear();book.purses.clear();book.passages.clear();
             book.locked=true;book.unsupported=t.copy();
@@ -165,6 +168,7 @@ final class VoyageBook extends SavedData {
         }
         if(version!=base)t.putInt("base",base);else t.remove("base");
         t.put("vessels",vessels);t.put("purses",balances);
+        EscortSave.write(t,escorts);
         return t;
     }
     boolean locked(){return locked;}
@@ -229,7 +233,7 @@ final class VoyageBook extends SavedData {
         return true;
     }
     boolean bookPassage(ShipRecord v,UUID who,ShipRecord.Job job,int destination){
-        if(locked||who==null||job==null||v==null||find(v.id)!=v||!v.free()||
+        if(locked||who==null||escorts.active(who)||job==null||v==null||find(v.id)!=v||!v.free()||
                 freight.pack(who).size()>allowance(job)||
                 SailingLane.between(v.port(),destination)==null||occupied(destination))return false;
         for(var other:ships)if(who.equals(other.customer))return false;
@@ -447,6 +451,7 @@ final class VoyageBook extends SavedData {
         long now=level.getGameTime();
         if(!waiting.isEmpty())waiting.entrySet().removeIf(e->releaseDeck(level,e.getKey(),e.getValue()));
         if(goods.tick(level,now))setDirty();
+        if(escorts.revision!=0&&escorts.dawn(level.getDayTime()))setDirty();
         if(now%10==0&&!level.players().isEmpty()){
             for(var h:Tidewater.cities){
                 int port=h.style();

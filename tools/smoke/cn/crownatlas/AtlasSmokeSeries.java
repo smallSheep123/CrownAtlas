@@ -22,7 +22,17 @@ final class AtlasSmokeSeries {
     // The new groups use private controllers or named photographs. Only
     // accept the reviewed, complete sequence, including paired camera rows.
     private static String sequence(String route){
+        if(AtlasSmokePreflight.rye(route))return route;
         return switch(route){
+            case "ration_walk" -> "sky_ration_walk";
+            case "ration_apple" -> "sky_ration_apple";
+            case "ration_shifts" -> "rain_ration_crane sky_ration_roof sky_ration_closed";
+            case "citizen_market" -> "sky_citizen_grain rain_citizen_eaves sky_citizen_night";
+            case "citizen_tools" -> "sky_citizen_tools";
+            case "helm" -> "helm_salt";
+            case "helm_posts","helm_bindings","helm_handoff" -> route;
+            case "shoal_salt" -> "helm_shoal";
+            case "shoal_signal" -> "helm_signal";
             case "weather" -> "sky_fen_noon sky_fen_mist rain_fen_east storm_fen_west rain_reed sky_reed "+
                     "sky_pine rain_pine rain_port sky_port sky_night rain_summit rain_pass";
             case "seasample" -> "sky_seasample_offing sky_seasample_again sky_seasample_shift sky_seasample_near";
@@ -53,6 +63,11 @@ final class AtlasSmokeSeries {
             case "voyage_board","voyage_haul","voyage_passage","voyage_watch","voyage_drift" -> route;
             default -> throw new IllegalArgumentException("Use a separate launch for "+route);
         };
+    }
+    // Preserve the historical names of one-off screenshots. Two independent
+    // worlds in one process can exercise the same button or hold a different meal.
+    static String photo(String view,String label){
+        return System.getProperty("atlas.nextWorld","").isBlank()?label:"series_"+view+"_"+label;
     }
     static AtlasSmokeSeries open(Path game,String initial,String next,boolean film)throws IOException {
         if(next==null||next.isEmpty())return null;
@@ -89,6 +104,9 @@ final class AtlasSmokeSeries {
             for(var view:views){
                 // These short drills and the passenger conversation all start on
                 // the same salt pier. Reject a shortened or relocated fixture.
+                if(rows!=null&&rows.startsWith("helm_")&&!view.equals(new View(rows,-16394.5,66,11973.5,
+                        AtlasSmokeViews.Height.EXACT,-90,-5,1500,!name.startsWith("shoal_"),0,32)))
+                    throw new IllegalArgumentException("Unexpected steering start for "+name);
                 boolean guest=name.equals("guest");
                 if((guest||Set.of("voyage_escort","voyage_recall","voyage_hooks","voyage_rails").contains(name))&&
                         !view.equals(new View(rows,-16394.5,66,11973.5,AtlasSmokeViews.Height.EXACT,-90,-5,

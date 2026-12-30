@@ -50,11 +50,12 @@ public final class AtlasSmoke {
     private static boolean disabled;
     private final ResourceLocation presetKey;
     private final boolean quayStart,ordinaryMap;
-    private final boolean reefPerf;
+    private final boolean reefPerf,ryeStart;
+    private volatile AtlasSmokeRyeRun rye;
     private AtlasSmokeReefPerf reef;
     private final FirstStop doorstep;
     private int quayFrames;
-    private enum Stage { TITLE, LOAD, PLAN, TREK, ARRIVE, PLACE, LAND, BOARD, SETTLE, CAPTURE, WRITE, ARM, WALK, BRAKE, CHECK, LEAVE, CLEAR, DRAIN, END }
+    private enum Stage { TITLE, LOAD, PLAN, TREK, ARRIVE, PLACE, LAND, BOARD, RYE, SETTLE, CAPTURE, WRITE, ARM, WALK, BRAKE, CHECK, LEAVE, CLEAR, DRAIN, END }
     static void log(String s){System.out.println("[ATLAS] "+s);}
     static void check(boolean test,String why){if(!test)throw new IllegalStateException(why);}
 
@@ -126,7 +127,8 @@ public final class AtlasSmoke {
             default -> null;
         };
         presetKey=ResourceLocation.tryParse(ordinaryMap?"minecraft:normal":doorstep==null?"crownatlas:main":"crownatlas:"+doorstep.id);
-        auto=doorstep==null&&!ordinaryMap&&plan.stream().noneMatch(v->v.walk()>0||v.trek());
+        ryeStart=plan.size()==1&&AtlasSmokePreflight.rye(plan.get(0).name());
+        auto=!ryeStart&&doorstep==null&&!ordinaryMap&&plan.stream().noneMatch(v->v.walk()>0||v.trek());
         mc.options.onboardAccessibility=false;
         mc.options.pauseOnLostFocus=false;
         mc.options.tutorialStep=TutorialSteps.NONE;
@@ -134,7 +136,7 @@ public final class AtlasSmoke {
         mc.options.cloudStatus().set(CloudStatus.OFF);
         mc.options.renderDistance().set(distance);
         mc.options.simulationDistance().set(shortRoad?5:6);
-        if(plan.stream().anyMatch(View::trek))mc.options.autoJump().set(false);
+        if(ryeStart||plan.stream().anyMatch(View::trek))mc.options.autoJump().set(false);
         mc.options.setCameraType(CameraType.FIRST_PERSON);
         org.lwjgl.glfw.GLFW.glfwHideWindow(mc.getWindow().getWindow());
         log("BEGIN world="+scratch+" seed="+seed+" preset="+presetKey+" distance="+distance+
@@ -155,7 +157,10 @@ public final class AtlasSmoke {
         check(Files.notExists(save,LinkOption.NOFOLLOW_LINKS),"fresh directory unavailable");
         if(series!=null&&plan.size()==1&&AtlasSmokeVoyage.matches(plan.get(0)))
             AtlasSmokeVoyage.fresh(mc,plan.get(0).name());
-        var settings=new LevelSettings(scratch,GameType.ADVENTURE,false,Difficulty.PEACEFUL,false,
+        var mode=ryeStart&&plan.get(0).name().equals("rye_free")?GameType.SURVIVAL:GameType.ADVENTURE;
+        var difficulty=ryeStart&&(mode==GameType.SURVIVAL||plan.get(0).name().equals("rye_battle")||
+                plan.get(0).name().equals("rye_slain"))?Difficulty.NORMAL:Difficulty.PEACEFUL;
+        var settings=new LevelSettings(scratch,mode,false,difficulty,false,
                 new GameRules(),WorldDataConfiguration.DEFAULT);
         next(Stage.LOAD);
         mc.createWorldOpenFlows().createFreshLevel(scratch,settings,new WorldOptions(seed,false,false),access->{
@@ -216,6 +221,7 @@ public final class AtlasSmoke {
         mc.options.hideGui=view.hide();
         release();
         server(Stage.LAND,p->{
+            if(ryeStart)return AtlasSmokeRyeRun.origin(p,view);
             if(ordinaryMap)return new Mark(view,p.position(),AtlasSmokeField.ground(p.serverLevel(),p.getX(),p.getZ()),false);
             if(doorstep==null){
                 var at=AtlasSmokeField.place(p,AtlasSmokeRoadFolk.choose(p,view));
@@ -290,6 +296,16 @@ public final class AtlasSmoke {
         }
     }
     private void settle(){
+        // The driver may temporarily have no client world during a real
+        // save and rejoin. It owns recovery before any access to mc.player.
+        var escort=rye;
+        if(escort!=null){
+            if(escort.drive(mc)){
+                release();
+                server(Stage.ARRIVE,escort::verify);
+            }
+            return;
+        }
         if(AtlasSmokeSnowTrade.matches(mark.view())){
             if(AtlasSmokeSnowTrade.drive(mc)){
                 release();
@@ -550,6 +566,10 @@ public final class AtlasSmoke {
             reef=new AtlasSmokeReefPerf(mc,scratch,seed,steady,drained);
         }
         if(!reefPerf)shot.accepted(age,total);
+        if(ryeStart){
+            server(Stage.RYE,serverPlayer->new AtlasSmokeRyeRun(serverPlayer,mark,save,scratch,seed));
+            return;
+        }
         next(Stage.CAPTURE);
     }
     private void waitForScene(boolean end){
@@ -621,7 +641,7 @@ public final class AtlasSmoke {
     }
     private void tick() throws IOException {
         age++;total++;
-        check(age<(mark!=null&&(AtlasSmokeVoyage.matches(mark.view())||AtlasSmokeCoastalPay.matches(mark.view()))?160000:stage==Stage.TREK||crossing!=null?18000:7200)+(stage==Stage.SETTLE?settled:0),"timeout "+stage+" row="+index+" screen="+mc.screen);
+        check(age<(mark!=null&&(AtlasSmokeVoyage.matches(mark.view())||AtlasSmokeCoastalPay.matches(mark.view()))?160000:ryeStart&&stage==Stage.SETTLE?9000:stage==Stage.TREK||crossing!=null?18000:7200)+(stage==Stage.SETTLE?settled:0),"timeout "+stage+" row="+index+" screen="+mc.screen);
         if(stage==Stage.DRAIN){
             if(departing.isAlive()||mc.getSingleplayerServer()!=null||mc.level!=null||
                     mc.player!=null||mc.getOverlay()!=null)return;
@@ -675,6 +695,7 @@ public final class AtlasSmoke {
                 // A continuous spawn trek owns its whole world. Individual
                 // ship/interaction rows must not swallow later survey rows.
                 int count=(Integer)reply.join();
+                rye=null;
                 check(count>=1,"missing survey evidence");
                 pictures+=count;
                 extraShots+=count-2;
@@ -699,6 +720,7 @@ public final class AtlasSmoke {
                 }
             }
             case BOARD->{boat=(AtlasSmokeBoat)reply.join();waitForScene(false);}
+            case RYE->{rye=(AtlasSmokeRyeRun)reply.join();next(Stage.SETTLE);}
             case SETTLE->settle();
             case CAPTURE->{
                 if(reef!=null){
@@ -770,9 +792,19 @@ public final class AtlasSmoke {
         if((mc.level==null&&mc.getSingleplayerServer()==null)||(run!=null&&run.ours()))mc.stop();
     }
     @SubscribeEvent(priority=EventPriority.LOWEST)
+    public static void escortDeath(net.minecraftforge.event.entity.living.LivingDeathEvent e){
+        var current=run;
+        var escort=current==null?null:current.rye;
+        if(ENABLED&&!disabled&&escort!=null&&!e.isCanceled()&&e.getEntity() instanceof ServerPlayer p&&
+                e.getSource().getDirectEntity() instanceof RoadFighter f&&e.getSource().getEntity()==f)
+            escort.fallen(p,f);
+    }
+    @SubscribeEvent(priority=EventPriority.LOWEST)
     public static void playerTick(TickEvent.PlayerTickEvent e){
         if(!ENABLED||e.phase!=TickEvent.Phase.END||!(e.player instanceof ServerPlayer))return;
         var current=run;
+        var escort=current==null?null:current.rye;
+        if(escort!=null&&!disabled)escort.sample((ServerPlayer)e.player);
         var measure=current==null?null:current.walk;
         if(measure!=null&&e.player==measure.walker)measure.step();
         var journey=current==null?null:current.trek;

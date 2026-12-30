@@ -47,7 +47,7 @@ public final class FreightLedgerCheck {
         var copy=VoyageBook.read(binary(save(b)));
         check(!copy.locked()&&copy.coins(A)==b.coins(A)&&copy.coins(B)==b.coins(B),"lost silver");
         var a=b.market();var c=copy.market();
-        check(c.revision==a.revision&&c.period==a.period&&c.packs.equals(a.packs),"changed private pack");
+        check(c.revision==a.revision&&c.period==a.period&&c.packs.equals(a.packs)&&c.orders.equals(a.orders),"changed private pack or buyer orders");
         for(var g:GOODS)for(int p=FIRST;p<FIRST+PORTS;p++)
             check(c.counter(g,p).equals(a.counter(g,p)),"changed port "+p+" "+g);
         return copy;
@@ -187,6 +187,20 @@ public final class FreightLedgerCheck {
                 lots.getCompound(0).putLong("serial",lots.getCompound(1).getLong("serial"));
             });
             broken(src,t->t.getCompound(FreightSave.KEY).putLongArray("SALT",new long[2]));
+            var market=new VoyageBook();
+            var parcel=buy(market,A,SALT,RED);
+            check(market.trade(A,market.market().revision,7,SALT,parcel.serial(),RED)==SOLD,"corrupt order setup");
+            var live=save(market);
+            broken(live,t->t.getCompound(FreightSave.KEY).remove("orders"));
+            broken(live,t->t.getCompound(FreightSave.KEY).putInt("version",1));
+            broken(live,t->{
+                var rows=list(t.getCompound(FreightSave.KEY),"orders");
+                rows.add(rows.getCompound(0).copy());
+            });
+            broken(live,t->list(t.getCompound(FreightSave.KEY),"orders").getCompound(0).putLong("opened",1));
+            broken(live,t->t.getCompound(FreightSave.KEY).putLong("period",SALT.orderTurns));
+            broken(live,t->list(t.getCompound(FreightSave.KEY),"orders").getCompound(0).putByte("cleared",(byte)2));
+            broken(live,t->list(t.getCompound(FreightSave.KEY),"orders").getCompound(0).putBoolean("cleared",true));
         }finally{logger.getContext().getConfiguration().getLoggerConfig(logger.getName()).removeFilter(filter);}
     }
     private static void capacity()throws IOException{
@@ -242,9 +256,114 @@ public final class FreightLedgerCheck {
         b=reload(b);
         check(b.coins(A)==9&&b.coins(B)==8&&b.market().counter(SALT,7).units()==2,"shared market");
     }
+    // Time each direction with the actual pilot. Exercise the first five
+    // round trips with signed tickets and actual movement, then run the
+    // remaining market observations at the same measured arrival interval.
+    private static long silver(VoyageBook b,Good g){
+        long amount=b.coins(A);
+        for(int p=FIRST;p<FIRST+PORTS;p++)amount+=b.market().counter(g,p).coins();
+        return amount;
+    }
+    private static int sail(VoyageBook b,ShipRecord vessel,ShipRecord.Job job,int to){
+        long before=b.coins(A);
+        check(b.bookPassage(vessel,A,job,to),"book "+job+" to "+to);
+        vessel.stage=SAILING;
+        travel(vessel,true);
+        int ticks=Math.toIntExact(vessel.sailingTicks);
+        check(b.settle(vessel,A)&&b.coins(A)==before+(job==PASSAGE?-VoyageBook.FARE:5),"fare or return wage");
+        return ticks;
+    }
+    private static void demand()throws IOException{
+        int full=0,sales=0;
+        for(var g:GOODS){
+            var b=new VoyageBook();
+            var ferry=offer(b,g.home);
+            int out=0,back=0;
+            long now=0;
+            int[] prices=new int[5];
+            for(int i=0;i<50;i++){
+                var open=b.atMarket(now);
+                check(open.counter(g,g.home).units()==QUANTITY,"stock did not turn over");
+                long before=silver(b,g);
+                var lot=buy(b,A,g,CORDS[i%CORDS.length]);
+                check(silver(b,g)==before&&lot.rumour()==open.ask(g,g.home,true).rumour(),"source value or note");
+                if(i<prices.length)out=sail(b,ferry,PASSAGE,g.buyer);
+                now+=out;
+                var m=b.atMarket(now);
+                int price=m.price(g,g.buyer);
+                check(m.counter(g,g.buyer).units()==0&&price==g.cost+3-(i&1),"return bid "+g+" #"+i+" = "+price);
+                if(i<prices.length)prices[i]=price;
+                if(price==g.cost+3)full++;
+                sales++;
+                check(note(m.receipt(A,false),0)==lot.rumour()&&
+                        FreightWire.lines(m,A,g.buyer).stream().anyMatch(l->l.serial()==lot.serial()&&l.unit()==price),
+                        "rewritten note or stale bid");
+                long cash=b.coins(A);before=silver(b,g);
+                check(b.trade(A,m.revision,g.buyer,g,lot.serial(),GREEN)==SOLD&&b.coins(A)==cash+price&&
+                        b.market().counter(g,g.buyer).units()==1&&silver(b,g)==before,"buyer money or goods");
+                if(i<prices.length){b=reload(b);ferry=offer(b,g.buyer);} // empty berths are transient
+                check(b.goods.complete(g.buyer,lot.serial())&&!b.goods.complete(g.buyer,lot.serial()),"double handoff");
+                if(i<prices.length)back=sail(b,ferry,WATCH,g.home);
+                now+=back;
+            }
+            int gap=out+back;
+            check(gap+TURN<=(long)g.orderTurns*TURN&&gap*2L>=g.orderTurns*TURN,"order timing "+g);
+            System.out.printf("BIDS %s %d>%d round=%d ticks prices=%s%n",g,g.home,g.buyer,gap,java.util.Arrays.toString(prices));
+        }
+        check(sales==300&&full==150,"single parcel route always pays maximum");
+        System.out.printf("DEMAND_OK ports=5 routes=6 signedRounds=30 sales=%d maximum=%d%n",sales,full);
+    }
+
+    private static void buyerClock()throws IOException{
+        var b=new VoyageBook();
+        long start=4L*TURN-1;
+        b.atMarket(start);
+        var first=buy(b,A,SALT,BLUE);
+        var second=buy(b,B,SALT,RED);
+        check(b.bookPassage(offer(b,6),B,PASSAGE,7),"existing passenger");
+        var old=save(b).getCompound(FreightSave.KEY);
+        check(old.getInt("version")==1&&!old.contains("orders"),"upgraded before first sale");
+        b=reload(b);
+        check(b.trade(A,b.market().revision,7,SALT,first.serial(),BLUE)==SOLD,"sale before boundary");
+        // A v1 world can already contain an unloading job. It gives no
+        // trustworthy first arrival date, so do not invent one on import.
+        var legacy=save(b);
+        var manifest=legacy.getCompound(FreightSave.KEY);
+        manifest.remove("orders");manifest.putInt("version",1);
+        var prior=VoyageBook.read(binary(legacy));
+        check(!prior.locked()&&prior.market().orders.isEmpty()&&prior.goods.held(SALT,7)==1,"old unloading job");
+        packed(prior,B,List.of(second),1);
+        b=reload(b);
+        check(b.atMarket(start+1).counter(SALT,7).units()==1&&b.goods.complete(7,first.serial()),"consumed held lot");
+        var m=b.atMarket(start+1+TURN);
+        check(m.counter(SALT,7).units()==0&&m.price(SALT,7)==4&&m.price(SALT,6)==1&&m.price(SALT,8)==3&&
+                m.price(AMBER,7)==6&&m.price(WICK,6)==5,"leaked or lost demand");
+        for(int i=0;i<300;i++)check(b.atMarket(start+1+TURN)==m&&m.ask(SALT,7,false).unit()==4,
+                "repeated menu refreshed demand");
+        long release=(start/TURN+SALT.orderTurns)*TURN;
+        m=b.atMarket(release-1);
+        check(m.price(SALT,7)==4&&b.atMarket(0)==m&&m.ask(SALT,6,true).rumour()==4,"early release");
+        packed(b,B,List.of(second),1);
+        b=reload(b);
+        check(b.cancel(b.contract(B),B)&&b.coins(B)==4,"lost existing ticket");
+        check(b.trade(B,m.revision,7,SALT,second.serial(),RED)==SOLD&&b.coins(B)==8&&
+                b.market().price(SALT,7)==3&&b.goods.complete(7,second.serial()),"repeat delivery");
+        b=reload(b);
+        long stale=b.market().revision;
+        check(b.atMarket(release).price(SALT,7)==5&&b.market().orders.isEmpty()&&
+                save(b).getCompound(FreightSave.KEY).getInt("version")==1,"permanent or extended discount");
+        refuse(b,A,stale,6,SALT,0,STALE);
+        var back=buy(b,A,SALT,RED);
+        check(b.trade(A,b.market().revision,6,SALT,back.serial(),RED)==RETURNED&&b.market().orders.isEmpty(),"home return");
+        var off=buy(b,A,SALT,BLUE);
+        check(b.trade(A,b.market().revision,8,SALT,off.serial(),BLUE)==SOLD&&b.market().orders.isEmpty()&&
+                b.market().price(SALT,7)==5,"secondary port interfered");
+        check(b.atMarket(Long.MAX_VALUE).price(SALT,7)==5,"long idle");
+    }
+
     public static void main(String[] args)throws IOException{
         voyage(PASSAGE,0);voyage(HAND,7);voyage(WATCH,5);voyage(CAPTAIN,8);
-        capacity();migration();competing();
+        capacity();migration();competing();buyerClock();demand();
         System.out.printf("FREIGHT_LEDGER_OK jobs=4 passenger=6->4->1->4->1->6 checks=%d binary=%d forfeits=%d locked=%d%n",
                 tests,snapshots,forfeits,locked);
     }

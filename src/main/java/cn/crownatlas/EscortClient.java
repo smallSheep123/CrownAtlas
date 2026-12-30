@@ -1,0 +1,284 @@
+package cn.crownatlas;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.network.chat.Component;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
+import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
+import net.minecraftforge.client.event.RenderGuiEvent;
+import net.minecraftforge.client.settings.KeyConflictContext;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+import org.lwjgl.glfw.GLFW;
+import static cn.crownatlas.EscortLedger.*;
+import static cn.crownatlas.EscortWire.*;
+import static java.lang.Math.*;
+
+@Mod.EventBusSubscriber(modid="crownatlas",value=Dist.CLIENT)
+public final class EscortClient {
+    private EscortClient(){}
+    static final KeyMapping PARTY=new KeyMapping("journey.crownatlas.roadJob.key",KeyConflictContext.IN_GAME,
+            InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_K,"key.categories.gameplay");
+    @Mod.EventBusSubscriber(modid="crownatlas",bus=Mod.EventBusSubscriber.Bus.MOD,value=Dist.CLIENT)
+    public static final class Keys {
+        @SubscribeEvent public static void keys(RegisterKeyMappingsEvent e){e.register(PARTY);}
+    }
+    private static Hint state;
+    private static int ttl;
+    static void hint(Hint h){state=h.stage()==Stage.HOME?null:h;ttl=65;}
+    @SubscribeEvent public static void leave(ClientPlayerNetworkEvent.LoggingOut e){ttl=0;state=null;}
+    @SubscribeEvent public static void tick(TickEvent.ClientTickEvent e){
+        if(e.phase!=TickEvent.Phase.END)return;
+        var mc=Minecraft.getInstance();
+        if(mc.level==null||mc.player==null){state=null;return;}
+        if(!mc.isPaused()&&ttl>0&&--ttl==0)state=null;
+        while(PARTY.consumeClick())if(mc.screen==null)inspect();
+    }
+    private static Component direction(Stage s,boolean waiting,boolean paused){
+        if(waiting)return msg("wait");
+        if(paused)return msg("paused");
+        return switch(s){
+            case FORK->msg("forkHud",key());
+            case FIGHT->msg("battle");
+            case ARRIVED->msg("unload");
+            default->msg("follow");
+        };
+    }
+    @SubscribeEvent public static void hud(RenderGuiEvent.Post event){
+        var mc=Minecraft.getInstance();
+        if(state==null||mc.options.hideGui||mc.screen!=null||mc.player==null||!mc.player.isAlive())return;
+        var h=state;
+        var g=event.getGuiGraphics();
+        var f=mc.font;
+        var action=direction(h.stage(),h.waiting(),h.paused());
+        var next=h.stage()==Stage.FIGHT?msg("alive",h.count()):msg("remaining",h.distance());
+        var detail=msg("muleHp",h.hp()).copy().append("   ").append(next);
+        int w=max(f.width(action),f.width(detail))+12;
+        g.fill(6,6,6+w,31,0xc91d1a16);
+        g.fill(6,6,8,31,h.hp()<=8?0xffd1593b:0xffc8974a);
+        g.drawString(f,action,12,9,0xffffe6a8,false);
+        g.drawString(f,detail,12,20,h.hp()<=8?0xffff9470:0xffded3b3,false);
+        if(h.stage()!=Stage.FORK)g.drawString(f,msg("report",key()),9,34,0xfff6e7c8);
+    }
+    static void open(View v){
+        var mc=Minecraft.getInstance();
+        if(mc.player==null||mc.level==null)return;
+        Wayfarer actor=null;
+        if(v.actor()!=-1){
+            if(!(mc.level.getEntity(v.actor()) instanceof Wayfarer a)||!a.getUUID().equals(v.npc()))return;
+            actor=a;
+        }
+        if(mc.screen instanceof Panel ui&&ui.actor==actor&&v.session()==ui.offer.session()){
+            ui.offer=v;ui.sending=0;ui.confirm=false;ui.rebuild();
+        }else if(mc.screen==null)mc.setScreen(new Panel(v,actor));
+        else if(actor!=null)Travellers.close(actor,v.session());
+    }
+    static final class Panel extends Screen {
+        final Wayfarer actor;
+        View offer;
+        private int x,y,w,h,header,side,first,row,lower,actionLine,age,sending;
+        private boolean confirm;
+        private final List<Order> choices=new ArrayList<>();
+        private static final int INK=0xff352619,RED=0xff8a3223,GREEN=0xff26493d,GOLD=0xffffdc8d;
+        Panel(View v,Wayfarer speaker){
+            super(msg("title"));actor=speaker;offer=v;
+        }
+        void rebuild(){rebuildWidgets();}
+        @Override public boolean isPauseScreen(){return false;}
+        @Override public void removed(){
+            if(actor!=null&&minecraft.getConnection()!=null)Travellers.close(actor,offer.session());
+        }
+        @Override public void tick(){
+            if(sending>0&&--sending==0){onClose();return;}
+            if(++age>=870||actor!=null&&(actor.isRemoved()||minecraft.player==null||
+                    actor.distanceToSqr(minecraft.player)>33||age>12&&actor.activity()!=Wayfarer.Activity.TALK))onClose();
+        }
+        @Override public boolean keyPressed(int key,int scan,int modifiers){
+            if(PARTY.matches(key,scan)){onClose();return true;}
+            return super.keyPressed(key,scan,modifiers);
+        }
+        private void send(Act act,int index){
+            if(sending>0)return;
+            if(act==Act.ABORT&&!confirm){confirm=true;rebuild();return;}
+            if(act==null){
+                if(confirm){confirm=false;rebuild();}
+                else onClose();
+                return;
+            }
+            sending=60;
+            EscortWire.choose(offer,act,index);
+            switch(act){
+                case HIRE,HEAL,KIT,FOOD,GIVE,WEAPON->{}
+                default->onClose();
+            }
+        }
+        private final class Order extends Button {
+            final Act act;
+            final int slot;
+            Order(int left,int top,int width,int height,Act a,int index,Component label){
+                super(left,top,width,height,label,b->send(a,index),DEFAULT_NARRATION);
+                act=a;slot=index;
+            }
+            @Override protected void renderWidget(GuiGraphics g,int mx,int my,float dt){
+                boolean hover=active&&isHoveredOrFocused();
+                int x=getX(),y=getY(),r=x+getWidth(),b=y+getHeight();
+                int bg=act==Act.ABORT?0xff6c3427:act==null?0xff554230:0xff28483c;
+                g.fill(x,y,r,b,0xff3e2a19);
+                g.fill(x+1,y+1,r-1,b-1,!active?0xff77684e:hover?0xff78582a:bg);
+                g.fill(x+1,y+1,r-1,y+2,hover?0xffffdc93:0xffb59660);
+                var f=Panel.this.font;
+                String line=f.plainSubstrByWidth(getMessage().getString(),getWidth()-4);
+                g.drawString(f,line,x+(getWidth()-f.width(line))/2,y+(getHeight()-8)/2,
+                        active?0xffffefc7:0xffdac9aa,false);
+            }
+        }
+        Button button(Act a,int i){
+            for(var o:choices)if(o.act==a&&o.slot==i)return o;
+            return null;
+        }
+        private void add(int x,int y,int width,Act a,int i,Component title,int cost){
+            var b=new Order(x,y,width,18,a,i,title);
+            b.active=offer.cash()>=cost;
+            if(!b.active)b.setTooltip(net.minecraft.client.gui.components.Tooltip.create(msg("funds")));
+            choices.add(addRenderableWidget(b));
+        }
+        private record Option(Act act,Component label){}
+        @Override protected void init(){
+            choices.clear();
+            w=min(468,width-8);h=min(234,height-6);
+            x=(width-w)/2;y=(height-h)/2;
+            header=y+22;
+            side=actor==null?0:min(83,w/5);
+            first=y+max(60,h-149);
+            row=max(20,min(24,(h-126)/3));
+            lower=first+row*3;actionLine=y+h-24;
+            var c=offer.team();var at=offer.place();
+            var opts=new ArrayList<Option>();
+            if(confirm)opts.add(new Option(Act.ABORT,msg("confirm")));
+            else{
+                for(int i=0;i<GUARDS;i++){
+                    int right=x+w-8,top=first+row*i+(row-18)/2;
+                    if(permitted(c,at,Act.HIRE,i))add(right-94,top,94,Act.HIRE,i,msg("hire"),HIRE);
+                    if(permitted(c,at,Act.KIT,i)){
+                        add(right-88,top,88,Act.KIT,i,msg("kit"),ARM);
+                        right-=90;
+                    }
+                    if(permitted(c,at,Act.HEAL,i))add(right-72,top,72,Act.HEAL,i,msg("care"),HEAL);
+                }
+                if(at!=Place.FIELD&&!c.active()){
+                    if(permitted(c,at,Act.FOOD,0))add(x+w-115,lower+1,107,Act.FOOD,0,msg("quote",offer.cost()),offer.cost());
+                    add(x+w-115,lower+21,107,Act.WEAPON,0,msg("personal"),ARM);
+                }
+                if(permitted(c,at,Act.START,0))opts.add(new Option(Act.START,msg("departure")));
+                if(permitted(c,at,Act.DIRECT,0)){
+                    opts.add(new Option(Act.DIRECT,msg("main",HIGH)));
+                    opts.add(new Option(Act.WOODS,msg("bypass",LOW)));
+                }
+                if(permitted(c,at,Act.GIVE,0))opts.add(new Option(Act.GIVE,msg("finish",c.pay())));
+                if(permitted(c,at,Act.WALK,0))opts.add(new Option(Act.WALK,msg("resume")));
+                if(permitted(c,at,Act.STOP,0))opts.add(new Option(Act.STOP,msg("stop")));
+                if(permitted(c,at,Act.GUARD,0))opts.add(new Option(Act.GUARD,msg("withdraw")));
+                if(permitted(c,at,Act.ATTACK,0))opts.add(new Option(Act.ATTACK,msg("attack")));
+                if(c.active())opts.add(new Option(Act.ABORT,msg("flee")));
+            }
+            opts.add(new Option(null,msg(confirm?"back":"close")));
+            int step=(w-12)/opts.size();
+            for(int i=0;i<opts.size();i++){
+                var opt=opts.get(i);
+                add(x+7+step*i,actionLine,step-2,opt.act,0,opt.label,0);
+            }
+        }
+        private Component intro(){
+            var c=offer.team();
+            if(offer.message()!=null)return offer.message();
+            if(c.stage==Stage.FORK)return msg("fork");
+            if(c.active()&&offer.place()==Place.SHELTER&&c.stage!=Stage.ARRIVED)return msg("noPay");
+            if(c.active())return direction(c.stage,false,c.paused);
+            return switch(offer.place()){
+                case FARM->msg(c.last==Result.NONE?"request":c.last==Result.DELIVERED?"return":"lost");
+                case SHELTER->msg(c.last!=Result.NONE&&c.last!=Result.DELIVERED?"missing":"shelter");
+                case FIELD->msg("origin",4,45);
+            };
+        }
+        private void fit(GuiGraphics g,Component t,int left,int top,int width,int color){
+            if(width<10)return;
+            g.drawString(font,font.plainSubstrByWidth(t.getString(),width),left,top,color,false);
+        }
+        private void info(GuiGraphics g){
+            var c=offer.team();
+            int left=x+10+side,room=x+w-8-left;
+            var name=actor!=null?actor.line("name").copy().append("   ").append(actor.line("title")):msg("title");
+            fit(g,name,x+10,y+8,w-148,GOLD);
+            var cash=msg("purse",offer.cash());
+            g.drawString(font,cash,x+w-font.width(cash)-10,y+8,GOLD,false);
+            if(actor!=null){
+                int start=x+6,end=x+side+4,base=w>=390?lower-2:first-2;
+                g.fill(start,header,end,base,0xff4a3829);
+                g.fill(start+1,header+1,end-1,base-1,0xff725a40);
+                int cx=(start+end)/2,feet=base-4;
+                int size=min((base-header-7)*10/19,(end-start)*3/4);
+                InventoryScreen.renderEntityInInventoryFollowsMouse(g,cx,feet,size,4,-2,actor);
+            }
+            int top=header+4;
+            var lines=font.split(intro(),room);
+            for(var line:lines){
+                if(top+font.lineHeight>first-23)break;
+                g.drawString(font,line,left,top,INK,false);top+=font.lineHeight+1;
+            }
+            Component purpose;
+            if(c.stage==Stage.FORK)purpose=msg("choice");
+            else if(c.active())purpose=msg("muleHp",(int)ceil(c.hp[MULE])).copy().append("    ")
+                    .append(c.stage==Stage.ROAD?msg("offer",HIGH,LOW):msg("wage",c.pay()));
+            else if(offer.place()==Place.FARM)purpose=msg("offer",HIGH,LOW).copy().append("    ").append(msg("decide"));
+            else purpose=msg(offer.place()==Place.SHELTER?"shelterHelp":"fieldHelp");
+            fit(g,purpose,left,first-24,room,GREEN);
+            var stock=msg("morale",c.morale,c.food);
+            fit(g,stock,left,first-12,room,INK);
+            int width=font.width(stock)+12;
+            fit(g,msg("hiredCount",c.count()),left+width,first-12,room-width,INK);
+        }
+        @Override public void render(GuiGraphics g,int mx,int my,float dt){
+            renderBackground(g);
+            var c=offer.team();
+            g.fill(x-1,y-1,x+w+1,y+h+1,0xff1c140e);
+            g.fill(x,y,x+w,y+h,0xffc69d62);
+            g.fill(x+2,y+2,x+w-2,y+h-2,0xff352519);
+            g.fill(x+4,header-2,x+w-4,actionLine-2,0xffead5a7);
+            info(g);
+            int start=x+6+(w>=390?side:0);
+            for(int i=0;i<GUARDS;i++){
+                int top=first+i*row;
+                g.fill(start,top,x+w-6,top+row-1,i%2==0?0xffdbc08d:0xffe1c999);
+                g.fill(start,top,start+2,top+row-1,c.hp[i]<=0?0xff926a4a:c.withdrawn(i)?RED:GREEN);
+                int edge=x+w-10;
+                for(Order item:choices)if(item.slot==i&&item.getY()>=top&&item.getY()<top+row)edge=min(edge,item.getX()-2);
+                boolean hired=c.issue[i]>0;
+                Component name=hired?msg("name"+c.name(i)):msg("hireNow");
+                Component status=msg(c.hp[i]<=0?hired?"dead":"empty":c.withdrawn(i)?"hiding":c.hp[i]<FULL?"wounded":"standing");
+                int left=start+6,room=edge-left;
+                if(c.hp[i]>0){
+                    fit(g,name.copy().append("  ").append(msg("hp",(int)ceil(c.hp[i]))),left,top+2,room,INK);
+                    var details=msg(c.kit(i)?"armour":"cloth").copy().append("  ").append(status);
+                    if(c.trips[i]>0)details.append("   ").append(msg("days",c.trips[i]));
+                    fit(g,details,left,top+row-10,room,c.withdrawn(i)?RED:GREEN);
+                }else fit(g,hired?name.copy().append("    ").append(status):name,left,top+row/2-4,room,hired?RED:INK);
+            }
+            int room=w-(offer.place()!=Place.FIELD&&!c.active()?128:18);
+            fit(g,msg("family",c.delivered,c.failed,c.dead),x+10,lower+3,room,INK);
+            fit(g,msg("foodPrice",offer.cost(),offer.tomorrow()),x+10,lower+15,room,GREEN);
+            var trend=msg(offer.cost()<2?"reliefTag":offer.cost()>2?"shortageTag":"normalTag");
+            if(lower+37<=actionLine-2)fit(g,trend,x+10,lower+27,room,offer.cost()>2?RED:INK);
+            if(lower+49<=actionLine-2)fit(g,msg(offer.place()==Place.FARM?"help":"healHint"),x+10,lower+39,room,INK);
+            super.render(g,mx,my,dt);
+        }
+    }
+}

@@ -1,0 +1,63 @@
+# 两台电脑共用的开发说明
+
+**2.0　·　一次只推进一个玩家目标。**
+
+[总纲](game-design.md)　[顺序](roadmap.md)　[实测记录](milestone-34.md)　[贡献指南](../CONTRIBUTING.md)　[协作任务 #103](https://github.com/smallSheep123/CrownAtlas/issues/103)
+
+## 今天的交接
+
+两端都以 #103 最后明确标出的仓库、分支和完整提交号为准。不要按“最新一个 PR”或本地缓存猜版本。GitHub 上留出的任务没有自动控制另一台电脑的能力。B 端需要在该任务中给出收到的提交号和独立实测，才能标记为双机通过。
+
+| 时间，北京时间 | A 端 | B 端 | 交接证据 |
+| --- | --- | --- | --- |
+| 第一份候选 | 打包青禾村、旧航运、既有地图和已接入的规则，保留可回退版本 | 保存现有工作，确认规则来源和先测的风险 | 本机候选及 #103 认领 |
+| 提交同步后 | 一个整合 PR 指向 main。核对独立构建、旧账和实机路线 | 从同一 SHA 复测，发现阻断先给最小复现 | 输入、预期、实际、命令、是否实机 |
+| 15:30 前 | 优先复现和验证阻断修复，取得合入授权后才更新候选 | 核实新 SHA 与变更范围，补反例 | 旧问题和新结果一一对应 |
+| 16:30 前 | 核对可玩的包、文档、散列与剩余问题 | 汇总复测范围与独立结论 | 区分本机与双机证据 |
+| 17:00 | 交付能直接开始的版本与已知限制 | 仍有问题则注明影响及复现，不以新功能抵消 | 未确认的项目保持未确认 |
+
+## 可直接交给电脑 B
+
+> 你是《山河行记》CrownAtlas 的电脑 B。今天 2026-12-30 北京时间 17:00 交付 P0 可玩里程碑。先保存你现有的工作，不覆盖原分支。先看 [整合任务](https://github.com/smallSheep123/CrownAtlas/issues/103) ，核对任务指定的 pc-a/green-escort 完整 SHA，并在该任务回报认领范围。只用该 SHA 的独立工作树，按 AGENTS.md、docs/parallel.md、docs/roadmap.md、docs/game-design.md 2.0、docs/milestone-34.md 复测。不要继续按旧版流程新开题。
+
+> 请直接完成这一个目标的验收。先核对 #4、#20、#27、#32 的实际调用，运行 build 以及护送、供给、近战、交易的检查。再复测无钱独行、拒绝、退出重进、售货重放、伤亡补员和次日价格。能开 MC 就用独立世界跑一次，不能开就注明没有实机证据。只在定位到可复现的阻断问题时，从同一 SHA 另开 pc-b/ 短分支修复已认领文件，向任务指定的整合分支交小 PR。其余只回报结果。不要改存档格式、世界、注册、构建或主分支。禁止合并、强推或关旧 PR。
+
+> 每项完成即把 SHA、复现、预期、实测、失败与未测写到 #103 或相应 PR。等评审时按同一目标继续查未测项，优先报告会丢钱、丢人、卡档的错误。P0 之后仅按共同验收的新阶段推进。同步以 GitHub 留痕为准。
+
+## 33 份规则工作如何处理
+
+按候选中的源码调用来分。以下编号是原 PR，接入个别实现不改变原 PR 的合并状态。排列按玩法归类，不代表逐条照单合并。现阶段只有下表四项有对应游戏调用。
+
+| 来源及核对版本 | 调用处 | 玩家看得见的行为 | 不代表什么 |
+| --- | --- | --- | --- |
+| [#4](https://github.com/smallSheep123/CrownAtlas/pull/4)　99dea6fb | `SurveyMap` 调用 `ExplorationLedger` | M 显示实地到访记录，分开玩家与维度 | 没有全图实时侦察 |
+| [#20](https://github.com/smallSheep123/CrownAtlas/pull/20)　b8a9bae6 | `Freight` 使用 `TradeLedger` | 港口买入、带货、卖出、余额和库存核对 | 没有全大陆自动商路 |
+| [#27](https://github.com/smallSheep123/CrownAtlas/pull/27)　f33cf12e | `EscortLedger` 调用 `SquadProvisions` | 行军用餐，粮不足时士气下降。停下和重登不加餐 | 没有国家军饷或全军后勤 |
+| [#32](https://github.com/smallSheep123/CrownAtlas/pull/32)　942bbee2 | `RaidFight` 和 `RoadMelee` 调用 `Duelist` | 甲板和押粮战斗里的攻击、反应和防守 | 没有完成 P1 全部装备和弓手战斗 |
+
+其余 29 份均按候选资料保留。下列主题只有规则或实验依据，实际需要时核对最新 SHA、依赖和原例。某些玩法在 A 端有其他实现，也不能因此把 B 端整份实验算成已接入。
+
+| 再看时机 | 主题 | PR |
+| --- | --- | --- |
+| P1 | 旧近战参照、可见性、伤害与装备 | [#10](https://github.com/smallSheep123/CrownAtlas/pull/10)、[#12](https://github.com/smallSheep123/CrownAtlas/pull/12)、[#29](https://github.com/smallSheep123/CrownAtlas/pull/29) |
+| P1 | 动作交接、命中去重、体力与救援 | [#34](https://github.com/smallSheep123/CrownAtlas/pull/34)、[#36](https://github.com/smallSheep123/CrownAtlas/pull/36)、[#41](https://github.com/smallSheep123/CrownAtlas/pull/41)、[#53](https://github.com/smallSheep123/CrownAtlas/pull/53) |
+| P1 | 站位、碰撞、脚下支撑、举盾与丢失目标 | [#38](https://github.com/smallSheep123/CrownAtlas/pull/38)、[#60](https://github.com/smallSheep123/CrownAtlas/pull/60)、[#66](https://github.com/smallSheep123/CrownAtlas/pull/66)、[#73](https://github.com/smallSheep123/CrownAtlas/pull/73)、[#83](https://github.com/smallSheep123/CrownAtlas/pull/83) |
+| P1 | 箭道、让射、收弓与真实发射 | [#49](https://github.com/smallSheep123/CrownAtlas/pull/49)、[#81](https://github.com/smallSheep123/CrownAtlas/pull/81)、[#87](https://github.com/smallSheep123/CrownAtlas/pull/87)、[#91](https://github.com/smallSheep123/CrownAtlas/pull/91) |
+| P2 | 居民、商队实体交接与伙伴自主 | [#14](https://github.com/smallSheep123/CrownAtlas/pull/14)、[#18](https://github.com/smallSheep123/CrownAtlas/pull/18)、[#22](https://github.com/smallSheep123/CrownAtlas/pull/22) |
+| P3 | 水闸、个人知识、水工灯与无灯解法 | [#16](https://github.com/smallSheep123/CrownAtlas/pull/16)、[#93](https://github.com/smallSheep123/CrownAtlas/pull/93) |
+| P4 | 军令、预算、申诉、入伍退伍与守备 | [#6](https://github.com/smallSheep123/CrownAtlas/pull/6)、[#8](https://github.com/smallSheep123/CrownAtlas/pull/8)、[#63](https://github.com/smallSheep123/CrownAtlas/pull/63)、[#75](https://github.com/smallSheep123/CrownAtlas/pull/75)、[#78](https://github.com/smallSheep123/CrownAtlas/pull/78) |
+| P4 | 战功与带兵、开战停战、被俘脱身 | [#24](https://github.com/smallSheep123/CrownAtlas/pull/24)、[#43](https://github.com/smallSheep123/CrownAtlas/pull/43)、[#56](https://github.com/smallSheep123/CrownAtlas/pull/56) |
+
+## 一个玩家目标，两个可同时进行的任务
+
+A 负责实地入口、Forge、存档写入、注册、网络、实体、真实交互和最终验收。B 负责规则验证、案例、守恒、边界条件和复现。一次只认领一组互不重叠的文件。接口不够用时先列出缺少的输入、兼容方案和反例，继续用已知输入独立复现。只有服务端能决定扣款、死亡、任务完成和物品归属。
+
+先从已核对的提交建立工作树。用同一目标的第一个提交作为共同开始，补丁复测贴在同一 PR。每次检查 SHA、改动边界、保存与回滚、失败路径和实际游戏入口。结论写明建议合入、需要改动或仍待实测及原因。新的提交按差异复核。历史 PR 留作来源，已经出现在整合候选里的提交不再逐个合入。不直接改 main，无授权不合并、不关旧 PR。
+
+### 旧版模组怎样继续利用
+
+旧版 BlockCrown 只在本机按授权对照。先找最接近的玩法和原先踩过的坑，保留可复现的输入和预期，再看本项目是否已有更合适的实现。若仍缺规则，先做最小独立模型，核对边界与坏输入，再接到实际地点。不能把旧全局世界、菜单、剧情和存档直接带回。没有明确再分发许可的旧资产和第三方模组不入公开项目。
+
+### 每份复测只写必要证据
+
+写明版本与 SHA、起始条件、操作、预期、实际、证据位置、复测命令和未覆盖项。单独注明用的是逻辑、开发客户端还是独立分发包。若涉及旧档，说明是复制的历史样本还是新造数据。改界面才重拍相关场景，不靠增加截图数量证明手感。

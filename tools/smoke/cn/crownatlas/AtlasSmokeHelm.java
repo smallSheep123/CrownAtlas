@@ -30,6 +30,7 @@ final class AtlasSmokeHelm {
     private static AtlasSmokeHelm run;
     private static AtlasSmokeQuayRelease quay;
     private static volatile UUID previousShip;
+    private String surveyView;
     private AtlasSmokeShoal shoal;
     private AtlasSmokeShoalSignal signal;
     static boolean matches(View view){
@@ -53,6 +54,7 @@ final class AtlasSmokeHelm {
             if(mc.screen!=null||!mc.player.onGround()||mc.player.position().distanceToSqr(mark.position())>.04)return false;
             var name=mark.view().name();
             run=new AtlasSmokeHelm(mc,name.equals("helm_posts")||name.equals("helm_abandon"),name.equals("helm_abandon"));
+            run.surveyView=name;
             if(name.equals("helm_bindings"))run.rebind();
             run.handoff=name.equals("helm_handoff");
             if(name.equals("helm_shoal"))run.shoal=new AtlasSmokeShoal();
@@ -225,7 +227,8 @@ final class AtlasSmokeHelm {
         orders++;
         return true;
     }
-    boolean photo(Minecraft mc,String name){
+    boolean photo(Minecraft mc,String label){
+        String name=AtlasSmokeSeries.photo(surveyView,label);
         if(saving==null){
             var directory=mc.gameDirectory.toPath().resolve("screenshots").toAbsolutePath().normalize();
             var file=directory.resolve("atlas-helm_"+name+".png");

@@ -1,0 +1,188 @@
+package cn.crownatlas;
+
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.WeakHashMap;
+import java.util.concurrent.ThreadLocalRandom;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraftforge.network.NetworkDirection;
+import net.minecraftforge.network.PacketDistributor;
+import net.minecraftforge.network.simple.SimpleChannel;
+import static cn.crownatlas.EscortLedger.*;
+
+/** One-use choices, scoped to a connection and a live conversation.
+ * Clients do not select an account, item price, actor, outcome or position. */
+final class EscortWire {
+    private EscortWire(){}
+    private record Inspect(){}
+    private record Choose(long token,Act act,int index){}
+    record View(long token,int actor,UUID npc,int session,Place place,long cash,int cost,int tomorrow,
+                long day,Company team,Component message){}
+    private record Quote(long token,int actor,UUID npc,int session,Place place,long revision,
+                         long cash,int cost,long day,long until){}
+    record Hint(Stage stage,boolean waiting,boolean paused,int distance,int hp,int count,int morale){}
+    private static final Map<ServerPlayer,Quote> prompts=new WeakHashMap<>();
+    private static final Map<ServerPlayer,Long> asked=new WeakHashMap<>();
+    private static SimpleChannel wire;
+    static Component msg(String name,Object...args){return Component.translatable("journey.crownatlas.roadJob."+name,args);}
+    static Component key(){return Component.keybind("journey.crownatlas.roadJob.key");}
+    static void tell(ServerPlayer p,String id,Object...args){p.displayClientMessage(msg(id,args),false);}
+    static void register(SimpleChannel shared){
+        wire=shared;
+        wire.registerMessage(10,Inspect.class,(m,b)->{},b->new Inspect(),(m,s)->{
+            var ctx=s.get();var p=ctx.getSender();
+            if(p!=null)ctx.enqueueWork(()->{
+                if(!present(p))return;
+                long t=p.serverLevel().getGameTime();
+                if(t<asked.getOrDefault(p,0L))return;
+                asked.put(p,t+3);
+                show(p,null,null);
+            });
+            ctx.setPacketHandled(true);
+        },Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        wire.registerMessage(11,Choose.class,(m,b)->{b.writeLong(m.token);b.writeEnum(m.act).writeByte(m.index);},
+                b->new Choose(b.readLong(),b.readEnum(Act.class),b.readUnsignedByte()),(m,s)->{
+                    var ctx=s.get();var p=ctx.getSender();
+                    if(p!=null)ctx.enqueueWork(()->accept(p,m));
+                    ctx.setPacketHandled(true);
+                },Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        wire.registerMessage(12,View.class,EscortWire::write,EscortWire::read,(m,s)->{
+            var ctx=s.get();ctx.enqueueWork(()->EscortClient.open(m));ctx.setPacketHandled(true);
+        },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        wire.registerMessage(13,Hint.class,(m,b)->{
+                    b.writeEnum(m.stage).writeBoolean(m.waiting).writeBoolean(m.paused);
+                    b.writeVarInt(m.distance).writeByte(m.hp).writeByte(m.count).writeByte(m.morale);
+                },
+                b->new Hint(b.readEnum(Stage.class),b.readBoolean(),b.readBoolean(),b.readVarInt(),
+                        b.readUnsignedByte(),b.readUnsignedByte(),b.readUnsignedByte()),(m,s)->{
+                    var ctx=s.get();ctx.enqueueWork(()->EscortClient.hint(m));ctx.setPacketHandled(true);
+                },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+    }
+    static void inspect(){wire.sendToServer(new Inspect());}
+    static void choose(View offer,Act act,int i){wire.sendToServer(new Choose(offer.token,act,i));}
+    private static void write(View m,FriendlyByteBuf b){
+        b.writeLong(m.token);b.writeVarInt(m.actor);b.writeUUID(m.npc);b.writeVarInt(m.session);
+        b.writeEnum(m.place);b.writeVarLong(m.cash);b.writeByte(m.cost);b.writeByte(m.tomorrow);b.writeVarLong(m.day);
+        var c=m.team;
+        b.writeEnum(c.stage);b.writeEnum(c.last);b.writeVarInt(c.delivered);b.writeVarInt(c.failed);b.writeVarInt(c.dead);
+        b.writeByte(c.food);b.writeByte(c.morale);b.writeByte(c.armoured);b.writeByte(c.falling);
+        b.writeBoolean(c.woods);b.writeBoolean(c.paused);b.writeBoolean(c.guard);
+        b.writeFloat(c.hp[MULE]);
+        for(int i=0;i<GUARDS;i++){b.writeFloat(c.hp[i]);b.writeVarInt(c.issue[i]);b.writeVarInt(c.trips[i]);}
+        b.writeNullable(m.message,(buf,cpt)->buf.writeComponent(cpt));
+    }
+    private static View read(FriendlyByteBuf b){
+        long token=b.readLong();int actor=b.readVarInt();var npc=b.readUUID();int session=b.readVarInt();
+        Place place=b.readEnum(Place.class);long silver=b.readVarLong();
+        int cost=b.readUnsignedByte(),next=b.readUnsignedByte();long day=b.readVarLong();
+        var c=new Company(new UUID(0,0));
+        c.stage=b.readEnum(Stage.class);c.last=b.readEnum(Result.class);
+        c.delivered=b.readVarInt();c.failed=b.readVarInt();c.dead=b.readVarInt();
+        c.food=b.readUnsignedByte();c.morale=b.readUnsignedByte();c.armoured=b.readUnsignedByte();c.falling=b.readUnsignedByte();
+        c.woods=b.readBoolean();c.paused=b.readBoolean();c.guard=b.readBoolean();c.hp[MULE]=b.readFloat();
+        for(int i=0;i<GUARDS;i++){c.hp[i]=b.readFloat();c.issue[i]=b.readVarInt();c.trips[i]=b.readVarInt();}
+        return new View(token,actor,npc,session,place,silver,cost,next,day,c,b.readNullable(FriendlyByteBuf::readComponent));
+    }
+    static void status(ServerPlayer p,Company c,boolean waiting){
+        int left=(int)Math.ceil(EscortTrail.route(c.woods).length()-c.metres);
+        wire.send(PacketDistributor.PLAYER.with(()->p),new Hint(c.stage,waiting,c.paused,left,
+                (int)Math.ceil(c.hp[MULE]),c.count(),c.morale));
+    }
+    static void stop(ServerPlayer p){
+        wire.send(PacketDistributor.PLAYER.with(()->p),new Hint(Stage.HOME,false,false,0,0,0,0));
+    }
+    private static boolean present(ServerPlayer p){
+        return p.isAlive()&&!p.isRemoved()&&!p.isSpectator()&&
+                p.serverLevel().getChunkSource().getGenerator() instanceof MapGenerator;
+    }
+    private static boolean atPost(ServerPlayer p,Wayfarer actor){
+        var l=p.serverLevel();
+        var site=EscortMarch.FARM.equals(actor.identity())?EscortTrail.HIRER:EscortTrail.RECEIVER;
+        return EscortMarch.named(actor.identity())&&actor.level()==l&&actor.isAlive()&&!actor.isRemoved()&&
+                actor.speakingTo(p)&&p.distanceToSqr(actor)<=25&&actor.distanceToSqr(site.x(),site.y(),site.z())<9&&
+                p.hasLineOfSight(actor)&&actor.hasLineOfSight(p)&&l.isPositionEntityTicking(actor.blockPosition())&&
+                Wayfarer.stableId(l,actor.identity()).equals(actor.getUUID());
+    }
+    static void show(ServerPlayer p,Wayfarer w,Component message){
+        var l=p.serverLevel();var book=VoyageBook.get(l);
+        if(!present(p)||book.locked()||w!=null&&!atPost(p,w)){
+            if(w!=null)w.endConversation();
+            if(book.locked())tell(p,"broken");
+            return;
+        }
+        var ledger=book.escorts;
+        var team=ledger.view(p.getUUID());
+        var place=w==null?Place.FIELD:EscortMarch.place(w);
+        long token=ThreadLocalRandom.current().nextLong(1,Long.MAX_VALUE),clock=l.getDayTime();
+        var q=new Quote(token,w==null?-1:w.getId(),w==null?new UUID(0,0):w.getUUID(),
+                w==null?0:w.conversation(),place,team.revision,book.coins(p.getUUID()),
+                ledger.quote(clock),ledger.day(clock),l.getGameTime()+880);
+        prompts.put(p,q);
+        wire.send(PacketDistributor.PLAYER.with(()->p),new View(token,q.actor,q.npc,q.session,place,
+                q.cash,q.cost,ledger.tomorrow(clock),q.day,team,message));
+    }
+    private static void accept(ServerPlayer p,Choose m){
+        var q=prompts.get(p);
+        if(q==null||q.token!=m.token||!present(p))return;
+        prompts.remove(p);
+        var level=p.serverLevel();
+        var book=VoyageBook.get(level);
+        Wayfarer w=null;
+        if(q.place!=Place.FIELD){
+            if(!(level.getEntity(q.actor) instanceof Wayfarer a)||!a.getUUID().equals(q.npc)||
+                    a.conversation()!=q.session||!atPost(p,a)||EscortMarch.place(a)!=q.place){
+                tell(p,"stale");return;
+            }
+            w=a;
+        }
+        if(level.getGameTime()>q.until||q.day!=book.escorts.day(level.getDayTime())){
+            show(p,w,msg("stale"));return;
+        }
+        if(m.act==Act.WEAPON&&p.getInventory().getFreeSlot()<0){show(p,w,msg("bag"));return;}
+        var owner=p.getUUID();var before=book.escorts.view(owner);
+        int reward=before.pay();boolean moved=before.stage!=Stage.ROAD;
+        var answer=book.escorts.act(book,owner,q.place,m.act,m.index,q.revision,q.cash,level.getDayTime(),
+                q.cost,book.march.inReach(p,m.act==Act.GIVE));
+        if(answer!=Answer.OK){
+            show(p,w,msg(switch(answer){
+                case NEED_COIN->"funds";case BUSY->"other";case LOCKED->"broken";case DISTANT->"tooFar";default->"stale";
+            }));
+            return;
+        }
+        var c=book.escorts.live(owner);
+        if(book.coins(owner)!=q.cash)FreightWire.sync(p);
+        switch(m.act){
+            case GIVE,ABORT->{
+                book.march.retire(owner);stop(p);
+                if(m.act==Act.GIVE){
+                    tell(p,"paid",reward,book.coins(owner));
+                    tell(p,"nextCheap");
+                    show(p,w,msg("received"));
+                    return;
+                }
+                tell(p,"aborted");
+                if(moved)tell(p,"nextHigh");
+            }
+            case WEAPON->{
+                p.getInventory().add(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_SWORD));
+                p.inventoryMenu.broadcastChanges();
+                show(p,w,msg("drawn"));return;
+            }
+            case HIRE,HEAL,KIT,FOOD->{
+                var name=msg("name"+c.name(m.index));
+                show(p,w,switch(m.act){
+                    case HIRE->msg("hired",name);case HEAL->msg("mended",name);
+                    case KIT->msg("repaired",name);default->msg("supplied");
+                });
+                return;
+            }
+            case START->tell(p,"leave",key());
+            default->{}
+        }
+        if(w!=null)w.endConversation();
+        if(c.active())status(p,c,false);
+    }
+}

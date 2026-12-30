@@ -1,0 +1,309 @@
+package cn.crownatlas;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.util.List;
+import java.util.UUID;
+import java.util.function.Consumer;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.Tag;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.core.LogEvent;
+import org.apache.logging.log4j.core.Logger;
+import org.apache.logging.log4j.core.filter.AbstractFilter;
+import cn.crownatlas.EscortLedger.*;
+import static cn.crownatlas.EscortLedger.Act.*;
+import static cn.crownatlas.EscortLedger.Place.*;
+import static cn.crownatlas.EscortLedger.Answer.*;
+
+/** Server accounting checks. Walking and damage are fixtures taken at trail
+ * stations. All orders, costs, meals, losses, deliveries and reloads use
+ * the same code as a live escort. No client, entities or test world. */
+public final class EscortLedgerCheck {
+    private static final UUID A=new UUID(80,1),B=new UUID(80,2);
+    private static final int DAY=24_000,M=EscortLedger.MULE;
+    private static int checks,reads,locked;
+    private static void check(boolean ok,String message){
+        if(!ok)throw new AssertionError(message);
+        checks++;
+    }
+    private static CompoundTag save(VoyageBook b){return b.save(new CompoundTag());}
+    // Vanilla numeric tags compare by primitive ==, even for malformed
+    // NaN samples. In that case compare the typed, sorted SNBT as well.
+    private static boolean same(CompoundTag a,CompoundTag b){
+        return a.equals(b)||a.toString().contains("NaN")&&a.toString().equals(b.toString());
+    }
+    private static VoyageBook read(CompoundTag data)throws IOException{
+        var bytes=new ByteArrayOutputStream();
+        NbtIo.writeCompressed(data,bytes);
+        var tag=NbtIo.readCompressed(new ByteArrayInputStream(bytes.toByteArray()));
+        check(same(tag,data),"damaged binary snapshot");
+        reads++;
+        return VoyageBook.read(tag);
+    }
+    private static VoyageBook again(VoyageBook b)throws IOException{
+        var data=save(b);
+        for(int i=0;i<2;i++){
+            b=read(data);
+            check(!b.locked()&&data.equals(save(b)),"non-idempotent or unreadable ledger "+data);
+            data=save(b);
+        }
+        return b;
+    }
+    private static void act(VoyageBook b,UUID who,Place where,Act action,int slot,Answer expected){
+        var e=b.escorts;
+        long r=e.view(who).revision,money=b.coins(who),now=e.day*DAY+1;
+        var before=save(b);
+        var answer=e.act(b,who,where,action,slot,r,money,now,e.quote(now),true);
+        check(answer==expected,"expected "+expected+" for "+action+" got "+answer);
+        if(answer!=OK)check(save(b).equals(before),"rejection changed ledger "+action);
+        else check(e.live(who).revision>r&&save(b).getInt("version")==8,"order not committed "+action);
+    }
+    private static void ok(VoyageBook b,Place where,Act action,int slot){act(b,A,where,action,slot,OK);}
+    private static Spot spot(EscortTrail.Point p){return new Spot(p.x(),p.y(),p.z(),p.yaw());}
+    private static void reach(Company c,Stage stage,double metres){
+        var path=EscortTrail.route(c.woods);
+        c.metres=metres;
+        c.feet[M]=spot(path.at(metres));
+        for(int i=0;i<EscortLedger.GUARDS;i++)if(c.hp[i]>0)c.feet[i]=spot(path.at(metres-2,i-1));
+        c.advance(stage);
+    }
+    private static void fork(VoyageBook b,UUID who,boolean woods){
+        var c=b.escorts.live(who);
+        var road=EscortTrail.route(false);
+        reach(c,Stage.FORK,road.fork());
+        int ticks=c.ticks;
+        check(!c.stepClock()&&c.ticks==ticks,"meal while waiting at fork");
+        act(b,who,FIELD,woods?WOODS:DIRECT,0,OK);
+        check(c.stage==(woods?Stage.WOODS:Stage.DIRECT)&&c.woods==woods,"branch");
+    }
+    private static void approach(Company c){
+        var path=EscortTrail.route(c.woods);
+        reach(c,Stage.CLEAR,path.merge());
+        reach(c,Stage.ARRIVED,path.length());
+        check(c.hp[M]>0&&!c.stepClock(),"arrival");
+    }
+    private static void encounter(Company c){
+        reach(c,Stage.FIGHT,EscortTrail.route(false).fork()+12);
+        for(int i=3;i<M;i++){
+            c.hp[i]=EscortLedger.FULL;
+            c.feet[i]=spot(EscortTrail.slot(i));
+        }
+    }
+    private static void finishMeal(Company c){
+        for(int i=c.ticks;i<EscortLedger.MEAL-1;i++)check(!c.stepClock(),"early meal");
+        check(c.stepClock()&&c.ate,"missed meal");
+        int stock=c.food,morale=c.morale;
+        for(int i=0;i<400;i++)check(!c.stepClock()&&c.food==stock&&c.morale==morale,"repeated meal");
+    }
+    private static void routes()throws IOException{
+        var b=new VoyageBook();
+        var old=save(b);
+        check(old.getInt("version")==1&&!old.contains(EscortSave.KEY)&&b.escorts.view(A).count()==0,"new board");
+        act(b,A,SHELTER,HIRE,0,CHANGED);
+        act(b,A,FARM,HIRE,-1,CHANGED);
+        act(b,A,FARM,HIRE,3,CHANGED);
+        act(b,A,FIELD,FOOD,0,CHANGED);
+        act(b,A,FARM,FOOD,1,CHANGED);
+        check(b.escorts.live(A)==null&&save(b).equals(old),"observing a board created an account");
+        ok(b,FARM,HIRE,0);ok(b,FARM,HIRE,1);ok(b,FARM,FOOD,0);
+        act(b,A,FARM,KIT,0,NEED_COIN);
+        check(b.coins(A)==2&&save(b).getInt(EscortSave.BASE)==1,"initial costs");
+        ok(b,FARM,START,0);
+        var c=b.escorts.live(A);
+        var run=c.run;
+        act(b,A,FARM,HIRE,2,CHANGED);
+        act(b,A,FIELD,DIRECT,0,CHANGED);
+        for(int i=1;i<EscortLedger.MEAL;i++)check(!c.stepClock(),"ate before departure clock");
+        ok(b,FIELD,STOP,0);
+        b=again(b);c=b.escorts.live(A);
+        check(c.paused&&run.equals(c.run)&&!c.stepClock()&&c.ticks==EscortLedger.MEAL-1,"halt or resume");
+        check(b.escorts.act(b,A,FIELD,WALK,0,c.revision,2,100,2,false)==DISTANT,"remote command");
+        ok(b,FIELD,WALK,0);
+        finishMeal(c);
+        check(c.food==1&&c.morale==75&&c.count()==2,"mouths or morale");
+        fork(b,A,false);
+        act(b,A,FIELD,WOODS,0,CHANGED);
+        encounter(c);
+        ok(b,FIELD,GUARD,0);
+        b=again(b);c=b.escorts.live(A);
+        check(c.guard&&c.feet[3].equals(spot(EscortTrail.slot(3)))&&c.food==1,"combat checkpoint");
+        ok(b,FIELD,ATTACK,0);
+        c.hp[0]=12;
+        int lost=c.name(1);
+        check(c.drop(1)&&!c.drop(1)&&c.dead==1&&c.feet[1]==null,"duplicate death");
+        for(int i=3;i<M;i++)check(c.drop(i),"enemy missing");
+        approach(c);
+        b=again(b);c=b.escorts.live(A);
+        act(b,A,FARM,GIVE,0,CHANGED);
+        act(b,B,SHELTER,GIVE,0,CHANGED);
+        long revision=c.revision;
+        check(b.escorts.act(b,A,SHELTER,GIVE,0,revision,2,500,2,false)==DISTANT,"remote delivery");
+        var previous=b.escorts;
+        b=again(b);
+        check(previous.act(b,A,SHELTER,GIVE,0,revision,2,501,2,true)!=OK&&b.coins(A)==2,"detached receipt");
+        ok(b,SHELTER,GIVE,0);
+        b=again(b);c=b.escorts.live(A);
+        check(c.last==Result.DELIVERED&&c.delivered==1&&c.trips[0]==1&&c.trips[1]==0&&
+                c.hp[0]==12&&c.run==null&&!c.active()&&b.coins(A)==11,"direct pay or surviving roster");
+        check(b.escorts.act(b,A,SHELTER,GIVE,0,revision,2,502,2,true)==CHANGED&&b.coins(A)==11,"replayed delivery");
+        check(b.escorts.quote(DAY-1)==2&&b.escorts.tomorrow(DAY-1)==1&&b.escorts.quote(DAY)==1,"success forecast");
+        check(b.escorts.dawn(DAY)&&!b.escorts.dawn(DAY-1)&&b.escorts.quote(0)==1,"day rolled back");
+        check(b.escorts.act(b,A,SHELTER,FOOD,0,c.revision,11,DAY,2,true)==CHANGED,"old grain quote");
+        act(b,B,FARM,FOOD,0,OK);
+        ok(b,SHELTER,FOOD,0);ok(b,SHELTER,HEAL,0);ok(b,SHELTER,KIT,0);
+        act(b,A,SHELTER,HEAL,0,CHANGED);
+        act(b,A,SHELTER,KIT,0,CHANGED);
+        ok(b,FARM,HIRE,1);
+        check(c.hp[0]==20&&c.kit(0)&&c.name(1)!=lost&&c.issue[1]==2&&c.trips[1]==0&&
+                b.coins(A)==4&&b.coins(B)==5&&c.food==4,"camp prices, heal, kit or replacement");
+        ok(b,FARM,START,0);
+        check(!run.equals(c.run),"reused run id");
+        finishMeal(c);
+        fork(b,A,true);
+        var grove=EscortTrail.route(true);
+        check(grove.length()>EscortTrail.route(false).length(),"forest shortcut");
+        reach(c,Stage.WOODS,(grove.fork()+grove.merge())*.5);
+        b=again(b);c=b.escorts.live(A);
+        check(c.woods&&c.pay()==6&&c.morale==90&&c.food==2&&c.feet[M].z()<0,"woods checkpoint");
+        approach(c);
+        ok(b,SHELTER,GIVE,0);
+        b=again(b);c=b.escorts.live(A);
+        check(c.trips[0]==2&&c.trips[1]==1&&c.kit(0)&&b.coins(A)==10&&b.coins(B)==5,"forest payment");
+    }
+    private static void losses()throws IOException{
+        var b=new VoyageBook();
+        ok(b,FARM,START,0);
+        ok(b,FIELD,ABORT,0);
+        var c=b.escorts.live(A);
+        check(c.failed==1&&c.last==Result.FLED&&b.escorts.tomorrow(1)==2,"gate cancellation inflated grain");
+        ok(b,FARM,HIRE,0);ok(b,SHELTER,KIT,0);ok(b,FARM,START,0);
+        finishMeal(c);
+        check(c.morale==35&&c.retreatHealth()==9&&b.coins(A)==1,"unfed guard");
+        fork(b,A,false);encounter(c);
+        c.falling=1;
+        check(c.drop(0)&&!c.kit(0)&&!c.withdrawn(0)&&c.count()==0,"dead guard retained kit");
+        b.escorts.close(b,c,Result.SLAIN,1);
+        b.escorts.close(b,c,Result.SLAIN,1);
+        b=again(b);c=b.escorts.live(A);
+        check(c.failed==2&&c.last==Result.SLAIN&&c.dead==1&&b.escorts.pending==1,"duplicate loss");
+        ok(b,FARM,HIRE,0);
+        check(c.issue[0]==2&&c.morale==60&&!c.kit(0)&&b.coins(A)==0,"dead guard returned");
+        act(b,A,SHELTER,FOOD,0,NEED_COIN);
+        check(b.escorts.quote(1)==2&&b.escorts.tomorrow(1)==3&&b.escorts.dawn(DAY),"loss forecast");
+        act(b,B,SHELTER,FOOD,0,OK);
+        act(b,B,FARM,FOOD,0,OK);
+        act(b,B,FARM,FOOD,0,CHANGED);
+        check(b.escorts.live(B).food==6&&b.coins(B)==0&&b.escorts.tomorrow(DAY)==2,"price or capacity");
+        ok(b,FARM,START,0);fork(b,A,false);encounter(c);
+        check(c.drop(M),"mule survived");
+        act(b,A,SHELTER,GIVE,0,CHANGED);
+        b.escorts.close(b,c,Result.MULE,DAY+1);
+        b=again(b);c=b.escorts.live(A);
+        check(c.last==Result.MULE&&c.failed==3&&c.hp[M]==0&&b.coins(A)==0,"mule loss paid");
+        ok(b,FARM,START,0);fork(b,A,true);
+        check(b.escorts.act(b,A,FIELD,ABORT,0,c.revision,0,DAY+2,3,false)==OK&&c.last==Result.FLED&&
+                c.failed==4&&b.escorts.pending==2,"abandon outside reach");
+        check(b.escorts.dawn(DAY*4)&&b.escorts.quote(DAY*4)==2&&b.escorts.tomorrow(DAY*4)==2&&
+                !b.escorts.dawn(DAY)&&b.escorts.quote(DAY)==2,"multi-day recovery");
+        again(b);
+    }
+    private static void shared()throws IOException{
+        var b=new VoyageBook();
+        ok(b,FARM,START,0);
+        act(b,B,FARM,START,0,OK);
+        check(!b.escorts.live(A).run.equals(b.escorts.live(B).run),"shared run");
+        fork(b,A,true);fork(b,B,false);
+        approach(b.escorts.live(A));
+        b=again(b);
+        ok(b,SHELTER,GIVE,0);
+        check(b.escorts.active(B)&&b.coins(B)==6&&b.escorts.tomorrow(1)==1,"cross-player settlement");
+        b.escorts.close(b,b.escorts.live(B),Result.LOST,1);
+        check(b.escorts.tomorrow(1)==2&&b.coins(A)==12&&b.coins(B)==6,"same-day receipts did not offset");
+        var before=save(b);
+        for(int i=0;i<300;i++)check(b.escorts.quote(1)==2&&b.escorts.tomorrow(1)==2,"reading price changed it");
+        check(save(b).equals(before),"board reads mutated receipts");
+        again(b);
+    }
+    private static void mixedLedger()throws IOException{
+        var b=new VoyageBook();
+        check(b.trade(B,b.market().revision,6,Freight.Good.SALT,0,Freight.Cord.BLUE)==Freight.Result.BOUGHT,"salt");
+        var lot=b.market().pack(B).get(0);
+        var vessel=new ShipRecord(6);
+        check(b.offer(vessel)&&b.bookPassage(vessel,B,ShipRecord.Job.PASSAGE,7),"paid ticket");
+        check(b.rations.commit(b,A,Rations.Kind.APPLE.seller,true,0,Rations.Action.BUY,0,0,6)==Rations.Action.BUY,"meal");
+        var old=save(b);
+        check(old.getInt("version")==7&&!old.contains(EscortSave.KEY),"legacy meal version");
+        b=again(b);
+        act(b,B,FARM,START,0,BUSY);
+        check(old.equals(save(b)),"failed start upgraded save");
+        ok(b,FARM,START,0);
+        b=again(b);
+        check(save(b).getInt(EscortSave.BASE)==7&&b.market().pack(B).equals(List.of(lot))&&b.contract(B)!=null&&
+                b.rations.ticket(A)!=null&&b.coins(A)==5&&b.coins(B)==1,"meal, ticket or parcel overwritten");
+        var north=new ShipRecord(4);
+        check(b.offer(north)&&!b.bookPassage(north,A,ShipRecord.Job.PASSAGE,5),"left escort on a ship");
+        check(b.cancel(b.contract(B),B)&&b.coins(B)==4,"ticket refund");
+        check(b.trade(B,b.market().revision,7,lot.good(),lot.serial(),lot.cord())==Freight.Result.SOLD,"cargo delivery");
+        b=again(b);
+        check(b.coins(B)==9&&b.coins(A)==5&&b.goods.held(Freight.Good.SALT,7)==1&&b.escorts.active(A),"cargo cross-payment");
+        var work=b.packWork;
+        check(work.choose(B,work.offer(B,1,6000,true),6000,1,()->{throw new AssertionError();}),"pack task");
+        act(b,B,FARM,START,0,BUSY);
+        again(b);
+    }
+    private static ListTag rows(CompoundTag root){
+        return root.getCompound(EscortSave.KEY).getList("records",Tag.TAG_COMPOUND);
+    }
+    private static void corrupt(CompoundTag original,Consumer<CompoundTag> edit)throws IOException{
+        var t=original.copy();
+        edit.accept(t);
+        var b=read(t);
+        check(b.locked()&&b.escorts.act(b,A,FARM,START,0,0,6,0,2,true)==LOCKED,"damaged ledger usable "+t);
+        var result=save(b);
+        check(same(t,result),"lost unfamiliar data");
+        result.remove(EscortSave.KEY);
+        check(same(save(b),t),"leaked mutable backup");
+        locked++;
+    }
+    private static void malformed()throws IOException{
+        var b=new VoyageBook();
+        ok(b,FARM,HIRE,0);ok(b,FARM,START,0);
+        act(b,B,FARM,START,0,OK);
+        for(var c:b.escorts.people.values())reach(c,Stage.ROAD,8);
+        var data=save(again(b));
+        var logger=(Logger)LogManager.getLogger(VoyageBook.class);
+        var filter=new AbstractFilter(){
+            @Override public Result filter(LogEvent event){
+                return VoyageBook.class.getName().equals(event.getLoggerName())&&event.getThrown()!=null&&
+                        event.getMessage().getFormattedMessage().startsWith("Cannot safely resume shipping.")?Result.DENY:Result.NEUTRAL;
+            }
+        };
+        logger.addFilter(filter);
+        try{
+            corrupt(data,t->t.remove(EscortSave.BASE));
+            corrupt(data,t->t.remove(EscortSave.KEY));
+            corrupt(data,t->t.putInt("version",1));
+            corrupt(data,t->t.putInt(EscortSave.BASE,8));
+            corrupt(data,t->t.getCompound(EscortSave.KEY).putInt("pending",1));
+            corrupt(data,t->t.getCompound(EscortSave.KEY).putLong("day",-1));
+            corrupt(data,t->t.put("purses",new ListTag()));
+            corrupt(data,t->rows(t).getCompound(1).putUUID("run",rows(t).getCompound(0).getUUID("run")));
+            corrupt(data,t->rows(t).getCompound(1).putUUID("owner",rows(t).getCompound(0).getUUID("owner")));
+            corrupt(data,t->rows(t).getCompound(0).putString("stage","ARRIVED"));
+            corrupt(data,t->rows(t).getCompound(0).putDouble("metres",Double.NaN));
+            corrupt(data,t->rows(t).getCompound(0).putInt("food",7));
+            corrupt(data,t->rows(t).getCompound(0).putInt("kit",8));
+            corrupt(data,t->rows(t).getCompound(0).putInt("ticks",EscortLedger.MEAL));
+            corrupt(data,t->rows(t).getCompound(0).putFloat("hp6",Float.NaN));
+            corrupt(data,t->rows(t).getCompound(0).getCompound("at6").putDouble("z",999));
+        }finally{logger.getContext().getConfiguration().getLoggerConfig(logger.getName()).removeFilter(filter);}
+    }
+    public static void main(String[] args)throws IOException{
+        routes();losses();shared();mixedLedger();malformed();
+        System.out.printf("ESCORT_LEDGER_OK routes=2 pay=9/6 prices=1/2/3 checks=%d binary=%d locked=%d%n",checks,reads,locked);
+    }
+}

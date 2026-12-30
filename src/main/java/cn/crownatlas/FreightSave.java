@@ -5,6 +5,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.UUID;
@@ -17,7 +18,21 @@ final class FreightSave {
     private FreightSave(){}
     static CompoundTag write(Freight f){
         CompoundTag t=new CompoundTag();
-        t.putInt("version",1);t.putLong("revision",f.revision);t.putLong("period",f.period);
+        // Keep the original format when no buyer is awaiting a new order.
+        // Older readers must preserve an unfamiliar live order, not erase it.
+        t.putInt("version",f.orders.isEmpty()?1:2);t.putLong("revision",f.revision);t.putLong("period",f.period);
+        if(!f.orders.isEmpty()){
+            var orders=new ListTag();
+            for(var g:GOODS){
+                var order=f.orders.get(g);
+                if(order==null)continue;
+                var row=new CompoundTag();
+                row.putString("good",g.name());row.putLong("opened",order.opened());
+                row.putBoolean("cleared",order.cleared());
+                orders.add(row);
+            }
+            t.put("orders",orders);
+        }
         for(var g:GOODS){
             long[] data=new long[2*PORTS];
             for(int i=0;i<PORTS;i++){
@@ -50,9 +65,23 @@ final class FreightSave {
         return items;
     }
     static Freight read(CompoundTag t){
-        if(!t.contains("version",Tag.TAG_INT)||t.getInt("version")!=1||
-                !t.contains("revision",Tag.TAG_LONG)||!t.contains("period",Tag.TAG_LONG))
-            throw new IllegalArgumentException("unknown freight record");
+        int version=t.getInt("version");
+        if(!t.contains("version",Tag.TAG_INT)||(version!=1&&version!=2)||
+                !t.contains("revision",Tag.TAG_LONG)||!t.contains("period",Tag.TAG_LONG)||
+                t.contains("orders")!=(version==2))throw new IllegalArgumentException("unknown freight record");
+        var orders=new EnumMap<Good,Order>(Good.class);
+        if(version==2){
+            var rows=list(t,"orders");
+            if(rows.isEmpty()||rows.size()>GOODS.length)throw new IllegalArgumentException("order count");
+            for(var row:rows){
+                var entry=(CompoundTag)row;
+                if(!entry.contains("opened",Tag.TAG_LONG)||!entry.contains("cleared",Tag.TAG_BYTE)||
+                        (entry.getByte("cleared")&~1)!=0)throw new IllegalArgumentException("buyer order");
+                var g=Good.valueOf(entry.getString("good"));
+                if(orders.put(g,new Order(entry.getLong("opened"),entry.getBoolean("cleared")))!=null)
+                    throw new IllegalArgumentException("duplicate buyer order");
+            }
+        }
         var tally=new Account[GOODS.length*PORTS];
         var people=new HashMap<UUID,List<Bale>>();
         for(var g:GOODS){
@@ -75,6 +104,6 @@ final class FreightSave {
             }
             if(people.put(owner.getUUID("player"),goods)!=null)throw new IllegalArgumentException("duplicate owner");
         }
-        return Freight.restore(t.getLong("revision"),t.getLong("period"),tally,people);
+        return Freight.restore(t.getLong("revision"),t.getLong("period"),tally,people,orders);
     }
 }

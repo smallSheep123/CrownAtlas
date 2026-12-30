@@ -2,6 +2,7 @@ package cn.crownatlas;
 
 import cn.crownatlas.trade.TradeLedger;
 import cn.crownatlas.trade.TradeLedger.Account;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -16,9 +17,13 @@ final class Freight {
     static final int FIRST=4,PORTS=5,QUANTITY=12,CASH=36,TURN=12000;
     static final long LIMIT=Long.MAX_VALUE/2;
     enum Good {
-        CANVAS(4,5,2),FISH(5,4,2),SALT(6,7,2),WICK(7,6,2),CANDLES(7,8,2),AMBER(8,7,3);
-        final int home,buyer,cost;
-        Good(int home,int buyer,int cost){this.home=home;this.buyer=buyer;this.cost=cost;}
+        // One premium order outlasts the ordinary return and outward trip,
+        // even when filled just before a half-day boundary. See FreightLedgerCheck.
+        CANVAS(4,5,2,10),FISH(5,4,2,10),SALT(6,7,2,7),WICK(7,6,2,7),CANDLES(7,8,2,6),AMBER(8,7,3,6);
+        final int home,buyer,cost,orderTurns;
+        Good(int home,int buyer,int cost,int orderTurns){
+            this.home=home;this.buyer=buyer;this.cost=cost;this.orderTurns=orderTurns;
+        }
     }
     enum Cord { RED,BLUE,GREEN }
     enum Result { OPEN,BOUGHT,SOLD,RETURNED,FULL,POOR,WAIT,STALE,AWAY }
@@ -47,6 +52,11 @@ final class Freight {
     record Offer(Good good,int at,int available,int unit,int rumour) {}
     record Proposal(Freight after,long cash,Result result) {}
     private static final List<Bale> EMPTY=List.of();
+    // Each good has exactly one preferred buyer. Existing stock already
+    // lowers bids. Remember a filled order separately only after that stock
+    // has cleared, so neither unloading nor selling a second bale counts twice.
+    record Order(long opened,boolean cleared) {}
+    final Map<Good,Order> orders;
     final long revision,period;
     private final Account[] counters;
     final Map<UUID,List<Bale>> packs;
@@ -72,15 +82,16 @@ final class Freight {
         var counters=new Account[GOODS.length*PORTS];
         for(var g:GOODS)for(int i=FIRST;i<FIRST+PORTS;i++)
             counters[ix(g,i)]=i==g.home?new Account(QUANTITY,QUANTITY,0):new Account(0,QUANTITY,CASH);
-        return new Freight(0,0,counters,Map.of());
+        return new Freight(0,0,counters,Map.of(),Map.of());
     }
-    private Freight(long revision,long period,Account[] counters,Map<UUID,List<Bale>> packs){
+    private Freight(long revision,long period,Account[] counters,Map<UUID,List<Bale>> packs,Map<Good,Order> orders){
+        this.orders=orders;
         this.revision=revision;
         this.period=period;
         this.counters=counters;
         this.packs=packs;
     }
-    static Freight restore(long revision,long period,Account[] bins,Map<UUID,List<Bale>> packs){
+    static Freight restore(long revision,long period,Account[] bins,Map<UUID,List<Bale>> packs,Map<Good,Order> orders){
         if(revision<0||revision>LIMIT||period<0||period>Long.MAX_VALUE/TURN||
                 bins.length!=GOODS.length*PORTS)throw new IllegalArgumentException("bad port records");
         var ids=new HashSet<Long>();
@@ -105,7 +116,13 @@ final class Freight {
             }
             if(totals[g.ordinal()]!=QUANTITY)throw new IllegalArgumentException("missing goods");
         }
-        return new Freight(revision,period,bins.clone(),Map.copyOf(dry));
+        if(revision<2L*orders.size())throw new IllegalArgumentException("orders without sales");
+        orders.forEach((g,o)->{
+            if(o.opened<0||o.opened>period||period-o.opened>=g.orderTurns||
+                    (o.cleared?o.opened==period:bins[ix(g,g.buyer)].units()==0))
+                throw new IllegalArgumentException("invalid buyer order");
+        });
+        return new Freight(revision,period,bins.clone(),Map.copyOf(dry),Map.copyOf(orders));
     }
 
     // Local households consume at most one lot of each import per half day
@@ -113,7 +130,7 @@ final class Freight {
     // producer. No turnover of goods currently on someone's back or aboard.
     Freight atOpening(long gameTime){
         if(revision!=0||gameTime/TURN<=period)return this;
-        return new Freight(0,gameTime/TURN,counters,packs);
+        return new Freight(0,gameTime/TURN,counters,packs,orders);
     }
     @FunctionalInterface interface Reserved {int held(Good good,int port);}
     Freight advance(long gameTime){return advance(gameTime,(g,p)->0);}
@@ -122,6 +139,7 @@ final class Freight {
         if(next<=period||revision>=LIMIT)return this;
         long elapsed=Math.min(QUANTITY,next-period);
         var revised=counters.clone();
+        var active=new EnumMap<Good,Order>(Good.class);
         for(var g:GOODS){
             int origin=ix(g,g.home);
             for(int port=FIRST;port<FIRST+PORTS;port++){
@@ -135,12 +153,19 @@ final class Freight {
                 revised[origin]=new Account(local.units()+count,QUANTITY,local.coins()-count*g.cost);
                 revised[i]=new Account(sale.units()-count,QUANTITY,Math.min(CASH,sale.coins()+count*(g.cost+3)));
             }
+            var order=orders.get(g);
+            if(order!=null&&next-order.opened<g.orderTurns){
+                if(!order.cleared&&revised[ix(g,g.buyer)].units()==0)order=new Order(order.opened,true);
+                active.put(g,order);
+            }
         }
-        return new Freight(revision+1,next,revised,packs);
+        return new Freight(revision+1,next,revised,packs,Map.copyOf(active));
     }
     int price(Good g,int port){
         if(port==g.home)return g.cost-1;
+        var order=orders.get(g);
         int premium=g.buyer==port?3:1;
+        if(g.buyer==port&&order!=null&&order.cleared)premium--;
         return g.cost+Math.max(0,premium-(int)counter(g,port).units());
     }
     Offer ask(Good g,int port,boolean buying){
@@ -197,7 +222,15 @@ final class Freight {
             carried.put(player,pack.isEmpty()?List.of(b):List.of(pack.get(0),b));
         }else if(pack.size()==1)carried.remove(player);
         else carried.put(player,List.of(pack.get(0)==selected?pack.get(1):pack.get(0)));
-        return new Proposal(new Freight(result.revision(),period,changed,Map.copyOf(carried)),result.cart().coins(),
+        // Further deliveries cannot postpone the next premium order.
+        var active=orders;
+        if(!buy&&port==g.buyer&&!orders.containsKey(g)){
+            var opened=new EnumMap<Good,Order>(Good.class);
+            opened.putAll(orders);
+            opened.put(g,new Order(period,false));
+            active=Map.copyOf(opened);
+        }
+        return new Proposal(new Freight(result.revision(),period,changed,Map.copyOf(carried),active),result.cart().coins(),
                 buy?Result.BOUGHT:port==g.home?Result.RETURNED:Result.SOLD);
     }
 }
