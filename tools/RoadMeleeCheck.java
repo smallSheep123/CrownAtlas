@@ -243,6 +243,37 @@ public final class RoadMeleeCheck {
         }
         System.out.println("ROAD_RIPOSTE_OK pairs="+pairs+" lateLock=5 cooldown=24");
     }
+    private static void flurry(){
+        int trials=0;
+        for(int slot:new int[]{3,4,5})for(int period=1;period<=8;period++){
+            var man=actor(slot);
+            int wind=-1,cuts=0;
+            for(int tick=0;tick<=29;tick++){
+                var signal=switch((tick/period)%3){
+                    case 0->Pose.RECOVERY;case 1->Pose.OPEN;default->Pose.WINDUP;
+                };
+                // First knockback out of reach, then the player pursues.
+                // The visible animation changes before the sentry can read
+                // it. A fresh hit is still information about this opponent.
+                double distance=tick<9?3.85:tick<13?3.32:2.06;
+                var enemy=new Sight(new Cue(TWO,signal,tick/period),distance,true,Set.of(Way.FORWARD));
+                var act=man.tick(tick,enemy,false,true,true);
+                if(act.pose()==Pose.WINDUP&&wind<0)wind=tick;
+                if(act.swing()){
+                    check(tick==wind+10&&act.locked(),"hasty contact");
+                    cuts++;
+                }
+            }
+            check(wind==9&&cuts==1&&man.effort.points()==80,"reread hit "+slot+"/"+period);
+            var guard=actor(slot);
+            for(int t=0;t<32;t++){
+                var a=guard.tick(t,at(2.93,Pose.GUARD,true),false,false,true);
+                check(!a.swing()&&a.pose()!=Pose.WINDUP,"ignored guard");
+            }
+            trials++;
+        }
+        System.out.println("ROAD_FLURRY_OK exchanges="+trials);
+    }
     private static void plant(){
         for(int angle=-180;angle<=180;angle+=5){
             double u=-Math.sin(Math.toRadians(angle)),v=Math.cos(Math.toRadians(angle));
@@ -262,9 +293,17 @@ public final class RoadMeleeCheck {
             var shortStep=RoadMelee.Plant.plant(0,0,angle,u*1.82,v*1.82);
             check(Math.abs(shortStep.length()-.32)<1e-6,"overshoot a near target");
         }
-        System.out.println("ROAD_PLANT_OK headings=73 lateTicks=2");
+        for(int t=0;t<=6;t++){
+            check(RoadMelee.Plant.waitForGround(t,.134,-.052,8)==(t==4||t==5),"landing window");
+            check(!RoadMelee.Plant.waitForGround(t,.4,-.1,9),"high shove");
+            check(!RoadMelee.Plant.waitForGround(t,.12,.21,8),"jumping");
+            check(!RoadMelee.Plant.waitForGround(t,.12,-.32,7),"falling");
+            check(!RoadMelee.Plant.waitForGround(t,.12,-.05,0),"no contact");
+        }
+        System.out.println("ROAD_PLANT_OK headings=73 lateTicks=2 landingWindow=2");
     }
     public static void main(String... args){
+        flurry();
         plant();
         reply();
         for(int a=0;a<3;a++)for(int b=3;b<6;b++)for(int mask=0;mask<4;mask++)
