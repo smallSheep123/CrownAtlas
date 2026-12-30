@@ -113,6 +113,13 @@ final class EscortWire {
                 p.hasLineOfSight(actor)&&actor.hasLineOfSight(p)&&l.isPositionEntityTicking(actor.blockPosition())&&
                 Wayfarer.stableId(l,actor.identity()).equals(actor.getUUID());
     }
+    static boolean travelNotes(Place place,Company team,int salvage,Component message){
+        return message==null&&place==Place.FIELD&&!team.active()&&salvage==0;
+    }
+    static Component notes(Component cargo,Component traveller){
+        if(cargo==null)return traveller;
+        return traveller==null?cargo:cargo.copy().append("\n").append(traveller);
+    }
     static void show(ServerPlayer p,Wayfarer w,Component message){
         var l=p.serverLevel();var book=VoyageBook.get(l);
         if(!present(p)||book.locked()||w!=null&&!atPost(p,w)){
@@ -130,7 +137,7 @@ final class EscortWire {
             claim=RoadSpoils.wild(RoadCamp.get(l),team,p.getPersistentData());
             if(claim!=null)salvage=byFire(p)?4:3;
         }
-        if(message==null&&place==Place.FIELD&&!team.active()&&salvage==0){
+        if(travelNotes(place,team,salvage,message)){
             var free=book.march.free;
             if(free.awayFromFarm(p,team))message=SaddleWire.msg("regroup");
             else if(free.separated(p))message=Waystation.msg("party.fallback");
@@ -138,8 +145,15 @@ final class EscortWire {
         var buyback=place!=Place.FIELD&&RoadResale.trading(p)?RoadResale.find(team,p.getInventory().items):null;
         // Reuse the existing snapshot line. Contract directions, post-combat
         // rewards and action feedback have priority over a travel update.
-        if(message==null&&place==Place.FIELD&&!team.active()&&salvage==0)
-            message=CompanionBearing.read(p);
+        if(travelNotes(place,team,salvage,message)){
+            var cargo=LandTradeWire.guide(p,book);
+            // The rider is still travelling on the road, not boarding a
+            // coach. Keep the traveller's last footprint on a separate line.
+            var companion=cargo!=null&&p.isPassenger()?
+                    CompanionBearing.note(p.position(),Companion.get(l).lastFootprint(p.getUUID()),false):
+                    CompanionBearing.read(p);
+            message=notes(cargo,companion);
+        }
         long token=ThreadLocalRandom.current().nextLong(1,Long.MAX_VALUE),clock=l.getDayTime();
         if(message==null&&place!=Place.FIELD&&!team.active()&&RoadCamp.single(l))
             message=BridgePatrol.dispatch(book.bridge.journey,RoadCamp.get(l),book.bridge.notice(l.getGameTime()));

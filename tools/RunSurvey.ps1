@@ -89,7 +89,10 @@ function Assert-SurveyRegional {
         } elseif ($bags) {
             'regional_saddle_paid,regional_saddle_quote,regional_saddle_bought,regional_bags_hand,regional_bags_loaded,regional_saddle_ride,regional_saddle_park,regional_saddle_rejoin,regional_bags_restored,regional_bags_taken'
         } else {'regional_saddle_paid,regional_saddle_quote,regional_saddle_bought,regional_saddle_ride,regional_saddle_park,regional_saddle_rejoin'}
-        if ($iron) {$expected+=',regional_iron_road,regional_iron_north,regional_iron_sold'}
+        if ($iron) {
+            $expected=$expected.Replace('regional_land_road,','regional_land_road,regional_iron_goal_feed,')
+            $expected+=',regional_iron_road,regional_iron_goal_iron,regional_iron_north,regional_iron_sold'
+        }
         $outcome=$Name.ToUpperInvariant()+'_OK'
         $proof=if ($iron) {
             'deliveries=1 cost=12 advance=0 wage=4 sold=1 silver=7 supplied=1 next=5 woods=true same=true rejoin=true '
@@ -102,6 +105,10 @@ function Assert-SurveyRegional {
                 throw 'Incomplete zero-capital freight departure'
             }
             $deed=$Matches[1]
+            if ($iron -and (
+                @($Section -cmatch "^\[ATLAS\] LAND_GUIDE cargo=feed target=bridge metres=[1-9]\d* mounted=true same=true revision=1 horse=$deed ").Count -ne 1 -or
+                @($Section -cmatch "^\[ATLAS\] LAND_GUIDE cargo=iron target=north metres=[1-9]\d* mounted=true same=true revision=3 horse=$deed ").Count -ne 1
+            )) {throw 'Missing mounted freight directions'}
             $sale=@($Section -cmatch '^\[ATLAS\] LAND_SELL ')
             if ($iron -and ($sale.Count -ne 1 -or
                 $sale[0] -cne "[ATLAS] LAND_SELL silver=7 feed=0 iron=0 revision=4 horse=$deed") -or

@@ -5,7 +5,11 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.BiPredicate;
 import net.minecraft.client.CameraType;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.language.I18n;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.animal.horse.Horse;
 import net.minecraft.world.phys.Vec3;
@@ -20,7 +24,8 @@ import static java.lang.Math.*;
 final class AtlasSmokeLandTrade {
     private static final String TAKE="regional_land_accept",ROAD_SHOT="regional_land_road",
             PAID="regional_land_deliver",PURCHASE="regional_land_iron";
-    private enum Step { NORTH_DESK,ORDER,LOADED,REMOUNT,CROSS,FORK,GROVE,VIEW,MERGE,STOP,DOWN,
+    private static final String FEED_PAGE="regional_iron_goal_feed",IRON_PAGE="regional_iron_goal_iron";
+    private enum Step { NORTH_DESK,ORDER,LOADED,REMOUNT,CROSS,FORK,GROVE,VIEW,GUIDE,RESUME,MERGE,STOP,DOWN,
         BRIDGE_DESK,HANDOFF,RECEIPT,BUY,IRON,DONE }
     private final AtlasSmokeTrailWalk walk=new AtlasSmokeTrailWalk(true);
     private final EscortTrail.Path trail=EscortTrail.route(true);
@@ -37,6 +42,11 @@ final class AtlasSmokeLandTrade {
     private double along;
     private CameraType camera;
     private boolean returning;
+    private record Halt(Vec3 rider,Vec3 horse,int revision){}
+    private volatile Halt halt;
+    private int pages;
+    private boolean requested;
+    private long metres;
     private String lastClient="",lastServer="";
 
     AtlasSmokeLandTrade(){this(false);}
@@ -45,7 +55,10 @@ final class AtlasSmokeLandTrade {
     List<String> frames(List<String> base){
         var frames=new ArrayList<>(List.of(base.get(0),base.get(1),base.get(2),TAKE,base.get(3),base.get(4),
                 base.get(5),ROAD_SHOT,PAID,PURCHASE));
-        if(roundTrip)frames.addAll(List.of("regional_iron_road","regional_iron_north","regional_iron_sold"));
+        if(roundTrip){
+            frames.add(frames.indexOf(ROAD_SHOT)+1,FEED_PAGE);
+            frames.addAll(List.of("regional_iron_road",IRON_PAGE,"regional_iron_north","regional_iron_sold"));
+        }
         return List.copyOf(frames);
     }
     private static int silver(int rev){return rev<2?0:rev==2?4:rev==3?1:7;}
@@ -89,6 +102,14 @@ final class AtlasSmokeLandTrade {
         double move=previous==null?0:here.subtract(previous).horizontalDistance();
         check(move<1.4,"horse skipped a leg "+previous+" -> "+here);
         previous=here;
+        if(step==Step.GUIDE||step==Step.RESUME){
+            check(p.getVehicle()==h&&station==ROAD,"lost the pack horse while reading directions");
+            var at=halt;
+            if(at==null){
+                if(move<.001&&h.onGround())halt=new Halt(p.position(),here,rev);
+            }else check(at.revision==rev&&here.distanceToSqr(at.horse)<.01&&p.position().distanceToSqr(at.rider)<.01,
+                    "K displaced rider or cargo "+at+" -> "+here);
+        }
         if(p.isPassenger()){
             check((rev==1||roundTrip&&rev==3)&&p.getVehicle()==h&&h.getControllingPassenger()==p&&h.getPassengers().size()==1&&
                     !p.isInWaterOrBubble()&&!h.isInWaterOrBubble(),"wrong mounted carrier");
@@ -207,6 +228,34 @@ final class AtlasSmokeLandTrade {
         }
         return false;
     }
+    private void directions(Minecraft mc,UUID horse,int actor,BiPredicate<Minecraft,String> shot){
+        var at=halt;
+        if(at==null)return;
+        check(mc.player.getVehicle() instanceof Horse h&&h.getId()==actor&&horse.equals(h.getUUID())&&
+                at.revision==(returning?3:1),"changed guide mount");
+        if(!requested){
+            check(mc.screen==null,"unexpected field menu");
+            KeyMapping.click(EscortClient.PARTY.getKey());requested=true;return;
+        }
+        if(!(mc.screen instanceof EscortClient.Panel ui)||++settled<10)return;
+        var note=ui.offer.message();
+        String key="journey.crownatlas.land."+(returning?"goalIron":"goalFeed");
+        check(ui.actor==null&&ui.offer.place()==EscortLedger.Place.FIELD&&ui.offer.cash()==silver(at.revision)&&
+                note!=null&&note.getContents() instanceof TranslatableContents t&&key.equals(t.getKey())&&
+                I18n.exists(key)&&t.getArgs().length==2,"wrong road guidance: "+note);
+        var args=((TranslatableContents)note.getContents()).getArgs();
+        var goal=returning?new Vec3(3.5,79,-115.5):new Vec3(133.5,84,-2.5);
+        var d=goal.subtract(at.rider);
+        var bearing=CompanionWire.msg(CompanionBearing.octant(d.x,d.z));
+        metres=round(d.length());
+        String shown=args[1] instanceof Component c?c.getString():String.valueOf(args[1]);
+        check(args[0] instanceof Component dir&&dir.getString().equals(bearing.getString())&&
+                shown.equals(Long.toString(metres)),"wrong station or distance "+note.getString()+" vs "+metres);
+        if(shot.test(mc,returning?IRON_PAGE:FEED_PAGE)){
+            check(ui.keyPressed(EscortClient.PARTY.getKey().getValue(),0,0),"K did not close directions");
+            next();
+        }
+    }
     boolean ride(AtlasSmokeSaddle route,Minecraft mc,UUID horse,int actor,BiPredicate<Minecraft,String> shot){
         tick(mc,actor);
         var p=mc.player;
@@ -241,8 +290,18 @@ final class AtlasSmokeLandTrade {
             }
             case VIEW->{
                 if(age>=16&&shot.test(mc,returning?"regional_iron_road":ROAD_SHOT)){
-                    mc.options.setCameraType(camera);next();
+                    mc.options.setCameraType(camera);halt=null;requested=false;move(roundTrip?Step.GUIDE:Step.MERGE);
                 }
+            }
+            case GUIDE->directions(mc,horse,actor,shot);
+            case RESUME->{
+                if(age<8||mc.screen!=null)break;
+                check(p.getVehicle() instanceof Horse h&&h.getId()==actor&&horse.equals(h.getUUID())&&
+                        h.position().distanceToSqr(halt.horse)<.01&&p.position().distanceToSqr(halt.rider)<.01,
+                        "guide closed away from the parked horse");
+                log("LAND_GUIDE cargo="+(returning?"iron target=north":"feed target=bridge")+
+                        " metres="+metres+" mounted=true same=true revision="+halt.revision+" horse="+horse+" feet="+halt.rider);
+                pages++;next();
             }
             case STOP->{if(age>22)next();}
             case DOWN->{
@@ -303,7 +362,7 @@ final class AtlasSmokeLandTrade {
         if(roundTrip){
             long now=p.serverLevel().getDayTime();
             var quote=b.land.preview(p.getUUID(),deed,NORTH,now,b.market().pack(deed).size(),b.grainPrice(now));
-            check(north&&returnWoods&&returnTicks>300&&returnTravel>240&&b.land.count(deed)==0&&
+            check(pages==2&&north&&returnWoods&&returnTicks>300&&returnTravel>240&&b.land.count(deed)==0&&
                     b.land.supplied()==1&&matches(quote,4)&&quote.sell()==5&&
                     LandTradeWire.station(p.position(),h.position())==NORTH,"incomplete iron return");
             log("REGIONAL_IRON_OK deliveries=1 cost=12 advance=0 wage=4 sold=1 silver=7 supplied=1 next=5 "+

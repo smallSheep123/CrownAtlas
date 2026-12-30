@@ -19,6 +19,12 @@ import static java.lang.Math.*;
  * own neither entities nor chunk tickets. */
 final class RoadWatch {
     private static final int NEAR=76,AWAY=96;
+    // One authority for both sides. Until a previously posted picket
+    // disappears, the distant battle must not inflict a second set of hits.
+    static boolean local(double distanceSquared,boolean posted){
+        int limit=posted?AWAY:NEAR;
+        return distanceSquared<=limit*limit;
+    }
     private final RoadFighter[] watch=new RoadFighter[MULE-GUARDS];
     private final Vec3[] home=new Vec3[watch.length];
     private final RoadFlankOrders flank=new RoadFlankOrders();
@@ -89,14 +95,16 @@ final class RoadWatch {
             return;
         }
         var p=l.players().get(0);
-        if(!p.isAlive()||p.isRemoved()||p.isSpectator()||p.hasDisconnected()){
-            patrol.retire();retire();return;
-        }
         var c=book.escorts.live(p.getUUID());
         boolean active=c!=null&&c.active();
         long now=l.getGameTime();
         if(camp==null)camp=RoadCamp.get(l);
-        patrol.prepare(p,book.bridge.journey,camp,active,now,watch);
+        boolean observer=p.isAlive()&&!p.isRemoved()&&!p.isSpectator()&&!p.hasDisconnected();
+        double x=p.getX()-96,z=p.getZ()-5,d=x*x+z*z;
+        boolean scene=observer&&local(d,run!=null);
+        if(!observer)retire();
+        patrol.prepare(p,book.bridge.journey,camp,active&&c.stage==Stage.FIGHT,scene,now,watch);
+        if(!observer)return;
         if(active&&c.stage==Stage.FIGHT){
             if(!c.run.equals(engaged)){
                 camp.resume(c,now);
@@ -106,14 +114,13 @@ final class RoadWatch {
         }
         engaged=null;
         if(active&&(c.stage==Stage.CLEAR||c.stage==Stage.ARRIVED))camp.resume(c,now);
-        double x=p.getX()-96,z=p.getZ()-5,d=x*x+z*z;
         if(d>AWAY*AWAY){
             retire();
             camp.returnIfAway(now,true,active);
             return;
         }
         if(camp.count()<=0){retire();return;}
-        if(run==null&&d>NEAR*NEAR)return;
+        if(!scene)return;
         if(!p.getUUID().equals(owner)||active&&!c.run.equals(run)){
             retire();
             owner=p.getUUID();run=active?c.run:UUID.randomUUID();
@@ -137,7 +144,7 @@ final class RoadWatch {
                     RoadFooting.loaded(l,f.position(),p.position(),1)&&f.hasLineOfSight(p);
             if(hostile)alarm=now+80;
             var target=free.target(p,f,hostile);
-            if(!active&&target==null)target=patrol.challenge(f,now);
+            if(target==null)target=patrol.challenge(f,now);
             f.order(p,home[j],target,false);
             // A swordsman fencing a guard should finish his movement toward
             // that guard. Do not overwrite it with a flank around the player.

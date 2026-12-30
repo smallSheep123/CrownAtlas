@@ -143,6 +143,9 @@ public final class PatrolBookCheck {
         bad(t,a->a.putLong("purse",100));
     }
     public static void main(String[] args)throws IOException{
+        check(RoadWatch.local(76*76,false)&&!RoadWatch.local(76*76+1,false),"arrival threshold");
+        check(!RoadWatch.local(84*84,false)&&RoadWatch.local(84*84,true),"scene owns outward journey");
+        check(RoadWatch.local(96*96,true)&&!RoadWatch.local(96*96+1,true),"distant authority");
         deployment();local();cadence();bridge();corrupt();
         System.out.printf("PATROL_BOOK_OK checks=%d compressed=%d rejected=%d%n",checks,reads,rejected);
     }

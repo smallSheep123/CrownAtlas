@@ -81,10 +81,21 @@ final class BridgePatrol {
         return 126.5+1.5*i-min(1,max(0,age)/140.0)*26.0;
     }
     private RoadFighter appear(ServerPlayer p,int i,long age){
-        var l=p.serverLevel();
         // Join the same clock on re-entry. Do not materialise a fresh
         // patrol in front of a stationary observer or inside a building.
-        double x=approach(age,i),z=i==0?.65:-.65;
+        // If the march point lies right in front of a bystander, start
+        // behind the relay and walk in instead of consuming the whole
+        // encounter while waiting for the traveller to turn around.
+        double z=i==0?.65:-.65;
+        for(int attempt=0;attempt<4;attempt++){
+            double x=attempt==0?approach(age,i):126.5+4*attempt+1.5*i;
+            var guard=post(p,i,x,z);
+            if(guard!=null)return guard;
+        }
+        return null;
+    }
+    private RoadFighter post(ServerPlayer p,int i,double x,double z){
+        var l=p.serverLevel();
         if(!l.isPositionEntityTicking(BlockPos.containing(x,84,z)))return null;
         var feet=StreetLifeGround.footing(l,x,84.5,z);
         if(feet==null||p.distanceToSqr(feet)<25||p.tickCount>50&&p.distanceToSqr(feet)<24*24&&
@@ -104,7 +115,7 @@ final class BridgePatrol {
         for(int i=0;i<guards.length;i++){
             var g=guards[i];
             if(!alive(g))continue;
-            if(!RoadCompany.present(g,p.getUUID(),p)||age>700&&
+            if(!RoadCompany.present(g,p.getUUID(),p)||age>700&&age%10==0&&
                     (p.distanceToSqr(g)>56*56||!StreetLifeGround.visible(p.serverLevel(),g.position()))){
                 g.discard();guards[i]=null;continue;
             }
@@ -112,24 +123,22 @@ final class BridgePatrol {
         }
     }
 
-    void prepare(ServerPlayer p,BridgeJourney run,RoadCamp area,boolean hired,long now,RoadFighter[] posts){
+    void prepare(ServerPlayer p,BridgeJourney run,RoadCamp area,boolean takeover,boolean near,long now,RoadFighter[] posts){
         var log=area.patrol;
         if(camp!=area){retire();camp=area;}
         if(area.count()<0){retire();return;}
         var trip=run.trip();
-        if(log.done()&&!hired&&area.count()>0&&due(trip)&&
+        if(log.done()&&!takeover&&area.count()>0&&due(trip)&&
                 log.deploy(trip.plan().batch(),now,trip.plan().woods()))area.setDirty();
         if(batch!=null&&!batch.equals(log.batch()))retire();
         if(log.batch()==null)return;
         long age=log.age(now);
-        double dx=p.getX()-96,dz=p.getZ()-5;
-        // An active personal contract owns all its combat actors. There is
-        // no second resolution, even if it started during the alarm.
-        if(hired||area.count()==0){
+        // Only the actual fight delegates these bodies to EscortMarch.
+        // Signing a contract elsewhere or taking the woods changes nothing.
+        if(takeover||area.count()==0){
             if(log.finish())area.setDirty();
         }
         if(log.done()&&batch==null)return;
-        boolean near=dx*dx+dz*dz<=76*76;
         if(!near){
             if(batch!=null)retire();
             if(log.update(now,area,false))area.setDirty();
