@@ -19,9 +19,13 @@ record CompanionPact(UUID owner, long revision) {
             throw new IllegalArgumentException("Invalid travelling agreement");
     }
 
+    Choice partOnly(UUID visitor) {
+        return owner != null && owner.equals(visitor) ? Choice.PART : Choice.BUSY;
+    }
+
     Choice offer(UUID visitor, boolean daytime, boolean danger, boolean occupied) {
         if (visitor == null || NIL.equals(visitor) || revision == Long.MAX_VALUE - 1) return Choice.BUSY;
-        if (owner != null) return owner.equals(visitor) ? Choice.PART : Choice.BUSY;
+        if (owner != null) return partOnly(visitor);
         if (danger) return Choice.DANGER;
         if (occupied) return Choice.BUSY;
         return daytime ? Choice.INVITE : Choice.NIGHT;

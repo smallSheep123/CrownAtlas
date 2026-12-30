@@ -79,8 +79,10 @@ final class CompanionWire {
     static Choice choice(ServerPlayer player, CompanionPact pact) {
         var level = player.serverLevel();
         var book = VoyageBook.get(level);
-        if (book.locked()) return Choice.BUSY;
         var id = player.getUUID();
+        // A locked voyage ledger cannot vouch for a new invitation.
+        // Ending an existing agreement only needs its own owner and revision.
+        if (book.locked()) return pact.partOnly(id);
         boolean occupied = !player.onGround() || player.isPassenger() || player.isSleeping() || player.isFallFlying()
                 || player.isInWaterOrBubble() || book.escorts.active(id) || book.assigned(player)
                 || id.equals(book.packWork.helper());
