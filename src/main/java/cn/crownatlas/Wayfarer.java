@@ -120,10 +120,10 @@ public final class Wayfarer extends PathfinderMob {
         setZza(0);setXxa(0);
     }
     @Override public boolean isPushable(){
-        return !identity().startsWith("deck/")&&!ShipGuest.street(identity())&&super.isPushable();
+        return !PackRoad.GUIDE.equals(identity())&&!identity().startsWith("deck/")&&!ShipGuest.street(identity())&&super.isPushable();
     }
     @Override public void push(net.minecraft.world.entity.Entity other){
-        if(!identity().startsWith("deck/")&&!ShipGuest.street(identity()))super.push(other);
+        if(!PackRoad.GUIDE.equals(identity())&&!identity().startsWith("deck/")&&!ShipGuest.street(identity()))super.push(other);
     }
     @Override public boolean shouldBeSaved(){return false;}
     @Override public boolean canBeLeashed(Player player){return false;}
@@ -163,7 +163,7 @@ public final class Wayfarer extends PathfinderMob {
         var item=coast!=null?(coast==SaltStreet.CRANE&&(value==Activity.WALK||value==Activity.WORK)?Items.PAPER:Items.AIR):
                 ShipGuest.is(identity())?Items.AIR:errand!=null?errand.prop(value):city!=null?city.prop(value):switch(role()){
             case NETTER -> value==Activity.WORK?Items.SHEARS:value==Activity.WALK?Items.STRING:Items.AIR;
-            case PORTER -> harbour()==0&&!identity().equals(GreenWay.GREEN)
+            case PORTER -> harbour()==0&&!identity().equals(GreenWay.GREEN)&&!identity().equals(PackRoad.GUIDE)
                     &&(value==Activity.WORK||value==Activity.WALK)?Items.CHEST:Items.AIR;
             case TRAVELLER -> value==Activity.WALK?Items.STICK:Items.AIR;
             case FOREMAN -> !hauling()&&(value==Activity.WORK||value==Activity.WALK)?Items.WRITABLE_BOOK:Items.AIR;
@@ -222,6 +222,7 @@ public final class Wayfarer extends PathfinderMob {
     int variant(){
         String id=identity();
         switch(id){
+            case PackRoad.GUIDE -> {return 6;}
             case "greenroad/0","greenroad/2" -> {return 4;}
             case "greenroad/1" -> {return 2;}
             case GreenWay.GREEN -> {return 7;}
@@ -260,7 +261,8 @@ public final class Wayfarer extends PathfinderMob {
             if(identity().startsWith("deck/"))followDeck();
             // Interpolate the server's facing. Vanilla infers travel direction
             // from world motion, even for people standing still on a turning ship.
-            if(foot!=null&&role()!=Role.RAIDER||activity()==Activity.TALK&&identity().startsWith("deck/")){
+            if(foot!=null&&role()!=Role.RAIDER||activity()==Activity.TALK&&identity().startsWith("deck/")||
+                    PackRoad.GUIDE.equals(identity())){
                 yBodyRot=getYRot();
                 setYHeadRot(getYRot());
             }
@@ -274,16 +276,17 @@ public final class Wayfarer extends PathfinderMob {
             return;
         }
         getNavigation().stop();
-        // The deck moves NoAI actors every tick. Their look controller does
-        // not rotate the torso, and their next patrol heading is suspended.
-        if(identity().startsWith("deck/")){
+        // Scripted walkers use NoAI. The vanilla look controller will not
+        // turn the torso while their next scheduled heading is suspended.
+        boolean leading=PackRoad.GUIDE.equals(identity());
+        if(leading||identity().startsWith("deck/")){
             float target=(float)Math.toDegrees(Math.atan2(getX()-other.getX(),other.getZ()-getZ()));
             float turn=Mth.approachDegrees(getYRot(),target,15);
             setYRot(turn);
             setYBodyRot(turn);
             setYHeadRot(turn);
         }
-        lookAt(other,25,18);
+        lookAt(other,leading?0:25,18);
         getLookControl().setLookAt(other,28,25);
     }
     @Override protected InteractionResult mobInteract(Player player,InteractionHand hand){

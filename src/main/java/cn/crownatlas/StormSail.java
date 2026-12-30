@@ -36,6 +36,8 @@ public final class StormSail {
     private static final WeakHashMap<Windship,StormWake> vessels=new WeakHashMap<>();
     private static final Windship[] here=new Windship[2];
     private static int quality;
+    static final PortTide TIDE=new PortTide();
+    static final SunPath SUN=new SunPath();
     @SubscribeEvent public static void join(EntityJoinLevelEvent e){
         if(e.getLevel().isClientSide&&e.getEntity() instanceof Windship ship)
             vessels.put(ship,new StormWake(ship.getUUID().hashCode()));
@@ -79,9 +81,8 @@ public final class StormSail {
         var level=mc.level;
         if(level!=null&&mc.isPaused())return;
         here[0]=here[1]=null;
-        if(vessels.isEmpty())return;
         if(level==null||mc.player==null||!HighlandSky.KEY.equals(level.dimensionType().effectsLocation())){
-            vessels.clear();return;
+            TIDE.reset();SUN.reset();vessels.clear();return;
         }
         var camera=mc.gameRenderer.getMainCamera();
         int next=mode(mc);
@@ -89,10 +90,13 @@ public final class StormSail {
                 camera.getFluidInCamera()!=FogType.NONE)next=NONE;
         if(next==NONE){
             if(quality!=NONE)for(var wake:vessels.values())wake.clear();
-            quality=NONE;return;
+            TIDE.reset();SUN.reset();quality=NONE;return;
         }
         quality=next;
         var eye=camera.getPosition();
+        TIDE.tick(level,eye,quality);
+        SUN.tick(level,eye,quality,mc.options.getEffectiveRenderDistance());
+        if(vessels.isEmpty())return;
         double time=level.getGameTime();
         double angle=StormWake.bearing(time);
         int count=0;
@@ -122,15 +126,19 @@ public final class StormSail {
     }
 
     private static final class Layer extends RenderType {
-        private static final int BYTES=65536;
+        // Two wakes, port or reef, and the reflected sky share one translucent batch.
+        private static final int BYTES=192*1024;
         private Layer(){
             super("crownatlas_sea_wash",DefaultVertexFormat.POSITION_COLOR_TEX,VertexFormat.Mode.QUADS,
                     BYTES,false,false,()->{},()->{});
         }
         private static ResourceLocation foam(){
-            var image=new NativeImage(StormFoam.SIDE,StormFoam.SIDE,false);
-            for(int y=0;y<StormFoam.SIDE;y++)for(int x=0;x<StormFoam.SIDE;x++)
-                image.setPixelRGBA(x,y,StormFoam.pixel(x,y));
+            var image=new NativeImage(SeaRipple.SIZE,SeaRipple.SIZE,false);
+            for(int frame=0;frame<=SeaRipple.FRAMES;frame++){
+                int left=(frame&3)*SeaRipple.EDGE,top=(frame>>2)*SeaRipple.EDGE;
+                for(int y=0;y<SeaRipple.EDGE;y++)for(int x=0;x<SeaRipple.EDGE;x++)
+                    image.setPixelRGBA(left+x,top+y,frame==0?StormFoam.pixel(x,y):SeaRipple.pixel(x,y,frame-1));
+            }
             return Minecraft.getInstance().getTextureManager().register("crownatlas/seafoam",new DynamicTexture(image));
         }
         static final RenderType SEA=RenderType.create("crownatlas_sea_wash",
@@ -142,22 +150,29 @@ public final class StormSail {
                     .setLayeringState(POLYGON_OFFSET_LAYERING).createCompositeState(false));
         static final MultiBufferSource.BufferSource BATCH=MultiBufferSource.immediate(new BufferBuilder(BYTES));
     }
-    private static final class Pass implements Ink {
-        private final int[] colours={0x58ADC9,0xB6E5E9,0xF3FFFB,0xF8FFFF,0xC3D5D8,0xB2CED5};
+    private static final class Pass implements SeaGlass.Water {
+        private final int[] colours={0x58ADC9,0xB6E5E9,0xF3FFFB,0xF8FFFF,0xC3D5D8,0xB2CED5,0xFFB557,0xFFDB83};
         private Matrix4f m;
         private VertexConsumer out;
         private double x,y,z;
         private float sky;
         private int tile,corner;
+        @Override public void sea(double i,double j,double k,int localX,int localZ,int rgb,double alpha){
+            if(out==null)out=Layer.BATCH.getBuffer(Layer.SEA);
+            int phase=SUN.view().frame;
+            float u=SeaRipple.uv(phase&3,localX),v=SeaRipple.uv(phase>>2,localZ);
+            out.vertex(m,(float)(i-x),(float)(j-y),(float)(k-z)).color(rgb>>16,(rgb>>8)&255,rgb&255,
+                    (int)Math.round(alpha*255)).uv(u,v).endVertex();
+        }
         @Override public void tile(int n){tile=n;}
         @Override public void point(double i,double j,double k,int tone,double alpha){
             if(out==null)out=Layer.BATCH.getBuffer(Layer.SEA);
-            int colour=colours[tone];
-            int t=tone==SPRAY?1:tone==RAIN?0:tone==SHEEN?2:tile;
-            float u=StormFoam.coord(t,corner==1||corner==2);
-            float v=StormFoam.coord(t>>2,corner>1);
+            int colour=tone==SeaGlass.GLINT?SUN.view().glint:colours[tone];
+            int t=tone==SPRAY?(tile==3?3:1):tone==RAIN?0:tone==SHEEN?2:tile;
+            float u=StormFoam.coord(t,corner==1||corner==2)*.25f;
+            float v=StormFoam.coord(t>>2,corner>1)*.25f;
             corner=(corner+1)&3;
-            float light=tone<=SPRAY?sky*(1.19f-.19f*sky):sky;
+            float light=tone>=HarbourWash.AMBER?1f:tone<=SPRAY?sky*(1.19f-.19f*sky):sky;
             out.vertex(m,(float)(i-x),(float)(j-y),(float)(k-z)).color(
                     Math.round((colour>>16)*light),Math.round(((colour>>8)&255)*light),
                     Math.round((colour&255)*light),(int)Math.round(alpha*255)).uv(u,v).endVertex();
@@ -169,23 +184,31 @@ public final class StormSail {
     }
     private static final Pass PASS=new Pass();
     @SubscribeEvent public static void draw(RenderLevelStageEvent e){
-        if(here[0]==null&&here[1]==null||e.getStage()!=RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS||
+        if(e.getStage()!=RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS||
                 e.getCamera().getFluidInCamera()!=FogType.NONE)return;
         var mc=Minecraft.getInstance();var level=mc.level;
-        if(level==null||quality==NONE||mode(mc)==NONE)return;
+        if(level==null||quality==NONE||mode(mc)==NONE||
+                here[0]==null&&here[1]==null&&!TIDE.visible(level)&&!SUN.visible(level))return;
         float partial=e.getPartialTick();
         var eye=e.getCamera().getPosition();
         PASS.m=e.getPoseStack().last().pose();
         PASS.x=eye.x;PASS.y=eye.y;PASS.z=eye.z;
         PASS.sky=Mth.clamp(.045f+.955f*level.getSkyDarken(partial),.11f,1);
+        var sight=e.getCamera().getLookVector();
+        if(SUN.visible(level)){
+            SUN.shade(level,eye,quality,partial);
+            SUN.draw(level,PASS,sight.x(),sight.z());
+        }
         for(var ship:here){
             if(ship==null||ship.level()!=level||ship.isRemoved())continue;
             var wake=vessels.get(ship);
             if(wake==null)continue;
+            PASS.tile(0);
             wake.emit(PASS,quality,partial,Math.sqrt(ship.distanceToSqr(eye)),
                     Mth.lerp(partial,ship.xOld,ship.getX()),Mth.lerp(partial,ship.zOld,ship.getZ()),
                     Mth.rotLerp(partial,ship.yRotO,ship.getYRot()));
         }
+        TIDE.draw(level,PASS,quality,partial,PASS.sky,eye,sight.x(),sight.y(),sight.z());
         PASS.finish();
     }
 }

@@ -2,22 +2,83 @@ param(
     [Parameter(Mandatory=$true)][ValidatePattern('^[A-Za-z0-9]{1,32}$')][string]$Profile,
     [Parameter(Mandatory=$true)][ValidatePattern('^[a-z0-9_]+$')][string]$Route,
     [ValidateRange(5,20)][int]$Distance=12,
-    [ValidateSet('One','Two','Three','Fresh')][string]$Compiler='Fresh',
+    [ValidateSet('Auto','One','Two','Three','Fresh')][string]$Compiler='Auto',
     [switch]$Plain,
     [switch]$Film,
     [string]$Assets='../../.minecraft/assets',
     [ValidatePattern('^[a-z0-9_]+$')][string]$Then,
-    [ValidatePattern('^[a-z0-9_]+(,[a-z0-9_]+){0,2}$')][string]$NextWorld
+    [ValidatePattern('^[a-z0-9_]+(,[a-z0-9_]+){0,2}$')][string]$NextWorld,
+    [switch]$Timings
 )
 # Independent ForgeGradle output is important when two clients are open.
 $ErrorActionPreference='Stop'
 $project=Split-Path -Parent $PSScriptRoot
 $lease=$null
+# Only hints for choosing a worker. Gradle still validates every task input
+# and output. In particular a new profile never inherits an old work directory.
+function Open-SurveyCompiler {
+    param([string]$Root,[string]$Choice)
+    $pool=if ($Choice -eq 'Auto') {'WorkerOne','WorkerTwo','WorkerThree'} else {"Worker$Choice"}
+    $workers=foreach ($key in $pool) {
+        $bin=Join-Path $Root "qa-bin-$key"
+        $cache=Join-Path $Root "qa-cache-$key"
+        $smoke=Join-Path $bin 'classes/java/main/cn/crownatlas/AtlasSmoke.class'
+        $warm=0
+        if ([IO.Directory]::Exists($cache)) {
+            if ([IO.Directory]::Exists("$bin/resources/surveyGeometry")) {$warm+=4}
+            if ([IO.Directory]::Exists("$bin/resources/main")) {$warm+=2}
+            if ([IO.File]::Exists($smoke)) {$warm++}
+        }
+        $file=Join-Path $Root "$key.lock"
+        [pscustomobject]@{Key=$key;Path=$file;Weight=$warm;Used=[IO.File]::GetLastWriteTimeUtc($smoke)}
+    }
+    foreach ($item in ($workers | Sort-Object -Property Weight,Used -Descending)) {
+        try {
+            $handle=[IO.File]::Open($item.Path,[IO.FileMode]::OpenOrCreate,
+                [IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+        } catch [IO.IOException] {
+            # Only a sharing or lock violation means "busy". Surface other IO failures.
+            if ($Choice -eq 'Auto' -and ($_.Exception.HResult -band 65535) -in 32,33) {continue}
+            throw
+        }
+        return [pscustomobject]@{Key=$item.Key;Lease=$handle}
+    }
+    throw 'All three survey compilers are busy. Retry with this profile after a client exits.'
+}
+function Assert-SurveyVoyage {
+    param([string]$Name,[string[]]$Section,[string]$Folder)
+    $mode=switch ($Name) {'voyage' {'voyage_salt'} 'voyage_rain' {'rain_voyage_salt'} default {$Name}}
+    $result=@($Section -cmatch '^\[ATLAS\] VOYAGE_END ')
+    $frames=@($Section -cmatch '^\[ATLAS\] VOYAGE_SHOT ')
+    if (@($Section -cmatch '^\[ATLAS\] VOYAGE_START ').Count -ne 1 -or
+        @($Section -cmatch "^\[ATLAS\] ROW_DONE row=2 view=$mode$").Count -ne 1 -or
+        $result.Count -ne 1 -or $frames.Count -lt 2 -or
+        $result[0] -cnotmatch "^\[ATLAS\] VOYAGE_END pass=true .* shots=$($frames.Count) ") {
+        throw "Incomplete voyage $Name"
+    }
+    $seen=@{}
+    foreach ($frame in $frames) {
+        if ($frame -cnotmatch "^\[ATLAS\] VOYAGE_SHOT (series_$($mode)_[a-z0-9_]+) at=") {
+            throw "Mismatched screenshot for $Name"
+        }
+        $id=$Matches[1]
+        $file=Get-Item -LiteralPath "$Folder/screenshots/atlas-voyage_$id.png" -ErrorAction SilentlyContinue
+        if (!$file -or $file.PSIsContainer -or $file.Length -le 100 -or
+            ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $seen.ContainsKey($id)) {
+            throw "Missing, redirected or duplicate photo $id"
+        }
+        $seen[$id]=$true
+    }
+}
 Push-Location -LiteralPath $project
 try {
     $views=Join-Path $PSScriptRoot "$Route.tsv"
     if (!(Test-Path -LiteralPath $views -PathType Leaf)) {throw "No such survey $Route"}
     if (!(Test-Path -LiteralPath $Assets -PathType Container)) {throw "No local asset library at $Assets"}
+    if ($Then -eq 'reef_perf' -or ($Route -eq 'reef_perf' -and
+        ($Distance -ne 6 -or $Film -or $Then -or $NextWorld -or $PSBoundParameters['DrainUploads']))) {
+        throw 'Run reef_perf alone with -Distance 6 and the default renderer'
+    }
     # Unlike -Then, each route starts its own server with a fresh save.
     # All rows stay in order. The roadface_short world sets its own 5/5 view and simulation distances.
     $jobs=@($Route)
@@ -26,6 +87,9 @@ try {
         $jobs+=$NextWorld.Split(',')
         $safe='streetfaces','greenway','greenrain','marketlife','lanternroad','foottraffic','port_workday','port_workday_outer','port_workday_loop'
         $safe+='roadface','roadface_short'
+        $safe+='weather','seasample','streetseam','whitewalls','portbreeze','gull_coast','tideline','reef_slope'
+        $safe+='pack_west','pack_turn','pack_talk','pier_watch','pier_watch_outer'
+        $safe+='voyage','voyage_board','voyage_haul','voyage_passage','voyage_watch','voyage_drift','voyage_rain'
         if (@($jobs | Select-Object -Unique).Count -ne $jobs.Count) {throw 'Duplicate route'}
         foreach ($job in $jobs) {
             if ($job -cnotin $safe) {throw "Run $job by itself"}
@@ -37,6 +101,14 @@ try {
     $dest=".localbuild/atlas-qa-$Profile"
     $log=".localbuild/$Profile.log"
     if ((Test-Path -LiteralPath $dest) -or (Test-Path -LiteralPath $log)) {throw "Use a fresh profile name"}
+    if ($Profile -match '^Worker(One|Two|Three)$') {throw 'Reserved compiler name'}
+    $slot=$Profile
+    if ($Compiler -ne 'Fresh') {
+        $root=[IO.Directory]::CreateDirectory((Join-Path $project '.localbuild')).FullName
+        $worker=Open-SurveyCompiler $root $Compiler
+        $lease=$worker.Lease
+        $slot=$worker.Key
+    }
     New-Item -ItemType Directory -Path $dest | Out-Null
     if ($Film -and $Route -notin 'trek','wholetrek','lakepass') {throw 'Capture is restricted to the three travel tests'}
     $recording=if ($Film) {'true'} else {'false'}
@@ -62,22 +134,18 @@ try {
         $views=Join-Path $project "$dest/survey.tsv"
         [IO.File]::WriteAllLines($views,[string[]]$poses.Values,[Text.UTF8Encoding]::new($false))
     }
-    # Keep the save, options, screenshots and report unique. A named compiler
-    # reuses only outputs + Gradle state. Never rebuild classes under a live JVM.
-    $slot=$Profile
-    if ($Profile -match '^Worker(One|Two|Three)$') {throw 'Reserved compiler name'}
-    if ($Compiler -ne 'Fresh') {
-        $slot="Worker$Compiler"
-        $lease=[IO.File]::Open((Join-Path $project ".localbuild/$slot.lock"),
-            [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
-    }
+    Write-Output "Survey profile=$Profile compiler=$slot"
     $weave=if ($Plain) {'false'} else {'true'}
     $packs=if ($Plain) {'[]'} else {'["crownatlas:wayfarer"]'}
     @('version:3465','lang:zh_cn',"resourcePacks:$packs",'incompatibleResourcePacks:[]') |
         Set-Content -Encoding ascii -LiteralPath "$dest/options.txt"
+    # Optional per-task measurements, including the local MCP config check.
+    $measure=@()
+    if ($Timings) {$measure+='--profile'}
+    $started=[datetime]::UtcNow
     # Let the child exit before evaluating stderr. Warnings go in the report.
     $ErrorActionPreference='Continue'
-    & .\gradlew.bat --project-cache-dir ".localbuild/qa-cache-$slot" --offline --max-workers=2 "-Dorg.gradle.daemon.idletimeout=180000" runClient -PsmokeWorld "-PsurveySlot=$slot" "-PsurveyId=$Profile" "-PexistingAssets=$Assets" "-Datlas.distance=$Distance" "-Datlas.weave=$weave" "-Datlas.film=$recording" "-Datlas.views=$views" "-Datlas.nextWorld=$NextWorld" -x downloadAssets *> $log
+    & .\gradlew.bat @measure --project-cache-dir ".localbuild/qa-cache-$slot" --offline --max-workers=2 "-Dorg.gradle.daemon.idletimeout=180000" runClient -PsmokeWorld "-PsurveySlot=$slot" "-PsurveyId=$Profile" "-PexistingAssets=$Assets" "-Datlas.distance=$Distance" "-Datlas.weave=$weave" "-Datlas.film=$recording" "-Datlas.views=$views" "-Datlas.nextWorld=$NextWorld" -x downloadAssets *> $log
     $exit=$LASTEXITCODE
     $ErrorActionPreference='Stop'
     $lines=Get-Content -LiteralPath $log
@@ -99,6 +167,7 @@ try {
             throw "Incomplete world series in $log"
         }
         $used=@{}
+        $previous=-1
         for ($i=0; $i -lt $jobs.Count; $i++) {
             $label=$jobs[$i]
             if ($starts[$i] -cnotmatch "^\[ATLAS\] SERIES_BEGIN route=$label world=(AtlasQA-[a-f0-9-]{36})$") {
@@ -110,10 +179,49 @@ try {
                 throw "Missing, reused or unsuccessful world for $label in $log"
             }
             $used[$world]=$true
+            $a=[array]::IndexOf($lines,$starts[$i])
+            $b=[array]::IndexOf($lines,$ends[$i])
+            if ($a -le $previous -or $b -le $a) {throw "Out of order world $world"}
+            $previous=if ($i -lt $closed.Count) {[array]::IndexOf($lines,$closed[$i])} else {$b}
+            $section=$lines[$a..$b]
+            if ($previous -lt $b -or @($section -cmatch "^\[ATLAS\] WEAVE available=true active=$weave ").Count -ne 1) {
+                throw "Incomplete world $world"
+            }
+            # Require the relevant controller to have finished inside this
+            # world's own log section. No result can satisfy the next job.
+            if ($label.StartsWith('voyage')) {Assert-SurveyVoyage $label $section $dest}
+            if (($label -eq 'pier_watch' -and @($section -cmatch '^\[ATLAS\] PIER_PASS ').Count -ne 7) -or
+                ($label -eq 'pier_watch_outer' -and @($section -cmatch '^\[ATLAS\] PIER_PASS ').Count -ne 6) -or
+                ($label -eq 'pack_west' -and @($section -cmatch '^\[ATLAS\] PACK_END row=').Count -ne 3) -or
+                ($label -in 'pack_turn','pack_talk' -and @($section -cmatch '^\[ATLAS\] PACK_TURN_END ').Count -ne 1) -or
+                ($label -eq 'pack_talk' -and @($section -cmatch '^\[ATLAS\] PACK_TALK_END .* resumed=true$').Count -ne 1) -or
+                ($label -eq 'gull_coast' -and @($section -cmatch '^\[ATLAS\] COAST_GULL .* pass=true$').Count -ne 8)) {
+                throw "Incomplete controller for $label in $log"
+            }
         }
+    }
+    if ($Route -eq 'reef_perf') {
+        # Fingerprint the actual compiled classes while this slot is still
+        # locked. Exclude the development harness. Never touch the save.
+        $classes=".localbuild/qa-bin-$slot/classes/java/main/cn/crownatlas"
+        $manifest=Get-ChildItem -LiteralPath $classes -File -Filter '*.class' |
+            Where-Object {$_.Name -notlike 'AtlasSmoke*'} | Sort-Object Name |
+            ForEach-Object {$_.Name+' '+(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash}
+        if (!$manifest) {throw 'No compiled reef classes'}
+        $bytes=[Text.Encoding]::UTF8.GetBytes($manifest -join [char]10)
+        $out=[IO.File]::Open((Join-Path $project "$dest/reef-classes.txt"),'CreateNew','Write','None')
+        try {$out.Write($bytes,0,$bytes.Length)} finally {$out.Dispose()}
+        & (Join-Path $PSScriptRoot 'verification/CompareReefPerf.ps1') -Baseline $log
     }
     $end
     Write-Output "Report $log"
+    if ($Timings) {
+        $reports=Join-Path $project ".localbuild/qa-bin-$slot/reports/profile"
+        $report=Get-ChildItem -LiteralPath $reports -Filter 'profile-*.html' -File -ErrorAction SilentlyContinue |
+            Where-Object {$_.LastWriteTimeUtc -ge $started} | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+        if ($report) {Write-Output "Gradle timings $($report.FullName)"}
+        else {Write-Warning "See $log for the Gradle profiling report path"}
+    }
 } finally {
     if ($null -ne $lease) {$lease.Dispose()}
     Pop-Location

@@ -161,6 +161,17 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         chandler.move(this,npc,age);
         sailor.move(this,npc,age);
         salt.move(this,npc,age);
+        if(PackRoad.GUIDE.equals(npc.identity())){
+            boolean checking=npc.activity()==Wayfarer.Activity.WORK;
+            rightArm.setRotation(checking?-.96f+.12f*Mth.sin(age*.17f):-.42f+.045f*Mth.sin(stride*.66f),-.08f,.12f);
+            if(checking)leftArm.setRotation(-.71f+.15f*Mth.cos(age*.17f),.28f,-.12f);
+            if(npc.activity()==Wayfarer.Activity.TALK){
+                // Point once with the free hand. The other one keeps the line.
+                float beat=Mth.clamp((npc.actingFor(age)-12)/24,0,1);
+                float point=Mth.sin(beat*Mth.PI);
+                leftArm.setRotation(-.16f-.97f*point,.21f*point,-.10f-.27f*point);
+            }
+        }
         if(RoadLanternLayer.carried(npc))RoadLanternLayer.pose(this,npc,stride,speed,age);
     }
     private void practice(Wayfarer.Activity action,float breath){

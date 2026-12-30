@@ -62,8 +62,9 @@ final class SeaOutlookPlan {
     private void rock(int x,int z,int high,int notch,Tile top){
         int k=grain(x,z);
         for(int y=notch>0?notch:TIDE;y<=high;y++){
-            int seam=floorMod(y+(x+7)/4+id+k%2,7);
-            Tile stone=y==high&&high>0?top:y<2&&k%3==0?MOSS:
+            int seam=floorMod(y+floorDiv(2*x+z,7)+id,7);
+            Tile stone=y<=0?(k%4==0?MOSS:SLATE):
+                    y==1?(k%5==1?MOSS:cliff):y==high?top:
                     seam==1?TUFF:seam==5&&north&&high>9?ICE:cliff;
             put(x,y,z,stone);
         }
@@ -143,7 +144,11 @@ final class SeaOutlookPlan {
         for(int x=-9;x<=8;x++)for(int z=-4;z<=6;z++){
             int k=grain(x,z),dy=id%3+1;
             int h=(int)(8+dy-hypot(x+4,z-2)*1.49);
-            if(h>1)rock(x,z,h+k%2,0,k<173?CHALK:cliff);
+            if(h>1){
+                int brow=h+k%2;
+                int seam=brow+floorDiv(2*x+z+id,6);
+                rock(x,z,brow,0,brow>=7||floorMod(seam,6)==2?CHALK:cliff);
+            }
         }
         // Old paired perches, broken at different heights.
         for(int i=0;i<3;i++){

@@ -1006,5 +1006,13 @@
   "journey.crownatlas.pursuit.readyRail": "铁钩快落下了，先靠近%s准备",
   "journey.crownatlas.pursuit.align": "船钩已落，靠近对准%s铁钩",
   "journey.crownatlas.pursuit.cutTimed": "对准了，按 %s 砍断搭钩绳索",
-  "journey.crownatlas.watchCoast.parked": "护送临时停船，点「继续航行」后留意船尾"
+  "journey.crownatlas.watchCoast.parked": "护送临时停船，点「继续航行」后留意船尾",
+  "journey.crownatlas.muleteer.name": "瓦尔特",
+  "journey.crownatlas.muleteer.title": "骡夫",
+  "journey.crownatlas.muleteer.greet": "灰耳，站稳。过路的？有事就说。",
+  "journey.crownatlas.muleteer.talk": "过长木桥就顺着桥心单列走，别在桥面上抢道错身。我牵灰耳也总走正中，稳当。",
+  "journey.crownatlas.muleteer.rain": "下雨天木板打滑，过桥别赶脚，踩稳了再迈步。",
+  "journey.crownatlas.muleteer.night": "天黑看不清桥面和边沿，过桥前记得提盏灯。",
+  "journey.crownatlas.askMuleWay": "青禾村和苇湾间的木桥怎么过？",
+  "journey.crownatlas.mule.name": "灰耳"
 }

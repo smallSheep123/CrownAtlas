@@ -1,0 +1,10 @@
+# Same real shore at three bearings under the same three skies.
+sky_reef_day_head   -12241.5 67 16793.5 90 8 3400 F1 0 28
+sky_reef_day_flank   -12258.66 67 16852.97 153 -3.5 3400 F1 0 28
+sky_reef_day_back   -12346.5 67 16793.5 -90 8 3400 F1 0 28
+sky_reef_sun_head   -12241.5 67 16793.5 90 8 11830 F1 0 28
+sky_reef_sun_flank   -12258.66 67 16852.97 153 -3.5 11830 F1 0 28
+sky_reef_sun_back   -12346.5 67 16793.5 -90 8 11830 F1 0 28
+storm_reef_squall_head   -12241.5 67 16793.5 90 8 4500 F1 0 28
+storm_reef_squall_flank   -12258.66 67 16852.97 153 -3.5 4500 F1 0 28
+storm_reef_squall_back   -12346.5 67 16793.5 -90 8 4500 F1 0 28

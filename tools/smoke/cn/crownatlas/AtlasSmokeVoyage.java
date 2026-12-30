@@ -127,7 +127,11 @@ public final class AtlasSmokeVoyage {
     private Leg leg=Leg.PIER;
     private CompletableFuture<Boolean> saved;
 
+    private final String photoPrefix;
     private AtlasSmokeVoyage(Minecraft mc,String mode){
+        // A series shares one screenshot directory. Each voyage owns a
+        // distinct prefix even for common frames such as pier and deck.
+        photoPrefix=System.getProperty("atlas.nextWorld","").isEmpty()?"":"series_"+mode+"_";
         passengerProbe=mode.equals("voyage_guest")?new GuestProbe():null;
         conversation=passengerProbe==null?null:new AtlasSmokeGuestTalk();
         scope=mode.endsWith("_voyage_scope");
@@ -315,6 +319,7 @@ public final class AtlasSmokeVoyage {
         else if(storm)name="storm_"+name;
         else if(drift)name="drift_"+name;
         else if(hand)name="return_"+name;
+        name=photoPrefix+name;
         if(saved==null){
             var dir=mc.gameDirectory.toPath().resolve("screenshots").toAbsolutePath().normalize();
             var path=dir.resolve("atlas-voyage_"+name+".png");

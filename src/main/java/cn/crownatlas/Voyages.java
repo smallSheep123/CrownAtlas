@@ -170,7 +170,7 @@ final class Voyages {
     }
     static void presence(VoyageBook book,Windship ship,ShipRecord v){
         if(!(ship.level() instanceof ServerLevel level)||level.getGameTime()%10!=0)return;
-        for(var p:level.players())if(ship.aboard(p)||rescueRange(p,ship))
+        for(var p:NearbyPlayers.around(level,ship.getX(),ship.getZ()))if(ship.aboard(p)||rescueRange(p,ship))
             notify(p,ship,v,book,v.clearance==PassageClearance.Status.UNLOADED?"wait":
                     v.clearance!=PassageClearance.Status.CLEAR||v.course.atRisk()?"risk":"",false);
     }

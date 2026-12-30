@@ -82,12 +82,10 @@ final class ShoreHaul {
         return true;
     }
     private void observe(ServerLevel level){
-        var book=VoyageBook.get(level);
-        for(var customer:level.players()){
-            var trip=book.contract(customer.getUUID());
-            if(trip==null||!trip.docked()||trip.port()!=port||
-                    trip.job!=ShipRecord.Job.HAND&&trip.job!=ShipRecord.Job.CAPTAIN)continue;
-            if(!(level.getEntity(trip.id) instanceof Windship ship)||ship.isRemoved()||ship.cargo()!=trip.load)continue;
+        // A client ashore can still have a job here. Check the five berths.
+        var trip=VoyageBook.get(level).dockedJob(level,port);
+        if(trip!=null&&(trip.job==ShipRecord.Job.HAND||trip.job==ShipRecord.Job.CAPTAIN)&&
+                level.getEntity(trip.id) instanceof Windship ship&&!ship.isRemoved()&&ship.cargo()==trip.load){
             shift.see(trip.id,trip.run,trip.stage==ShipRecord.Stage.ARRIVAL,trip.load,trip.delivered);
             return;
         }
@@ -131,7 +129,7 @@ final class ShoreHaul {
     private static boolean blocked(ServerLevel level,Wayfarer mob,double x,double z){
         // Wait in the working lane rather than sidestepping onto a stair.
         double dx=x-mob.getX(),dz=z-mob.getZ();
-        for(var p:level.players())if(!p.isSpectator()&&Math.abs(p.getY()-66)<1.8){
+        for(var p:(Math.abs(dx)>120||Math.abs(dz)>120?level.players():NearbyPlayers.around(level,x,z)))if(!p.isSpectator()&&Math.abs(p.getY()-66)<1.8){
             double a=p.getX()-mob.getX(),b=p.getZ()-mob.getZ();
             double t=Mth.clamp((a*dx+b*dz)/Math.max(.01,dx*dx+dz*dz),0,1);
             if(t>0&&Math.hypot(a-t*dx,b-t*dz)<.95)return true;

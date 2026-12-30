@@ -78,6 +78,9 @@ final class StreetLifeGround {
     static Vec3 resume(ServerLevel level,Vec3 p){
         return footing(level,p.x,p.y,p.z,Travellers.ACTOR.get().getWidth()*.5);
     }
+    static Vec3 laden(ServerLevel level,double x,double nearY,double z){
+        return footing(level,x,nearY,z,.72);
+    }
     private static Vec3 footing(ServerLevel level,double x,double nearY,double z,double r){
         if(!loaded(level,x,z,x,z))return null;
         var sole=new AABB(x-r,nearY-1.12,z-r,x+r,nearY+1.12,z+r);
@@ -85,14 +88,14 @@ final class StreetLifeGround {
         for(var shape:level.getBlockCollisions(null,sole))for(var box:shape.toAabbs())
             if(box.intersects(sole))feet=Math.max(feet,box.maxY);
         if(Math.abs(feet-nearY)>1.1)return null;
-        var space=new AABB(x-r,feet+.001,z-r,x+r,feet+1.92,z+r);
+        var space=new AABB(x-r,feet+.001,z-r,x+r,feet+(r>.7?2.15:1.92),z+r);
         if(level.getBlockCollisions(null,space).iterator().hasNext()||level.containsAnyLiquid(space))return null;
         return new Vec3(x,feet,z);
     }
 
     static boolean visible(ServerLevel level,Vec3 feet){
         var head=feet.add(0,1.5,0);
-        for(var p:level.players()){
+        for(var p:NearbyPlayers.around(level,head.x,head.z)){
             var eye=p.getEyePosition();
             double d=eye.distanceToSqr(head);
             if(d<9)return true;
@@ -122,7 +125,7 @@ final class StreetLifeGround {
     // Only the forward strip is a conflict. A player watching the worker
     // from the side does not cause an interruption or a conversation.
     private boolean blocked(ServerLevel level,Vec3 here,Vec3 direction,double distance){
-        for(var player:level.players()){
+        for(var player:NearbyPlayers.around(level,here.x,here.z)){
             if(crossing(here,direction,distance,player.position(),player.isSpectator()))return true;
         }
         return false;
@@ -139,7 +142,7 @@ final class StreetLifeGround {
     private int meeting(ServerLevel level,Vec3 here,Vec3 heading){
         net.minecraft.server.level.ServerPlayer nearest=null;
         double ahead=RoadPassing.LOOK,side=0;
-        for(var p:level.players()){
+        for(var p:NearbyPlayers.around(level,here.x,here.z)){
             if(p.isSpectator()||Math.abs(p.getY()-here.y)>1.65)continue;
             double dx=p.getX()-here.x,dz=p.getZ()-here.z;
             double along=heading.x*dx+heading.z*dz,across=heading.x*dz-heading.z*dx;
@@ -160,11 +163,12 @@ final class StreetLifeGround {
     private boolean pedestrian(ServerLevel level,Wayfarer mob,Vec3 heading,double look){
         scans++;
         var here=mob.position();
-        for(var other:level.getEntitiesOfClass(Wayfarer.class,mob.getBoundingBox().inflate(3,1,3))){
+        for(var other:level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class,mob.getBoundingBox().inflate(3,1,3),
+                e->e instanceof Wayfarer||e instanceof PackMule)){
             if(other==mob||!other.isAlive()||Math.abs(other.getY()-here.y)>1.6)continue;
             double dx=other.getX()-here.x,dz=other.getZ()-here.z;
             double ahead=dx*heading.x+dz*heading.z;
-            if(ahead>.02&&ahead<look&&Math.abs(dx*heading.z-dz*heading.x)<.90){
+            if(ahead>.02&&ahead<look&&Math.abs(dx*heading.z-dz*heading.x)<(other instanceof PackMule?1.15:.90)){
                 peer=other.getId();glance=24;
                 return true;
             }
@@ -180,7 +184,7 @@ final class StreetLifeGround {
             Vec3 side=here.add(-heading.z*width*sign,0,heading.x*width*sign);
             Vec3 far=side.add(heading.scale(2.9));
             boolean taken=false;
-            for(var p:level.players())if(!p.isSpectator()){
+            for(var p:NearbyPlayers.around(level,side.x,side.z))if(!p.isSpectator()){
                 if(p.distanceToSqr(side)<.95||p.distanceToSqr(far)<.95){taken=true;break;}
                 if((street||passing!=0)&&Math.abs(p.getY()-side.y)<1.65){
                     var offset=p.position().subtract(side);

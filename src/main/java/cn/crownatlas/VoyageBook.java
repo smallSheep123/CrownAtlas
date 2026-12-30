@@ -266,6 +266,13 @@ final class VoyageBook extends SavedData {
         if(who!=null)for(var v:ships)if(who.equals(v.customer))return v;
         return null;
     }
+    ShipRecord dockedJob(ServerLevel level,int port){
+        for(var v:ships)if(v.customer!=null&&v.docked()&&v.port()==port){
+            var p=level.getServer().getPlayerList().getPlayer(v.customer);
+            if(p!=null&&p.level()==level&&!p.isRemoved())return v;
+        }
+        return null;
+    }
     boolean assigned(ServerPlayer p){return contract(p.getUUID())!=null;}
 
     // This mutates the manifest once. A fare already used at sea or wages
@@ -380,7 +387,7 @@ final class VoyageBook extends SavedData {
         return owner.level()!=level||owner.distanceToSqr(c.x(),67,c.z())>104*104;
     }
     private static boolean near(ServerLevel level,double x,double z,int radius){
-        for(var p:level.players())if(p.distanceToSqr(x,67,z)<radius*radius)return true;
+        for(var p:NearbyPlayers.around(level,x,z))if(p.distanceToSqr(x,67,z)<radius*radius)return true;
         return false;
     }
     static boolean gate(ServerLevel level,int port,boolean open){

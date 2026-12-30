@@ -131,7 +131,7 @@ final class ShipGuest {
             if(person==null||person.city()!=origin||book.occupied(ticket.other(origin),trip))return;
             var at=pier(origin);
             boolean close=false;
-            for(var p:level.players())if(!p.isSpectator()&&p.distanceToSqr(at.x(),67,at.z())<29*29){
+            for(var p:NearbyPlayers.around(level,at.x(),at.z()))if(!p.isSpectator()&&p.distanceToSqr(at.x(),67,at.z())<29*29){
                 close=true;break;
             }
             if(!close||!clear(level,at,-mirror(),1))return;
@@ -181,7 +181,7 @@ final class ShipGuest {
         path.clear();
         for(int i=0;!ashore&&!missed&&i<(trip.training()?5:4);i++)path.avoid(side*u[i],v[i]);
         boolean reserve=false,waiting=false;
-        for(var p:level.players()){
+        for(var p:NearbyPlayers.around(level,f.x(),f.z())){
             if(p.isSpectator()||!p.isAlive()||Math.abs(p.getY()-67)>2.5)continue;
             double a=f.u(p.getX(),p.getZ()),b=f.v(p.getX(),p.getZ());
             if(Math.abs(a)>17||Math.abs(b)>14)continue;

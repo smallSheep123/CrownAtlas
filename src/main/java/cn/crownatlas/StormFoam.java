@@ -35,7 +35,15 @@ final class StormFoam {
         if(edge==0)return 0xffffff;
         double grain=hash(x,y,1);
         if(tile==1)return tint(edge*smooth((.24-r*r-b*b)*12),.95+.05*grain);
-        if(tile==2||tile==3)return tint(edge*(.5+.5*noise(u*6,v*3,tile)),1);
+        if(tile==3){
+            int i=(x%TILE)/4,j=(y%TILE)/4;
+            boolean drop=i>=2&&i<=4&&j>=3&&j<=5||i==5&&j==2||i==1&&j==6||i==4&&j==1;
+            return tint(drop?.89:0,1);
+        }
+        if(tile==2){
+            double streak=smooth((noise(u*6,v*5,tile)+.24*grain-.36)*3);
+            return tint(edge*(.17+.83*streak),1);
+        }
         double puff=noise(u*5,v*4,tile),curl=noise(u*11,v*9,tile+97);
         double grainy=grain*.26+curl*.39+puff*.35;
         if(tile<8)return tint(edge*(.26+.74*smooth((grainy-.28)*2.45)),.84+.16*grain);

@@ -44,7 +44,7 @@ public final class PortGullClient {
     private static Windship vessel;
     private static int clock;
     private static boolean sight;
-    private static double opacity;
+    private static double opacity,winged;
     @SubscribeEvent public static void join(EntityJoinLevelEvent e){
         if(e.getLevel().isClientSide&&e.getEntity() instanceof Windship s)ships.add(s);
     }
@@ -59,14 +59,14 @@ public final class PortGullClient {
         sight=false;opacity=0;
         java.util.Arrays.fill(flock,null);
     }
-    private static LevelChunk loaded(ClientLevel level,int x,int z){
+    static LevelChunk loaded(ClientLevel level,int x,int z){
         return level.getChunkSource().getChunk(x>>4,z>>4,ChunkStatus.FULL,false);
     }
-    private static int top(ClientLevel level,int x,int z){
+    static int top(ClientLevel level,int x,int z){
         var chunk=loaded(level,x,z);
         return chunk==null?Integer.MAX_VALUE:chunk.getHeight(Heightmap.Types.WORLD_SURFACE,x&15,z&15);
     }
-    private static boolean water(ClientLevel level,int x,int z){
+    static boolean water(ClientLevel level,int x,int z){
         var c=loaded(level,x,z);
         return c!=null&&c.getHeight(Heightmap.Types.WORLD_SURFACE,x&15,z&15)==63
                 &&c.getBlockState(new BlockPos(x,63,z)).is(Blocks.WATER);
@@ -113,14 +113,18 @@ public final class PortGullClient {
         if(pose.y<=64.8)return water(level,x,z);
         return top(level,x,z)<pose.y-.8;
     }
-    private static void observe(){
-        vessel=null;
-        double x=port.x(-12,200)+.5,z=port.z(-12,200)+.5,nearest=53*53;
+    static Windship observe(ClientLevel level,double x,double z,double radius){
+        Windship found=null;
+        double nearest=radius*radius;
         for(var s:ships){
-            if(s==null||s.level()!=world||s.isRemoved())continue;
+            if(s==null||s.level()!=level||s.isRemoved())continue;
             double d=s.distanceToSqr(x,67,z);
-            if(d<nearest){vessel=s;nearest=d;}
+            if(d<nearest){found=s;nearest=d;}
         }
+        return found;
+    }
+    private static void reset(){
+        clear();CoastGullClient.clear();
     }
 
     @SubscribeEvent public static void tick(TickEvent.ClientTickEvent e){
@@ -129,18 +133,24 @@ public final class PortGullClient {
         var level=mc.level;
         if(level!=world)clear();
         if(level==null||mc.player==null||!HighlandSky.KEY.equals(level.dimensionType().effectsLocation())){
-            clear();return;
+            reset();return;
         }
         if(mc.isPaused())return;
         var camera=mc.gameRenderer.getMainCamera();
         if(!camera.isInitialized()||camera.getEntity()==null||camera.getEntity().level()!=level||
-                camera.getFluidInCamera()!=FogType.NONE){clear();return;}
+                camera.getFluidInCamera()!=FogType.NONE){reset();return;}
         Vec3 eye=camera.getPosition();
-        if(eye.y<64||eye.y>102){clear();return;}
+        if(eye.y<64||eye.y>102){reset();return;}
         clock++;
+        CoastGullClient.tick(level,eye,clock,opacity>0);
         if(world==null&&clock%10!=0)return;
-        double day=light(level.getDayTime(),level.getRainLevel(1),level.getThunderLevel(1));
+        float thunder=level.getThunderLevel(1);
+        double ordinary=light(level.getDayTime(),level.getRainLevel(1),thunder);
+        // One adult shelters on the west post. Rain alone keeps the old
+        // empty-quay behaviour. A bird already out completes its approach.
+        double day=max(ordinary,light(level.getDayTime(),0,0)*smooth(thunder/.38)*.82);
         if(day<=0){clear();return;}
+        winged=ordinary/day;
         var pos=camera.getBlockPosition();
         var h=near(pos.getX(),pos.getZ());
         if(h==null){clear();return;}
@@ -150,7 +160,10 @@ public final class PortGullClient {
             for(int i=0;i<COUNT;i++)flock[i]=new Gull(i,h.id,clock);
         }
         int u=h.u(pos.getX(),pos.getZ()),v=h.v(pos.getX(),pos.getZ());
-        if(fresh||clock%10==0){sight=canSeeWater(level,eye,u,v);observe();}
+        if(fresh||clock%10==0){
+            sight=!CoastGulls.outer(h,v)&&canSeeWater(level,eye,u,v);
+            vessel=observe(level,h.x(-12,200)+.5,h.z(-12,200)+.5,53);
+        }
         opacity+=max(-.095,min(.065,(sight?day:0)-opacity));
         if(opacity<=0)return;
         boolean cast=vessel!=null&&!vessel.mooring()&&!vessel.drill();
@@ -159,7 +172,7 @@ public final class PortGullClient {
             double x=h.x+.5+h.ux*p.u+h.vx*p.v,z=h.z+.5+h.uz*p.u+h.vz*p.v;
             double d=eye.distanceToSqr(x,p.y+.23,z);
             boolean alarm=cast&&vessel.distanceToSqr(x,p.y,z)<31*31;
-            gull.bird.step(alarm,d<2.45*2.45);
+            gull.bird.step(alarm,d<2.45*2.45,thunder>.06f);
             if(!fresh&&++gull.since<gull.span)continue;
             gull.a.between(gull.b,gull.b,0);
             gull.bird.sample(gull.b,clock);
@@ -169,8 +182,12 @@ public final class PortGullClient {
     }
 
     @SubscribeEvent public static void draw(RenderLevelStageEvent e){
-        if(port==null||opacity<=0||e.getStage()!=RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES||
-             world!=Minecraft.getInstance().level||e.getCamera().getFluidInCamera()!=FogType.NONE)return;
+        if(e.getStage()!=RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES||
+                e.getCamera().getFluidInCamera()!=FogType.NONE)return;
+        if(port==null||opacity<=0){CoastGullClient.draw(e);return;}
+        var mc=Minecraft.getInstance();
+        if(world!=mc.level||mc.player==null||vessel!=null&&(vessel.alert()!=0||vessel.hook()!=0||vessel.drill()))return;
+        boolean guard=mc.player.isUsingItem()||mc.player.swinging||vessel!=null&&!vessel.mooring();
         Vec3 eye=e.getCamera().getPosition();
         var look=e.getCamera().getLookVector();
         var h=port;
@@ -182,9 +199,11 @@ public final class PortGullClient {
             p.between(gull.a,gull.b,min(1,(gull.since+e.getPartialTick())/gull.span));
             double x=h.x+.5+h.ux*p.u+h.vx*p.v,z=h.z+.5+h.uz*p.u+h.vz*p.v;
             double dx=x-eye.x,dy=p.y-eye.y,dz=z-eye.z;
-            if(look.x()*dx+look.y()*dy+look.z()*dz<-1)continue;
+            double forward=look.x()*dx+look.y()*dy+look.z()*dz;
+            if(forward< -1)continue;
             double distance=sqrt(dx*dx+dy*dy+dz*dz);
-            double alpha=opacity*proximity(distance);
+            double alpha=opacity*proximity(distance)*(gull.bird.id==WEST?1:winged);
+            if(guard)alpha*=CoastGulls.guard(distance,forward);
             if(alpha<.025||loaded(world,(int)floor(x),(int)floor(z))==null)continue;
             if(vessel!=null){
                 var f=vessel.frame();

@@ -46,7 +46,7 @@ final class PortGullModel extends RenderType {
         if(out==null)out=BUFFER.getBuffer(LAYER);
         brightness=min(1,light);
         opacity=(int)round(alpha*255);
-        boolean close=distance<20;
+        boolean close=distance<20,far=distance>=CoastGulls.DETAIL;
         double spread=p.spread;
         int coat=id==FISHER?0xBAB7AB:id==GLIDER?0x8FA1B1:SLATE;
         s.pushPose();
@@ -60,17 +60,22 @@ final class PortGullModel extends RenderType {
         s.translate(0,-6.8,0);
         // Broad chest, grey saddle, squared tail.
         box(s,-3.25,3.6,-5.3,3.25,9.1,5.1,PEARL);
-        box(s,-3,8.85,-5.7,3,10.2,2.45,coat);
+        if(!far)box(s,-3,8.85,-5.7,3,10.2,2.45,coat);
         box(s,-2.6,6.0,-10.1,2.6,7.6,-5.1,DOWN);
         if(close){
             box(s,-2.65,3.15,-2.3,2.65,4.4,4.4,DOWN);
             box(s,-2.55,6.4,4.8,2.55,9.9,6.4,DOWN);
         }
-        if(distance<24&&p.floatOnWater<.42&&spread<.76){
+        if(distance<24&&p.floatOnWater<.42){
             for(int side=-1;side<=1;side+=2){
                 double u=side*1.52;
-                box(s,u-.36,.48,-.05,u+.36,4.25,.74,FOOT);
-                box(s,u-.64,0,-.54,u+.64,.61,1.84,BEAK);
+                // The shanks trail under the tail and drop before touchdown.
+                s.pushPose();
+                s.translate(u,3.85,.3);
+                s.mulPose(Axis.XP.rotation((float)(spread*1.44)));
+                box(s,-.36,-3.37,-.35,.36,.4,.44,FOOT);
+                box(s,-.64,-3.85,-.84,.64,-3.24,1.54,BEAK);
+                s.popPose();
             }
         }
         s.pushPose();
@@ -78,7 +83,7 @@ final class PortGullModel extends RenderType {
         s.mulPose(Axis.YP.rotation((float)(hand*p.head)));
         s.mulPose(Axis.XP.rotation((float)(p.peck*1.42)));
         box(s,-2.55,-1.1,-.84,2.55,4.45,4.5,DOWN);
-        box(s,-.93,.59,4.43,.93,2.01,7.96,BEAK);
+        if(!far)box(s,-.93,.59,4.43,.93,2.01,7.96,BEAK);
         if(close){
             box(s,-.82,.45,7.41,.82,1.5,8.25,0xCC6A34);
             box(s,-.78,.06,4.55,.78,.68,7.44,FOOT);
@@ -86,11 +91,11 @@ final class PortGullModel extends RenderType {
             if(distance<8)box(s,-2.665,2.69,3.01,2.665,2.99,3.31,DOWN);
         }
         s.popPose();
-        wing(s,p,1,coat,close);
-        wing(s,p,-1,coat,close);
+        wing(s,p,1,coat,close,far);
+        wing(s,p,-1,coat,close,far);
         s.popPose();
     }
-    private static void wing(PoseStack s,Pose p,int side,int coat,boolean close){
+    private static void wing(PoseStack s,Pose p,int side,int coat,boolean close,boolean far){
         double flight=p.spread;
         double beat=p.row*sin(p.wing);
         double shoulder=(.18+.78*beat)*flight;
@@ -100,6 +105,14 @@ final class PortGullModel extends RenderType {
         s.mulPose(Axis.YP.rotation((float)(side*(1.49-1.36*flight))));
         s.mulPose(Axis.ZP.rotation((float)(side*shoulder)));
         s.scale((float)(.54+.46*flight),1,(float)(.34+.66*flight));
+        if(far){
+            // Preserve the wrist and dark tips with a single arm section.
+            s.mulPose(Axis.ZP.rotation((float)(side*wrist*.32)));
+            box(s,min(0,side*16.6),-1.14,-4.2,max(0,side*16.6),1.25,2.54,coat);
+            box(s,min(side*16.4,side*21.4),-.86,-4.35,max(side*16.4,side*21.4),.86,.32,TIP);
+            s.popPose();
+            return;
+        }
         box(s,min(0,side*10),-1.14,-4.2,max(0,side*10),1.25,2.54,coat);
         if(close)box(s,min(0,side*9),-1,-5.27,max(0,side*9),.08,-4,PEARL);
         s.translate(side*9.6,0,0);

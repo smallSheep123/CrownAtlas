@@ -50,6 +50,8 @@ public final class AtlasSmoke {
     private static boolean disabled;
     private final ResourceLocation presetKey;
     private final boolean quayStart,ordinaryMap;
+    private final boolean reefPerf;
+    private AtlasSmokeReefPerf reef;
     private final FirstStop doorstep;
     private int quayFrames;
     private enum Stage { TITLE, LOAD, PLAN, TREK, ARRIVE, PLACE, LAND, BOARD, SETTLE, CAPTURE, WRITE, ARM, WALK, BRAKE, CHECK, LEAVE, CLEAR, DRAIN, END }
@@ -108,6 +110,7 @@ public final class AtlasSmoke {
         check(listed&&active==Boolean.getBoolean("atlas.weave")&&active==source.equals(CrownAtlas.WEAVE),
                 "optional resource pack mismatch");
         plan=new ArrayList<>(series==null?AtlasSmokeViews.read(System.getProperty("atlas.views")):series.get(job).views());
+        reefPerf=AtlasSmokeReefPerf.select(folder,plan,configured,series!=null);
         boolean shortRoad=plan.size()==1&&AtlasSmokeRoadFace.shortView(plan.get(0));
         distance=shortRoad?5:configured;
         quayStart=plan.size()==1&&switch(plan.get(0).name()){
@@ -214,6 +217,8 @@ public final class AtlasSmoke {
             if(doorstep==null){
                 var at=AtlasSmokeField.place(p,AtlasSmokeRoadFolk.choose(p,view));
                 if(AtlasSmokeThrough.matches(view))AtlasSmokeThrough.begin(p,at);
+                if(AtlasSmokePack.matches(view))AtlasSmokePack.begin(p,at);
+                if(AtlasSmokePackTurn.matches(view))AtlasSmokePackTurn.begin(p,at);
                 return at;
             }
             var level=p.serverLevel();
@@ -272,6 +277,20 @@ public final class AtlasSmoke {
         }
     }
     private void settle(){
+        if(AtlasSmokePackTurn.matches(mark.view())){
+            if(AtlasSmokePackTurn.drive(mc)){
+                release();
+                server(Stage.ARRIVE,AtlasSmokePackTurn::arrive);
+            }
+            return;
+        }
+        if(AtlasSmokePack.matches(mark.view())){
+            if(AtlasSmokePack.drive(mc)){
+                release();
+                server(Stage.ARRIVE,AtlasSmokePack::arrive);
+            }
+            return;
+        }
         if(AtlasSmokeThrough.matches(mark.view())){
             if(AtlasSmokeThrough.drive(mc)){
                 release();
@@ -412,6 +431,7 @@ public final class AtlasSmoke {
         drained=mc.levelRenderer.hasRenderedAllChunks()?drained+1:0;
         if(ready<settled||frames-ssFrames<10)return;
         if(steady<12||drained<5){
+            if(reefPerf&&AtlasSmokeReefPerf.target(mark.view()))return;
             // Animated fluids may keep scheduling small updates. Limit the
             // additional wait to ten seconds and flag this frame for review.
             if(ready<settled+200)return;
@@ -428,6 +448,11 @@ public final class AtlasSmoke {
         log("READY view="+mark.view().name()+" xyz="+p.position()+" time="+mc.level.getDayTime()+
                 " F1="+mc.options.hideGui+" radius="+effective+" clouds=OFF chunks="+loaded+"/"+expected+
                 " rendered="+sections+" waited="+age+" fps="+mc.getFps()+" idle="+drained);
+        if(reefPerf&&AtlasSmokeReefPerf.target(mark.view())){
+            coverage();
+            check(loaded==113&&expected==113,"incomplete initial reef");
+            reef=new AtlasSmokeReefPerf(mc,scratch,seed,steady,drained);
+        }
         next(Stage.CAPTURE);
     }
     private void waitForScene(boolean end){
@@ -441,6 +466,10 @@ public final class AtlasSmoke {
             film.sample(mc,stage.name());
         if(stage==Stage.TREK&&trek!=null&&live()&&ours()){trek.render(mc);return;}
         if(stage==Stage.WALK&&crossing!=null&&live()&&ours()){crossing.render(mc);return;}
+        if(stage==Stage.CAPTURE&&reef!=null){
+            if(!reef.frame())return;
+            reef=null;
+        }
         if(stage!=Stage.CAPTURE||!live()||!ours())return;
         String name="atlas-"+mark.view().name()+(ending?"-end":"");
         var folder=mc.gameDirectory.toPath().resolve("screenshots").toAbsolutePath().normalize();
@@ -571,6 +600,15 @@ public final class AtlasSmoke {
             }
             case BOARD->{boat=(AtlasSmokeBoat)reply.join();waitForScene(false);}
             case SETTLE->settle();
+            case CAPTURE->{
+                if(reef!=null){
+                    reef.tick();
+                    if(age%20==1){
+                        coverage();
+                        check(loaded==113&&expected==113,"reef lost a chunk");
+                    }
+                }
+            }
             case WRITE->saved();
             case ARM->{reply.join();previous=mc.player.position();maxStride=0;stops=0;next(Stage.WALK);}
             case WALK->drive();

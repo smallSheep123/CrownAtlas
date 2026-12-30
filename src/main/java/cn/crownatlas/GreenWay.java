@@ -87,6 +87,7 @@ final class GreenWay {
     static String ask(String id){
         return switch(id){
             case "greenroad/0","greenroad/1","greenroad/2" -> "askGreenWay";
+            case PackRoad.GUIDE -> "askMuleWay";
             case ThroughWay.ID -> "askThroughWay";
             case GREEN -> "askGreenMarket";
             case REED -> "askReedMarket";

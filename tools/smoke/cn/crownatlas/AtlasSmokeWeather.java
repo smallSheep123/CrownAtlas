@@ -44,6 +44,23 @@ public final class AtlasSmokeWeather {
     static void inspect(Minecraft mc,View v){
         if(!scene(v)&&!v.name().startsWith("refuge_"))return;
         AtlasSmokeWetRoad.inspect(mc,v.name());
+        AtlasSmokeTide.inspect(mc,v.name());
+        if(v.name().startsWith("sky_reef_")||v.name().startsWith("storm_reef_")){
+            var path=StormSail.SUN;
+            boolean below=mc.gameRenderer.getMainCamera().getPosition().y<StormWake.SURFACE;
+            log("SEAGLASS view="+v.name()+" live="+path.visible(mc.level)+" faces="+path.view().faces+
+                    " glints="+path.view().flashes+" scans="+path.scanned+" below="+below);
+            AtlasSmoke.check(below?!path.visible(mc.level):path.visible(mc.level)&&path.view().faces>0,
+                    "reflection state "+v.name());
+            var reef=StormSail.TIDE.reef();
+            if(below)AtlasSmoke.check(reef==null,"underwater crest");
+            else{
+                AtlasSmoke.check(reef!=null&&reef.probes<=32&&reef.foam>0&&
+                        reef.foam+reef.spray<=ReefBreak.HIGH_LIMIT,"reef break "+v.name());
+                log("REEF_BREAK view="+v.name()+" site="+reef.site.id()+" probes="+reef.probes+
+                        " foam="+reef.foam+" spray="+reef.spray);
+            }
+        }
         AtlasSmokePortGulls.inspect(mc,v.name());
         var level=mc.level;
         var pos=mc.gameRenderer.getMainCamera().getBlockPosition();

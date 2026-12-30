@@ -70,10 +70,13 @@ final class SeaOutlook {
     private static final class Chunks {
         static final long[] KEYS=keys();
         static long[] keys(){
-            long[] tmp=new long[ALL.size()*9];
+            // The outer cells only modify the floor, below ten water layers.
+            int reach=ReefFoot.REACH;
+            int width=2+(reach*2-1)/16;
+            long[] tmp=new long[ALL.size()*width*width];
             int n=0;
-            for(var s:ALL)for(int x=(s.x-R)>>4;x<=(s.x+R)>>4;x++)
-                for(int z=(s.z-R)>>4;z<=(s.z+R)>>4;z++)tmp[n++]=key(x,z)|s.id;
+            for(var s:ALL)for(int x=(s.x-reach)>>4;x<=(s.x+reach)>>4;x++)
+                for(int z=(s.z-reach)>>4;z<=(s.z+reach)>>4;z++)tmp[n++]=key(x,z)|s.id;
             var index=Arrays.copyOf(tmp,n);
             Arrays.sort(index);
             return index;
