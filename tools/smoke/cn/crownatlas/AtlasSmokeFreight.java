@@ -19,7 +19,12 @@ final class AtlasSmokeFreight {
     private final AtlasSmokeWharf quay=AtlasSmokeWharf.salt(false),market=AtlasSmokeWharf.twin();
     private static final Good SALT=Good.SALT;
     private final AtlasSmokePortDelivery delivery;
-    AtlasSmokeFreight(boolean follow){delivery=follow?new AtlasSmokePortDelivery():null;}
+    private final boolean ceded;
+    private final int wage;
+    AtlasSmokeFreight(boolean follow,boolean ceded){
+        delivery=follow?new AtlasSmokePortDelivery():null;
+        this.ceded=ceded;wage=ceded?4:7;
+    }
     private final AtlasSmokeParcelWalk walk=new AtlasSmokeParcelWalk();
     boolean parcelWalk(ServerPlayer p,Windship ship){return walk.server(p,ship);}
     private static final Cord BLUE=Cord.BLUE;
@@ -70,7 +75,7 @@ final class AtlasSmokeFreight {
         if(serial==0)serial=lots.get(0).serial();
         check(serial==lots.get(0).serial(),"different bale after save");
         if(v.free()){
-            check(reloading&&ship.parcels()==0&&book.onFoot(p.getUUID())!=0&&book.coins(p.getUUID())==11,
+            check(reloading&&ship.parcels()==0&&book.onFoot(p.getUUID())!=0&&book.coins(p.getUUID())==4+wage,
                     "unpaid port inventory");
             after++;
             return;
@@ -137,7 +142,8 @@ final class AtlasSmokeFreight {
     }
     boolean inspect(){return step==9;}
     void beginSale(ServerPlayer p,int count){
-        check(count==8&&loaded>1&&travel>1&&after>0&&VoyageBook.get(p.serverLevel()).coins(p.getUUID())==11,
+        check(count==8+(ceded?AtlasSmokeOffing.SHOTS:0)&&loaded>1&&travel>1&&after>0&&
+                VoyageBook.get(p.serverLevel()).coins(p.getUUID())==4+wage,
                 "partial private cargo landing "+count+" "+loaded+"/"+travel+"/"+after);
         landed=count;
         stage(11);selling=true;
@@ -170,12 +176,13 @@ final class AtlasSmokeFreight {
         var book=VoyageBook.get(p.serverLevel());
         int extra=delivery==null?0:delivery.verify(p,photos-landed-2);
         check(delivery==null||delivery.serial()==serial,"different salt shipment");
-        check(selling&&photos==landed+2+extra&&!book.locked()&&book.coins(p.getUUID())==16&&
+        check(selling&&photos==landed+2+extra&&!book.locked()&&book.coins(p.getUUID())==9+wage&&
                 book.market().pack(p.getUUID()).isEmpty()&&book.contract(p.getUUID())==null&&
                 book.market().price(SALT,7)==4&&book.market().counter(SALT,7).units()==1&&
                 p.onGround()&&!p.isInWaterOrBubble(),"partial freight transaction");
-        log("FREIGHT_END serial="+serial+" start=6 paid=2 wage=7 bid=5 nextBid=4 silver=16 loading="+
+        log("FREIGHT_END serial="+serial+" start=6 paid=2 wage="+wage+" bid=5 nextBid=4 silver="+(9+wage)+" loading="+
                 loaded+" rejoined="+travel+" paidSteps="+after+" photos="+photos);
+        if(ceded)log("CRATE_OK serial="+serial+" public=1->0 private=1->sold wage=4 silver=13");
         return photos;
     }
 }

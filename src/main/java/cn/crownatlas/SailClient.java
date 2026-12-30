@@ -269,7 +269,8 @@ public final class SailClient {
     @SubscribeEvent(priority=EventPriority.LOWEST)
     public static void use(InputEvent.InteractionKeyMappingTriggered e){
         if(!show||!e.isUseItem()||e.getHand()!=InteractionHand.MAIN_HAND)return;
-        if(HookRenderer.use(Minecraft.getInstance(),vessel,state)||
+        if(RaidClient.use(Minecraft.getInstance(),vessel,state)||
+                HookRenderer.use(Minecraft.getInstance(),vessel,state)||
                 SailClientPosts.use(Minecraft.getInstance(),vessel,state)){
             e.setSwingHand(false);
             e.setCanceled(true);
@@ -297,6 +298,7 @@ public final class SailClient {
         var mc=Minecraft.getInstance();
         CrewClient.tick(mc,state);
         MooringClient.tick(mc,vessel,state);
+        RaidClient.tick(mc,vessel,state);
         var p=mc.player;
         if(p==null||mc.level==null||!p.isAlive()||p.isSpectator()){
             track(null);
@@ -347,6 +349,7 @@ public final class SailClient {
         SailClientPosts.draw(g,mc);
         HookRenderer.prompt(g,mc,vessel,state);
         MooringClient.hud(g,mc,vessel,state);
+        RaidClient.hud(g,mc,vessel,state);
         var font=mc.font;
         var key=Keys.BOARD.getTranslatedKeyMessage();
         var prompt=get(canRescue()?"rescue":"openChart");
@@ -384,6 +387,10 @@ public final class SailClient {
         var message=notice();
         if(message.isEmpty()&&clock<arrivalUntil&&state!=null&&state.owner()
                 &&state.stage()==ShipRecord.Stage.ARRIVAL)message="landed";
+        // During pilotage a held ship cannot be steered. A recurring
+        // shallows prompt must not hide the only legal order.
+        if((message.isEmpty()||message.equals("risk"))&&state!=null&&state.owner()&&state.anchor()&&
+                state.guardingCoast()&&state.has(RESUME))message="watchCoast.parked";
         if(message.isEmpty()&&payment==null)CrewClient.hud(g,state,x,y);
         if(message.equals("atWheel")||message.equals("hitHint")||message.equals("raider.hit"))return;
         if(!message.isEmpty()){

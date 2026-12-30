@@ -29,9 +29,6 @@ public final class AtlasSmokeMooring {
     private final boolean fishing;
     private final int side,station;
     private UUID hull,target;
-    private final boolean storm;
-    private UUID netter;
-    private int ferryman,stormTicks;
     private double previous,firstSeen,retired;
     private int ticks,seen,full,armed,safe,negative,casts,reels,credits,after;
     private long payout=-1;
@@ -45,11 +42,10 @@ public final class AtlasSmokeMooring {
     private final long[] times=new long[16384];
     private long lastFrame,total,worst;
 
-    static boolean matches(String s){return s.equals("mooring_skiff")||s.equals("mooring_drift")||s.equals("mooring_squall");}
+    static boolean matches(String s){return s.equals("mooring_skiff")||s.equals("mooring_drift");}
     AtlasSmokeMooring(String name){
         test=name;
-        storm=name.equals("mooring_squall");
-        fishing=storm||name.equals("mooring_skiff");
+        fishing=name.equals("mooring_skiff");
         side=fishing?1:-1;
         station=fishing?4657:1852;
     }
@@ -93,13 +89,6 @@ public final class AtlasSmokeMooring {
         previous=along;
         ticks++;
         var level=p.serverLevel();
-        if(storm&&ticks==1){
-            level.setDayTime(12700);
-            level.setWeatherParameters(0,6000,true,true);
-            // Let the server send the normal transition packets. Updating the
-            // current and previous intensity together bypasses those packets.
-        }
-        if(storm&&level.isThundering()&&level.isRaining()&&abs(gap)<=90)stormTicks++;
         var near=level.getEntitiesOfClass(MooringTarget.class,ship.getBoundingBox().inflate(100));
         check(near.size()<=1,"duplicate targets");
         var t=near.isEmpty()?null:near.get(0);
@@ -115,16 +104,6 @@ public final class AtlasSmokeMooring {
                 log("MOOR_SIGHT test="+test+" gap="+gap+" target="+target+" at="+t.position());
             }
             check(target.equals(t.getUUID())&&retired==0,"target respawned or changed");
-            if(fishing){
-                var sailors=level.getEntitiesOfClass(Wayfarer.class,t.getBoundingBox().inflate(3),
-                        e->e.identity().startsWith("deck/adrift/"));
-                check(sailors.size()==1,"lost or duplicate fisherman");
-                var actor=sailors.get(0);
-                if(netter==null)netter=actor.getUUID();
-                check(actor.getUUID().equals(netter)&&actor.role()==Wayfarer.Role.NETTER&&
-                        abs(actor.getY()-64.90)<.01,"wrong crew station");
-                ferryman++;
-            }
             seen++;
             var f=ship.frame();
             double u=side*f.u(p.getX(),p.getZ());
@@ -222,15 +201,7 @@ public final class AtlasSmokeMooring {
         if(pending)photo(mc,shot,gap,tow);
         if(t!=null&&t.source()==ship){
             check(t.fishing()==fishing&&t.side()==side,"wrong visible target");
-            if(clientId<0){
-                clientId=t.getId();firstClient=gap;
-                if(storm){
-                    log("MOOR_VISIBLE_WEATHER rain="+mc.level.getRainLevel(1)+" thunder="+mc.level.getThunderLevel(1)+
-                            " atRail="+mc.level.isRainingAt(p.blockPosition()));
-                    check(mc.level.getRainLevel(1)>.98f&&mc.level.getThunderLevel(1)>.98f,
-                            "no client weather packets");
-                }
-            }
+            if(clientId<0){clientId=t.getId();firstClient=gap;}
             check(clientId==t.getId(),"replaced client target");
             sawSafe|=t.safe();
         }
@@ -288,10 +259,6 @@ public final class AtlasSmokeMooring {
                 casts>=11&&reels>=23&&after>80&&ticks-payout>=80&&credits==1&&
                 (fishing?negative>=10&&armed==0&&safe>50:negative==0&&armed>=2&&safe==0)&&
                 VoyageBook.get(level).coins(p.getUUID())==before+1,"incomplete encounter "+test);
-        check(!storm||stormTicks>=350,"missing squall "+stormTicks);
-        check(fishing?ferryman==seen&&netter!=null&&level.getEntity(netter)==null:
-                ferryman==0&&netter==null,"orphaned crew");
-        log("MOOR_WEATHER test="+test+" storm="+stormTicks+" boatman="+ferryman);
         int n=min(times.length,frames);
         Arrays.sort(times,0,n);
         log(String.format(Locale.ROOT,

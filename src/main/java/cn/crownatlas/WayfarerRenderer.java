@@ -61,6 +61,11 @@ public final class WayfarerRenderer extends HumanoidMobRenderer<Wayfarer,Wayfare
                 new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER_OUTER_ARMOR)),context.getModelManager()));
         addLayer(new RoadLanternLayer(this,context.getBlockRenderDispatcher()));
         addLayer(new ShoreParcelLayer(this));
+        addLayer(new BlacktideLayer(this));
+    }
+    @Override protected boolean shouldShowName(Wayfarer actor){
+        // Keep the raised blade and the last part of the climb legible.
+        return !actor.identity().startsWith("deck/raid/")&&super.shouldShowName(actor);
     }
     @Override protected int getBlockLightLevel(Wayfarer actor,BlockPos at){
         int light=super.getBlockLightLevel(actor,at);
@@ -126,5 +131,6 @@ public final class WayfarerRenderer extends HumanoidMobRenderer<Wayfarer,Wayfare
         };
         float width=npc.role()==Wayfarer.Role.PORTER?1.025f:height;
         pose.scale(width,height,width);
+        if(BlacktideLayer.rower(npc)!=0)pose.translate(0,BlacktideLayer.SEATED,0);
     }
 }

@@ -18,6 +18,12 @@ final class ShipRecord {
     final EscortWork guard=new EscortWork();
     final MooringRun mooring=new MooringRun();
     int salvaged;
+    // 0 clear, 1 underway, 2 outran, 3 cut, 4 yielded, 5 defended, 6 broke contact.
+    final RaidRun raid=new RaidRun();
+    int raidState;
+    static final int PROTECTION_PAY=6;
+    boolean protection;
+    private VesselCourse coastMotion;
     VesselCourse course;
     Stage stage=Stage.BERTH;
     Job job=Job.PASSAGE;
@@ -53,6 +59,8 @@ final class ShipRecord {
         job=position;
         customer=player;
         run++;
+        protection=false;coastMotion=null;
+        raid.clear();raidState=0;
         mooring.dismiss();salvaged=0;
         escort.dismiss();guard.reset();
         assist.reset(crew);
@@ -67,6 +75,8 @@ final class ShipRecord {
         lastGuard=-100;guarding=false;
     }
     void release(){
+        protection=false;coastMotion=null;
+        raid.clear();raidState=0;
         mooring.dismiss();salvaged=0;
         escort.dismiss();guard.reset();
         assist.reset(crew);
@@ -80,9 +90,59 @@ final class ShipRecord {
         work=stations=load=delivered=lookout=patch=atWheel=0;
         stopDrill();drillPassed=false;
     }
+    boolean eligibleProtection(){
+        return (job==Job.WATCH||job==Job.CAPTAIN)&&OffingCourse.station(course.from(),course.to(),true)>0;
+    }
+    boolean guardingCoast(){
+        return protection&&raidState==0&&onDuty()&&course.progress()<OffingCourse.station(course.from(),course.to(),true)+.5;
+    }
+    // A stop needs 31 m to regain .5 m/t. Preserve automatic headway
+    // passage immediately before this contract's half-block trigger.
+    private boolean approach(VesselCourse c){
+        if(!guardingCoast()||!eligibleProtection()||sailingTicks<2*c.progress())return false;
+        double left=OffingCourse.station(c.from(),c.to(),true)-c.progress();
+        if(left<=0||left>32||c.speed()<=0||c.manual()||c.anchor()||c.sail()!=2||
+                c.rudder()!=0||c.helm()!=0)return false;
+        var route=SailingLane.between(c.from(),c.to()).at(c.progress());
+        return !route.astern()&&Double.compare(c.x(),route.x())==0&&Double.compare(c.z(),route.z())==0&&
+                Math.abs(Math.IEEEremainder((double)c.yaw()-route.yaw(),360))<.001;
+    }
+    boolean parkApproach(){
+        if(coastMotion==null){
+            if(!approach(course))return false;
+            coastMotion=course;
+        }
+        course=course.halt();
+        return true;
+    }
+    void park(){
+        if(!parkApproach())course=course.halt();
+    }
+    // An obstruction is a real stop, just like leaving the deck. Pending
+    // chunks only postpone the probe and must never consume held headway.
+    boolean awaitClearance(PassageClearance.Status status){
+        clearance=status;
+        if(status==PassageClearance.Status.CLEAR)return false;
+        wait=10;
+        if(status!=PassageClearance.Status.UNLOADED)park();
+        return true;
+    }
+    boolean heldApproach(){return coastMotion!=null;}
+    VesselCourse proposedMotion(){
+        if(coastMotion==null)return course.tick();
+        // Only the owner's normal RESUME order can match this state.
+        if(!course.equals(coastMotion.halt().order(false,2,0,false)))return course;
+        return coastMotion.tick();
+    }
+    void moved(VesselCourse next){
+        coastMotion=null;course=next;
+    }
+    int protectionPay(){
+        return protection&&(raidState==2||raidState==3||raidState==5)?PROTECTION_PAY:0;
+    }
     int wage(){
         if(stage!=Stage.ARRIVAL)return 0;
-        return assist.pay()+guard.wage()+switch(job){
+        return assist.pay()+guard.wage()+protectionPay()+switch(job){
             case PASSAGE -> 0;
             case HAND -> 4+work+delivered*3;
             case WATCH -> 5+(drillPassed?14:0)+work;
@@ -137,6 +197,18 @@ final class ShipRecord {
                 revision>Long.MAX_VALUE/2||run>Long.MAX_VALUE/2||sailingTicks>Long.MAX_VALUE/2||
                 atWheel==Integer.MAX_VALUE||job!=Job.CAPTAIN&&course.manual())
             throw new IllegalArgumentException("invalid voyage account");
+        if(t.contains("protection")){
+            if(!t.contains("protection",net.minecraft.nbt.Tag.TAG_BYTE)||t.getByte("protection")!=1||
+                    stage==Stage.BERTH||!eligibleProtection())throw new IllegalArgumentException("invalid coast agreement");
+            protection=true;
+        }
+        if(t.contains("pursuit")){
+            raidState=t.getInt("pursuit");
+            if(!t.contains("pursuit",net.minecraft.nbt.Tag.TAG_INT)||raidState<1||raidState>6||
+                    stage==Stage.SIGNED||stage==Stage.BERTH||stage==Stage.ARRIVAL&&raidState==1||
+                    sailingTicks<OffingCourse.station(course.from(),course.to(),protection))
+                throw new IllegalArgumentException("bad pursuit record");
+        }
         if(t.contains("salvaged")){
             salvaged=t.getInt("salvaged");
             if(!t.contains("salvaged",net.minecraft.nbt.Tag.TAG_INT)||stage==Stage.BERTH||stage==Stage.SIGNED||
@@ -146,7 +218,17 @@ final class ShipRecord {
         crew.guest.load(t,this);
         // A crew drill is voluntary and may be abandoned. Never persist a live
         // sparring opponent, but preserve completed, unpaid work.
-        if(stage==Stage.SAILING)course=course.halt();
+        if(t.contains("coastSpeed")){
+            if(!t.contains("coastSpeed",net.minecraft.nbt.Tag.TAG_DOUBLE)||
+                    course.speed()!=0||course.manual()||course.rudder()!=0||course.helm()!=0||
+                    course.sail()!=(course.anchor()?0:2))
+                throw new IllegalArgumentException("bad saved approach");
+            coastMotion=new VesselCourse(course.from(),course.to(),course.progress(),course.x(),course.z(),
+                    course.yaw(),t.getDouble("coastSpeed"),0,false,2,false);
+            if(!approach(coastMotion))throw new IllegalArgumentException("wrong coast approach");
+        }
+        if(stage==Stage.SAILING)park();
+        raid.load(this,t);
     }
     CompoundTag write(){
         var t=new CompoundTag();
@@ -161,6 +243,10 @@ final class ShipRecord {
         t.putFloat("helm",course.helm());
         t.putInt("load",load);t.putInt("delivered",delivered);t.putInt("stations",stations);
         t.putInt("work",work);t.putInt("helmTicks",atWheel);t.putBoolean("drilled",drillPassed);
+        if(protection)t.putBoolean("protection",true);
+        if(coastMotion!=null)t.putDouble("coastSpeed",coastMotion.speed());
+        if(raidState!=0)t.putInt("pursuit",raidState);
+        raid.write(this,t);
         if(salvaged!=0)t.putInt("salvaged",salvaged);
         assist.save(t);guard.save(t);
         crew.guest.save(t,this);

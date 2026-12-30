@@ -25,6 +25,8 @@ final class DeckHands {
     private final Wayfarer[] actors=new Wayfarer[POSTS.length];
     private DeckSpar spar;
     private ShipWatch watch;
+    private ShipFrame previous;
+    ShipWatch.Alarm alarm(){return watch.alarm;}
     ShipWatch.Task task(){return watch==null?ShipWatch.Task.NONE:watch.task();}
     ShipWatch.Task available(){return watch==null?ShipWatch.Task.NONE:watch.available();}
     boolean help(ShipWatch.Task task){return watch!=null&&watch.help(task);}
@@ -45,6 +47,7 @@ final class DeckHands {
     void dismiss(ServerLevel level){
         guest.dismiss();
         watch=null;
+        previous=null;
         spar=null;
         for(int i=0;i<POSTS.length;i++){
             var w=find(level,i);
@@ -61,6 +64,10 @@ final class DeckHands {
         var diff=foe.position().subtract(player.position()).multiply(1,0,1);
         var look=player.getLookAngle().multiply(1,0,1);
         return diff.horizontalDistanceSqr()<.12||look.normalize().dot(diff.normalize())>.25;
+    }
+    void clearAisle(SparFloor floor){
+        for(int i=0;i<4;i++)floor.avoid(x[i],z[i]);
+        guest.avoid(floor);
     }
     boolean clearStrike(Windship ship,ServerPlayer player){
         var frame=ship.frame();
@@ -144,8 +151,19 @@ final class DeckHands {
         var c=trip.course;
         double length=SailingLane.between(c.from(),c.to()).length();
         int port=length-c.progress()<=210?c.to():c.from();
+        // The hull has already advanced. The rival and boarder are moved
+        // after us, so their old feet belong to the previous ship frame.
+        var raid=trip.raid;
+        if(raid.underway()){
+            var frame=previous==null?f:previous;
+            var boat=raid.boat();var actor=raid.raider();
+            boolean aboard=actor!=null&&actor.isAlive()&&actor.onWindship();
+            watch.alarm.set(raid.side(),frame.u(boat.getX(),boat.getZ()),frame.v(boat.getX(),boat.getZ()),
+                    aboard,aboard?frame.u(actor.getX(),actor.getZ()):0,aboard?frame.v(actor.getX(),actor.getZ()):0);
+        }else watch.alarm.set(0,0,0,false,0,0);
+        previous=f;
         watch.flank(trip.escort.side());
-        watch.tick(trip.onDuty(),c.manual(),c.anchor(),trip.training()||trip.escort.active(),level.isRaining(),
+        watch.tick(trip.onDuty(),c.manual(),c.anchor(),trip.training()||trip.escort.active()||trip.raidState==1,level.isRaining(),
                 level.isThundering(),port,c.sail(),c.progress(),length);
         for(int i=0;i<4;i++){
             x[i]=watch.hand(i).u();z[i]=watch.hand(i).v();

@@ -50,6 +50,7 @@ final class AtlasSmokeArrival {
     private long purse;
 
     private final boolean assisted;
+    private final boolean ceded;
     private final AtlasSmokeHaulLanding haul;
     AtlasSmokeArrival(int to){this(to,false);}
     AtlasSmokeArrival(int to,boolean assisted){this(to,assisted,null);}
@@ -57,7 +58,10 @@ final class AtlasSmokeArrival {
         this(origin(to),to,assisted,haul);
     }
     AtlasSmokeArrival(int from,int to,boolean assisted,AtlasSmokeHaulLanding haul){
-        this.to=to;this.from=from;this.assisted=assisted;this.haul=haul;
+        this(from,to,assisted,haul,false);
+    }
+    AtlasSmokeArrival(int from,int to,boolean assisted,AtlasSmokeHaulLanding haul,boolean ceded){
+        this.to=to;this.from=from;this.assisted=assisted;this.haul=haul;this.ceded=ceded;
     }
 
     static void gates(Level level,int port,boolean open){
@@ -75,7 +79,8 @@ final class AtlasSmokeArrival {
     void prepare(CompoundTag entry,CompoundTag player){
         var v=new ShipRecord(entry);
         check(v.onDuty()&&v.job==ShipRecord.Job.HAND&&v.course.from()==from&&v.course.to()==to&&
-                v.load==1&&v.delivered==0&&v.course.progress()<(assisted?130:55)&&
+                v.load==(ceded?0:1)&&v.delivered==0&&
+                (ceded?v.raidState==4&&v.course.progress()>OffingCourse.station(from,to):v.course.progress()<(assisted?130:55))&&
                 v.assist.pay()==(assisted?1:0),"wrong fixture origin");
         hull=v.id;
         var pos=player.getList("Pos",Tag.TAG_DOUBLE);
@@ -131,7 +136,8 @@ final class AtlasSmokeArrival {
             return;
         }
         check(v.owns(p)&&v.job==ShipRecord.Job.HAND&&v.course.to()==to&&book.coins(p.getUUID())==money&&
-                v.load+v.delivered==1&&v.course.from()==from,"manifest changed on approach");
+                (ceded?v.load+v.delivered==0&&v.raidState==4&&book.completed(p.getUUID())==1:v.load+v.delivered==1)&&
+                v.course.from()==from,"manifest changed on approach");
         if(v.onDuty()){
             if(v.course.speed()<0&&v.remaining()<remaining-8)moving=true;
             if(v.remaining()<12&&v.remaining()>3){
@@ -157,8 +163,9 @@ final class AtlasSmokeArrival {
             var settled=v.revision;
             Voyages.order(p,ship,cmd,before,false);
             Voyages.order(p,ship,cmd,settled,false);
-            check(v.free()&&v.revision==settled&&wage==(assisted?8:7)&&v.assist.pay()==0&&
+            check(v.free()&&v.revision==settled&&wage==(ceded?4:assisted?8:7)&&v.assist.pay()==0&&
                     book.coins(p.getUUID())==purse,"duplicate payment or wrong watch wages");
+            if(ceded)check(book.completed(p.getUUID())==2&&purse==8,"wrong post-raid earnings");
             paid=true;
         }
         log("ARRIVAL_ORDER to="+to+" cmd="+cmd+" wage="+wage+" coins="+book.coins(p.getUUID()));
@@ -188,7 +195,9 @@ final class AtlasSmokeArrival {
         }
         if(stage==0){
             if(p.onGround()&&ship.aboard(p)&&photo.test(mc,"moored")){
-                order=SailOrder.UNLOAD;stage++;
+                if(ceded)check(ship.cargo()==0&&ship.parcelMask()==1,"private salt missing at port");
+                else order=SailOrder.UNLOAD;
+                stage++;
             }
         }else if(stage==1){
             if(ship.cargo()==0){order=SailOrder.SETTLE;stage++;}

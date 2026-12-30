@@ -27,6 +27,9 @@ final class MooringClient {
         boolean press=false;
         while(CAST.consumeClick())press=true;
         if(!press||mc.screen!=null||mc.isPaused())return;
+        if(hull!=null&&hull.alert()!=0&&state!=null&&SailClient.current(state)&&state.has(SailOrder.UNHOOK)){
+            SailClient.choose(state,SailOrder.UNHOOK);return;
+        }
         var t=current(mc,hull,state);
         if(t!=null)MooringRun.request(t);
     }

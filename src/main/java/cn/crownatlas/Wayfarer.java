@@ -131,6 +131,7 @@ public final class Wayfarer extends PathfinderMob {
     @Override protected boolean shouldDropLoot(){return false;}
     @Override public boolean shouldDropExperience(){return false;}
     public Role role(){return ROLES[entityData.get(ROLE)];}
+    boolean onWindship(){return entityData.get(FOOT)!=0;}
     public String identity(){return entityData.get(ID);}
     public Activity activity(){return ACTS[entityData.get(ACT)];}
     private int activityStart;
@@ -170,6 +171,8 @@ public final class Wayfarer extends PathfinderMob {
             case HERB -> value==Activity.WORK?Items.CORNFLOWER:value==Activity.WALK?Items.STICK:Items.AIR;
             case HAND -> value==Activity.WORK?Items.LEAD:Items.AIR;
             case WATCH,RAIDER -> {
+                if(role()==Role.RAIDER&&identity().startsWith("deck/raid/"))
+                    yield onWindship()&&value!=Activity.REST&&value!=Activity.IDLE?Items.IRON_SWORD:Items.AIR;
                 if(role()==Role.RAIDER&&identity().startsWith("deck/escort/"))
                     yield value==Activity.WINDUP||value==Activity.FIGHT?Items.LEAD:Items.AIR;
                 yield value==Activity.GUARD||value==Activity.FIGHT||
@@ -190,6 +193,7 @@ public final class Wayfarer extends PathfinderMob {
     String portJob(){return role()==Role.NETTER?"netshop":"quayload";}
     Component line(String field){
         String local=identity();
+        if(local.startsWith("deck/raid/"))return Component.translatable("journey.crownatlas.pursuit.pirate");
         if(local.startsWith("deck/adrift/"))return Component.translatable("journey.crownatlas.rope.sailor");
         var coast=SaltStreet.job(local);
         if(coast!=null)return Component.translatable("journey.crownatlas."+coast.stem()+"."+field);
@@ -284,7 +288,7 @@ public final class Wayfarer extends PathfinderMob {
     }
     @Override protected InteractionResult mobInteract(Player player,InteractionHand hand){
         if(hand!=InteractionHand.MAIN_HAND||player.isSpectator()||!isAlive()||
-                identity().startsWith("deck/adrift/"))return InteractionResult.PASS;
+                identity().startsWith("deck/adrift/")||identity().startsWith("deck/raid/"))return InteractionResult.PASS;
         if(player instanceof ServerPlayer visitor){
             if(visitor.distanceToSqr(this)>25||!hasLineOfSight(visitor)||role()==Role.RAIDER||activity()==Activity.FIGHT)
                 return InteractionResult.PASS;

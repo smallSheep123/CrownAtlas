@@ -18,6 +18,8 @@ import net.minecraftforge.network.NetworkHooks;
 /** One ship. The service owns its voyage, while this body only exists near
  * a real traveller. No block-copying, invisible mounts or chunk tickets. */
 public final class Windship extends Entity {
+    private static final EntityDataAccessor<Integer> PURSUER=SynchedEntityData.defineId(Windship.class,EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> LINES=SynchedEntityData.defineId(Windship.class,EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> HOOK=SynchedEntityData.defineId(Windship.class,EntityDataSerializers.INT);
     private static final EntityDataAccessor<Float> HEADING=SynchedEntityData.defineId(Windship.class,EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Integer> LOAD=SynchedEntityData.defineId(Windship.class,EntityDataSerializers.INT);
@@ -51,6 +53,7 @@ public final class Windship extends Entity {
         blocksBuilding=true;
     }
     @Override protected void defineSynchedData(){
+        entityData.define(PURSUER,0);entityData.define(LINES,0);
         entityData.define(HOOK,0);
         entityData.define(HEADING,0f);
         entityData.define(LOAD,0);
@@ -88,6 +91,19 @@ public final class Windship extends Entity {
     public boolean drill(){return entityData.get(DRILL);}
     public float sail(){return entityData.get(SAIL);}
     public int cargo(){return entityData.get(LOAD);}
+    // During a throw the ladder is still down. Reuse those five bits
+    // for the time remaining on the rail, without a second update stream.
+    void pursue(EscortBoat actor,int sign,int progress){
+        entityData.set(PURSUER,actor==null?0:actor.getId());
+        entityData.set(LINES,(sign<<5)|Math.max(0,Math.min(24,progress)));
+    }
+    int alert(){return entityData.get(LINES)>>5;}
+    int ladder(){return Math.abs(alert())==RaidRun.CAST?0:entityData.get(LINES)&31;}
+    int lineTime(){return Math.abs(alert())==RaidRun.CAST?entityData.get(LINES)&31:0;}
+    EscortBoat rival(){
+        int id=entityData.get(PURSUER);
+        return id!=0&&level().getEntity(id) instanceof EscortBoat boat&&!boat.isRemoved()&&boat.company()!=0?boat:null;
+    }
     int hook(){return entityData.get(HOOK);}
     void hook(int value){entityData.set(HOOK,value);}
     ShipFrame frame(){return frame==null?ShipFrame.of(getX(),getZ(),getYRot()):frame;}

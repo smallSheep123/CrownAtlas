@@ -38,16 +38,18 @@ final class Voyages {
             EntityType.Builder.<MooringTarget>of(MooringTarget::new,MobCategory.MISC)
                     .sized(1.5f,2).clientTrackingRange(8).updateInterval(2).noSave().noSummon().fireImmune()
                     .build("crownatlas:mooring_target"));
-    private static final String VERSION="6";
+    private static final String VERSION="8";
     private static final SimpleChannel SAIL=NetworkRegistry.newSimpleChannel(
             ResourceLocation.tryParse("crownatlas:sailing"),()->VERSION,VERSION::equals,VERSION::equals);
     private record Request(int id,UUID uuid,SailOrder action,long revision){}
+    static final int DECK_WAIT=140;
     record Boarding(UUID owner,UUID ship,double x,double y,double z){}
     static void register(IEventBus bus){
         TYPES.register(bus);
         EscortBoat.register(bus);
         CrewPacket.register(SAIL);
         MooringRun.register(SAIL);
+        RaidFight.register(SAIL);
         MinecraftForge.EVENT_BUS.addListener(Voyages::strike);
         MinecraftForge.EVENT_BUS.addListener(Voyages::returning);
         MinecraftForge.EVENT_BUS.addListener(Voyages::leaving);
@@ -132,6 +134,14 @@ final class Voyages {
     private static void strike(AttackEntityEvent event){
         if(!(event.getTarget() instanceof Wayfarer foe)||!foe.identity().startsWith("deck/"))return;
         event.setCanceled(true);
+        if(foe.identity().startsWith("deck/raid/")){
+            if(event.getEntity() instanceof ServerPlayer visitor&&visitor.isAlive()&&!visitor.isSpectator()){
+                var book=VoyageBook.get(visitor.serverLevel());
+                var trip=book.contract(visitor.getUUID());
+                if(trip!=null&&trip.raid.raider()==foe)trip.raid.strike(visitor,foe,trip,book);
+            }
+            return;
+        }
         if(!(event.getEntity() instanceof ServerPlayer p)||p.isSpectator()||!p.isAlive()||
                 p.distanceToSqr(foe)>3.2*3.2||!p.hasLineOfSight(foe)||!p.getMainHandItem().isEmpty())return;
         var l=p.serverLevel();
@@ -178,7 +188,9 @@ final class Voyages {
         }
         if(!v.owns(p))return 0;
         boolean freight=v.job==ShipRecord.Job.HAND||v.job==ShipRecord.Job.CAPTAIN;
-        if(v.stage==SIGNED)return CANCEL.bit()|CAST.bit()|(freight&&v.load<6?LOAD.bit():0);
+        if(v.stage==SIGNED)return CANCEL.bit()|CAST.bit()|(freight&&v.load<6?LOAD.bit():0)|
+                (v.eligibleProtection()?(v.protection?PLAIN:PROTECT).bit():0);
+        if(v.guardingCoast())return v.course.anchor()?RESUME.bit():0;
         if(v.stage==ARRIVAL)return v.load>0?UNLOAD.bit():SETTLE.bit();
         long menu=0;
         if(v.course.anchor())menu|=RESUME.bit();
@@ -188,7 +200,14 @@ final class Voyages {
                 menu|=RELEASE.bit()|FULL.bit()|HALF.bit()|REEF.bit()|LEFT.bit()|RIGHT.bit()|STRAIGHT.bit();
             else if(!v.course.pilotage())menu|=HELM.bit();
         }
+        if(v.raidState==1){
+            if(!v.raid.underway()||v.raid.waiting())return 0;
+            long defence=CEDE.bit()|(v.raid.cuttable()?UNHOOK.bit():0);
+            if(v.raid.boarding()||!v.raid.atHelm())return defence|(menu&(RELEASE.bit()|STRAIGHT.bit()));
+            return defence|(menu&~(HOLD.bit()|HALF.bit()|REEF.bit()));
+        }
         if(v.escort.active())return RECALL.bit()|(v.guard.cast.hanging()?UNHOOK.bit():0);
+        if(v.raid.underway())return v.raid.boarding()?0:menu;
         if(v.job==ShipRecord.Job.WATCH&&!v.training()&&!v.mooring.visible()&&EscortCourse.cruising(v.course))menu|=ESCORT.bit();
         if(v.job!=ShipRecord.Job.PASSAGE){
             if((v.stations&1)==0)menu|=LOOKOUT.bit();
@@ -209,7 +228,8 @@ final class Voyages {
         SAIL.send(PacketDistributor.PLAYER.with(()->p),new SailState(ship.getId(),ship.getUUID(),v.revision,v.stage,v.job,
                 c.from(),c.to(),v.load,v.delivered,book.coins(p.getUUID()),v.wage(),(int)Math.ceil(v.remaining()),
                 (float)c.speed()*20,c.yaw(),c.manual(),c.pilotage(),c.anchor(),c.sail(),v.owns(p),v.training(),
-                v.guardHits,v.hostileHits,choices(p,ship,v,book),message,open,v.assist.view(v,ship,p),v.owns(p)?v.guard.wage():0));
+                v.guardHits,v.hostileHits,choices(p,ship,v,book),message,open,v.assist.view(v,ship,p),v.owns(p)?v.guard.wage():0,
+                v.owns(p)&&v.protection,v.owns(p)&&v.guardingCoast(),v.owns(p)?v.protectionPay():0));
     }
     static void order(ServerPlayer p,Windship ship,SailOrder op,long revision,boolean show){
         if(!p.isAlive()||p.isSpectator()||p.level()!=ship.level()||ship.isRemoved()||
@@ -220,6 +240,11 @@ final class Voyages {
         if(op==OPEN){notify(p,ship,v,book,ship.aboard(p)?"":"boardFirst",show);return;}
         if((v.revision!=revision&&op!=STRAIGHT)||(choices(p,ship,v,book)&op.bit())==0){
             notify(p,ship,v,book,ship.aboard(p)?"inUse":"boardFirst",false);
+            return;
+        }
+        if(v.raidState==1&&(op==CEDE||op==UNHOOK)){
+            if(op==CEDE)v.raid.yieldLoad(p,ship,v,book);
+            else v.raid.cut(p,ship,v,book);
             return;
         }
         if(op==UNHOOK){
@@ -237,6 +262,8 @@ final class Voyages {
             book.setDirty();
             ship.present(v.course,v.load,v.docked(),v.training(),book.hold(v));
             FreightWire.sync(p);
+            if(v.raid.course()!=null&&(op==HELM||op==RELEASE||op==LEFT||op==RIGHT||op==STRAIGHT||
+                    op==HOLD||op==RESUME||op==FULL||op==HALF||op==REEF))v.raid.course().ordered();
             if(op==UNLOAD)StreetLife.unloaded(p.serverLevel(),v.port(),v.id,v.run,v.delivered);
             if(op==CAST)VoyageBook.gate(p.serverLevel(),v.course.from(),false);
         }
@@ -251,6 +278,8 @@ final class Voyages {
             case HELM -> "atWheel";
             case HOLD -> "hold";
             case CAST -> "underway";
+            case PROTECT -> "watchCoast.accept";
+            case PLAIN -> "watchCoast.canceled";
             default -> "";
         };
         notify(p,ship,v,book,message,false);
@@ -277,6 +306,7 @@ final class Voyages {
             case CANCEL -> {
                 if(!book.cancel(v,p.getUUID()))return "inUse";
             }
+            case PROTECT,PLAIN -> {if(!book.protect(v,p.getUUID(),op==PROTECT))return "inUse";}
             case CAST -> {
                 if(v.line.occupied())return "blocker";
                 if(book.occupied(c.to(),v))return "reserve";

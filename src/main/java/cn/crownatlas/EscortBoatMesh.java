@@ -22,7 +22,7 @@ final class EscortBoatMesh {
     private static final Skin RED=new Skin(126,174,9,15),TEAL=new Skin(33,449,30,30),OAK=new Skin(65,449,30,30),
             GOLD=new Skin(33,417,30,30),ROPE=new Skin(65,417,30,30),IRON=new Skin(1,449,30,30),
             DARK=new Skin(97,417,30,30),PINE=new Skin(1,417,30,30),SAIL=new Skin(417,169,94,46),
-            FLAG=new Skin(120,168,120,48),DECK=new Skin(1,225,158,190),PALE=new Skin(161,385,350,30),
+            DECK=new Skin(1,225,158,190),PALE=new Skin(161,385,350,30),
             WOOD=new Skin(161,225,350,94),TAR=new Skin(161,321,350,62),LAMP=new Skin(385,169,30,46);
     private static final P UP=new P(0,1,0),FORE=new P(0,0,1);
     private final ArrayList<Face> faces=new ArrayList<>();
@@ -150,17 +150,10 @@ final class EscortBoatMesh {
             beam(ROPE,cloth(t,.015),cloth(t,0).plus(p(0,.06,0)),.027,.025);
         }
     }
-    private void pennant(){
-        for(int i=0;i<8;i++){
-            double a=i/8.,b=(i+1)/8.;
-            double u=.09*sin(a*PI*2),v=.09*sin(b*PI*2);
-            quad(FLAG.part(a,0,.125,1),p(u,0,-a*1.6),p(v,0,-b*1.6),p(v,-.60,-b*1.6),p(u,-.60,-a*1.6));
-        }
-    }
-    private static Face[] build(int mode){
+    private static Face[] build(boolean canvas){
         var mesh=new EscortBoatMesh();
-        if(mode==0)mesh.hull();else if(mode==1)mesh.sail();else mesh.pennant();
+        if(canvas)mesh.sail();else mesh.hull();
         return mesh.finish();
     }
-    static final Face[] WOODWORK=build(0),LATEEN=build(1),COLOURS=build(2);
+    static final Face[] WOODWORK=build(false),LATEEN=build(true),COLOURS=BlacktideMesh.CHECKS;
 }

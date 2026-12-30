@@ -77,8 +77,12 @@ final class SailClientPanel extends Screen {
                 group(rows,2,TO4,TO5,TO6,TO7,TO8);
                 group(rows,2,PASSAGE,HAND,WATCH,CAPTAIN);
             }
-            case SIGNED -> group(rows,2,LOAD,CAST,HELM,CANCEL);
+            case SIGNED -> {
+                group(rows,1,PROTECT,PLAIN);
+                group(rows,2,LOAD,CAST,HELM,CANCEL);
+            }
             case SAILING -> {
+                group(rows,1,CEDE);
                 if(state.drill())group(rows,2,RETIRE,HOLD,RESUME);
                 else {
                     group(rows,2,HELM,RELEASE,HOLD,RESUME);
@@ -135,9 +139,12 @@ final class SailClientPanel extends Screen {
                     case HELM -> "helpHelm";
                     case DRILL -> "hitHint";
                     case ESCORT -> "escort.help";
+                    case CEDE -> "pursuit.cost";
                     default -> "";
                 };
                 if(!help.isEmpty())button.setTooltip(Tooltip.create(get(help)));
+                if(order==PROTECT)button.setTooltip(Tooltip.create(
+                        Component.translatable("journey.crownatlas.watchCoast.detail",ShipRecord.PROTECTION_PAY)));
                 if(order==PASSAGE){
                     var fare=Component.translatable("journey.crownatlas.fareCost",amount(VoyageBook.FARE,"money"));
                     if(state.balance()<VoyageBook.FARE)fare.append("\n").append(get("fareShort"));
@@ -325,6 +332,21 @@ final class SailClientPanel extends Screen {
                 else if(state.has(RECALL))offer=get("escort.help");
                 else if(state.stage()==ShipRecord.Stage.SIGNED||state.has(ESCORT))
                     offer=Component.translatable("journey.crownatlas.escort.ready",SailClient.Keys.BOARD.getTranslatedKeyMessage());
+            }
+            if(SailClient.notice().isEmpty()&&state.owner()){
+                if(state.has(PLAIN))offer=get("watchCoast.accept");
+                else if(state.has(PROTECT))offer=Component.translatable("journey.crownatlas.watchCoast.offer",ShipRecord.PROTECTION_PAY);
+                else if(state.guardingCoast())offer=get(state.anchor()?"watchCoast.parked":"watchCoast.hold");
+                else if(state.protection()&&state.stage()==ShipRecord.Stage.ARRIVAL)
+                    offer=state.protectionPay()==0?get("watchCoast.none"):
+                            Component.translatable("journey.crownatlas.watchCoast.tally",state.protectionPay());
+                else if(state.protectionPay()>0&&!state.drill()&&!state.has(RECALL)&&state.help().ticks()==0)
+                    offer=Component.translatable("journey.crownatlas.watchCoast.pay",state.protectionPay());
+            }
+            if(state.has(CEDE)){
+                var cost=state.load()>0?get("pursuit.tollBox"):state.balance()==0?get("pursuit.tollFree"):
+                        Component.translatable("journey.crownatlas.pursuit.tollCoin",Math.min(2,state.balance()));
+                offer=action(CEDE).copy().append("   ").append(cost);
             }
             if(font.split(offer,right-left).size()<=2)hint=offer;
             g.drawWordWrap(font,hint,left,hintY,right-left,GOLD);

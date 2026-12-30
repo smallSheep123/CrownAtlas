@@ -21,6 +21,8 @@ final class VoyageBook extends SavedData {
     static final int FARE=3;
     private final ArrayList<ShipRecord> ships=new ArrayList<>();
     private final Map<UUID,Long> purses=new HashMap<>();
+    private final Map<UUID,Long> passages=new HashMap<>();
+    long completed(UUID who){return passages.getOrDefault(who,0L);}
     private Freight freight=Freight.open();
     HarbourGoods goods=new HarbourGoods();
     private long marketTime;
@@ -40,10 +42,10 @@ final class VoyageBook extends SavedData {
         var book=new VoyageBook();
         book.whiteSail=QuayRelay.read(t);
         try{
-            boolean recovered=t.getInt("version")==4;
-            int base=recovered?t.getInt("base"):t.getInt("version");
+            boolean recovered=t.getInt("version")==4,intercept=t.getInt("version")==5;
+            int base=recovered||intercept?t.getInt("base"):t.getInt("version");
             if(!t.contains("version",Tag.TAG_INT)||base<1||base>3||
-                    recovered!=t.contains("base")||recovered&&!t.contains("base",Tag.TAG_INT)||
+                    (recovered||intercept)!=t.contains("base")||t.contains("base")&&!t.contains("base",Tag.TAG_INT)||
                     !t.contains("purses",Tag.TAG_LIST)||!t.contains("vessels",Tag.TAG_LIST))
                 throw new IllegalArgumentException("unknown shipping ledger");
             var coins=(ListTag)t.get("purses");
@@ -54,6 +56,12 @@ final class VoyageBook extends SavedData {
             for(Tag a:coins){
                 var entry=(CompoundTag)a;
                 if(!entry.hasUUID("player")||!entry.contains("silver",Tag.TAG_LONG))throw new IllegalArgumentException("invalid account");
+                if(entry.contains("passages")){
+                    long count=entry.getLong("passages");
+                    if(!entry.contains("passages",Tag.TAG_LONG)||count<1||count>Long.MAX_VALUE/2)
+                        throw new IllegalArgumentException("passage count");
+                    book.passages.put(entry.getUUID("player"),count);
+                }
                 long balance=entry.getLong("silver");
                 if(balance<0||book.purses.put(entry.getUUID("player"),balance)!=null)
                     throw new IllegalArgumentException("bad account");
@@ -68,7 +76,10 @@ final class VoyageBook extends SavedData {
                     throw new IllegalArgumentException("duplicate itinerary");
                 book.ships.add(v);
             }
-            if(recovered!=book.ships.stream().anyMatch(v->v.salvaged!=0)||
+            if(intercept!=book.ships.stream().anyMatch(v->v.raidState!=0||v.protection)||
+                    book.ships.stream().anyMatch(v->v.raidState!=0&&!v.protection&&book.completed(v.customer)==0))
+                throw new IllegalArgumentException("inconsistent passage history");
+            if(!intercept&&recovered!=book.ships.stream().anyMatch(v->v.salvaged!=0)||
                     book.ships.stream().anyMatch(v->v.salvaged!=0&&!book.purses.containsKey(v.customer)))
                 throw new IllegalArgumentException("inconsistent line receipts");
             if(base<3&&t.contains(HarbourGoods.KEY))
@@ -86,7 +97,7 @@ final class VoyageBook extends SavedData {
                 book.freight=manifest;
             }else if(t.contains(FreightSave.KEY))throw new IllegalArgumentException("ambiguous freight");
         }catch(RuntimeException invalid){
-            book.ships.clear();book.purses.clear();
+            book.ships.clear();book.purses.clear();book.passages.clear();
             book.locked=true;book.unsupported=t.copy();
             com.mojang.logging.LogUtils.getLogger().error("Cannot safely resume shipping. Leaving the original ledger untouched.",invalid);
         }
@@ -107,7 +118,9 @@ final class VoyageBook extends SavedData {
         var balances=new ListTag();
         purses.forEach((player,money)->{
             var account=new CompoundTag();
-            account.putUUID("player",player);account.putLong("silver",money);balances.add(account);
+            account.putUUID("player",player);account.putLong("silver",money);
+            if(completed(player)>0)account.putLong("passages",completed(player));
+            balances.add(account);
         });
         whiteSail.write(t);
         if(visitor!=null)t.put(GuestPresence.KEY,visitor.write());
@@ -120,7 +133,9 @@ final class VoyageBook extends SavedData {
         if(goods.empty())t.remove(HarbourGoods.KEY);
         else t.put(HarbourGoods.KEY,goods.write());
         int base=goods.empty()?(freight.revision>0?2:1):3;
-        if(ships.stream().anyMatch(v->v.salvaged!=0)){
+        if(ships.stream().anyMatch(v->v.raidState!=0||v.protection)){
+            t.putInt("version",5);t.putInt("base",base);
+        }else if(ships.stream().anyMatch(v->v.salvaged!=0)){
             t.putInt("version",4);t.putInt("base",base);
         }else{
             t.putInt("version",base);t.remove("base");
@@ -201,18 +216,45 @@ final class VoyageBook extends SavedData {
         setDirty();
         return true;
     }
+    boolean protect(ShipRecord v,UUID who,boolean active){
+        if(locked||who==null||v==null||find(v.id)!=v||!who.equals(v.customer)||
+                v.stage!=ShipRecord.Stage.SIGNED||!v.eligibleProtection()||v.protection==active)return false;
+        v.protection=active;
+        setDirty();
+        return true;
+    }
     private boolean close(ShipRecord v,UUID who,ShipRecord.Stage stage){
         if(locked||who==null||v==null||find(v.id)!=v||!who.equals(v.customer)||v.stage!=stage||
                 stage==ShipRecord.Stage.ARRIVAL&&v.load!=0)return false;
         int amount=stage==ShipRecord.Stage.ARRIVAL?v.wage():v.job==ShipRecord.Job.PASSAGE?FARE:0;
         if(amount>Long.MAX_VALUE-coins(who))return false;
         if(amount!=0)credit(who,amount);
+        if(stage==ShipRecord.Stage.ARRIVAL){
+            purses.putIfAbsent(who,coins(who));
+            passages.put(who,Math.min(Long.MAX_VALUE/2,completed(who)+1));
+        }
         v.release();
         v.crew.guest.remember(v);
         var guest=guest(v.port());
         if(guest!=null&&guest.ramp!=null&&guest.ramp.hull().equals(v.id))guest.landCanceled(v);
         setDirty();
         return true;
+    }
+    // Terminal state and the single affected holding change in one server turn.
+    // The caller alone may clear the transient opponents after this commits.
+    int yieldCargo(ShipRecord v,UUID who){
+        if(locked||v==null||v.raidState!=1||!v.onDuty()||find(v.id)!=v||
+                who==null||!who.equals(v.customer))return -1;
+        int loss;
+        if(v.load>0){v.load--;loss=3;}
+        else{
+            loss=(int)Math.min(coins(who),2);
+            if(loss>0)credit(who,-loss);
+        }
+        v.raidState=4;
+        v.revision++;
+        setDirty();
+        return loss;
     }
     boolean cancel(ShipRecord v,UUID who){return close(v,who,ShipRecord.Stage.SIGNED);}
     boolean settle(ShipRecord v,UUID who){return close(v,who,ShipRecord.Stage.ARRIVAL);}
@@ -281,10 +323,36 @@ final class VoyageBook extends SavedData {
         return ShipFrame.of(c.x(),c.z(),c.yaw()).covers(p.getX(),p.getZ(),.08);
     }
     private static final String FREE_DECK="crownatlas:harbour_deck";
+    // A cold remote chunk can take longer than player login. Mirror DeckReturn
+    // on the server until the real hull is tracked. Never load a chunk, move
+    // the player, change abilities, or let this bridge follow a new position.
+    private record PendingDeck(UUID ship,net.minecraft.world.phys.Vec3 feet,long start) {}
+    private final Map<UUID,PendingDeck> waiting=new HashMap<>();
+    private ShipRecord expectDeck(ServerPlayer p,ShipRecord v){
+        waiting.put(p.getUUID(),new PendingDeck(v.id,p.position(),p.serverLevel().getGameTime()));
+        return v;
+    }
+    private boolean releaseDeck(ServerLevel level,UUID id,PendingDeck pending){
+        long age=level.getGameTime()-pending.start;
+        if(age<0||age>=Voyages.DECK_WAIT||level.getEntity(pending.ship)!=null)return true;
+        var p=level.getServer().getPlayerList().getPlayer(id);
+        var v=find(pending.ship);
+        if(p==null||p.level()!=level||!p.isAlive()||p.isRemoved()||v==null||!aboveDeck(p,v.course)||
+                p.position().distanceToSqr(pending.feet)>1||Math.abs(p.getY()-pending.feet.y)>.09)return true;
+        var speed=p.getDeltaMovement();
+        if(speed.y<0)p.setDeltaMovement(speed.x,0,speed.z);
+        p.resetFallDistance();
+        return false;
+    }
     void leaving(ServerPlayer p){
+        waiting.remove(p.getUUID());
         var data=p.getPersistentData();
         data.remove(FREE_DECK);
         if(locked||!p.isAlive())return;
+        var trip=contract(p.getUUID());
+        if(trip!=null&&trip.raidState==1){
+            trip.raid.suspend(trip);trip.course=trip.course.halt();trip.revision++;setDirty();
+        }else if(trip!=null&&trip.parkApproach()){trip.revision++;setDirty();}
         for(var v:ships)
             if(v.free()&&aboveDeck(p,v.course)&&p.serverLevel().getEntity(v.id) instanceof Windship body&&body.aboard(p)){
                 data.putInt(FREE_DECK,v.port());
@@ -296,7 +364,7 @@ final class VoyageBook extends SavedData {
         int loggedPort=data.getInt(FREE_DECK);
         data.remove(FREE_DECK);
         if(locked||!p.isAlive())return null;
-        for(var v:ships)if(aboveDeck(p,v.course))return v;
+        for(var v:ships)if(aboveDeck(p,v.course))return expectDeck(p,v);
         // Free ships are deliberately not persisted. A player who signs out
         // while inspecting one still needs the same physical deck on return.
         for(var h:Tidewater.cities){
@@ -304,7 +372,7 @@ final class VoyageBook extends SavedData {
             var b=SailingLane.berth(port);
             if(port!=loggedPort||p.distanceToSqr(b.x(),67,b.z())>15*15||occupied(port)||departureAt(port,b.x(),b.z()))continue;
             var v=new ShipRecord(port);
-            if(aboveDeck(p,v.course)&&offer(v))return v;
+            if(aboveDeck(p,v.course)&&offer(v))return expectDeck(p,v);
         }
         return null;
     }
@@ -333,7 +401,7 @@ final class VoyageBook extends SavedData {
         return true;
     }
     private static void remove(ServerLevel level,ShipRecord v,Entity entity){
-        v.mooring.dismiss();
+        v.raid.suspend(v);v.mooring.dismiss();
         v.escort.dismiss();v.guard.stop(entity instanceof Windship hull?hull:null);
         v.line.release();
         v.assist.clear(v.crew);
@@ -343,6 +411,7 @@ final class VoyageBook extends SavedData {
     void tick(ServerLevel level){
         if(locked)return;
         long now=level.getGameTime();
+        if(!waiting.isEmpty())waiting.entrySet().removeIf(e->releaseDeck(level,e.getKey(),e.getValue()));
         if(goods.tick(level,now))setDirty();
         if(now%10==0&&!level.players().isEmpty()){
             for(var h:Tidewater.cities){
@@ -368,13 +437,13 @@ final class VoyageBook extends SavedData {
                 c=v.course;
             }
             if(!near(level,c.x(),c.z(),104)||!level.isPositionEntityTicking(BlockPos.containing(c.x(),67,c.z()))){
-                if(actor!=null||v.crew.present()||v.line.occupied()||v.mooring.visible()){
+                if(actor!=null||v.crew.present()||v.line.occupied()||v.mooring.visible()||v.raid.course()!=null){
                     remove(level,v,actor);
                     if(v.docked())gate(level,v.port(),false);
                 }
                 if(v.free()&&!near(level,c.x(),c.z(),82))it.remove();
                 else if(v.onDuty()&&(c.speed()!=0||!c.anchor())){
-                    v.course=c.halt();v.revision++;setDirty();
+                    v.park();v.revision++;setDirty();
                 }
                 continue;
             }
@@ -386,7 +455,7 @@ final class VoyageBook extends SavedData {
             }
             if(!(actor instanceof Windship ship))continue;
             if(v.line.occupied())v.line.tick(level,ship);
-            else if(v.onDuty())sail(level,ship,v);
+            else if(v.onDuty()&&!v.raid.paused(level,ship,v,this))sail(level,ship,v);
             ship.present(v.course,v.load,v.docked(),v.training(),hold(v));
             if(v.docked()&&(v.idle++==0||now%20==0))gate(level,v.port(),true);
             v.crew.tick(level,ship,v);
@@ -394,6 +463,7 @@ final class VoyageBook extends SavedData {
             v.guard.tick(level,ship,v,this);
             v.assist.tick(level,this,ship,v);
             v.mooring.tick(level,ship,v,this);
+            v.raid.tick(level,ship,v,this);
             Voyages.presence(this,ship,v);
             if(v.docked()&&v.port()==7)ferry=v;
             if(v.docked()&&v.port()==5)north=v;
@@ -406,12 +476,15 @@ final class VoyageBook extends SavedData {
         if(visitor!=null&&visitor.visit!=null&&visitor.visit.tick(level,visitor.arrivedTick(),ferry))setDirty();
     }
     private void sail(ServerLevel level,Windship ship,ShipRecord v){
-        if(!(level.getEntity(v.customer) instanceof ServerPlayer passenger)||!ship.aboard(passenger)){
+        if(!(level.getEntity(v.customer) instanceof ServerPlayer passenger)||!ship.aboard(passenger)||
+                v.heldApproach()&&(!passenger.isAlive()||passenger.isRemoved()||passenger.isSpectator())){
             if(v.course.speed()!=0||!v.course.anchor()){
-                v.course=v.course.halt();v.revision++;setDirty();
+                v.park();v.revision++;setDirty();
             }
             return;
         }
+        // Both eligible jobs have an explicit RESUME button on this leg.
+        if(v.heldApproach()&&v.course.anchor())return;
         // A relog, or a non-captain who climbs back aboard, must not be stuck
         // with an anchor that their job has no permission to raise.
         if(v.course.anchor()&&v.job!=ShipRecord.Job.CAPTAIN&&v.clearance==PassageClearance.Status.CLEAR){
@@ -429,20 +502,17 @@ final class VoyageBook extends SavedData {
             }else if(c.speed()>.05&&!c.pilotage()&&v.atWheel<4800)v.atWheel++;
         }
         if(v.wait>0){v.wait--;return;}
-        var next=c.tick();
+        var next=v.proposedMotion();
         if(next==c)return;
         var clear=PassageClearance.test(level,next);
-        if(clear==PassageClearance.Status.GROUND||clear==PassageClearance.Status.OBSTACLE){
+        if(!v.heldApproach()&&(clear==PassageClearance.Status.GROUND||clear==PassageClearance.Status.OBSTACLE)){
             var recovery=PassageClearance.release(level,c,next);
             if(recovery!=null){
                 next=recovery;
                 clear=PassageClearance.Status.CLEAR;
             }
         }
-        v.clearance=clear;
-        if(clear!=PassageClearance.Status.CLEAR){
-            v.wait=10;
-            if(clear!=PassageClearance.Status.UNLOADED)v.course=c.halt();
+        if(v.awaitClearance(clear)){
             setDirty();
             return;
         }
@@ -452,7 +522,7 @@ final class VoyageBook extends SavedData {
             if(c.speed()!=0){v.course=c.halt().order(c.manual(),c.sail(),c.rudder(),c.anchor());setDirty();}
             return;
         }
-        v.course=next;
+        v.moved(next);
         if(next.arrived()){
             v.stage=ShipRecord.Stage.ARRIVAL;
             v.revision++;v.stopDrill();v.idle=0;

@@ -54,6 +54,13 @@ final class GuestWalk {
     }
     void clear(){lane.clear();}
     void avoid(double u,double v){lane.avoid(u,v);}
+    private ShipWatch.Alarm alarm;
+    private int mirror;
+    void lookOut(ShipWatch.Alarm alarm,int mirror){
+        this.alarm=alarm;this.mirror=mirror;
+        if(alarm.aboard)avoid(mirror*alarm.u,alarm.v);
+    }
+    boolean sheltered(){return phase==Phase.DECK&&alarm!=null&&alarm.side!=0;}
     boolean room(){return lane.free(feet,u(),v());}
     /** Only an actual berth crossing, never merely the intended route, can
      * produce a seat. A reload restores a safe spot within the two aisles. */
@@ -109,6 +116,10 @@ final class GuestWalk {
                     // Stand to one side of the passenger lane for docking.
                     if(there&&gate&&feet.close(3,.5*exitLane))phase=Phase.LEAVE;
                     else lane.move(0,there?3:1.75,.5*exitLane);
+                }else if(sheltered()){
+                    lane.move(0,-mirror*alarm.side*2.75,6.5);
+                    yaw=mirror*alarm.bearing(mirror*u(),v());
+                    pitch=10;
                 }else{
                     int watch=age%1170;
                     double rail=flank>0?1.75:3;

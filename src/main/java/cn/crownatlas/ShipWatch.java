@@ -40,6 +40,20 @@ final class ShipWatch {
     private Stage stage;
     private int flank;
     void flank(int side){flank=Integer.signum(side);}
+    // One shared local bearing, refreshed by the ship. The crew do not
+    // acquire targets, chase them or decide the result of the encounter.
+    static final class Alarm {
+        int side;
+        double boatU,boatV,u,v;
+        boolean aboard;
+        void set(int side,double boatU,double boatV,boolean aboard,double u,double v){
+            this.side=side;this.boatU=boatU;this.boatV=boatV;
+            this.aboard=side!=0&&aboard;
+            this.u=this.aboard?u:boatU;this.v=this.aboard?v:boatV;
+        }
+        double bearing(double x,double z){return -toDegrees(atan2(u-x,v-z));}
+    }
+    final Alarm alarm=new Alarm();
     private Task job=Task.NONE,offer=Task.NONE;
     private boolean stoodBy,reefed,rigChanged;
     ShipWatch(){for(int i=0;i<crew.length;i++)crew[i]=new Hand(deck.feet(i));}
@@ -95,7 +109,8 @@ final class ShipWatch {
         boolean wet=wind>=40;
         if(lastSail!=sail&&stage==Stage.OPEN&&sail!=0)rigChanged=true;
         lastSail=sail;
-        Stage next=drill?Stage.DRILL:!sailing?Stage.BERTH:anchor||sail==0?Stage.STOP:
+        if(alarm.aboard)deck.avoid(alarm.u,alarm.v);
+        Stage next=drill||alarm.side!=0?Stage.DRILL:!sailing?Stage.BERTH:anchor||sail==0?Stage.STOP:
                 progress<130?Stage.CAST:length-progress<=210?Stage.RETURN:Stage.OPEN;
         if(help>0)--help;
         if(interrupted()){offer=Task.NONE;cancelHelp();active=elapsed=0;}
@@ -114,6 +129,15 @@ final class ShipWatch {
         int side=(port&1)==0?-1:1;
         switch(stage){
             case DRILL -> {
+                if(alarm.side!=0){
+                    // Track the pursuer from aft. Leave the entire waist for
+                    // the passenger, the hook and the boarder's return.
+                    int lee=-alarm.side;
+                    sentry(MATE,lee*1.5,-6.5,Pose.GUARD,alarm.boatV< -17?Gear.GLASS:Gear.EMPTY);
+                    sentry(HAND,lee*2.75,3.5,Pose.SHELTER,Gear.EMPTY);
+                    sentry(WATCH,lee*1.5,5.25,Pose.GUARD,Gear.EMPTY);
+                    break;
+                }
                 if(flank!=0){
                     // Clear the entire working rail before the cutter draws
                     // alongside. Keep the crew facing the approaching boat.
@@ -152,6 +176,11 @@ final class ShipWatch {
             active++;offer=job;
         }else if(active==0)offer=Task.NONE;
         else if(job!=Task.NONE)active++;
+    }
+    private void sentry(int i,double u,double v,Pose pose,Gear gear){
+        var h=crew[i];
+        double angle=i==MATE?-toDegrees(atan2(alarm.boatU-h.u(),alarm.boatV-h.v())):alarm.bearing(h.u(),h.v());
+        post(i,u,v,pose,gear,(int)round(angle),alarm.aboard?2:7);
     }
     private void postPilot(boolean manual){
         if(manual)post(PILOT,-1,-9.25,Pose.WORK,Gear.COMPASS,-65,12);
@@ -204,10 +233,10 @@ final class ShipWatch {
         // A line hand passes aft of the mast. A lookout passes ahead of it.
         if((i==HAND||i==WATCH)&&x*u<0){
             double cross=i==HAND?3.25:6.75;
-            // While yielding to the working rail, commit to the centre
-            // crossing even if avoiding a visitor takes us off this row.
-            if(stage==Stage.DRILL&&flank!=0)x=0;
-            else if(abs(v-cross)>.001&&abs(u)>=1.25)x=copySign(1.5,u);
+            // A detour around a traveller may briefly leave this row.
+            // Keep aiming across the deck, never back to the near side.
+            if(stage==Stage.DRILL&&(flank!=0||alarm.side!=0))x=0;
+            else x=copySign(1.25,x);
             z=cross;
         }
         boolean moved=deck.move(i,x,z);
