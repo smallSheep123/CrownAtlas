@@ -199,18 +199,18 @@ final class HouseholdLife extends SavedData {
                 return false;
             }
             var target = plan.circuit.get(goal);
-            var point = target.feet();
+            var end = target.feet();
             boolean workshop = plan.lot.use() != Use.LODGE;
-            if (mob.distanceToSqr(point.x(), plan.floor, point.z()) > .05) {
-                if (workshop) {
-                    // Face the next aisle before accelerating alongside a solid bench.
-                    float heading = (float) Math.toDegrees(Math.atan2(mob.getX() - point.x(), point.z() - mob.getZ()));
-                    if (Math.abs(Mth.wrapDegrees(heading - mob.getYRot())) > 25) {
-                        gait.stop(mob);
-                        mob.setActivity(Wayfarer.Activity.IDLE);
-                        face(mob, heading, 24);
-                        return true;
-                    }
+            if (mob.distanceToSqr(end.x(), plan.floor, end.z()) > .05) {
+                var point = plan.approach(goal, mob.getX(), mob.getZ());
+                // Turn in place first. Moving through a half-turn at the
+                // counter pushes the courier sideways into an adjacent stool.
+                float heading = (float) Math.toDegrees(Math.atan2(mob.getX() - point.x(), point.z() - mob.getZ()));
+                if (Math.abs(Mth.wrapDegrees(heading - mob.getYRot())) > 25) {
+                    gait.stop(mob);
+                    mob.setActivity(Wayfarer.Activity.IDLE);
+                    face(mob, heading, 24);
+                    return true;
                 }
                 // Reuse the narrow passage gait: wait for visitors, never push past a door.
                 if (!gait.onSteps(level, mob, point)) gait.stop(mob);
