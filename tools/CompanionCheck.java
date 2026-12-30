@@ -148,6 +148,50 @@ public final class CompanionCheck {
         check(tread.equals(step), "finish first riser after waiting");
         check(new Vec3(0, 1.5, 1.01).distanceToSqr(stairs.nextStep(tread, null)) < 1e-8, "resume stairs");
 
+        // The sparse ascent skips two eligible marks after a pause.
+        var sparse = new Companion();
+        var lowerTread = new Vec3(0, .5, .1);
+        var upperTread = new Vec3(0, 1.5, 1.1);
+        var last = new Vec3(0, 1.5, 3.62);
+        for (Vec3 point : new Vec3[]{new Vec3(0, 0, -.55), lowerTread, upperTread, new Vec3(0, 1.5, 2.15), last})
+            step = sparse.nextStep(Vec3.ZERO, point);
+        check(lowerTread.equals(step), "take the intermediate landing");
+        check(lowerTread.equals(sparse.nextStep(Vec3.ZERO, last)), "still waiting on stairs");
+        check(upperTread.equals(sparse.nextStep(lowerTread, last)), "proceed after stepping up");
+        check(sparse.nextStep(lowerTread, last.add(0, 4, 0)) == null, "do not bridge different floors");
+
+        var approach = new Companion();
+        Vec3 stopPoint = new Vec3(0, 0, 3.43);
+        Vec3 finalStep = new Vec3(0, 0, .18);
+        for (int tick = 0; tick < 6; tick++)
+            check(approach.arrival(Vec3.ZERO, finalStep, stopPoint, true) == finalStep, "still walking");
+        check(approach.arrival(Vec3.ZERO, finalStep, stopPoint, true) == stopPoint, "finish when player stops");
+        check(approach.arrival(Vec3.ZERO, null, stopPoint, true) == null, "no trail on a stationary login");
+        check(approach.arrival(new Vec3(0, 0, .69), finalStep, stopPoint, true) == null, "leave room to speak");
+        check(approach.arrival(new Vec3(0, 0, .67), finalStep, stopPoint, true) == stopPoint, "one more step");
+        check(approach.arrival(new Vec3(0, 0, -.58), finalStep, stopPoint, true) == finalStep, "keep distance bound");
+        check(approach.arrival(Vec3.ZERO, new Vec3(0, 0, 1.51), stopPoint, true).z == 1.51, "do not cut a corner");
+        check(approach.arrival(new Vec3(0, .61, 0), finalStep, stopPoint, true) == finalStep, "no floor shortcut");
+        check(approach.arrival(Vec3.ZERO, finalStep, stopPoint, false) == finalStep, "no approach through walls");
+        check(approach.arrival(Vec3.ZERO, finalStep, stopPoint.add(0, 0, .2), true) == finalStep, "walking again");
+        check(approach.arrival(Vec3.ZERO, finalStep, null, true) == finalStep, "no closure on wet ground");
+
+        // A wall separates two close endpoints. The traveller must still
+        // take the visible path around it, even after a prolonged wait.
+        var corner = new Companion();
+        Vec3 side = new Vec3(0, 0, 1.2);
+        Vec3 behindWall = new Vec3(2.4, 0, 0);
+        for (Vec3 point : new Vec3[]{side, new Vec3(.6, 0, 1.2), new Vec3(1.2, 0, 1.2),
+                new Vec3(1.8, 0, 1.2), new Vec3(2.4, 0, 1.2), new Vec3(2.4, 0, .6), behindWall})
+            corner.nextStep(Vec3.ZERO, point);
+        boolean keptSide = true;
+        for (int tick = 0; tick < 80; tick++) {
+            step = corner.nextStep(Vec3.ZERO, behindWall);
+            keptSide &= side.equals(corner.arrival(Vec3.ZERO, step, behindWall, false));
+        }
+        check(keptSide, "keep walking around a wall");
+        check(corner.arrival(Vec3.ZERO, step, behindWall, true) == null, "within speaking distance in sight");
+
         check(Companion.pace(3, 1.5) < Companion.pace(4, 1.5), "make up a small lag");
         check(Companion.pace(9, 1.5) == Companion.pace(60, 1.5), "cap catch-up speed");
         check(Companion.pace(5, .4) < Companion.pace(5, .9), "brake before a short turn");
