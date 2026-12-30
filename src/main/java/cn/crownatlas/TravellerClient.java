@@ -76,9 +76,17 @@ public final class TravellerClient {
         @SubscribeEvent public static void name(RenderNameTagEvent event){
             var mc=Minecraft.getInstance();
             if(mc.screen instanceof Conversation ui&&ui.actor==event.getEntity()&&ui.actor.level()==mc.level||
-                    mc.screen instanceof EscortClient.Panel job&&job.actor==event.getEntity())
+                    mc.screen instanceof EscortClient.Panel job&&job.actor==event.getEntity()||
+                    mc.screen instanceof BirchWorksClient shop&&shop.talkingTo(event.getEntity()))
                 event.setResult(Event.Result.DENY);
         }
+    }
+
+    static boolean forWorks(Wayfarer w,int session){
+        if(!(Minecraft.getInstance().screen instanceof Conversation c)||c.actor!=w||
+                c.session!=session||c.askedWorks<=0||!HouseholdPlan.SMITH.equals(w.identity()))return false;
+        c.toWorks=true;
+        return true;
     }
 
     static final class Conversation extends Screen {
@@ -99,6 +107,10 @@ public final class TravellerClient {
         private FreightClient counter;
         FreightWire.View freight(){return counter==null?null:counter.snapshot();}
         private int askedPrices;
+        private int askedWorks;
+        private boolean toWorks;
+        private Button works;
+        Button worksButton(){return works;}
         void counter(FreightWire.View view){
             if(actor.getId()!=view.id()||!actor.getUUID().equals(view.actor())||session!=view.session()||
                     FreightWire.port(actor)!=view.port()||askedPrices<=0&&counter==null)return;
@@ -167,10 +179,11 @@ public final class TravellerClient {
         }
         @Override public boolean isPauseScreen(){return false;}
         @Override public void removed(){
-            if(minecraft.getConnection()!=null)Travellers.close(actor,session);
+            if(!toWorks&&minecraft.getConnection()!=null)Travellers.close(actor,session);
         }
         @Override public void tick(){
             if(askedPrices>0&&--askedPrices==0||counter!=null&&counter.tick())reflow=true;
+            if(askedWorks>0&&--askedWorks==0)reflow=true;
             if(reflow){
                 reflow=false;
                 rebuildWidgets();
@@ -196,7 +209,8 @@ public final class TravellerClient {
             portrait=smallPack?Math.min(72,w/4):w/3;
             int column=w-portrait-26;
             int extra=note==null?0:font.wordWrapHeight(note,column)+35;
-            h=Math.min(154+extra+(FreightWire.port(actor)==0?0:22),height-(smallPack?8:16));
+            boolean smith=HouseholdPlan.SMITH.equals(actor.identity());
+            h=Math.min(154+extra+(FreightWire.port(actor)==0&&!smith?0:22),height-(smallPack?8:16));
             x=(width-w)/2;
             y=height-h-Math.max(smallPack?4:8,(height-h)/7);
             if(GreyHunter.ID.equals(actor.identity())){
@@ -288,6 +302,15 @@ public final class TravellerClient {
                     FreightWire.ask(actor,session);
                 }));
                 prices.active=askedPrices==0;
+            }
+            if(smith){
+                optionTop-=22;
+                works=addRenderableWidget(new Reply(a,optionTop,available,text("works.title"),b->{
+                    if(askedWorks>0)return;
+                    b.active=false;askedWorks=80;
+                    Travellers.works(actor,session);
+                }));
+                works.active=askedWorks==0;
             }
             if(!answered)choice(ask,"talk",a,questionY,available);
             if(third!=null&&!smallTalk){

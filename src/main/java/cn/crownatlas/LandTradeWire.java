@@ -168,6 +168,8 @@ final class LandTradeWire {
             reply(p,c.token,Result.STALE,null,null);return;
         }
         FreightWire.sync(p);
+        if(c.action==Action.SELL_IRON&&b.ironSupply()==1&&b.works.owner()==null)
+            p.displayClientMessage(Waystation.msg("works.hint",BirchWorks.PRICE),false);
         reply(p,c.token,Result.MOVED,h,preview(p,h));
     }
 }
