@@ -110,6 +110,47 @@ public final class HouseholdCheck {
         System.out.println("HOUSEHOLD_" + use + " town=" + town + " id=" + plan.id + " y=" + y + " circuit=" + plan.circuit);
     }
 
+    private static double probeZ(double x, double z, PilgrimWay.Point aim) {
+        return z + .5 * (aim.z() - z) / Math.hypot(aim.x() - x, aim.z() - z);
+    }
+
+    private static void leaveCounter() throws Exception {
+        // Actual blocked return at Birch. Direct aim puts the wider probe
+        // across the stool edge at z=-782 even though the actor itself fits.
+        var birch = new HouseholdPlan(1);
+        double x = -64.56468346972554, z = -782.3000000119209;
+        check(probeZ(x, z, birch.circuit.get(1).feet()) + .31 > -782, "reproduce clipped stool");
+        check(probeZ(x, z, birch.approach(1, x, z)) + .31 < -782, "leave stool after reload");
+        for (int town = 0; town <= 1; town++) {
+            var plan = new HouseholdPlan(town);
+            var start = plan.circuit.get(0).feet();
+            var end = plan.circuit.get(1).feet();
+            double sign = Math.signum(end.x() - start.x());
+            for (double offset : new double[]{-.2, -.19, 0, .19, .2}) {
+                double sx = start.x() + sign * .065, sz = start.z() + offset;
+                var data = new HouseholdLife().save(new CompoundTag());
+                var slot = data.getCompound(plan.id);
+                slot.putDouble("x", sx);
+                slot.putDouble("z", sz);
+                slot.putInt("goal", 1);
+                slot.putInt("remaining", 0);
+                check(cycle(cycle(data)).equals(data), "keep actual saved feet and destination");
+                var aim = plan.approach(1, sx, sz);
+                var next = probeZ(sx, sz, aim);
+                check(Math.abs(next - start.z()) + .31 < .5, "clear either side on return");
+                check((aim.x() - sx) * sign >= 2 && aim.z() == start.z(), "face down the aisle");
+                var heading = new Vec3(aim.x() - sx, 0, aim.z() - sz).normalize();
+                var feet = new Vec3(sx, plan.floor, sz);
+                check(StreetLifeGround.crossing(feet, heading, Math.hypot(aim.x() - sx, aim.z() - sz),
+                        feet.add(heading.scale(2.34)), false), "yield to a visitor before turning back");
+            }
+            for (double left : new double[]{0, 1.99, 2})
+                check(plan.approach(1, end.x() - sign * left, end.z()).equals(end), "do not overshoot");
+            for (int n = 0; n < plan.circuit.size(); n++) if (n != 1)
+                check(plan.approach(n, start.x(), start.z()).equals(plan.circuit.get(n).feet()), "other leg");
+        }
+    }
+
     private static void migration() throws Exception {
         var root = new HouseholdLife().save(new CompoundTag());
         check(root.getAllKeys().equals(Set.of("version", "household/green/1", "household/birch/3",
@@ -180,6 +221,7 @@ public final class HouseholdCheck {
             check(ids.add(id) && MarketLife.job(id) == null && CounterFolk.member(id) == null,
                     "exclusive workshop identity");
         }
+        leaveCounter();
         migration();
         greetings();
         System.out.println("HOUSEHOLD_OK checks=" + checks + " inns=2 workshops=2 reload=compressed live=false");

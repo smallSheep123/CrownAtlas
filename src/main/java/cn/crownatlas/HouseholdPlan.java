@@ -59,6 +59,20 @@ final class HouseholdPlan {
     int x(int u, int v) { return lot.x() + DZ[lot.face()] * u + DX[lot.face()] * v; }
     int z(int u, int v) { return lot.z() - DX[lot.face()] * u + DZ[lot.face()] * v; }
 
+    // A saved courier can be touching a bar stool. The 0.31 m foot probe
+    // needs a little more clearance than the body. Aim back into the aisle
+    // over the next two metres, retaining the full visitor lookahead.
+    PilgrimWay.Point approach(int goal, double x, double z) {
+        var end = circuit.get(goal).feet();
+        if (goal == 0 || circuit.get(goal - 1).task() != Task.COUNTER) return end;
+        var start = circuit.get(goal - 1).feet();
+        if (start.z() == end.z() && Math.abs(end.x() - x) > 2)
+            return new PilgrimWay.Point(x + Math.copySign(2, end.x() - x), end.z());
+        if (start.x() == end.x() && Math.abs(end.z() - z) > 2)
+            return new PilgrimWay.Point(end.x(), z + Math.copySign(2, end.z() - z));
+        return end;
+    }
+
     private Stop stop(int u, int v, int du, int dv, Task task, int pause) {
         var feet = new PilgrimWay.Point(x(u, v) + .5, z(u, v) + .5);
         float yaw = (float) Math.toDegrees(Math.atan2(lot.x() - x(du, dv), z(du, dv) - lot.z()));
