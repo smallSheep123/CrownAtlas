@@ -214,6 +214,12 @@ final class EscortWire {
             });
             return;
         }
+        // The grain wagon waits for a leader on foot. Recheck at acceptance
+        // even when the offer was originally issued before mounting.
+        if(m.act==Act.START&&p.isPassenger()){
+            p.displayClientMessage(SaddleWire.msg("dismount"),true);
+            return;
+        }
         boolean roster=m.act==Act.HIRE||m.act==Act.KIT||m.act==Act.HEAL;
         if((roster||m.act==Act.START)&&!book.march.free.atCounter(p)){
             show(p,w,Waystation.msg(book.march.free.fighting(p)?"party.busy":"party.fallback"));return;
