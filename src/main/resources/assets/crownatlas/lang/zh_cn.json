@@ -2029,5 +2029,17 @@
   "journey.crownatlas.saddle.freight.locked": "眼下无法装卸驮货",
   "journey.crownatlas.saddle.dismount": "骑马时无法接取押粮委托，请先下马。",
   "journey.crownatlas.saddle.regroup": "小队有人掉队，收队后请回青禾村马丁处重新召集。",
-  "journey.crownatlas.saddle.trail": "民兵仍在后方徒步跟随，骑马时请放慢速度。"
+  "journey.crownatlas.saddle.trail": "民兵仍在后方徒步跟随，骑马时请放慢速度。",
+  "journey.crownatlas.reed.loot": "苇湾渡守佩剑",
+  "journey.crownatlas.reed.taken": "你取走了%s。",
+  "journey.crownatlas.reed.empty": "里面已经空了。",
+  "journey.crownatlas.reed.full": "行囊满了，先腾出一格再来拿。",
+  "journey.crownatlas.reed.gate": "门闩拉开了，现在能从这边抄近道回去。",
+  "journey.crownatlas.reed.inside": "门从里面闩着，得绕到内侧才能开。",
+  "journey.crownatlas.reed.high": "水还太深，过不去。",
+  "journey.crownatlas.reed.low": "水位退下去了，前面的路露了出来。",
+  "journey.crownatlas.reed.shift": "暗处的水声变了，但水还没排干。",
+  "journey.crownatlas.reed.stuck": "有杂物卡住了机件，清开后再试。",
+  "journey.crownatlas.reed.failed": "这处机件已经坏了，东西没有消耗。",
+  "journey.crownatlas.reed.carved": "墙面上留着几道旧水位线，可以凑近看看。"
 }
