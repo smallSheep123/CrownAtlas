@@ -39,6 +39,15 @@ public final class AtlasSmokeVoyage {
         default -> false;
     };}
 
+    // On the title screen after a normal disconnect. The session handler
+    // must have cleared its own manifest. Never replace it or reset the drill.
+    static void fresh(Minecraft mc,String view){
+        check(active==null&&mc.player==null&&mc.getConnection()==null&&AtlasSmokeHooks.received()==null&&
+                SailClientPosts.aimed()==null&&SailClient.toggleReady()&&SailClient.notice().isEmpty()&&
+                !mc.options.keyUse.isDown()&&!mc.options.keyUse.consumeClick()&&
+                !SailClient.Keys.BOARD.isDown()&&!SailClient.Keys.BOARD.consumeClick(),"leftover voyage input or state");
+        log("VOYAGE_FRESH view="+view+" clear=true");
+    }
     static boolean drive(Minecraft mc,Mark mark){
         if(active==null){
             if(!mc.player.onGround()||mc.player.position().distanceToSqr(mark.position())>.04)return false;

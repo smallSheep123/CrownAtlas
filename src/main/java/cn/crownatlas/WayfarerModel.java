@@ -176,6 +176,31 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
             }
         }
         if(RoadLanternLayer.carried(npc))RoadLanternLayer.pose(this,npc,stride,speed,age);
+        else if(npc.greeting()!=0&&attackTime<=0)acknowledge(npc,age);
+    }
+    private void acknowledge(Wayfarer npc,float age){
+        byte code=npc.greeting();
+        boolean nod=RoadSalute.nod(code);
+        if(!PassingThanks.eligible(npc,nod))return;
+        float elapsed=npc.greetedFor(age);
+        float lift=RoadSalute.motion(code,elapsed);
+        if(nod){
+            // Walter keeps his grip and stride; only his eyes and head turn.
+            head.yRot+=(code==RoadSalute.LEFT?-.54f:.54f)*lift;
+            head.xRot+=.30f*RoadSalute.motion(code,(elapsed-2.5f)*1.33f);
+        }else{
+            // Lift only the free arm. On a wet crossing the fingers reach
+            // the left edge of the cowl and the wearer bows under the brim.
+            boolean hood=code==RoadSalute.HOOD&&RainWrap.wearing(npc)&&npc.getItemBySlot(EquipmentSlot.HEAD).isEmpty();
+            float wave=hood?0:Mth.sin((elapsed-8)*.38f);
+            float reach=hood?-2.46f:-2.02f+.07f*wave;
+            leftArm.xRot=Mth.lerp(lift,leftArm.xRot,reach);
+            leftArm.yRot=Mth.lerp(lift,leftArm.yRot,hood?.042f:-.28f-.11f*wave);
+            leftArm.zRot=Mth.lerp(lift,leftArm.zRot,hood?.015f:-.225f);
+            head.xRot+=(hood?.20f:.07f)*lift;
+            head.zRot+=.065f*lift;
+        }
+        hat.copyFrom(head);
     }
     private void practice(Wayfarer.Activity action,float breath){
         // The wooden sword keeps the same lead foot, including after a
@@ -337,6 +362,12 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
                     // Briefly lower the glass and point out a bearing to a helper.
                     rightArm.setRotation(-.76f,-.26f,.08f);
                     leftArm.setRotation(-1.48f+.08f*pull,.05f,-.08f);
+                }else if(job==MATE&&npc.getMainHandItem().is(net.minecraft.world.item.Items.LEAD)){
+                    // Take in the line hand over hand once the hook is away.
+                    float haul=Mth.sin(npc.actingFor(age)*.32f);
+                    body.xRot=.11f+.08f*haul;
+                    rightArm.setRotation(-1.20f-.36f*haul,-.34f,.12f);
+                    leftArm.setRotation(-1.20f+.36f*haul,.34f,-.12f);
                 }else if(job==NETTER||job==HAND||job==WATCH){
                     if(job==WATCH){tug=-tug;pull=-pull;}
                     rightArm.setRotation(-1.03f-.27f*tug,-.39f+.12f*pull,.13f);
@@ -379,6 +410,9 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
                 if(glass){
                     rightArm.setRotation(-1.93f+head.xRot,head.yRot-.32f,.09f);
                     leftArm.setRotation(-1.39f+head.xRot*.5f,head.yRot+.42f,-.16f);
+                }else if(job==MATE&&npc.getMainHandItem().is(net.minecraft.world.item.Items.LANTERN)){
+                    rightArm.setRotation(-1.49f+.04f*breath,-.25f,.12f);
+                    leftArm.setRotation(-.54f,.21f,-.06f);
                 }else {rightArm.xRot=-.49f;leftArm.xRot=-.41f;}
             }
             case FIGHT -> {

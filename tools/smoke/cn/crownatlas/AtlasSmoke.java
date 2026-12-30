@@ -153,6 +153,8 @@ public final class AtlasSmoke {
         check(mc.level==null&&mc.getSingleplayerServer()==null&&mc.getCurrentServer()==null,
                 "refusing to replace an active game");
         check(Files.notExists(save,LinkOption.NOFOLLOW_LINKS),"fresh directory unavailable");
+        if(series!=null&&plan.size()==1&&AtlasSmokeVoyage.matches(plan.get(0)))
+            AtlasSmokeVoyage.fresh(mc,plan.get(0).name());
         var settings=new LevelSettings(scratch,GameType.ADVENTURE,false,Difficulty.PEACEFUL,false,
                 new GameRules(),WorldDataConfiguration.DEFAULT);
         next(Stage.LOAD);
@@ -375,16 +377,19 @@ public final class AtlasSmoke {
             }
             return;
         }
-        if(!live()&&!((AtlasSmokeEscort.matches(mark.view().name())&&mc.screen instanceof SailClientPanel||
-                mark.view().name().equals("voyage_guest")&&mc.screen instanceof TravellerClient.Conversation)&&
-                mc.player!=null&&mc.level!=null&&mc.getOverlay()==null&&!mc.isPaused()))return;
+        // The rescue driver signs on as captain and uses the
+        // boarding line through the same non-pausing panel as the helm.
         if(AtlasSmokeRescue.matches(mark.view())){
+            if(mc.player==null||mc.level==null||mc.getOverlay()!=null)return;
             if(AtlasSmokeRescue.drive(mc,mark)){
                 release();
                 server(Stage.ARRIVE,AtlasSmokeRescue::arrive);
             }
             return;
         }
+        if(!live()&&!((AtlasSmokeEscort.matches(mark.view().name())&&mc.screen instanceof SailClientPanel||
+                mark.view().name().equals("voyage_guest")&&mc.screen instanceof TravellerClient.Conversation)&&
+                mc.player!=null&&mc.level!=null&&mc.getOverlay()==null&&!mc.isPaused()))return;
         if(AtlasSmokeVoyage.matches(mark.view())){
             if(AtlasSmokeVoyage.drive(mc,mark)){
                 release();

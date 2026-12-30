@@ -1,0 +1,5 @@
+# First row: a real captain contract, one case, steering and two jobs.
+# As in helm_abandon the survey places the second row back on shore.
+# No gameplay code relocates the player or ship.
+helm_posts -16394.5 66 11973.5 -90 -5 morning F1 0 32
+quay_release -16394.5 66 11973.5 -90 -5 morning F1 0 32

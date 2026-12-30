@@ -1063,5 +1063,7 @@
   "journey.crownatlas.packWork.paid": "拿到%s银便士，钱袋里现有%s银便士。",
   "journey.crownatlas.packWork.unavailable": "这会儿我自己应付得来，多谢你肯搭把手。",
   "journey.crownatlas.packWork.checking": "怎么了，货驮子歪了，还是绳带松了？没事就接着走吧。",
-  "journey.crownatlas.packWork.settling": "多亏你一路照看，灰耳走得可稳当。说好的%s银便士，来，拿好。"
+  "journey.crownatlas.packWork.settling": "多亏你一路照看，灰耳走得可稳当。说好的%s银便士，来，拿好。",
+  "journey.crownatlas.quayLoss": "放弃后船上受托公货无法交付，随身货包保留。",
+  "journey.crownatlas.watchCoast.guard": "船离港后会被海盗快艇追上。你可以趁他们爬上来前砍断搭钩，也能等他们上甲板再打退。赶走海盗到港多领 %s 银。"
 }

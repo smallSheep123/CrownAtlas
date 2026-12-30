@@ -9,6 +9,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.DoubleTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.Items;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -28,6 +29,11 @@ public final class AtlasSmokeMooring {
     private final String test;
     private final boolean fishing;
     private final int side,station;
+    private final AtlasSmokeBearing bearing=new AtlasSmokeBearing();
+    private boolean shoreView,gripView,extraPending;
+    private int pointing,hauling;
+    int shots(){return SHOTS+(fishing?2:1);}
+    int range(){return fishing?750:350;}
     private UUID hull,target;
     private double previous,firstSeen,retired;
     private int ticks,seen,full,armed,safe,negative,casts,reels,credits,after;
@@ -60,7 +66,7 @@ public final class AtlasSmokeMooring {
         check(f.covers(x,z,0)&&abs(pos.getDouble(1)-67)<.02,"not on original deck");
         v.course=v.course.order(false,2,0,false);
         int n=0;
-        while(v.course.progress()<station-200){
+        while(v.course.progress()<station-(fishing?610:200)){
             v.course=v.course.tick();
             check(!v.course.anchor()&&++n<12000,"cannot reach the test leg");
             v.sailingTicks++;
@@ -92,6 +98,7 @@ public final class AtlasSmokeMooring {
         var near=level.getEntitiesOfClass(MooringTarget.class,ship.getBoundingBox().inflate(100));
         check(near.size()<=1,"duplicate targets");
         var t=near.isEmpty()?null:near.get(0);
+        bearing.sample(level,ship,t,fishing,gap);
         if(t!=null){
             check(t.source()==ship&&t.fishing()==fishing&&t.side()==side&&abs(gap)<80&&abs(t.getY()-64)<.01,
                     "wrong encounter at "+along);
@@ -167,12 +174,12 @@ public final class AtlasSmokeMooring {
         float yaw=(float)toDegrees(atan2(-dx,dz));
         mc.player.setYRot(yaw);mc.player.setYHeadRot(yaw);mc.player.setXRot(pitch);
     }
-    private boolean walk(Minecraft mc,ShipFrame f,double u,double w,double destination){
-        if(hypot(u-destination,w-.6)<.31)return false;
+    private boolean walk(Minecraft mc,ShipFrame f,double u,double w,double destination,double fore){
+        if(hypot(u-destination,w-fore)<.31)return false;
         var p=mc.player;
-        look(mc,f.wx(side*destination,.6)-p.getX(),f.wz(side*destination,.6)-p.getZ(),10);
+        look(mc,f.wx(side*destination,fore)-p.getX(),f.wz(side*destination,fore)-p.getZ(),10);
         mc.options.keyUp.setDown(true);
-        check(++walk<65,"walk blocked at "+u+","+w);
+        check(++walk<(fishing?112:65),"walk blocked at "+u+","+w);
         settled=0;
         return true;
     }
@@ -185,9 +192,14 @@ public final class AtlasSmokeMooring {
     boolean client(Minecraft mc,UUID id,double along,BiPredicate<Minecraft,String> shot){
         var p=mc.player;
         Windship ship=null;
+        Wayfarer eye=null,mate=null;
         MooringTarget t=null;
         for(var e:mc.level.entitiesForRendering()){
             if(e instanceof Windship s&&id.equals(s.getUUID()))ship=s;
+            if(e instanceof Wayfarer w){
+                if(w.getUUID().equals(bearing.eye))eye=w;
+                if(w.getUUID().equals(bearing.mate))mate=w;
+            }
             if(e instanceof MooringTarget a){
                 check(t==null,"duplicate client targets");
                 t=a;
@@ -205,11 +217,36 @@ public final class AtlasSmokeMooring {
             check(clientId==t.getId(),"replaced client target");
             sawSafe|=t.safe();
         }
+        if(fishing&&!shoreView){
+            check(gap>310,"no lookout pointing towards the wreck");
+            if(walk(mc,f,u,w,.65,3.55)||eye==null)return false;
+            var rock=SeaOutlook.byId(17);
+            double ax=eye.getX()-p.getX(),az=eye.getZ()-p.getZ();
+            double dx=rock.x()+.5-p.getX(),dz=rock.z()+.5-p.getZ();
+            double scale=hypot(ax,az)/max(1,hypot(dx,dz));
+            look(mc,ax+scale*dx,az+scale*dz,6);
+            if(eye.activity()==Wayfarer.Activity.WORK&&eye.getMainHandItem().is(Items.SPYGLASS))pointing++;
+            else pointing=0;
+            if(extraPending||pointing>=7){
+                extraPending=!shot.test(mc,test+"_point");
+                shoreView=!extraPending;
+            }
+            return false;
+        }
+        if(!gripView&&!pending&&shots==3&&mate!=null&&(extraPending||tow>=.94f&&tow<1.52f)&&
+                (extraPending||mate.activity()==Wayfarer.Activity.WORK&&mate.getMainHandItem().is(Items.LEAD))){
+            look(mc,mate.getX()-p.getX(),mate.getZ()-p.getZ(),13);
+            if(++hauling>=3){
+                extraPending=!shot.test(mc,test+"_mate");
+                gripView=!extraPending;
+            }
+            return false;
+        }
         // Walk across the real beam before the approach. On the fishing leg
         // stay inboard for the negative test and only then approach the rail.
         if(!pressed){
             double destination=fishing&&rejected<10?1.70:3.08;
-            if(walk(mc,f,u,w,destination))return false;
+            if(walk(mc,f,u,w,destination,.6))return false;
         }
         if(t!=null&&t.source()==ship){
             double dx=t.getX()-p.getX(),dz=t.getZ()-p.getZ();
@@ -253,6 +290,8 @@ public final class AtlasSmokeMooring {
     }
 
     void verify(ServerPlayer p,long before){
+        check(gripView&&(!fishing||shoreView)&&!extraPending,"missing crew view");
+        bearing.verify(fishing);
         var level=p.serverLevel();
         check(level.getEntity(hull) instanceof Windship ship&&ship.aboard(p)&&
                 target!=null&&level.getEntity(target)==null&&retired!=0&&full>=359&&seen>100&&

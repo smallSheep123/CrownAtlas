@@ -37,6 +37,13 @@ public record VesselCourse(int from,int to,double progress,double x,double z,flo
     public VesselCourse halt(){
         return new VesselCourse(from,to,progress,x,z,yaw,0,0,manual,0,true);
     }
+    // Giving the wheel to the pilot never raises a dropped anchor or a
+    // furled sail. Bring a coasting ship to a normal hold so that RESUME
+    // is available from anywhere on deck. Preserve half sail on walk-away.
+    VesselCourse handover(boolean requested){
+        if(anchor||sail==0)return order(false,0,0,true);
+        return order(false,requested?2:sail,0,false);
+    }
     private SailingLane lane(){return SailingLane.between(from,to);}
     private static double wrap(double degrees){return IEEEremainder(degrees,360);}
     private static double approach(double a,double b,double amount){

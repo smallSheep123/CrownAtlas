@@ -32,7 +32,7 @@ final class SeaOutlookPainter {
                 }
             }
     }
-    private static Block block(Tile t){
+    static Block block(Tile t){
         return switch(t){
             case SKIP -> throw new IllegalArgumentException("empty sea column");
             case SLATE -> DEEPSLATE;

@@ -135,9 +135,20 @@ public final class Wayfarer extends PathfinderMob {
     public String identity(){return entityData.get(ID);}
     public Activity activity(){return ACTS[entityData.get(ACT)];}
     private int activityStart;
+    private int greetingStart;
+    private byte greeting;
+    byte greeting(){return greeting;}
+    float greetedFor(float age){return age-greetingStart;}
+    @Override public void handleEntityEvent(byte event){
+        if(!RoadSalute.event(event)){super.handleEntityEvent(event);return;}
+        if(level().isClientSide&&greeting==0){
+            greeting=event;
+            greetingStart=tickCount;
+        }
+    }
     @Override public void onSyncedDataUpdated(EntityDataAccessor<?> data){
         super.onSyncedDataUpdated(data);
-        if(ACT.equals(data))activityStart=tickCount;
+        if(ACT.equals(data)){activityStart=tickCount;greeting=0;}
     }
     float actingFor(float age){return Math.max(0,age-activityStart);}
     public boolean hauling(){return entityData.get(HAULING);}
@@ -261,6 +272,9 @@ public final class Wayfarer extends PathfinderMob {
         super.tick();
         if(level().isClientSide){
             if(identity().startsWith("deck/"))followDeck();
+            if(greeting!=0&&(tickCount-greetingStart>=RoadSalute.duration(greeting)||
+                    LanternRoad.dark(level().getDayTime())||!PassingThanks.eligible(this,RoadSalute.nod(greeting))))
+                greeting=0;
             // Interpolate the server's facing. Vanilla infers travel direction
             // from world motion, even for people standing still on a turning ship.
             if(foot!=null&&role()!=Role.RAIDER||activity()==Activity.TALK&&identity().startsWith("deck/")||

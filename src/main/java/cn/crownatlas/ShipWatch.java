@@ -54,6 +54,25 @@ final class ShipWatch {
         double bearing(double x,double z){return -toDegrees(atan2(u-x,v-z));}
     }
     final Alarm alarm=new Alarm();
+    /** Positive: a real flotsam/skiff entity. Negative: a landmark verified
+     * against its built blocks. All offsets are in this tick's ship frame. */
+    static final class Bearing {
+        private int key,age,step;
+        private double u,v,drop;
+        private boolean dim;
+        void clear(){key=0;}
+        void set(int id,double x,double z,double y,boolean dusk,int action){
+            age=key==id?min(250,age+1):0;
+            key=id;u=x;v=z;drop=68.5-y;dim=dusk;step=action;
+        }
+        boolean sight(){return key!=0&&age<150&&v>0;}
+        boolean ready(){return key>0&&(step!=-1||age<178&&v>-4);}
+        boolean taking(){return key>0&&step>=0;}
+        int side(){return u>0?1:-1;}
+        int face(Hand h){return (int)round(-toDegrees(atan2(u-h.u(),v-h.v())));}
+        int pitch(Hand h){return (int)round(toDegrees(atan2(drop,hypot(u-h.u(),v-h.v()))));}
+    }
+    final Bearing bearing=new Bearing();
     private Task job=Task.NONE,offer=Task.NONE;
     private boolean stoodBy,reefed,rigChanged;
     ShipWatch(){for(int i=0;i<crew.length;i++)crew[i]=new Hand(deck.feet(i));}
@@ -188,7 +207,16 @@ final class ShipWatch {
         else post(PILOT,0,-9.25,Pose.HELM,Gear.EMPTY,0,0);
     }
     private void passage(boolean wet){
-        if(job==Task.EYES)post(MATE,2.75,1.75,Pose.WORK,Gear.COMPASS,-28,-8);
+        // The mate is never a required partner for paid work. Stand inboard
+        // of the fairlead, leaving the working rail for the player's throw.
+        if(bearing.ready()){
+            var mate=crew[MATE];
+            boolean haul=bearing.taking();
+            post(MATE,bearing.side()*1.5,-.5,haul?Pose.WORK:Pose.GUARD,
+                    haul?Gear.LINE:bearing.dim?Gear.LANTERN:Gear.EMPTY,bearing.face(mate),bearing.pitch(mate));
+        // Read the compass just behind the foremast. Both rail approaches
+        // and the passenger's sightline from the port fairlead stay clear.
+        }else if(job==Task.EYES)post(MATE,1.5,2.75,Pose.WORK,Gear.COMPASS,-28,-8);
         else if(job==Task.SPLICE)post(MATE,1.5,-5,Pose.WORK,Gear.LOG,90,16);
         else if(job==Task.NONE)post(MATE,1.5,-6.5,Pose.REST,Gear.EMPTY,0,6);
         else post(MATE,1.5,-5.75,Pose.GUARD,wet?Gear.LANTERN:Gear.COMPASS,8,-9);
@@ -239,11 +267,17 @@ final class ShipWatch {
             else x=copySign(1.25,x);
             z=cross;
         }
-        boolean moved=deck.move(i,x,z);
+        // Once the line is taut keep the nearest safe foothold. An empty
+        // place half a metre ahead is not a reason to turn away mid-pull.
+        // Still yield to somebody stepping in, sidestepping toward the
+        // fairlead with the target in sight instead of swinging round.
+        boolean atLine=i==MATE&&stage==Stage.OPEN&&bearing.ready()&&hypot(x-u,z-v)<=1.04;
+        boolean braced=atLine&&bearing.taking()&&(h.pose==Pose.GUARD||h.pose==Pose.WORK)&&deck.free(h.feet,u,v);
+        boolean moved=!braced&&deck.move(i,x,z);
         h.gear=gear;
         if(moved){
-            h.yaw=(float)-toDegrees(atan2(h.u()-u,h.v()-v));
-            h.pitch=0;h.pose=Pose.WALK;
+            h.yaw=atLine?bearing.face(h):(float)-toDegrees(atan2(h.u()-u,h.v()-v));
+            h.pitch=atLine?bearing.pitch(h):0;h.pose=Pose.WALK;
             return;
         }
         h.placed=hypot(h.u()-h.x,h.v()-h.z)<=1.04;
@@ -252,8 +286,19 @@ final class ShipWatch {
         if(h.placed&&needed(i)&&help>0){
             h.pitch=help>45?2:12;
             if(i==WATCH&&job==Task.EYES)h.pose=Pose.WORK;
+        }else if(h.placed&&stage==Stage.OPEN&&bearing.sight()&&pose!=Pose.WORK){
+            if(i==WATCH){
+                h.yaw=bearing.face(h);h.pitch=bearing.pitch(h);h.gear=Gear.GLASS;
+                // Sight through the glass, lower it and point once. Do not
+                // repeat when a player passes without stopping.
+                h.pose=bearing.age>=22&&bearing.age<66?Pose.WORK:Pose.GUARD;
+            }else if(i==MATE&&!bearing.ready()&&bearing.dim){
+                h.yaw=bearing.face(h);h.pitch=bearing.pitch(h);
+                h.gear=Gear.LANTERN;h.pose=Pose.GUARD;
+            }
         }
         h.swing=h.pose==Pose.WORK&&gear!=Gear.LOG&&gear!=Gear.COMPASS&&
+                !(stage==Stage.OPEN&&(i==MATE&&bearing.taking()||i==WATCH&&h.gear==Gear.GLASS&&bearing.sight()&&help==0))&&
                 (shift+17*i)%(help>0?31:83)==0;
     }
 }

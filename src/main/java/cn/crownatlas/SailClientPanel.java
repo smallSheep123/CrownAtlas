@@ -15,15 +15,23 @@ final class SailClientPanel extends Screen {
     private static final int GOLD=0xfff4d49a,INK=0xfff0e9d8,MUTED=0xffb7bbaa;
     private static final int EDGE=0xff715c40;
     private SailState state;
+    private final QuayRelease.View berth;
     private int x,y,w,h,left,right,hintSpace;
     private boolean compact,confirm;
 
     SailClientPanel(SailState state){
         super(get("openChart"));
         this.state=state;
+        berth=null;
     }
+    SailClientPanel(QuayRelease.View shore){
+        super(get("outstandingVoyage"));
+        berth=shore;
+    }
+    private boolean outstanding(){return berth!=null||state.has(ABANDON);}
+    private boolean live(){return berth==null?SailClient.current(state):SailClient.atQuay(berth);}
     void update(SailState previous,SailState s){
-        if(state!=previous||state.entity()!=s.entity()||!state.ship().equals(s.ship())||s.has(RESCUE)){onClose();return;}
+        if(berth!=null||state!=previous||state.entity()!=s.entity()||!state.ship().equals(s.ship())||s.has(RESCUE)){onClose();return;}
         boolean changed=state.options()!=s.options()||state.stage()!=s.stage()||state.to()!=s.to()
                 ||state.drill()!=s.drill()||state.manual()!=s.manual()||state.sail()!=s.sail()
                 ||state.pilotage()!=s.pilotage()||state.anchor()!=s.anchor()
@@ -32,10 +40,14 @@ final class SailClientPanel extends Screen {
         state=s;
         if(changed&&minecraft!=null)rebuildWidgets();
     }
-    @Override public void removed(){confirm=false;super.removed();}
+    @Override public void removed(){
+        if(berth!=null)SailClient.reply(berth,CANCEL);
+        confirm=false;
+        super.removed();
+    }
     @Override public boolean isPauseScreen(){return false;}
     @Override public void tick(){
-        if(!SailClient.current(state))onClose();
+        if(!live())onClose();
     }
     @Override public boolean keyPressed(int key,int scan,int mods){
         if(SailClient.Keys.BOARD.matches(key,scan)&&SailClient.modified(SailClient.Keys.BOARD,mods)){
@@ -95,17 +107,17 @@ final class SailClientPanel extends Screen {
         return rows;
     }
     @Override protected void init(){
-        var rows=rows();
+        var rows=berth==null?rows():List.<List<SailOrder>>of();
         w=Math.min(236,width-16);
-        h=state.has(ABANDON)?128:148+21*rows.size();
+        h=berth!=null?152:outstanding()?128:148+21*rows.size();
         compact=h>height-12;
-        if(compact)h=111+19*rows.size();
+        if(compact)h=berth!=null?height-12:111+19*rows.size();
         hintSpace=SailClientHelm.enabled(state)?Math.min(Math.max(0,height-h-12),
                 Math.max(0,font.split(SailClient.Keys.hint(),w-20).size()-2)*font.lineHeight):0;
         h+=hintSpace;
         x=width-w-10;y=Math.max(6,(height-h)/2);
         left=x+10;right=x+w-10;
-        if(state.has(ABANDON)){
+        if(outstanding()){
             // Keep the final action away from the initial press. A stray
             // double click on the right will back out, never end a passage.
             int half=(right-left-4)/2;
@@ -114,7 +126,14 @@ final class SailClientPanel extends Screen {
             addRenderableWidget(new TravellerClient.Reply(armed?right-half:left,y+h-26,half,
                     get(armed?"cancelAbandon":"close"),b->onClose()));
             addRenderableWidget(new TravellerClient.Reply(armed?left:right-half,y+h-26,half,get("abandon"),b->{
-                if(armed!=confirm||!state.has(ABANDON)||!SailClient.current(state))return;
+                if(armed!=confirm||!outstanding()||!live())return;
+                if(berth!=null){
+                    if(SailClient.reply(berth,armed?ABANDON:OPEN)){
+                        if(armed)onClose();
+                        else {confirm=true;rebuildWidgets();}
+                    }
+                    return;
+                }
                 confirm=!armed;
                 if(armed)SailClient.choose(state,ABANDON);
                 rebuildWidgets();
@@ -144,7 +163,9 @@ final class SailClientPanel extends Screen {
                 };
                 if(!help.isEmpty())button.setTooltip(Tooltip.create(get(help)));
                 if(order==PROTECT)button.setTooltip(Tooltip.create(
-                        Component.translatable("journey.crownatlas.watchCoast.detail",ShipRecord.PROTECTION_PAY)));
+                        Component.translatable(state.job()==ShipRecord.Job.WATCH?
+                                "journey.crownatlas.watchCoast.guard":"journey.crownatlas.watchCoast.detail",
+                                ShipRecord.PROTECTION_PAY)));
                 if(order==PASSAGE){
                     var fare=Component.translatable("journey.crownatlas.fareCost",amount(VoyageBook.FARE,"money"));
                     if(state.balance()<VoyageBook.FARE)fare.append("\n").append(get("fareShort"));
@@ -174,7 +195,7 @@ final class SailClientPanel extends Screen {
         });
     }
     private void pair(GuiGraphics g,int row,String label,Component value){
-        int dy=state.has(ABANDON)?34:compact?32+11*row:46+14*row;
+        int dy=outstanding()?34:compact?32+11*row:46+14*row;
         var caption=get(label);
         if(font.width(caption)+font.width(value)+6<=right-left)
             g.drawString(font,caption,left,y+dy,MUTED,false);
@@ -293,16 +314,17 @@ final class SailClientPanel extends Screen {
         g.fillGradient(x+3,y+3,x+w-3,y+(compact?18:24),0xff374b44,0xff273630);
         badge(g,left,y+(compact?3:6));
         int titleY=y+(compact?6:9);
-        g.drawString(font,get(state.has(ABANDON)?"outstandingVoyage":"ship"),left+22,titleY,GOLD,false);
-        var stage=state.has(ABANDON)?port(state.from()):get(switch(state.stage()){
+        g.drawString(font,get(outstanding()?"outstandingVoyage":"ship"),left+22,titleY,GOLD,false);
+        var stage=berth!=null?port(berth.from()):outstanding()?port(state.from()):get(switch(state.stage()){
             case BERTH,SIGNED,ARRIVAL -> "moored";
             case SAILING -> state.anchor()?"hold":state.pilotage()?"pilot.title":"sailing";
         });
         g.drawString(font,stage,right-font.width(stage),titleY,INK,false);
-        if(state.has(ABANDON)){
-            pair(g,0,"balance",amount(state.balance(),"money"));
+        if(outstanding()){
+            pair(g,0,"balance",amount(berth==null?state.balance():berth.cash(),"money"));
             g.fill(left,y+49,right,y+50,EDGE);
-            var text=get(confirm?"confirmAbandon":SailClient.notice().isBlank()?"outstandingHint":SailClient.notice());
+            var text=get(confirm?"confirmAbandon":berth!=null||SailClient.notice().isBlank()?"outstandingHint":SailClient.notice());
+            if(berth!=null)text=text.copy().append("\n").append(get("quayLoss"));
             g.drawWordWrap(font,text,left,y+55,right-left,confirm?0xfff0ab82:GOLD);
             super.render(g,mouseX,mouseY,delta);
             return;

@@ -29,6 +29,7 @@ public final class AtlasSmokeBridge {
     private final UUID player;
     private final Vec3 feet;
     private final int sign;
+    private final AtlasSmokeGreeting greeting;
     private final UUID[] who=new UUID[6];
     private final int[] bodies={-1,-1,-1,-1,-1,-1},edge=new int[2],queue=new int[2];
     private final Vec3[] last=new Vec3[6];
@@ -43,6 +44,7 @@ public final class AtlasSmokeBridge {
     private AtlasSmokeBridge(ServerPlayer p,Mark at){
         player=p.getUUID();level=p.serverLevel();feet=at.position();
         sign=at.view().name().endsWith("_east")?1:-1;
+        greeting=AtlasSmokeGreeting.observe(at.view().name());
         for(int i=0;i<6;i++)who[i]=Wayfarer.stableId(level,i<4?GreenWay.id(i):i==4?PackRoad.GUIDE:PackRoad.BEAST);
         var budget=PackTrain.budget(level);
         check(level.getServer().getWorldData().getLevelName().startsWith("AtlasQA-")&&level.players().size()==1&&
@@ -80,7 +82,8 @@ public final class AtlasSmokeBridge {
         }catch(ReflectiveOperationException failure){throw new IllegalStateException(failure);}
         log("BRIDGE_BEGIN east="+(sign==1)+" clockOnly=true phase="+c.phase+" starts="+Arrays.toString(starts));
     }
-    static boolean matches(View v){return v.name().equals("sky_hurdle_east")||v.name().equals("sky_hurdle_west");}
+    static boolean matches(View v){return v.name().equals("sky_hurdle_east")||v.name().equals("sky_hurdle_west")||
+            AtlasSmokeGreeting.matches(v.name());}
     static void begin(ServerPlayer p,Mark at){active=new AtlasSmokeBridge(p,at);}
     @SubscribeEvent public static void stopped(net.minecraftforge.event.server.ServerStoppedEvent e){
         if(active!=null&&active.level.getServer()==e.getServer())active=null;
@@ -149,6 +152,7 @@ public final class AtlasSmokeBridge {
         if(s.writing!=null&&s.writing.isDone()){
             check(s.writing.join(),"missing bridge shot");s.shots++;s.writing=null;
         }
+        if(s.greeting!=null)s.greeting.tick(mc,s.bodies);
         if(s.shots==3)return s.done;
         if(!(mc.level.getEntity(s.bodies[4]) instanceof Wayfarer guide))return false;
         var p=mc.player;
@@ -158,7 +162,7 @@ public final class AtlasSmokeBridge {
         p.setYRot(Mth.approachDegrees(p.getYRot(),yaw,16));p.setYHeadRot(p.getYRot());
         p.setXRot((float)toDegrees(atan2(-d.y,d.horizontalDistance())));
         if(s.writing==null&&s.shots<s.ready&&abs(Mth.wrapDegrees(yaw-p.getYRot()))<3&&p.hasLineOfSight(guide)){
-            s.writing=AtlasSmokePackTurn.capture(mc,"cross_"+(s.sign>0?"out_":"home_")+(s.shots+1));
+            s.writing=AtlasSmokePackTurn.capture(mc,(s.greeting==null?"":s.greeting.label+"_")+"cross_"+(s.sign>0?"out_":"home_")+(s.shots+1));
         }
         return false;
     }
@@ -171,6 +175,6 @@ public final class AtlasSmokeBridge {
         log("BRIDGE_OK t="+s.ticks+" parked="+Arrays.toString(s.edge)+" queue="+Arrays.toString(s.queue)+
                 " moved="+Arrays.toString(s.moved)+" closest="+s.closest+" maxWait="+s.peakWait+
                 " people="+RoadFolk.budget(s.level)+" pack="+PackTrain.budget(s.level));
-        return s.shots;
+        return s.shots+(s.greeting==null?0:s.greeting.finish());
     }
 }

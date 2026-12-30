@@ -76,6 +76,7 @@ final class MooringRun {
         sailor=null;target=null;site=null;prepared=0;retryAt=0;
     }
     boolean visible(){return target!=null&&!target.isRemoved();}
+    MooringTarget sight(){return visible()&&!target.yielding()&&!target.safe()?target:null;}
     boolean clear(VesselCourse next){
         return !visible()||MooringPass.clear(next,target.getX(),target.getZ());
     }

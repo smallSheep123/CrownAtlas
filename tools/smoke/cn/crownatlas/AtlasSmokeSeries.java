@@ -43,8 +43,13 @@ final class AtlasSmokeSeries {
             case "pack_talk" -> "sky_bale_talk";
             case "bridge_out" -> "sky_hurdle_east";
             case "bridge_home" -> "sky_hurdle_west";
+            case "bridge_rain" -> "rain_salute_east";
+            case "bridge_sun" -> "sky_salute_east";
+            case "bridge_late" -> "sky_salute_dark_east";
             case "voyage" -> "voyage_salt";
             case "voyage_rain" -> "rain_voyage_salt";
+            case "guest" -> "voyage_guest";
+            case "voyage_escort","voyage_recall","voyage_hooks","voyage_rails" -> route;
             case "voyage_board","voyage_haul","voyage_passage","voyage_watch","voyage_drift" -> route;
             default -> throw new IllegalArgumentException("Use a separate launch for "+route);
         };
@@ -82,6 +87,13 @@ final class AtlasSmokeSeries {
             if(rows!=null&&!views.stream().map(View::name).toList().equals(List.of(rows.split(" "))))
                 throw new IllegalArgumentException("Unexpected series rows for "+name);
             for(var view:views){
+                // These short drills and the passenger conversation all start on
+                // the same salt pier. Reject a shortened or relocated fixture.
+                boolean guest=name.equals("guest");
+                if((guest||Set.of("voyage_escort","voyage_recall","voyage_hooks","voyage_rails").contains(name))&&
+                        !view.equals(new View(rows,-16394.5,66,11973.5,AtlasSmokeViews.Height.EXACT,-90,-5,
+                                1500,guest,0,guest?12:32)))
+                    throw new IllegalArgumentException("Unexpected salt pier setup for "+name);
                 if(name.startsWith("voyage")&&(view.height()!=AtlasSmokeViews.Height.EXACT||view.y()!=66||view.walk()!=0))
                     throw new IllegalArgumentException("Expected a single pier start for "+name);
                 if((pattern!=null&&!view.name().matches(pattern))||!labels.add(view.name().toLowerCase(Locale.ROOT)))
