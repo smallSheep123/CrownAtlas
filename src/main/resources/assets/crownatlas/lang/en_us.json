@@ -1935,7 +1935,7 @@
   "journey.crownatlas.party.wait": "Disembark or finish your current task before calling militia",
   "journey.crownatlas.party.stationed": "%s militia on standby",
   "journey.crownatlas.party.casualty": "%s fell on the road",
-  "journey.crownatlas.party.fallback": "Wait or go back for lagging members before standing down",
+  "journey.crownatlas.party.fallback": "Someone fell behind. Wait or head back.",
   "journey.crownatlas.party.busy": "Cannot stand down or resupply in combat",
   "journey.crownatlas.party.open": "Travel & Escort",
   "journey.crownatlas.party.guardian": "Militia guard you on the road, cannot recall in combat",

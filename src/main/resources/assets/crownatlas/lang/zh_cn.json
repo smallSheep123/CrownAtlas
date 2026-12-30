@@ -1933,7 +1933,7 @@
   "journey.crownatlas.party.wait": "请先下车、离船或完成当前任务，再召集民兵",
   "journey.crownatlas.party.stationed": "%s名民兵待命",
   "journey.crownatlas.party.casualty": "%s在途中阵亡",
-  "journey.crownatlas.party.fallback": "队员尚未跟上，请稍候或折返接应，全员到齐方可收队",
+  "journey.crownatlas.party.fallback": "有人掉队了，请稍候或折返接应。",
   "journey.crownatlas.party.busy": "交战中无法收队或补给",
   "journey.crownatlas.party.open": "同行与护卫",
   "journey.crownatlas.party.guardian": "民兵会随队保护你，交手时不能收队",

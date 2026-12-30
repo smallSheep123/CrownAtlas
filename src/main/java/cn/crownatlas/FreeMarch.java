@@ -168,6 +168,19 @@ final class FreeMarch {
         return f!=null&&RoadCompany.present(f,f.owner(),leader)&&
                 f.distanceToSqr(leader)<=LEASH*LEASH&&leader.serverLevel().isPositionEntityTicking(f.blockPosition());
     }
+    // Movement input and acceleration both depend on a mob's speed. A
+    // normal sword guard walking at combat pace falls behind a walking
+    // player even on a straight street. Adjust only the free march.
+    static double stride(int rank,double distance,boolean alarm){
+        if(alarm||rank<0||rank>=GUARDS||!Double.isFinite(distance)||distance<0)return 1;
+        double lag=distance-(3.5+2*rank);
+        return Math.max(1,Math.min(1.34,1.16+lag*.085));
+    }
+    double stride(RoadFighter guard){
+        if(!ready||guard==null||guard.raider()||guards[guard.slot()]!=guard)return 1;
+        return stride(roster.rank(guard.slot()),guard.position().subtract(leader.position()).horizontalDistance(),
+                tick<alertUntil);
+    }
     private boolean sees(RoadFighter g,RoadFighter enemy){
         return intercept(danger[enemy.slot()-GUARDS]==enemy,g.distanceToSqr(leader),enemy.distanceToSqr(leader),g.distanceToSqr(enemy))&&
                 RoadFooting.loaded(leader.serverLevel(),g.position(),enemy.position(),1)&&g.hasLineOfSight(enemy);
