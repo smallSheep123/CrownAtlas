@@ -71,7 +71,23 @@ public final class BirchWorksWireCheck {
         return b.works.view(OWNER,clock,b.ironSupply(),b.grainPrice(clock));
     }
     private static Page packet(long token,long cash,View v){
-        return new Page(token,token-1,OWNER,ACTOR,SMITH,SESSION,cash,v);
+        return new Page(token,token-1,OWNER,ACTOR,SMITH,SESSION,cash,v,1);
+    }
+    private static void forecastCheck(){
+        var b=new VoyageBook();
+        var j=b.bridge.journey;
+        check(forecast(b,1500)==1&&j.schedule(540,1500,3,false),"ordinary supply");
+        for(int t=560;!j.finished()&&t<6000;t+=20)j.tick(t,t+960L,3,false,false);
+        check(j.finished()&&j.trip().stolen()==2&&j.trip().sold()==0,"lost grain");
+        var loss=round(new Page(5,4,OWNER,ACTOR,SMITH,SESSION,b.coins(OWNER),quote(b,7000),forecast(b,7000)));
+        check(loss.view().local()==1&&loss.tomorrow()==0&&b.tomorrowGrain(7000)==3,"tomorrow's shortage");
+        var recovery=round(new Page(6,5,OWNER,ACTOR,SMITH,SESSION,b.coins(OWNER),quote(b,31000),forecast(b,31000)));
+        check(recovery.view().local()==0&&recovery.tomorrow()==1&&b.tomorrowGrain(31000)==2,"today's shortage");
+        bad(new Page(7,6,OWNER,ACTOR,SMITH,SESSION,b.coins(OWNER),quote(b,31000),2));
+        check(j.schedule(30100,31000,3,false),"forest detour");
+        for(int t=30120;!j.finished()&&t<35000;t+=20)j.tick(t,t+900L,3,false,false);
+        check(j.finished()&&j.trip().sold()==4&&b.tomorrowGrain(36000)==1&&
+                forecast(b,36000)==1&&quote(b,36000).local()==0,"detour restores supply only tomorrow");
     }
     private static void order(VoyageBook b,long at,Act act){
         long cash=b.coins(OWNER),token=orders+1L;
@@ -107,7 +123,7 @@ public final class BirchWorksWireCheck {
         var v=quote(b,1500);
         check(!allowed(packet(2,36,v),Act.BUY)&&!allowed(packet(2,0,v),Act.COLLECT)&&
                 !allowed(packet(2,0,v),Act.TOOLS),"empty till or same order");
-        var stranger=new Page(2,1,OTHER,ACTOR,SMITH,SESSION,999,v);
+        var stranger=new Page(2,1,OTHER,ACTOR,SMITH,SESSION,999,v,1);
         for(var a:Act.values())check(!allowed(stranger,a),"stranger");
         order(b,1500,Act.ARMS);
         v=quote(b,25500);
@@ -120,14 +136,14 @@ public final class BirchWorksWireCheck {
         order(b,49500,Act.TOOLS);
         order(b,73500,Act.COLLECT);
         check(b.coins(OWNER)==7&&quote(b,73500).till()==0&&quote(b,73500).made()==2,"net total");
-        round(new Page(0,5,OWNER,ACTOR,SMITH,SESSION,0,null));
-        bad(new Page(0,0,OWNER,ACTOR,SMITH,SESSION,0,null));
-        bad(new Page(5,5,OWNER,ACTOR,SMITH,SESSION,0,v));
+        round(new Page(0,5,OWNER,ACTOR,SMITH,SESSION,0,null,0));
+        bad(new Page(0,0,OWNER,ACTOR,SMITH,SESSION,0,null,0));
+        bad(new Page(5,5,OWNER,ACTOR,SMITH,SESSION,0,v,1));
         bad(packet(5,-1,v));
         bad(packet(5,30,new View(10,OWNER,Mode.PAUSE,7,0,0,0,0,PRICE,1,5,2)));
     }
     public static void main(String... args){
-        room();shop();
+        room();shop();forecastCheck();
         System.out.println("BIRCH_WORKS_WIRE_OK checks="+checks+" steps="+steps+" packets="+packets+" orders="+orders);
     }
 }

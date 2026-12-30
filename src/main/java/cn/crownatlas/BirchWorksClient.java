@@ -38,6 +38,7 @@ final class BirchWorksClient extends Screen {
     boolean waiting(){return wait>0;}
     long token(){return page.token();}
     long cash(){return page.cash();}
+    int tomorrow(){return page.tomorrow();}
     View snapshot(){return page.view();}
     Button action(Act a){return buttons.get(a);}
     Button cancel(){return cancel;}
@@ -155,6 +156,10 @@ final class BirchWorksClient extends Screen {
         int dy=font.width(rate)>room-span?0:4;
         g.drawWordWrap(font,rate,left+span,y+top+dy,room-span,INK);
     }
+    private void forecastLine(GuiGraphics g,int top,int colour){
+        int iron=tomorrow();
+        pair(g,iron==0?msg("stop"):msg("next",iron),top,iron==0?WARN:colour);
+    }
     private void deed(GuiGraphics g){
         var v=snapshot();
         pair(g,msg(confirming?"confirm":"offer",v.price()),29,confirming?GOLD:INK);
@@ -163,7 +168,7 @@ final class BirchWorksClient extends Screen {
         work(g,95,Items.IRON_SWORD,Mode.ARMS);
         pair(g,msg("supply"),121,MUTED);
         if(cash()<v.price())line(g,EscortWire.msg("funds"),156,WARN);
-        else pair(g,v.local()==0?msg("short"):msg("local",v.local()),151,v.local()==0?WARN:GREEN);
+        else forecastLine(g,151,GREEN);
     }
     private void shop(GuiGraphics g){
         var v=snapshot();
@@ -176,7 +181,7 @@ final class BirchWorksClient extends Screen {
         }
         line(g,msg("made",v.made()),67,MUTED);
         line(g,msg("till",v.till()),80,GOLD);
-        pair(g,v.local()==0?msg("short"):msg("local",v.local()),93,v.local()==0?WARN:MUTED);
+        forecastLine(g,93,MUTED);
         pair(g,msg("supply"),115,MUTED);
         line(g,msg("mode",order(v.mode())),140,GOLD);
     }

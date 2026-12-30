@@ -2118,5 +2118,7 @@
   "journey.crownatlas.works.changed": "Switched order to %s",
   "journey.crownatlas.works.paid": "Collected %s silver",
   "journey.crownatlas.works.stale": "Ledger changed, check again before acting",
-  "journey.crownatlas.works.hint": "Visit the Birchpost smith to buy the shop for %s silver"
+  "journey.crownatlas.works.hint": "Visit the Birchpost smith to buy the shop for %s silver",
+  "journey.crownatlas.works.next": "Caravan expects %s iron tomorrow, not guaranteed",
+  "journey.crownatlas.works.stop": "Low grain tomorrow, iron caravan may not come"
 }

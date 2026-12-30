@@ -50,6 +50,10 @@ final class AtlasSmokeWorks implements AtlasSmokeRegional {
     private volatile boolean funded,rejoined;
     private volatile Vec3 saved;
     private volatile int days;
+    private UUID settled;
+    private long receiptDay=-1,balance,purchaseNet;
+    private volatile int purchaseIron=-1;
+    private final int[] stock={2,0,0},grain={2,0,0};
     private Vec3 last;
     private double distance;
     private int still,clocks,delay;
@@ -88,6 +92,34 @@ final class AtlasSmokeWorks implements AtlasSmokeRegional {
         state(book.works.view(owner,clock,book.ironSupply(),book.grainPrice(clock)),book.coins(owner),
                 revision,mode,stock,till,cash);
     }
+    // Derive tomorrow's iron from the actual outcome of each public shipment.
+    // Only count a finished batch once, including across the menu reload.
+    private void observe(VoyageBook book,long clock){
+        var journey=book.bridge.journey;
+        if(!journey.finished())return;
+        var trip=journey.trip();
+        if(trip.plan().batch().equals(settled))return;
+        settled=trip.plan().batch();
+        if(receiptDay!=clock/24000){receiptDay=clock/24000;balance=0;}
+        balance+=trip.stolen()-trip.sold();
+        log("WORKS_SHIPMENT day="+receiptDay+" batch="+settled+" stage="+trip.stage()+
+                " lost="+trip.stolen()+" stored="+trip.sold()+" balance="+balance);
+    }
+    private long recordedBalance(VoyageBook book,long clock){
+        var entry=new CompoundTag();book.bridge.journey.wrap(entry);
+        var prices=entry.getCompound("bridgeRoad").getCompound("price");
+        long day=clock/24000,net=receiptDay==day?balance:0;
+        long recorded=prices.getLong("clock")/24000==day?prices.getLong("pending"):0;
+        check(net==recorded&&book.escorts.live(owner)==null&&book.land.delivered()==0&&book.ironSupply()==0,
+                "unexpected works supply observed="+net+" recorded="+recorded);
+        return net;
+    }
+    private void predict(VoyageBook book,long clock,int target){
+        long net=recordedBalance(book,clock);
+        grain[target]=net>=2?3:net<=-2?1:2;
+        stock[target]=(target==1?0:stock[target-1])+(grain[target]==3?0:1);
+        log("WORKS_FORECAST day="+target+" net="+net+" grain="+grain[target]+" stock="+stock[target]);
+    }
     @Override public void sample(ServerPlayer p){
         var phase=step;
         if(phase==Step.TITLE||phase==Step.LOGIN||p.isRemoved())return;
@@ -97,8 +129,15 @@ final class AtlasSmokeWorks implements AtlasSmokeRegional {
         var delta=p.position().subtract(last);
         check(delta.horizontalDistance()<1.4&&Math.abs(delta.y)<1.4,"works jump "+last+" -> "+p.position());
         distance+=delta.horizontalDistance();last=p.position();
-        if(phase==Step.ROAD||phase==Step.ENTER)return;
         var book=VoyageBook.get(l);long clock=l.getDayTime();
+        observe(book,clock);
+        if(funded&&purchaseIron<0&&owner.equals(book.works.owner())){
+            // Freeze the sale-time estimate. A further delivery before dawn
+            // could change settlement, which is checked independently below.
+            purchaseNet=recordedBalance(book,clock);
+            purchaseIron=purchaseNet>=2?0:1;
+        }
+        if(phase==Step.ROAD||phase==Step.ENTER)return;
         if(!funded){
             host(p,false);
             check(phase==Step.WORK&&distance>840&&l.getBlockState(new BlockPos(-106,114,-783)).is(Blocks.CHIPPED_ANVIL)&&
@@ -130,7 +169,8 @@ final class AtlasSmokeWorks implements AtlasSmokeRegional {
             if(clocks<target){
                 host(p,true);
                 if(target==1)ledger(book,clock,2,Mode.ARMS,2,0,0);
-                else ledger(book,clock,5,Mode.PAUSE,1,0,5);
+                else ledger(book,clock,5,Mode.PAUSE,stock[1],0,5);
+                predict(book,clock,target);
                 l.setDayTime(clock+24000);
                 log("WORKS_CLOCK localQA=true before="+clock+" after="+l.getDayTime()+" day="+target);
                 delay=0;clocks++;return;
@@ -139,8 +179,9 @@ final class AtlasSmokeWorks implements AtlasSmokeRegional {
             // The preview projects missing periods; require a real, persisted tick settlement too.
             var raw=new CompoundTag();book.works.wrap(raw);
             check(raw.getCompound("birchWorks").getLong("days")==target,"unsettled works day "+target);
-            if(target==1)ledger(book,clock,3,Mode.ARMS,1,5,0);
-            else ledger(book,clock,6,Mode.PAUSE,2,0,5);
+            check(book.grainPrice(clock)==grain[target],"unexplained grain price "+book.grainPrice(clock));
+            if(target==1)ledger(book,clock,3,Mode.ARMS,stock[1],5,0);
+            else ledger(book,clock,6,Mode.PAUSE,stock[2],0,5);
             days=target;
         }
     }
@@ -250,28 +291,33 @@ final class AtlasSmokeWorks implements AtlasSmokeRegional {
                 check(ui.confirming()&&ui.token()==previous,"missing second confirmation");click(ui,BUY);
             }
             case BOUGHT->{
+                if(purchaseIron<0)return;
                 check(ui.token()!=previous,"stale deed");state(v,ui.cash(),1,Mode.TOOLS,2,0,0);
-                if(photo.test(mc,SHOTS.get(3)))click(ui,ARMS);
+                check(ui.tomorrow()==purchaseIron,"wrong iron forecast at sale "+ui.tomorrow()+" vs "+purchaseIron);
+                if(photo.test(mc,SHOTS.get(3))){
+                    log("WORKS_PREVIEW sold=true expected="+purchaseIron+" displayed="+ui.tomorrow()+" net="+purchaseNet);
+                    click(ui,ARMS);
+                }
             }
             case ARMS,REJOIN->{
                 check(ui.token()!=previous,"stale policy");state(v,ui.cash(),2,Mode.ARMS,2,0,0);
                 if(photo.test(mc,SHOTS.get(step==Step.ARMS?4:5))){ui.onClose();next();}
             }
             case EARNED->{
-                state(v,ui.cash(),3,Mode.ARMS,1,5,0);
+                state(v,ui.cash(),3,Mode.ARMS,stock[1],5,0);
                 if(photo.test(mc,SHOTS.get(6)))click(ui,COLLECT);
             }
             case PAID->{
                 check(ui.token()!=previous&&!ui.action(COLLECT).active,"duplicate claim");
-                state(v,ui.cash(),4,Mode.ARMS,1,0,5);
+                state(v,ui.cash(),4,Mode.ARMS,stock[1],0,5);
                 if(photo.test(mc,SHOTS.get(7)))click(ui,PAUSE);
             }
             case PAUSE->{
-                check(ui.token()!=previous,"stale pause");state(v,ui.cash(),5,Mode.PAUSE,1,0,5);
+                check(ui.token()!=previous,"stale pause");state(v,ui.cash(),5,Mode.PAUSE,stock[1],0,5);
                 ui.onClose();next();
             }
             case PAUSED->{
-                check(!ui.action(COLLECT).active,"unearned silver");state(v,ui.cash(),6,Mode.PAUSE,2,0,5);
+                check(!ui.action(COLLECT).active,"unearned silver");state(v,ui.cash(),6,Mode.PAUSE,stock[2],0,5);
                 if(photo.test(mc,SHOTS.get(8))){ui.onClose();next();}
             }
             default->throw new IllegalStateException("unexpected works shop "+step);
@@ -319,8 +365,8 @@ final class AtlasSmokeWorks implements AtlasSmokeRegional {
     @Override public void verify(ServerPlayer p){
         host(p,true);
         check(step==Step.DONE&&funded&&rejoined&&visits==4&&clocks==2&&days==2&&distance>840,"incomplete works");
-        ledger(VoyageBook.get(p.serverLevel()),p.serverLevel().getDayTime(),6,Mode.PAUSE,2,0,5);
+        ledger(VoyageBook.get(p.serverLevel()),p.serverLevel().getDayTime(),6,Mode.PAUSE,stock[2],0,5);
         log("REGIONAL_WORKS_OK cost=36 earned=5 silver=5 made=1 arms=true paused=true rejoin=true duplicate=false"+
-                " walked="+distance+" visits="+visits+" stock=2 clockAdvances="+clocks+" fixture=30");
+                " walked="+distance+" visits="+visits+" stock="+stock[2]+" clockAdvances="+clocks+" fixture=30");
     }
 }

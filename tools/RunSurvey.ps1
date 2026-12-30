@@ -135,6 +135,9 @@ function Assert-SurveyRegional {
             @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_works .* mode=SURVIVAL ').Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] WORKS_FIXTURE source=localQA start=6 credit=30 silver=36').Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] WORKS_CANCEL silver=36').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] WORKS_PREVIEW sold=true expected=([01]) displayed=\1 net=').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] WORKS_FORECAST day=1 ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] WORKS_FORECAST day=2 ').Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] WORKS_DISK ').Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] WORKS_LOGIN ').Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] WORKS_CLOCK localQA=true').Count -ne 2 -or

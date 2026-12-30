@@ -31,7 +31,7 @@ final class BirchWorksWire {
         return Component.translatable("journey.crownatlas.works."+id,args);
     }
 
-    record Page(long token,long previous,UUID customer,int actor,UUID smith,int session,long cash,View view){
+    record Page(long token,long previous,UUID customer,int actor,UUID smith,int session,long cash,View view,int tomorrow){
         void write(FriendlyByteBuf b){
             b.writeLong(token);b.writeLong(previous);
             b.writeUUID(customer).writeVarInt(actor).writeUUID(smith).writeVarInt(session);
@@ -40,22 +40,23 @@ final class BirchWorksWire {
             b.writeEnum(view.mode()).writeByte(view.stock());
             b.writeVarLong(view.till()).writeVarLong(view.made()).writeVarLong(view.day()).writeVarLong(view.supplied())
                     .writeVarInt(view.price()).writeByte(view.local());
-            b.writeVarInt(view.arms()).writeVarInt(view.tools());
+            b.writeVarInt(view.arms()).writeVarInt(view.tools()).writeByte(tomorrow);
         }
         static Page read(FriendlyByteBuf b){
             long token=b.readLong(),previous=b.readLong();var customer=b.readUUID();
             int actor=b.readVarInt();var smith=b.readUUID();int session=b.readVarInt();
             if(token<0||previous<0||token==previous||!Freight.carrier(customer)||!Freight.carrier(smith)||
                     customer.equals(smith))throw new IllegalArgumentException("invalid smithy offer");
-            if(token==0)return new Page(0,previous,customer,actor,smith,session,0,null);
+            if(token==0)return new Page(0,previous,customer,actor,smith,session,0,null,0);
             long cash=b.readVarLong();
             var v=new View(b.readVarLong(),b.readBoolean()?customer:null,b.readEnum(Mode.class),
                     b.readUnsignedByte(),b.readVarLong(),b.readVarLong(),b.readVarLong(),b.readVarLong(),
                     b.readVarInt(),b.readUnsignedByte(),b.readVarInt(),b.readVarInt());
-            if(cash<0||v.revision()<0||v.stock()>6||v.till()<0||v.made()<0||v.day()<0||v.supplied()<0||
+            int tomorrow=b.readUnsignedByte();
+            if(cash<0||tomorrow>1||v.revision()<0||v.stock()>6||v.till()<0||v.made()<0||v.day()<0||v.supplied()<0||
                     v.price()!=PRICE||v.local()>1||v.arms()<0||v.tools()<0)
                 throw new IllegalArgumentException("invalid smithy account");
-            return new Page(token,previous,customer,actor,smith,session,cash,v);
+            return new Page(token,previous,customer,actor,smith,session,cash,v,tomorrow);
         }
     }
     record Choice(long token,int actor,UUID smith,int session,long revision,Act action){
@@ -134,11 +135,15 @@ final class BirchWorksWire {
         long clock=p.serverLevel().getDayTime();
         return b.works.view(p.getUUID(),clock,b.ironSupply(),b.grainPrice(clock));
     }
+    // This forecast may change before dawn. It never replaces the supply
+    // used for today's settlement or grants stock on a client's say-so.
+    static int forecast(VoyageBook b,long clock){return b.tomorrowGrain(clock)==3?0:1;}
     private static void send(ServerPlayer p,Page page){wire.send(PacketDistributor.PLAYER.with(()->p),page);}
     private static void quote(ServerPlayer p,Wayfarer w,VoyageBook b,long previous){
         long token;
         do{token=ThreadLocalRandom.current().nextLong(1,Long.MAX_VALUE);}while(token==previous);
-        var q=new Page(token,previous,p.getUUID(),w.getId(),w.getUUID(),w.conversation(),b.coins(p.getUUID()),view(p,b));
+        var q=new Page(token,previous,p.getUUID(),w.getId(),w.getUUID(),w.conversation(),b.coins(p.getUUID()),
+                view(p,b),forecast(b,p.serverLevel().getDayTime()));
         pending.put(p,new Pending(q,p.serverLevel().getGameTime()+LIFE));
         send(p,q);
     }
@@ -154,7 +159,7 @@ final class BirchWorksWire {
         quote(p,w,b,0);
     }
     private static void expired(ServerPlayer p,Page old){
-        send(p,new Page(0,old.token,old.customer,old.actor,old.smith,old.session,0,null));
+        send(p,new Page(0,old.token,old.customer,old.actor,old.smith,old.session,0,null,0));
     }
     private static void answer(ServerPlayer p,Choice c){
         var q=pending.get(p);
