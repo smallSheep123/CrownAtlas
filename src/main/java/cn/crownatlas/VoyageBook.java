@@ -22,6 +22,7 @@ final class VoyageBook extends SavedData {
     private final ArrayList<ShipRecord> ships=new ArrayList<>();
     private final Map<UUID,Long> purses=new HashMap<>();
     private final Map<UUID,RoadCharts> roadCharts=new HashMap<>();
+    final SaddleBook mounts=new SaddleBook();
     private final Map<UUID,Long> passages=new HashMap<>();
     long completed(UUID who){return passages.getOrDefault(who,0L);}
     private Freight freight=Freight.open();
@@ -52,7 +53,7 @@ final class VoyageBook extends SavedData {
         book.whiteSail=QuayRelay.read(t);
         book.packWork=PackWork.read(t);
         try{
-            int outer=t.getInt("version");
+            int outer=SaddleBook.unwrap(t);
             if((outer==10)!=t.contains("beforeRoadSheets")||outer==10&&
                     (!t.contains("beforeRoadSheets",Tag.TAG_INT)||t.getInt("beforeRoadSheets")<1||
                      t.getInt("beforeRoadSheets")>9))throw new IllegalArgumentException("Unpaired road sheets");
@@ -88,6 +89,7 @@ final class VoyageBook extends SavedData {
                     book.passages.put(entry.getUUID("player"),count);
                 }
                 long balance=entry.getLong("silver");
+                book.mounts.read(entry,entry.getUUID("player"));
                 if(entry.contains("roadSheets")){
                     if(outer!=10||!entry.contains("roadSheets",Tag.TAG_INT_ARRAY))
                         throw new IllegalArgumentException("Unrecognised road sheets");
@@ -98,6 +100,7 @@ final class VoyageBook extends SavedData {
                 if(balance<0||book.purses.put(entry.getUUID("player"),balance)!=null)
                     throw new IllegalArgumentException("bad account");
             }
+            book.mounts.verify(t);
             if(outer==10&&book.roadCharts.isEmpty())throw new IllegalArgumentException("Missing road purchases");
             for(Tag a:vessels){
                 var v=new ShipRecord((CompoundTag)a);
@@ -136,7 +139,7 @@ final class VoyageBook extends SavedData {
             if(t.contains(ConsignmentSave.KEY)!=book.consignment.used())
                 throw new IllegalArgumentException("invalid carrier receipts");
         }catch(RuntimeException invalid){
-            book.ships.clear();book.purses.clear();book.passages.clear();book.roadCharts.clear();
+            book.ships.clear();book.purses.clear();book.passages.clear();book.roadCharts.clear();book.mounts.clear();
             book.locked=true;book.unsupported=t.copy();
             com.mojang.logging.LogUtils.getLogger().error("Cannot safely resume shipping. Leaving the original ledger untouched.",invalid);
         }
@@ -167,6 +170,7 @@ final class VoyageBook extends SavedData {
             var account=new CompoundTag();
             account.putUUID("player",player);account.putLong("silver",money);
             if(roadCharts.containsKey(player))account.putIntArray("roadSheets",roadCharts.get(player).ids());
+            mounts.write(account,player);
             if(completed(player)>0)account.putLong("passages",completed(player));
             balances.add(account);
         });
@@ -195,6 +199,7 @@ final class VoyageBook extends SavedData {
         if(!roadCharts.isEmpty()){
             t.putInt("beforeRoadSheets",t.getInt("version"));t.putInt("version",10);
         }else t.remove("beforeRoadSheets");
+        mounts.wrap(t);
         return t;
     }
     RoadCharts charts(UUID who){

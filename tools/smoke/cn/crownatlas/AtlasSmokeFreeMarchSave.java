@@ -84,11 +84,20 @@ final class AtlasSmokeFreeMarchSave {
                 &&(s.getRunningThread()!=old)==back&&p.onGround()&&!p.isPassenger()&&!p.getAbilities().flying,"wrong march host");
         return p;
     }
+    private UUID mount;
+    static AtlasSmokeFreeMarchSave atStable(Minecraft mc,Path save,String scratch,long seed,UUID horse){
+        var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,false);
+        trip.mount=Objects.requireNonNull(horse);
+        return trip;
+    }
     private record Snapshot(CompoundTag roster,long silver,CompoundTag camp){}
     private Snapshot observed(VoyageBook b,RoadCamp camp){
         var c=b.escorts.live(owner);
-        check(!b.locked()&&c!=null&&c.stage==Stage.HOME&&c.last==Result.NONE&&c.run==null&&
-                c.delivered==0&&c.failed==0&&c.hp[MULE]==0&&camp.count()>=0,"unexpected active order or damaged camp");
+        check(!b.locked()&&c!=null&&c.stage==Stage.HOME&&c.run==null&&c.failed==0&&
+                c.hp[MULE]==0&&camp.count()>=0,"unexpected active order or damaged camp");
+        if(mount==null)check(c.last==Result.NONE&&c.delivered==0,"unexpected paid job");
+        else check(c.last==Result.DELIVERED&&c.delivered==1&&c.count()==0&&b.coins(owner)==0&&
+                mount.equals(b.mounts.owned(owner)),"missing delivery, charge or horse deed");
         var root=new CompoundTag();
         EscortSave.write(root,b.escorts);
         return new Snapshot(root.getCompound(EscortSave.KEY),b.coins(owner),camp.save(new CompoundTag()));
@@ -142,7 +151,7 @@ final class AtlasSmokeFreeMarchSave {
         var camp=Files.notExists(file)?new RoadCamp():RoadCamp.read(
                 NbtIo.readCompressed(file.toFile()).getCompound("data"));
         check(observed(VoyageBook.read(raw),camp).equals(before),"disk roster or camp disagrees with server");
-        log(label+"DISK world="+scratch+" silver="+before.silver()+" sentries="+camp.count()+" feet="+feet);
+        log((mount==null?label:"SADDLE_")+"DISK world="+scratch+" silver="+before.silver()+" sentries="+camp.count()+" feet="+feet);
     }
     boolean rejoin(Minecraft mc){
         try{return tick(mc);}catch(IOException e){throw new UncheckedIOException(e);}
@@ -172,7 +181,7 @@ final class AtlasSmokeFreeMarchSave {
                     mc.player.position().distanceToSqr(feet)<.04&&mc.player.isAlive(),"march owner or position changed");
             if(!mc.player.onGround()||mc.player.tickCount<12)return false;
             if(!inspect(s,true))return false;
-            log(label+"LOGIN world="+scratch+" silver="+before.silver()+" feet="+mc.player.position());
+            log((mount==null?label:"SADDLE_")+"LOGIN world="+scratch+" silver="+before.silver()+" feet="+mc.player.position());
             step=Step.DONE;
             return true;
         }

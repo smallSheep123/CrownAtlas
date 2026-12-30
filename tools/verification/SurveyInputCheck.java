@@ -48,6 +48,12 @@ public final class SurveyInputCheck {
                 rye.replace("84","ground"),rye.replace("64.5","64.4"),rye.replace("32","12")))
             reject(()->AtlasSmokeViews.parse(List.of(invalid)),invalid);
         reject(()->AtlasSmokeViews.parse(List.of(v,rye)),"overlapping escort");
+        var saddle=rye.replace("rye_safe","regional_saddle");
+        if(!AtlasSmokePreflight.survival("regional_saddle")||
+                !AtlasSmokeViews.read(p.resolve("regional_saddle.tsv").toString()).equals(AtlasSmokeViews.parse(List.of(saddle))))
+            throw new AssertionError("wrong saddle start");
+        reject(()->AtlasSmokeViews.parse(List.of(saddle,rye)),"funded from a shared save");
+        reject(()->AtlasSmokeViews.parse(List.of(saddle.replace("64.5","-115.5"))),"starting on the sale pitch");
         var coach=rye.replace("rye_safe","regional_coach");
         var maps=rye.replace("rye_safe","regional_map");
         var day=rye.replace("rye_safe","regional_day");
@@ -85,6 +91,7 @@ public final class SurveyInputCheck {
         // Use the shipped market schedule and street actors. A checkout
         // without the preview buyer scripts must still run the full matrix.
         String[][] paths={{"ration_walk","ration_apple,ration_shifts,marketlife"},{"helm","helm_posts,helm_bindings,helm_handoff"},
+                {"regional_saddle","regional_map,rye_safe"},
                 {"regional_coach","regional_map,rye_safe"},{"regional_map","regional_coach,regional_block"},
                 {"regional_guide","regional_west,regional_inn"},{"regional_load","rye_loot,rye_use"},
                 {"regional_wild","regional_charter,regional_picket"},
