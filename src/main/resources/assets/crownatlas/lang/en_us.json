@@ -2132,5 +2132,16 @@
   "journey.crownatlas.reed.shift": "The rushing water shifts, though the chamber has not drained yet.",
   "journey.crownatlas.reed.stuck": "Something is jamming the mechanism. Clear it and try again.",
   "journey.crownatlas.reed.failed": "The mechanism is broken here. Nothing was used.",
-  "journey.crownatlas.reed.carved": "Old water marks are etched along the wall for a closer look."
+  "journey.crownatlas.reed.carved": "Old water marks are etched along the wall for a closer look.",
+  "journey.crownatlas.patrol.name": "Bridge Patrol",
+  "journey.crownatlas.patrol.rally": "A patrol guard heads west to assist",
+  "journey.crownatlas.patrol.pair": "Two patrol guards head toward the bandit camp",
+  "journey.crownatlas.patrol.holding": "Martin reports patrols heading to the bridge crossing",
+  "journey.crownatlas.patrol.toll": "Patrol reports %s bandits left at the crossing, %s guards lost",
+  "journey.crownatlas.patrol.clear": "Patrol reports the crossing is clear, %s guards lost",
+  "journey.crownatlas.patrol.loss": "The patrol did not return, enemies remain at the crossing",
+  "journey.crownatlas.land.goalFeed": "Haul grain %s %s blocks to Longbridge Birch Post, dismount at Martha",
+  "journey.crownatlas.land.goalIron": "Haul iron %s %s blocks to sell at Greenfields North Post",
+  "journey.crownatlas.land.here": "At post, dismount, sneak right-click pack horse barehanded to deliver",
+  "journey.crownatlas.land.ask": "Pack horse not nearby, fetch it where left, then deliver at post"
 }

@@ -69,7 +69,8 @@ final class RoadFighterRenderer extends HumanoidMobRenderer<RoadFighter,RoadFigh
                 (side<0?getParentModel().rightArm:getParentModel().leftArm).translateAndRotate(stack);
                 stack.translate(side/16f,0,0);
                 if(plate)stack.scale(1.29f,1,1.29f);
-                cloth.render(stack,wool,light,OverlayTexture.NO_OVERLAY,foe?.79f:.06f,foe?.12f:.69f,foe?.07f:.68f,1);
+                if(mob.patrolling())cloth.render(stack,wool,light,OverlayTexture.NO_OVERLAY,.89f,.58f,.08f,1);
+                else cloth.render(stack,wool,light,OverlayTexture.NO_OVERLAY,foe?.79f:.06f,foe?.12f:.69f,foe?.07f:.68f,1);
                 if(!foe)edge.render(stack,wool,light,OverlayTexture.NO_OVERLAY,1,.91f,.64f,1);
                 stack.popPose();
             }

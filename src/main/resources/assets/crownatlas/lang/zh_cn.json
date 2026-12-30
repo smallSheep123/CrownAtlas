@@ -2130,5 +2130,16 @@
   "journey.crownatlas.reed.shift": "暗处的水声变了，但水还没排干。",
   "journey.crownatlas.reed.stuck": "有杂物卡住了机件，清开后再试。",
   "journey.crownatlas.reed.failed": "这处机件已经坏了，东西没有消耗。",
-  "journey.crownatlas.reed.carved": "墙面上留着几道旧水位线，可以凑近看看。"
+  "journey.crownatlas.reed.carved": "墙面上留着几道旧水位线，可以凑近看看。",
+  "journey.crownatlas.patrol.name": "长桥巡兵",
+  "journey.crownatlas.patrol.rally": "一名西行巡兵正赶去长桥方向救援",
+  "journey.crownatlas.patrol.pair": "两名巡兵正朝路匪营地方向行去",
+  "journey.crownatlas.patrol.holding": "马丁通报巡兵正前往长桥路口",
+  "journey.crownatlas.patrol.toll": "巡兵回报长桥路口尚余%s名路匪，%s名巡兵阵亡",
+  "journey.crownatlas.patrol.clear": "巡兵回报长桥路口已通，%s名巡兵阵亡",
+  "journey.crownatlas.patrol.loss": "巡兵未归，长桥路口仍有敌人",
+  "journey.crownatlas.land.goalFeed": "驮粮往%s约%s格，送至长桥前桦林驿棚，到玛莎处下马",
+  "journey.crownatlas.land.goalIron": "驮铁往%s约%s格，卖给青禾北站",
+  "journey.crownatlas.land.here": "已到驿站，下马空手潜行右键驮马，点驿运交货",
+  "journey.crownatlas.land.ask": "驮货的马暂不在身边，回停马处找回后再去驿站交货"
 }

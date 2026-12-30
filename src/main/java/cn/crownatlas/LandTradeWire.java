@@ -9,6 +9,7 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.animal.horse.Horse;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.network.NetworkDirection;
@@ -89,6 +90,37 @@ final class LandTradeWire {
         if(owner.distanceToSqr(NORTH)<=RANGE*RANGE&&horse.distanceToSqr(NORTH)<=RANGE*RANGE)return Stop.NORTH;
         if(owner.distanceToSqr(BRIDGE)<=RANGE*RANGE&&horse.distanceToSqr(BRIDGE)<=RANGE*RANGE)return Stop.BRIDGE;
         return Stop.ROAD;
+    }
+    // K reads the deed and the loaded entity index only. No chunk request,
+    // saved horse coordinates, route order or trade token is involved.
+    static Component guide(ServerPlayer p,VoyageBook book){
+        var l=p.serverLevel();var owner=p.getUUID();
+        if(l.dimension()!=Level.OVERWORLD||!l.getServer().isSameThread()||!RoadCamp.single(l)||
+                l.getEntity(owner)!=p||!p.isAlive()||p.isRemoved()||p.hasDisconnected()||p.isSleeping()||
+                p.isCreative()||p.isSpectator()||book.locked()||book.assigned(p)||book.escorts.active(owner)||
+                owner.equals(book.packWork.helper())||book.march.free.fighting(p))return null;
+        var id=book.mounts.owned(owner);
+        int loads=book.land.count(id);
+        if(id==null||loads==0)return null;
+        var entity=l.getEntity(id);
+        if(p.isPassenger()&&p.getVehicle()!=entity)return null;
+        if(entity==null)return msg("ask");
+        if(!(entity instanceof Horse h)||h.level()!=l||!h.isAlive()||h.isRemoved()||!SaddleYard.owned(owner,h))return null;
+        if(!l.isPositionEntityTicking(h.blockPosition()))return msg("ask");
+        int feed=book.land.carryingFeed(id)?1:0;
+        return goal(p.position(),h.position(),feed,loads-feed);
+    }
+    static Component goal(Vec3 rider,Vec3 horse,int feed,int iron){
+        if(feed<0||feed>1||iron<0||iron>2||feed+iron==0||feed+iron>2||
+                !RoadFooting.finite(rider)||!RoadFooting.finite(horse))return null;
+        if(!SaddleFreight.near(rider.distanceToSqr(horse)))return msg("ask");
+        // A mixed load can be unloaded at either end. Between stations
+        // finish the grain contract first, then point to the iron buyer.
+        var here=station(rider,horse);
+        if(feed>0&&here==Stop.BRIDGE||iron>0&&here==Stop.NORTH)return msg("here");
+        var to=feed>0?BRIDGE:NORTH;
+        var bearing=CompanionBearing.octant(to.x-rider.x,to.z-rider.z);
+        return msg(feed>0?"goalFeed":"goalIron",CompanionWire.msg(bearing),Math.round(rider.distanceTo(to)));
     }
     static boolean facing(Vec3 eye,Vec3 look,AABB horse){
         // The player may have released sneak since clicking the horse.

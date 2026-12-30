@@ -20,6 +20,7 @@ final class RoadCamp extends SavedData {
     private CompoundTag damaged;
     private UUID bypass;
     private RoadSpoils find;
+    PatrolBook patrol=new PatrolBook();
 
     static RoadCamp get(ServerLevel level){
         return level.getDataStorage().computeIfAbsent(RoadCamp::read,RoadCamp::new,KEY);
@@ -101,7 +102,10 @@ final class RoadCamp extends SavedData {
     }
     @Override public CompoundTag save(CompoundTag out){
         if(damaged!=null)return damaged.copy();
-        out.putInt("format",1);
+        var guard=patrol.save();
+        out.putInt("format",guard==null?1:2);
+        if(guard!=null)out.put("watch",guard);
+        else out.remove("watch");
         for(int i=0;i<life.length;i++)out.putFloat("guard"+i,life[i]);
         out.putInt("spent",spent);out.putLong("relief",relief);
         if(bypass!=null)out.putUUID("bypass",bypass);
@@ -112,6 +116,10 @@ final class RoadCamp extends SavedData {
     }
     static RoadCamp read(CompoundTag in){
         var data=new RoadCamp();
+        if(in.contains("watch")){
+            try{data.patrol=PatrolBook.read(in.getCompound("watch"));}
+            catch(RuntimeException invalid){data.damaged=in.copy();return data;}
+        }
         if(in.hasUUID("bypass"))data.bypass=in.getUUID("bypass");
         boolean valid=true;
         for(int i=0;i<data.life.length;i++){

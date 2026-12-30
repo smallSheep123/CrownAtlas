@@ -43,6 +43,7 @@ public final class RoadFighter extends PathfinderMob {
     private static final EntityDataAccessor<Integer> SLOT=SynchedEntityData.defineId(RoadFighter.class,EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> STANCE=SynchedEntityData.defineId(RoadFighter.class,EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> FREELANCE=SynchedEntityData.defineId(RoadFighter.class,EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> PATROL=SynchedEntityData.defineId(RoadFighter.class,EntityDataSerializers.BOOLEAN);
     // One change at wind-up, signed for a stepping cut. No per-tick packets.
     private static final EntityDataAccessor<Byte> PREP=SynchedEntityData.defineId(RoadFighter.class,EntityDataSerializers.BYTE);
     private static final Pose[] POSES=Pose.values();
@@ -62,12 +63,21 @@ public final class RoadFighter extends PathfinderMob {
     private RoadWatch post;
     private WoodlandWatch woodland;
     private FreeMarch party;
+    private BridgePatrol watchmen;
+    boolean patrolling(){return entityData.get(PATROL);}
+    void commission(BridgePatrol force){
+        if(raider()||party!=null||watchmen!=null)throw new IllegalStateException("invalid bridge guard");
+        watchmen=force;
+        entityData.set(PATROL,true);
+    }
     void enlist(FreeMarch group){
         party=group;
         entityData.set(FREELANCE,group!=null);
     }
     boolean freelance(){return entityData.get(FREELANCE);}
-    boolean protectsAgainst(RoadFighter other){return party!=null&&party.opponents(this,other);}
+    boolean protectsAgainst(RoadFighter other){
+        return party!=null?party.opponents(this,other):watchmen!=null&&watchmen.opponents(this,other);
+    }
     void atPost(RoadWatch watch){post=watch;}
     void atWoodland(WoodlandWatch watch){woodland=watch;}
     boolean onWatch(){return woodland!=null||post!=null&&post.posted(this);}
@@ -100,6 +110,7 @@ public final class RoadFighter extends PathfinderMob {
         entityData.define(SLOT,0);
         entityData.define(STANCE,0);
         entityData.define(FREELANCE,false);
+        entityData.define(PATROL,false);
         entityData.define(PREP,(byte)13);
     }
     @Override public void onSyncedDataUpdated(EntityDataAccessor<?> field){
@@ -236,7 +247,9 @@ public final class RoadFighter extends PathfinderMob {
         if(hurt&&archer!=null)archer.struck(pressed);
         if(hurt||isDeadOrDying()){
             if(!raider()&&isDeadOrDying())applyService(0);
-            reportPost();
+            if(watchmen!=null)watchmen.report(this);
+            if(post!=null&&attacker instanceof RoadFighter guard&&guard.patrolling())post.report(this,true);
+            else reportPost();
             if(party!=null)party.hurt(this);
         }
         return hurt;
@@ -310,7 +323,7 @@ public final class RoadFighter extends PathfinderMob {
     // a shield response, or clear a lane by walking through another body.
     private void makeRoom(ServerLevel level,ServerPlayer player,LivingEntity enemy,
                           long now,float yaw,RoadMelee.Act act){
-        if(raider()||act.locked()||act.swing()||!onGround()||isInWaterOrBubble()||
+        if(raider()||patrolling()||act.locked()||act.swing()||!onGround()||isInWaterOrBubble()||
                 player.isBlocking()||!GuardLane.available(slot(),act.pose(),act.intent(),
                         melee.tired(),effort().recovering()))return;
         Vec3 look=player.getLookAngle();

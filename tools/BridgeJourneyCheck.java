@@ -123,6 +123,46 @@ public final class BridgeJourneyCheck {
         reload(v);
         paths++;
     }
+    // An observer keeps the previous pair visible through a short night.
+    // New freight may be booked, never transported by the empty return walk.
+    private static void rollover(int guards)throws Exception{
+        var v=fresh();
+        var j=v.bridge.journey;
+        check(j.schedule(540,1100,guards,false),"yesterday's wagon");
+        for(int t=840;t<6000&&!j.finished();t+=20)j.tick(t,t+700,guards,false,false);
+        var old=j.trip();
+        boolean back=old.stage()==RETREATED;
+        check(j.finished()&&back==(guards>=2),"completed at correct station");
+        var at=new BridgePartyPath(old.plan().woods(),back,old.plan().metres(old.progress()),0);
+        var parked=BridgeParty.depotLeg(old.plan().batch(),at,false);
+        check(!parked.grain()&&parked.metres()==at.metres()&&BridgeParty.atDepot(at)==back,"unloaded at actual feet");
+        check(j.schedule(6000,24100,guards,false)&&!j.schedule(6020,24120,guards,false),"one morning dispatch");
+        var next=j.trip().plan();
+        check(!next.batch().equals(old.plan().batch())&&next.crew().equals(old.plan().crew()),"same drover, new receipt");
+        int t=6000;
+        while(!BridgeParty.atDepot(at)){
+            var empty=BridgeParty.depotLeg(old.plan().batch(),at,true);
+            check(empty.returning()&&!empty.grain()&&empty.trip().equals(old.plan().batch()),"unpaid return");
+            var aligned=at.align(empty.woods(),true);
+            var step=aligned.step(empty.metres(),0);
+            check(step.metres()<at.metres()&&at.metres()-step.metres()<.141&&++t<8200,"walk to depot");
+            at=step;
+            j.tick(t,t+18100,guards,true,false);
+            check(j.trip().progress()==0&&j.trip().sold()==0&&j.trip().stolen()==0,"no second cargo movement");
+            if(t==6600){v=reload(v);j=v.bridge.journey;}
+        }
+        var load=at.align(next.woods(),false);
+        for(boolean mule:new boolean[]{false,true}){
+            var feet=at.mark(mule);
+            check(BridgePartyPath.onMark(load.mark(mule),feet.x(),feet.z()),"new batch starts at the same feet");
+        }
+        t=(int)Math.max(t,next.departure())+1;
+        check(j.tick(t,t+18100,guards,true,true)&&j.trip().progress()==1,"first paid step");
+        for(;t<12000&&!j.finished();t+=20)j.tick(t,t+18100,guards,false,false);
+        check(j.finished()&&j.trip().sold()==4&&v.coins(OWNER)==4,"one new sale, no personal receipt");
+        var tag=reload(v).save(new CompoundTag());
+        check(tag.getCompound("bridgeRoad").getCompound("price").getLong("serial")==2,"two daily settlements");
+    }
     private static void damaged(){
         var v=fresh();
         var old=v.save(new CompoundTag());
@@ -160,6 +200,7 @@ public final class BridgeJourneyCheck {
                 run(g,mode,false,true);
             }
         }
+        rollover(0);rollover(1);rollover(3);
         damaged();
         System.out.println("BRIDGE_JOURNEY_OK paths="+paths+" checks="+checks+" reloads="+reads);
     }
