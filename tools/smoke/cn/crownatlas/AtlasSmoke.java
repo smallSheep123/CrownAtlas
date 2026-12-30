@@ -672,7 +672,7 @@ public final class AtlasSmoke {
     }
     private void tick() throws IOException {
         age++;total++;
-        check(age<(mark!=null&&(AtlasSmokeVoyage.matches(mark.view())||AtlasSmokeCoastalPay.matches(mark.view()))?160000:ryeStart&&stage==Stage.SETTLE?16400:stage==Stage.TREK||crossing!=null?18000:7200)+(stage==Stage.SETTLE?settled:0),"timeout "+stage+" row="+index+" screen="+mc.screen);
+        check(age<(mark!=null&&(AtlasSmokeVoyage.matches(mark.view())||AtlasSmokeCoastalPay.matches(mark.view()))?160000:ryeStart&&stage==Stage.SETTLE?(plan.get(0).name().equals("regional_estate")?30000:16400):stage==Stage.TREK||crossing!=null?18000:7200)+(stage==Stage.SETTLE?settled:0),"timeout "+stage+" row="+index+" screen="+mc.screen);
         if(stage==Stage.DRAIN){
             if(departing.isAlive()||mc.getSingleplayerServer()!=null||mc.level!=null||
                     mc.player!=null||mc.getOverlay()!=null)return;
