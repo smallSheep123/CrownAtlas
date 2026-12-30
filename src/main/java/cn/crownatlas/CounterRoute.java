@@ -6,13 +6,23 @@ import static java.lang.Math.*;
 
 final class CounterRoute {
     private CounterRoute(){}
+    static Route[] forYard(java.util.List<CounterFolk.Member> members){
+        var city=CityPlan.of(Atlas.graph.towns.get(members.get(0).town()));
+        int gate=CityForum.marketGate(city);
+        var paths=new Route[members.size()];
+        for(int i=0;i<paths.length;i++)paths[i]=at(members.get(i),city,gate);
+        return paths;
+    }
     static Route at(CounterFolk.Member m){
-        var plan=SettlementPlan.get(m.town());
-        var f=plan.forum;
-        if(f==null||m.index()>=f.stands.size()||f.procession.get(m.index())!=m.trade())
+        var city=CityPlan.of(Atlas.graph.towns.get(m.town()));
+        return at(m,city,CityForum.marketGate(city));
+    }
+    private static Route at(CounterFolk.Member m,CityPlan city,int d){
+        int offset=CityForum.standOffset(city,d,m.index());
+        var trades=CityForum.Stall.procession(city);
+        if(m.town()!=city.t.id()||offset<0||m.index()>=trades.size()||trades.get(m.index())!=m.trade())
             throw new IllegalStateException("Unexpected trade at "+m.id());
-        int[] base=f.stands.get(m.index());
-        int u0=plan.t.x()+base[0],v0=plan.t.z()+base[1],d=f.gate;
+        int u0=city.t.x()+offset*DX[d],v0=city.t.z()+offset*DZ[d];
         int dx=DX[d],dz=DZ[d],side=Integer.signum(m.side());
         float facing=(float)toDegrees(atan2(-side*dz,-side*dx));
         Stop[] stops=new Stop[m.far()+(m.roof()?2:1)];
