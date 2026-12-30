@@ -327,6 +327,17 @@ public final class EscortLedgerCheck {
         b=again(b);
         check(b.escorts.live(A).issue[2]==1&&b.coins(A)==3,"last valid revision");
     }
+    private static void airborne(){
+        var saved=new net.minecraft.world.phys.Vec3(93.80327583275226,84.93631907901668,-2.7522469745468023);
+        var grass=new net.minecraft.world.phys.Vec3(saved.x,84,saved.z);
+        check(EscortMarch.landing(saved,grass)==grass,"resume knocked-back .34 fighter");
+        check(EscortMarch.landing(saved,null)==saved,"missing or obstructed floor");
+        check(EscortMarch.landing(saved,grass.add(.1,0,0))==saved,"do not relocate along the road");
+        check(EscortMarch.landing(saved,grass.add(0,0,.1))==saved,"do not relocate across the road");
+        check(EscortMarch.landing(saved,saved.add(0,.8,0))==saved,"do not lift to another floor");
+        check(EscortMarch.landing(saved,saved.add(0,-.6,0))==saved,"normal step still uses original checks");
+        check(EscortMarch.landing(saved,saved.add(0,-1.11,0))==saved,"do not drop to a lower level");
+    }
     private static void waypoints(){
         var road=EscortTrail.route(false);
         var grove=EscortTrail.route(true);
@@ -353,7 +364,7 @@ public final class EscortLedgerCheck {
         }
     }
     public static void main(String[] args)throws IOException{
-        waypoints();
+        waypoints();airborne();
         routes();losses();shared();mixedLedger();malformed();lastHire();
         System.out.printf("ESCORT_LEDGER_OK routes=2 pay=9/6 prices=1/2/3 checks=%d binary=%d locked=%d%n",checks,reads,locked);
     }

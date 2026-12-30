@@ -37,6 +37,14 @@ final class EscortMarch {
     static Point lead(Stage stage,Path path,double metres){
         return path.at(min(legEnd(stage,path),metres+1.65));
     }
+    // A hit can leave a saved fighter above the road. In the original
+    // column only, accept the dry, unobstructed floor found by footing().
+    // This never lifts a body or changes the eight sidestep attempts.
+    static Vec3 landing(Vec3 saved,Vec3 floor){
+        if(floor==null||saved.x!=floor.x||saved.z!=floor.z)return saved;
+        double drop=saved.y-floor.y;
+        return drop>.601&&drop<=1.1?floor:saved;
+    }
     private static Vec3 point(Point p){return new Vec3(p.x(),p.y(),p.z());}
     private static Vec3 pos(Spot p){return new Vec3(p.x(),p.y(),p.z());}
     private final Map<UUID,Line> live=new HashMap<>();
@@ -169,6 +177,8 @@ final class EscortMarch {
                     m.setCustomName(msg("mule"));
                     herd[i]=m;
                 }else{
+                    if(pass==0&&saved!=null&&c.stage==Stage.FIGHT)
+                        spot=landing(at,StreetLifeGround.footing(l,at.x,at.y,at.z));
                     var f=RoadFighter.spawn(l,run,c.owner,i,i>=GUARDS,spot,yaw,c.hp[i],c.effort[i]);
                     if(f==null)continue;
                     f.gear(i<GUARDS&&c.kit(i)?1:0);

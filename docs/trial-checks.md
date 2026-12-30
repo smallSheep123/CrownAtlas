@@ -1,6 +1,6 @@
 # 青禾村试玩记录
 
-**0.7.0-alpha.36.2　　陆战与护送，主试玩包**
+**0.7.0-alpha.36.3　　陆战与护送，主试玩包**
 
 [第一趟护送](first-escort.md)　[弓、盾与铁甲](road-combat.md)　[双机任务](https://github.com/smallSheep123/CrownAtlas/issues/103)
 
@@ -18,11 +18,19 @@
 
 如果手上的委托卡在大路，请先备份整份世界，在副本上换成对应修复版。走回驮骡旁，给它留两三格空地。打开 K 确认队伍没有停步。不要用「弃货」来解卡，确认后会按失败结算。
 
-### 大路旧档实测
+### 大路旧档对照（alpha.36.1 和 alpha.36.2）
 
 - 同一个故障世界，未修的 .36.1 在 300 个服务器刻内一直停在伏击前。用 .36.2 打开另一份副本，玩家不动，驮骡回到触发范围，进入交战。两名守卫、两名路匪和一头驮骡都只出现一次。
 - 为验收失败结算，测试程序主动选择弃货并确认，保存退出后再进入。失败一次，货损对次日粮价的影响也只算一次。没有领取工钱。2 银、1 份粮、士气 75 和两名满血民兵均保留。退出前后的两次账本相同。
 - 大路旧档的几何回归收录在 `tools/EscortLedgerCheck.java`。同一项也检查岔路、林径及抵达时的行走目标。
+
+### 交战时保存
+
+另一份测试世界在刀匪受击后立刻退出。存档记着 15 点生命，脚下离草地约 0.936 格。原先重建角色只接受 0.601 格之内的高度差，队伍一直等着缺席的刀匪。
+
+现在仅在交战中恢复已有角色时，先查找原水平位置正下方的安全落脚点。地面落差上限沿用路面检查的 1.1 格。不会向上搬人，也不会因此允许落进水里、墙里或别的角色身上。驮骡、新出场的路匪和另外八处避让位置仍按原条件处理。
+
+这两份世界按初始状态分别从伏击前和交战中恢复。检查同一行进队伍的实体数、已受伤角色的生命、能否继续战斗，以及撤离后的结算和再读档。具体跑过的场景、客户端截图与校验值见本版验收记录。
 
 ## 重跑方法
 
@@ -31,14 +39,14 @@ Minecraft Java 1.20.1，Forge 47.4.10，Java 17。开发客户端用独立测试
 ```powershell
 .\dev\CheckSource.ps1 -Quick
 .\gradlew.bat --offline assemble escortLedgerCheck escortTrailCheck escortCapacityCheck partyTransitionCheck roadVigorCheck roadCampaignCheck
-.\tools\RunSurvey.ps1 -Profile Trial362 -Route rye_free -Distance 6
+.\tools\RunSurvey.ps1 -Profile Trial363 -Route rye_free -Distance 6
 ```
 
 用当前设备的资源目录作为 `-Assets`。单条路线看 `ATLAS_END errors=0`、没有跳过的验证、对应的结算记录和图片。正式包复测先用 `gradlew.bat --offline -p tools/production build` 生成测试模组。通过 `tools/production/Run.ps1` 按照本地 Forge 实例指定 `-LibraryRoot`、`-VersionFolder` 和新 `-Batch`，分别使用 `-Farm` 和 `-Salt`。没有安装第三方动作模组的结果不能证明外部模组兼容。
 
 ## 验收范围
 
-这次改动对应的实机和构建记录分别见压缩包内的 `evidence.json`、[双机验收单](https://github.com/smallSheep123/CrownAtlas/issues/103)。同一存档在不同版本的测试都从新副本开始。多人联机、真人难度和第三方动作、光影组合尚未验收。英文界面部分长句末尾会截短。
+这次改动对应的实机和构建记录见压缩包内的 `evidence.json`、[双机验收单](https://github.com/smallSheep123/CrownAtlas/issues/103)。同一存档在不同版本的测试都从新副本开始。多人联机、真人难度和第三方动作、光影组合尚未验收。英文界面部分长句末尾会截短。
 
 ## 先前版本的修正
 
@@ -71,9 +79,9 @@ Minecraft Java 1.20.1，Forge 47.4.10，Java 17。开发客户端用独立测试
 用 Java 17 在源码根目录执行下面这行。用下载的模组核对时，换成实际文件路径。
 
 ```powershell
-java dev/CheckArtifact.java build/libs/crownatlas-0.7.0-alpha.36.2.jar
+java dev/CheckArtifact.java build/libs/crownatlas-0.7.0-alpha.36.3.jar
 ```
 
-- 本机发行文件 SHA-256 为 `edd31fd1bb1e69c25841dcf88298ca14060b6a0de54a979379c0e061a2a03825`。
-- 排除 ZIP 时间、压缩方式和顺序后的内容 SHA-256 v1 为 `a699162cfc77b2a634c347c869aa27ac43145c6e160b4790947bc31e13dca664`。按 UTF-8 文件名字节排序，对每个非目录条目的文件名长度（4 字节）、文件名、内容长度（8 字节）和解压内容依次计算，长度用大端序。
+- 本机发行文件 SHA-256 为 `dec220ab44d4e947337dbeb7e207c01c138c230338c2e60b7bf9462ef10f84fb`。
+- 排除 ZIP 时间、压缩方式和顺序后的内容 SHA-256 v1 为 `cbdb1f4ce951c206a6f55973ce43a0cd553279b3d144d28c63013df73dac514a`。按 UTF-8 文件名字节排序，对每个非目录条目的文件名长度（4 字节）、文件名、内容长度（8 字节）和解压内容依次计算，长度用大端序。
 - 源码相同的两台电脑各自构建也可能得到不同的压缩文件。两个值都报，内容不一致时先查构建环境、语言和资源。这里核对的是文件，不能认证作者身份。
