@@ -12,6 +12,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -28,6 +29,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.entity.living.ShieldBlockEvent;
+import net.minecraftforge.event.entity.player.AttackEntityEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -41,6 +43,8 @@ public final class RoadFighter extends PathfinderMob {
     private static final EntityDataAccessor<Integer> SLOT=SynchedEntityData.defineId(RoadFighter.class,EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> STANCE=SynchedEntityData.defineId(RoadFighter.class,EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> FREELANCE=SynchedEntityData.defineId(RoadFighter.class,EntityDataSerializers.BOOLEAN);
+    // One change at wind-up, signed for a stepping cut. No per-tick packets.
+    private static final EntityDataAccessor<Byte> PREP=SynchedEntityData.defineId(RoadFighter.class,EntityDataSerializers.BYTE);
     private static final Pose[] POSES=Pose.values();
     private static final int WITHDRAW=4;
     private static final UUID SERVICE_ID=UUID.fromString("12cdcb2e-4180-4b89-aa9a-bafe236e665a");
@@ -48,6 +52,10 @@ public final class RoadFighter extends PathfinderMob {
     private UUID run,owner;
     private final RoadFooting feet;
     private final GuardLane lane=new GuardLane();
+    private final RoadRiposte riposte=new RoadRiposte();
+    private long directAt=-1;
+    private UUID directBy;
+    private double leverage=1;
     private RoadMelee melee;
     private RoadArcher archer;
     private RoadWatch post;
@@ -91,6 +99,7 @@ public final class RoadFighter extends PathfinderMob {
         entityData.define(SLOT,0);
         entityData.define(STANCE,0);
         entityData.define(FREELANCE,false);
+        entityData.define(PREP,(byte)13);
     }
     @Override public void onSyncedDataUpdated(EntityDataAccessor<?> field){
         super.onSyncedDataUpdated(field);
@@ -131,6 +140,8 @@ public final class RoadFighter extends PathfinderMob {
     Pose pose(){return retreating()?Pose.OPEN:POSES[entityData.get(STANCE)];}
     int gear(){return getMainHandItem().is(Items.IRON_SWORD)?1:0;}
     float ageInPose(float age){return Math.max(0,age-started);}
+    int windupTicks(){return abs(entityData.get(PREP));}
+    boolean pressing(){return pose()==Pose.WINDUP&&entityData.get(PREP)<0;}
     // Trips belong to the individual on the roster. This temporary body only
     // mirrors the additive attack modifier, separate from all equipment UUIDs.
     void equip(EscortLedger.Company company){
@@ -182,11 +193,43 @@ public final class RoadFighter extends PathfinderMob {
         var source=event.getDamageSource().getDirectEntity();
         if(source!=null)event.setBlockedDamage(f.effort().shield(f.level().getGameTime(),source.getUUID(),event.getBlockedDamage()));
     }
+    @SubscribeEvent(priority=EventPriority.LOWEST)
+    public static void mainTarget(AttackEntityEvent event){
+        if(event.getTarget() instanceof RoadFighter f&&event.getEntity() instanceof ServerPlayer p&&
+                f.raider()&&RoadCompany.hostile(f,p)){
+            f.directBy=p.getUUID();
+            f.directAt=f.level().getGameTime();
+        }
+    }
+    // This factor exists only inside the direct, accepted vanilla hurt call.
+    // Enchantments, sprint follow-through and all unrelated pushes stay intact.
+    @Override public void knockback(double power,double x,double z){
+        super.knockback(power*leverage,x,z);
+    }
     @Override public boolean hurt(DamageSource source,float amount){
         Entity attacker=source.getEntity();
         if(level().isClientSide||!(attacker instanceof RoadFighter||attacker instanceof ServerPlayer)||
                 !RoadCompany.hostile(this,attacker))return false;
-        boolean hurt=super.hurt(source,amount);
+        long now=level().getGameTime();
+        var who=attacker.getUUID();
+        boolean direct=melee!=null&&raider()&&!retreating()&&attacker instanceof ServerPlayer&&
+                directAt==now&&who.equals(directBy)&&source.getDirectEntity()==attacker&&
+                source.is(DamageTypes.PLAYER_ATTACK)&&!getMainHandItem().is(Items.BOW)&&
+                facing((LivingEntity)attacker,.64)&&hasLineOfSight(attacker);
+        boolean balanced=direct&&onGround()&&!isInWaterOrBubble()&&!melee.tired();
+        double factor=direct?riposte.leverage(now,who,pose(),melee.pressing(),balanced):1;
+        boolean held=factor<1&&riposte.pressured(now,who);
+        if(direct)directAt=-1;
+        double previous=leverage;
+        float before=getHealth();
+        boolean hurt;
+        try{
+            leverage=factor;
+            hurt=super.hurt(source,amount);
+        }finally{
+            leverage=previous;
+        }
+        if(direct&&hurt&&isAlive()&&getHealth()<before)riposte.hit(now,who,held);
         if(hurt||isDeadOrDying()){
             if(!raider()&&isDeadOrDying())applyService(0);
             reportPost();
@@ -221,6 +264,8 @@ public final class RoadFighter extends PathfinderMob {
         return !retreating()&&RoadCompany.hostile(this,target)&&super.doHurtTarget(target);
     }
     private void stance(Pose pose,boolean retreat){
+        if(pose==Pose.WINDUP&&!retreat&&melee!=null)
+            entityData.set(PREP,(byte)(melee.pressing()?-melee.windupTicks():melee.windupTicks()));
         entityData.set(STANCE,retreat?WITHDRAW:pose.ordinal());
         if(!retreat&&pose==Pose.GUARD&&gear()==1){
             if(!isUsingItem())startUsingItem(InteractionHand.OFF_HAND);
@@ -243,9 +288,16 @@ public final class RoadFighter extends PathfinderMob {
         swing(InteractionHand.MAIN_HAND,true);
         double reach=RoadMelee.REACH+.22;
         if(distanceToSqr(target)<=reach*reach&&facing(target,.64)&&abs(target.getY()-getY())<=1.25&&
-                canAttack(target)&&hasLineOfSight(target)&&clear(target)){
+                canAttack(target)&&hasLineOfSight(target)&&clear(target)&&unobstructed(target)){
             if(doHurtTarget(target))playSound(SoundEvents.PLAYER_ATTACK_STRONG,.65f,.96f);
         }else playSound(SoundEvents.PLAYER_ATTACK_WEAK,.53f,1.08f);
+    }
+    private boolean unobstructed(LivingEntity target){
+        var origin=getEyePosition();
+        var centre=target.position().add(0,target.getBbHeight()*.63,0);
+        var ray=new net.minecraft.world.level.ClipContext(origin,centre,
+                net.minecraft.world.level.ClipContext.Block.COLLIDER,net.minecraft.world.level.ClipContext.Fluid.NONE,this);
+        return level().clip(ray).getType()==net.minecraft.world.phys.HitResult.Type.MISS;
     }
     private static LastSight.Life life(LivingEntity e){
         return new LastSight.Life(e.getUUID(),1+Integer.toUnsignedLong(e.getId()));
@@ -292,16 +344,17 @@ public final class RoadFighter extends PathfinderMob {
         if(!(level() instanceof ServerLevel level)||melee==null)return;
         long now=level.getGameTime();
         if(now<=last)return;
+        if(last!=now-1||retreat||enemy==null||enemy!=player)riposte.clear();
         last=now;
         if(!RoadCompany.present(this,owner,player)){
             if(archer!=null)archer.detach();
-            sight=null;melee.disengage();stance(Pose.OPEN,false);feet.halt();return;
+            riposte.clear();sight=null;melee.disengage();stance(Pose.OPEN,false);feet.halt();return;
         }
         melee.advance(now,isUsingItem()||swinging);
         if(retreat||enemy==null||!canAttack(enemy)||distanceToSqr(enemy)>RoadMelee.PURSUIT*RoadMelee.PURSUIT||
                 !RoadFooting.loaded(level,position(),enemy.position(),1)||!hasLineOfSight(enemy)){
             if(archer!=null)archer.interrupt();
-            melee.tick(now,null,false);
+            riposte.clear();melee.tick(now,null,false);
             stance(Pose.OPEN,retreat);
             if(retreat)sight=null;
             double pace=retreat?1.19:party!=null&&enemy==null?party.stride(this):1;
@@ -316,7 +369,7 @@ public final class RoadFighter extends PathfinderMob {
         double dx=enemy.getX()-getX(),dz=enemy.getZ()-getZ();
         float yaw=(float)toDegrees(atan2(-dx,dz));
         if(archer!=null&&archer.order(level,feet,enemy,now,yaw)){
-            melee.disengage();face(enemy,yaw);return;
+            riposte.clear();melee.disengage();face(enemy,yaw);return;
         }
         var signal=cue(enemy);
         double distance=distanceTo(enemy);
@@ -328,7 +381,8 @@ public final class RoadFighter extends PathfinderMob {
             solo=!book.escorts.active(owner)&&!book.march.free.accompanied(player);
         }
         var ways=feet.ways(enemy.position(),melee.needsForward(now,distance),signal.pose()==Pose.GUARD,melee.tired());
-        var act=melee.tick(now,new Sight(signal,distance,facing(enemy,.63),ways),gear()==1,solo);
+        boolean contact=enemy==player&&riposte.pressured(now,player.getUUID());
+        var act=melee.tick(now,new Sight(signal,distance,facing(enemy,.63),ways),gear()==1,solo,contact);
         stance(act.pose(),false);
         if(!act.locked())face(enemy,yaw);
         if(act.swing())cut(enemy);

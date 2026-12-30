@@ -19,7 +19,12 @@ import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.SwordItem;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 /** Full player UVs, both clothing layers and articulated vanilla armour.
  * The off hand rises only for an actual use of the equipped shield. */
@@ -72,41 +77,83 @@ final class RoadFighterRenderer extends HumanoidMobRenderer<RoadFighter,RoadFigh
     }
 
     static final class Body extends PlayerModel<RoadFighter> {
+        private final RoadBladePose blade=new RoadBladePose();
+        private final Quaternionf rotation=new Quaternionf();
+        private final Vector3f plateNormal=new Vector3f();
+        private boolean armed,shield,raised;
         Body(ModelPart root){super(root,false);}
         @Override public void setupAnim(RoadFighter mob,float swing,float weight,float age,float headYaw,float pitch){
-            boolean drawing=mob.isUsingItem()&&mob.getMainHandItem().is(Items.BOW);
+            // PlayerModel reuses its pivots for every visible actor. In
+            // particular a bowman can follow a deeply leaning swordsman.
+            body.resetPose();head.resetPose();hat.resetPose();
+            rightArm.resetPose();leftArm.resetPose();rightLeg.resetPose();leftLeg.resetPose();
+            armed=mob.getMainHandItem().getItem() instanceof SwordItem&&!mob.retreating()&&!mob.isPassenger();
+            shield=mob.getOffhandItem().is(Items.SHIELD);
+            raised=shield&&mob.isUsingItem()&&mob.getUsedItemHand()==InteractionHand.OFF_HAND;
+            boolean drawing=mob.isUsingItem()&&mob.getUseItem().is(Items.BOW)&&mob.getMainHandItem().is(Items.BOW);
             rightArmPose=drawing?ArmPose.BOW_AND_ARROW:mob.getMainHandItem().isEmpty()?ArmPose.EMPTY:ArmPose.ITEM;
-            leftArmPose=mob.getOffhandItem().isEmpty()?ArmPose.EMPTY:mob.isUsingItem()?ArmPose.BLOCK:ArmPose.ITEM;
+            leftArmPose=mob.getOffhandItem().isEmpty()?ArmPose.EMPTY:raised?ArmPose.BLOCK:ArmPose.ITEM;
             super.setupAnim(mob,swing,weight,age,headYaw,pitch);
-            float t=mob.ageInPose(age);
             if(mob.retreating()){
                 body.xRot=.16f;
                 rightArm.xRot+=.36f;
                 leftArm.xRot+=.16f;
-            }else switch(mob.pose()){
-                case WINDUP -> {
-                    float raise=Mth.clamp(t/6,0,1);
-                    raise=raise*raise*(3-2*raise);
-                    rightArm.xRot=Mth.lerp(raise,rightArm.xRot,-2.56f);
-                    rightArm.zRot=Mth.lerp(raise,rightArm.zRot,.44f);
-                    rightArm.yRot=Mth.lerp(raise,rightArm.yRot,-.22f);
-                    body.yRot=-.19f*raise;
-                    leftArm.xRot-=.32f*raise;
-                }
-                case GUARD -> {
-                    body.yRot=.16f;
-                    rightArm.xRot-=.33f;
-                    rightArm.zRot+=.16f;
-                }
-                case RECOVERY -> {
-                    // Retain the actual swing, then let the blade drop.
-                    float rest=Mth.clamp(1-t/13,0,1);
-                    body.xRot+=.19f*rest;
-                    if(!mob.swinging)rightArm.xRot+=.46f*rest;
-                }
-                default -> {}
+            }else if(armed){
+                float partial=Mth.clamp(age-mob.tickCount,0,1);
+                blade.sample(mob.pose(),mob.ageInPose(age),mob.windupTicks(),mob.pressing(),
+                        mob.swinging?Mth.clamp(attackTime,0,1):0,shield,raised?mob.getTicksUsingItem()+partial:-1,
+                        weight,Mth.cos(swing*.6662f),mob.hurtTime>0?10-mob.hurtTime+partial:-1);
+                pose(blade);
             }
+            hat.copyFrom(head);rightPants.copyFrom(rightLeg);leftPants.copyFrom(leftLeg);
             rightSleeve.copyFrom(rightArm);leftSleeve.copyFrom(leftArm);jacket.copyFrom(body);
+        }
+        private void pose(RoadBladePose p){
+            body.setRotation(p.lean,p.turn,p.roll);
+            body.setPos(p.neckX,p.neckY,p.neckZ);
+            head.setPos(p.neckX,p.neckY,p.neckZ);
+            head.xRot+=p.nod;
+            rightArm.setPos(p.shoulderX-p.outX,p.shoulderY-p.outY,p.shoulderZ-p.outZ);
+            leftArm.setPos(p.shoulderX+p.outX,p.shoulderY+p.outY,p.shoulderZ+p.outZ);
+            // These are absolute arm angles. The vanilla swing clock is
+            // sampled above, never added on top of a second animated cut.
+            rightArm.setRotation(p.rx,p.ry,p.rz);leftArm.setRotation(p.lx,p.ly,p.lz);
+            float hips=.23f*p.turn,dx=1.9f*Mth.cos(hips),dz=1.9f*Mth.sin(hips);
+            rightLeg.setPos(p.hipX-dx,p.hipY,p.hipZ+dz);
+            leftLeg.setPos(p.hipX+dx,p.hipY,p.hipZ-dz);
+            rightLeg.setRotation(rightLeg.xRot*(1-p.plant)+p.right,.11f+.17f*p.turn,p.spread);
+            leftLeg.setRotation(leftLeg.xRot*(1-p.plant)+p.left,-.11f+.17f*p.turn,-p.spread);
+        }
+        @Override public void translateToHand(HumanoidArm arm,PoseStack stack){
+            super.translateToHand(arm,stack);
+            if(!armed)return;
+            if(arm==HumanoidArm.RIGHT){
+                // Turn about the hilt, leaving the pommel seated in the palm.
+                stack.translate(-1/16f,8.6f/16f,-.65f/16f);
+                stack.mulPose(rotation.rotationYXZ(blade.edge,blade.wrist,0));
+                stack.translate(1/16f,-8.6f/16f,.65f/16f);
+            }else if(shield)brace(stack);
+        }
+
+        // Inverse third-person shield bases from BlockCrown's SoldierRenderer.
+        // Vanilla switches item models before its five-tick guard is complete.
+        private static final Quaternionf FREE=new Quaternionf().rotationXYZ(-Mth.HALF_PI,Mth.HALF_PI,0).conjugate();
+        private static final Quaternionf RAISED=new Quaternionf().rotationXYZ(-.75f*Mth.PI,.25f*Mth.PI,0).conjugate();
+        private void brace(PoseStack stack){
+            float cover=blade.cover,x=1.92f-.54f*cover,y=8+1.05f*cover,z=-.66f;
+            // The boss follows the hand but the plate stays upright. Project
+            // the sleeve onto its normal to keep the cuff behind the wood.
+            rotation.rotationZYX(leftArm.zRot,leftArm.yRot,leftArm.xRot).conjugate()
+                    .rotateYXZ(-1.19f+1.03f*cover+.21f*blade.turn,-Mth.PI+.058f-.15f*cover,
+                            -.14f+.23f*cover-.35f*blade.roll);
+            var n=rotation.transformPositiveZ(plateNormal);
+            float reach=(1-x)*n.x+((n.y<0?-2.5f:10.33f)-y)*n.y-z*n.z
+                    +2.43f*Math.abs(n.x)+2.53f*Math.abs(n.z);
+            float pad=Math.max(.38f,reach-1.67f);
+            stack.translate((x+n.x*pad)/16f,(y+n.y*pad)/16f,(z+n.z*pad)/16f);
+            stack.mulPose(rotation.mul(raised?RAISED:FREE));
+            if(raised)stack.translate(-3.19629f/16f,-10.65685f/16f,-.65685f/16f);
+            else stack.translate(-3/16f,-6/16f,0);
         }
     }
 }

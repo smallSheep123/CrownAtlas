@@ -14,7 +14,8 @@ final class RoadMelee {
     static final int LOCK=5;
     final RoadReserve effort;
     private final Tactics tactics,stepTactics;
-    private boolean stepping;
+    private boolean stepping,answer;
+    private int span;
     private final int preparation;
     private Duelist mind=Duelist.idle();
     private Pose pose=Pose.OPEN;
@@ -34,10 +35,12 @@ final class RoadMelee {
         effort.advance(now,drawing||pose==Pose.WINDUP||pose==Pose.GUARD);
     }
     long motion(){return motion;}
+    int windupTicks(){return span;}
+    boolean pressing(){return stepping;}
     int untilHit(long now){return pose==Pose.WINDUP?(int)Math.max(0,attackAt-now):0;}
     private void change(Pose next,long until){
         if(next!=pose)motion++;
-        if(next!=Pose.WINDUP)stepping=false;
+        if(next!=Pose.WINDUP)stepping=answer=false;
         pose=next;end=until;
     }
     void disengage(){
@@ -62,9 +65,12 @@ final class RoadMelee {
         return new Act(pose,Intent.CLOSE,false,false);
     }
     Act tick(long now,Sight enemy,boolean shield,boolean solo){
+        return tick(now,enemy,shield,solo,false);
+    }
+    Act tick(long now,Sight enemy,boolean shield,boolean solo,boolean contact){
         if(now<=observed)return waitForMove(now);
         advance(now,false);
-        if(now!=observed+1||enemy==null||enemy.distance()>PURSUIT||stepping&&(!solo||shield)||
+        if(now!=observed+1||enemy==null||enemy.distance()>PURSUIT||stepping&&(!(solo||contact||answer)||shield)||
                 !enemy.cue().opponent().equals(quarry))disengage();
         observed=now;
         if(enemy==null||enemy.distance()>PURSUIT)return waitForMove(now);
@@ -72,7 +78,7 @@ final class RoadMelee {
         boolean strike=pose==Pose.WINDUP&&now==attackAt;
         if(strike)change(Pose.RECOVERY,now+RoadReserve.RECOVERY);
         else if(now>=end)change(Pose.OPEN,0);
-        boolean opening=solo&&!shield&&pose==Pose.OPEN&&enemy.facing()&&
+        boolean opening=(solo||contact)&&!shield&&pose==Pose.OPEN&&enemy.facing()&&
                 enemy.distance()>REACH&&enemy.distance()<=STEP&&enemy.ways().contains(Way.FORWARD)&&
                 enemy.cue().pose()!=Pose.GUARD;
         var choice=mind.observe(now,opening?stepTactics:tactics,effort.points(),pose!=Pose.OPEN||effort.recovering(),Optional.of(enemy));
@@ -91,9 +97,15 @@ final class RoadMelee {
             action=Intent.ATTACK;
         }
         if(action==Intent.ATTACK||action==Intent.COUNTER){
-            attackAt=now+(action==Intent.ATTACK?preparation:10);
+            // An opponent just seen striking can be answered without
+            // replaying the longer opening. Keep the full lock and recovery.
+            span=action==Intent.COUNTER||contact?10:preparation;
+            attackAt=now+span;
             change(Pose.WINDUP,attackAt);
-            stepping=opening;
+            // Staying mobile from *inside* sword distance matters when a
+            // shove arrives during the visible wind-up. Stop before contact.
+            stepping=opening||(solo||contact)&&!shield&&enemy.facing();
+            answer=contact;
             if(stepping)return step(now,enemy);
         }
         return new Act(pose,action,false,false);
