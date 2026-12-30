@@ -216,6 +216,7 @@ final class SaddleYard {
         return h.isTamed()&&VoyageBook.get(home).mounts.matches(
                 rider,h.getPersistentData().getUUID(OWNER),h.getOwnerUUID(),h.getUUID());
     }
+    static boolean owned(UUID rider,Horse h){return marked(h)&&verified(rider,h);}
     private static void interact(PlayerInteractEvent.EntityInteract event){
         if(!(event.getTarget() instanceof Horse h))return;
         if(h.level().isClientSide){

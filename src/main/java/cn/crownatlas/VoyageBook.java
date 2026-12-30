@@ -100,7 +100,7 @@ final class VoyageBook extends SavedData {
                 if(balance<0||book.purses.put(entry.getUUID("player"),balance)!=null)
                     throw new IllegalArgumentException("bad account");
             }
-            book.mounts.verify(t);
+            book.mounts.verify(t,book.purses.keySet());
             if(outer==10&&book.roadCharts.isEmpty())throw new IllegalArgumentException("Missing road purchases");
             for(Tag a:vessels){
                 var v=new ShipRecord((CompoundTag)a);
@@ -124,6 +124,10 @@ final class VoyageBook extends SavedData {
                 var manifest=FreightSave.read(t.getCompound(FreightSave.KEY));
                 if(manifest.revision==0)throw new IllegalArgumentException("uncommitted ship market");
                 for(var row:manifest.packs.entrySet()){
+                    if(manifest.mounted.contains(row.getKey())){
+                        if(!book.mounts.issued(row.getKey()))throw new IllegalArgumentException("unclaimed pack horse");
+                        continue;
+                    }
                     var vessel=book.contract(row.getKey());
                     if(!book.purses.containsKey(row.getKey())||vessel!=null&&
                             row.getValue().size()>allowance(vessel.job))throw new IllegalArgumentException("unclaimed goods");
@@ -218,6 +222,7 @@ final class VoyageBook extends SavedData {
         return true;
     }
     boolean locked(){return locked;}
+    boolean account(UUID who){return purses.containsKey(who);}
     long coins(UUID player){return purses.getOrDefault(player,6L);}
     void credit(UUID player,long amount){
         if(locked||player==null)throw new IllegalStateException("shipping disabled");
@@ -228,6 +233,25 @@ final class VoyageBook extends SavedData {
     }
     static int allowance(ShipRecord.Job job){return job==ShipRecord.Job.PASSAGE?2:1;}
     Freight market(){return freight;}
+    // Called only after the server has checked the actual horse and customer.
+    // Recheck the deed, live manifest and both slot counts before committing.
+    SaddleFreight.Result moveMountCargo(UUID rider,UUID horse,long expected,long serial,boolean load){
+        if(locked||rider==null||contract(rider)!=null)return SaddleFreight.Result.LOCKED;
+        if(horse==null||!horse.equals(mounts.owned(rider)))return SaddleFreight.Result.AWAY;
+        UUID from=load?rider:horse,to=load?horse:rider;
+        if(freight.revision!=expected||serial<1||freight.pack(from).stream().noneMatch(b->b.serial()==serial))
+            return SaddleFreight.Result.STALE;
+        int slots=SaddleFreight.handSlots(this,rider);
+        if(freight.pack(to).size()>=(load?2:slots))return SaddleFreight.Result.FULL;
+        var after=freight.shift(rider,horse,serial,load,slots);
+        if(after==freight)return SaddleFreight.Result.LOCKED;
+        freight=after;
+        setDirty();
+        return SaddleFreight.Result.MOVED;
+    }
+    // SaddleBook.lost confirms permanent death and clears the matching deed
+    // in this same SavedData commit. Unloading or dismounting never calls it.
+    void loseMountCargo(UUID horse){freight=freight.loseHorse(horse);}
     long travelTime(long real){return TravelTime.effective(real,elapsed);}
     /** One commit point for the unplayed part of a verified one-player journey.
      * The raw server tick never moves and is never supplied by a network packet. */
@@ -281,7 +305,7 @@ final class VoyageBook extends SavedData {
         }
     }
     boolean consign(UUID who,int port,CarrierDesk.Action action,long item,long revision,long now){
-        if(locked||contract(who)!=null)return false;
+        if(locked||mounts.issued(who)||contract(who)!=null)return false;
         var prior=consignment.revision();
         if(revision!=prior)return false;
         freight=switch(action){
@@ -324,7 +348,7 @@ final class VoyageBook extends SavedData {
     int hold(ShipRecord v){return v.customer==null?0:freight.stamp(v.customer);}
     int onFoot(UUID player){return contract(player)==null?freight.stamp(player):0;}
     Freight.Result trade(UUID who,long quote,int port,Freight.Good good,long serial,Freight.Cord cord){
-        if(locked||who==null||contract(who)!=null)return Freight.Result.AWAY;
+        if(locked||who==null||mounts.issued(who)||contract(who)!=null)return Freight.Result.AWAY;
         if(serial==0&&rations.ticket(who)!=null&&!freight.pack(who).isEmpty())return Freight.Result.FULL;
         var deal=freight.trade(who,coins(who),quote,port,good,serial,cord);
         if(deal.after()!=freight){
@@ -347,7 +371,7 @@ final class VoyageBook extends SavedData {
         return true;
     }
     boolean bookPassage(ShipRecord v,UUID who,ShipRecord.Job job,int destination){
-        if(locked||who==null||escorts.active(who)||job==null||v==null||find(v.id)!=v||!v.free()||
+        if(locked||who==null||mounts.issued(who)||escorts.active(who)||job==null||v==null||find(v.id)!=v||!v.free()||
                 freight.pack(who).size()>allowance(job)||
                 SailingLane.between(v.port(),destination)==null||occupied(destination))return false;
         for(var other:ships)if(who.equals(other.customer))return false;

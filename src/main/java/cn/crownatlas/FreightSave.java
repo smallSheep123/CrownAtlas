@@ -7,6 +7,7 @@ import net.minecraft.nbt.Tag;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
 import static cn.crownatlas.Freight.*;
@@ -27,7 +28,10 @@ final class FreightSave {
             t.put("custody",held);
         }
         // Older readers must preserve an unfamiliar live order, not erase it.
-        t.putInt("version",!f.custody.isEmpty()?3:f.orders.isEmpty()?1:2);t.putLong("revision",f.revision);t.putLong("period",f.period);
+        // Older builds must keep their hands off a live pack animal. As
+        // soon as the last lot is unloaded the previous format works again.
+        t.putInt("version",!f.mounted.isEmpty()?4:!f.custody.isEmpty()?3:f.orders.isEmpty()?1:2);
+        t.putLong("revision",f.revision);t.putLong("period",f.period);
         if(!f.orders.isEmpty()){
             var orders=new ListTag();
             for(var g:GOODS){
@@ -51,7 +55,7 @@ final class FreightSave {
         var owners=new ListTag();
         for(var e:f.packs.entrySet()){
             var owner=new CompoundTag();
-            owner.putUUID("player",e.getKey());
+            owner.putUUID(f.mounted.contains(e.getKey())?"horse":"player",e.getKey());
             ListTag lots=new ListTag();
             for(var b:e.getValue())lots.add(lot(b));
             owner.put("lots",lots);owners.add(owner);
@@ -78,9 +82,10 @@ final class FreightSave {
     }
     static Freight read(CompoundTag t){
         int version=t.getInt("version");
-        if(!t.contains("version",Tag.TAG_INT)||version<1||version>3||
+        if(!t.contains("version",Tag.TAG_INT)||version<1||version>4||
                 !t.contains("revision",Tag.TAG_LONG)||!t.contains("period",Tag.TAG_LONG)||
-                t.contains("custody")!=(version==3)||version!=3&&t.contains("orders")!=(version==2))throw new IllegalArgumentException("unknown freight record");
+                version<4&&t.contains("custody")!=(version==3)||version<3&&t.contains("orders")!=(version==2))
+            throw new IllegalArgumentException("unknown freight record");
         var orders=new EnumMap<Good,Order>(Good.class);
         if(t.contains("orders")){
             var rows=list(t,"orders");
@@ -102,17 +107,24 @@ final class FreightSave {
             for(int i=0;i<PORTS;i++)tally[g.ordinal()*PORTS+i]=new Account(data[2*i],QUANTITY,data[2*i+1]);
         }
         var carriers=list(t,"carriers");
+        var mounted=new HashSet<UUID>();
         if(carriers.size()>GOODS.length*QUANTITY)throw new IllegalArgumentException("too many parcels");
         for(var entry:carriers){
             var owner=(CompoundTag)entry;
             var lots=list(owner,"lots");
             var goods=new ArrayList<Bale>(2);
-            if(!owner.hasUUID("player")||lots.size()<1||lots.size()>2)throw new IllegalArgumentException("carrier");
+            boolean horse=owner.contains("horse");
+            String key=horse?"horse":"player";
+            if(horse&&(version!=4||owner.contains("player"))||!owner.hasUUID(key)||lots.size()<1||lots.size()>2)
+                throw new IllegalArgumentException("carrier");
+            UUID id=owner.getUUID(key);
+            if(horse)mounted.add(id);
             for(var part:lots)goods.add(lot((CompoundTag)part));
-            if(people.put(owner.getUUID("player"),goods)!=null)throw new IllegalArgumentException("duplicate owner");
+            if(people.put(id,goods)!=null)throw new IllegalArgumentException("duplicate owner");
         }
+        if(version==4&&mounted.isEmpty())throw new IllegalArgumentException("missing pack animal");
         var held=new HashMap<UUID,Bale>();
-        if(version==3){
+        if(t.contains("custody")){
             var rows=list(t,"custody");
             if(rows.isEmpty()||rows.size()>GOODS.length*QUANTITY)throw new IllegalArgumentException("held count");
             for(var tag:rows){
@@ -121,6 +133,6 @@ final class FreightSave {
                     throw new IllegalArgumentException("duplicate held owner");
             }
         }
-        return Freight.restore(t.getLong("revision"),t.getLong("period"),tally,people,orders,held);
+        return Freight.restore(t.getLong("revision"),t.getLong("period"),tally,people,orders,held,mounted);
     }
 }
