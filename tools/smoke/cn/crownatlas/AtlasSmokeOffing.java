@@ -38,14 +38,14 @@ final class AtlasSmokeOffing {
     private long balance;
     private boolean above,crossed,hadHook;
     private double oldU=100,far,high;
-    private int client,photos,stuck,boardAge,lastB=-80,travel,pressTick,releasedAt;
+    private int client,photos,stuck,boardAge,lastB=-80,travel,pressTick,releasedAt,aisle;
     private String pending;
     private boolean resumed,helm,steered,keyUp,release,cut,yielded,sawClimb,sawLanding;
 
     static boolean matches(String test){
         return test.equals("offing_helm")||test.equals("offing_hand")||test.equals("offing_passage")||
                 test.equals("offing_parry")||test.equals("offing_defeat")||test.equals("offing_crate")||
-                test.equals("offing_resume");
+                test.equals("offing_resume")||test.equals("offing_cover");
     }
     boolean interrupted(){return resume!=null&&resume.interrupted();}
     boolean retargeted(){return interrupted()&&resume.aiming();}
@@ -58,15 +58,16 @@ final class AtlasSmokeOffing {
             case "offing_helm" -> CAPTAIN;
             case "coastal_watch" -> WATCH;
             case "offing_hand","offing_crate" -> HAND;
-            case "offing_passage","offing_parry","offing_defeat","offing_resume" -> PASSAGE;
+            case "offing_passage","offing_parry","offing_defeat","offing_resume","offing_cover" -> PASSAGE;
             default -> throw new IllegalArgumentException(test);
         };
         cargo=sign==PASSAGE||sign==WATCH?0:1;
         crate=test.equals("offing_crate")?new AtlasSmokeCrate():null;
         resume=test.equals("offing_resume")?new AtlasSmokeRaidResume():null;
-        expected=sign==CAPTAIN?2:crewCut()&&crate==null?3:test.equals("offing_parry")||resume!=null?5:4;
-        duel=expected==5||test.equals("offing_defeat")?new AtlasSmokeParry(expected==5):null;
+        expected=sign==CAPTAIN?2:crewCut()&&crate==null?3:test.equals("offing_parry")||paired()||resume!=null?5:4;
+        duel=expected==5||test.equals("offing_defeat")?new AtlasSmokeParry(expected==5,paired()):null;
     }
+    private boolean paired(){return name.equals("offing_cover");}
     private boolean crewCut(){return sign==HAND||sign==WATCH;}
     private boolean cover(){return name.equals("offing_passage");}
     private void watchPost(ServerPlayer p,Windship ship,ShipRecord v){
@@ -276,7 +277,7 @@ final class AtlasSmokeOffing {
                 check(rival==null,"duplicate pursuer");rival=b;
             }
             if(e instanceof Wayfarer w&&w.getUUID().equals(rider))enemy=w;
-            if(cover()&&e instanceof Wayfarer w&&w.onWindship()){
+            if((cover()||paired())&&e instanceof Wayfarer w&&w.onWindship()){
                 if(w.role()==Wayfarer.Role.WATCH)guard=w;
                 else if(w.role()==Wayfarer.Role.HAND)hand=w;
                 else if(ShipGuest.is(w.identity()))guest=w;
@@ -332,7 +333,19 @@ final class AtlasSmokeOffing {
                 if(raised>=4&&++focus>=3)shot(mc,"guardrail",photo);
                 return false;
             }
-            if(photos==1&&sign!=CAPTAIN&&crate==null&&walk(mc,f,side*(crewCut()?3.05:-2.40),crewCut()?.60:1.30))return false;
+            if(photos==1&&paired()){
+                // Walk up the exposed aisle before crossing ahead of the
+                // mast. The lookout and the guest keep their actual posts.
+                if(aisle<3){
+                    double du=side*(aisle<2?1.64:-1.76);
+                    double dv=aisle==0?.88:aisle==1?7.95:8.13;
+                    if(!walk(mc,f,du,dv)){
+                        log("OFFING_AISLE leg="+aisle+" side="+side+" feet="+mc.player.position());
+                        aisle++;stuck=0;
+                    }
+                    return false;
+                }
+            }else if(photos==1&&sign!=CAPTAIN&&crate==null&&walk(mc,f,side*(crewCut()?3.05:-2.40),crewCut()?.60:1.30))return false;
             face(mc,rival.getX(),66.5,rival.getZ());
             if(++travel>=5&&photos==0){
                 check(age<=55,"late client warning "+age);
@@ -396,6 +409,9 @@ final class AtlasSmokeOffing {
                 return false;
             }
             if(!landed||!sawLanding)return false;
+            if(paired()&&enemy!=null&&guard!=null&&duel.frame(guard)){
+                face(mc,(enemy.getX()+guard.getX())*.5,68.18,(enemy.getZ()+guard.getZ())*.5);
+            }
             String capture=duel.client(mc,enemy);
             if(name.equals("offing_parry")&&photos==3&&pending==null){
                 float raised=RaidClient.bareGuard(mc.player,mc.getFrameTime());

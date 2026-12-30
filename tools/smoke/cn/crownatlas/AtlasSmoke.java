@@ -115,7 +115,7 @@ public final class AtlasSmoke {
         boolean shortRoad=plan.size()==1&&AtlasSmokeRoadFace.shortView(plan.get(0));
         distance=shortRoad?5:configured;
         quayStart=plan.size()==1&&switch(plan.get(0).name()){
-            case "coastal_pay","coastal_watch","coastal_resume","offing_helm","offing_hand","offing_passage","offing_parry","offing_defeat","offing_crate","offing_resume",
+            case "coastal_pay","coastal_watch","coastal_resume","offing_helm","offing_hand","offing_passage","offing_parry","offing_cover","offing_defeat","offing_crate","offing_resume",
                     "mooring_drift","mooring_skiff","freight_delivery","freight_pair","freight_salt","helm_posts","voyage_death","rejoin_salt","map_ground","map_history","map_voyage","crew_rejoin","hook_return" -> true;
             default -> false;
         };

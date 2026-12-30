@@ -30,7 +30,7 @@ final class RaidFight {
     private Duelist brain=Duelist.idle();
     private SparFloor floor;
     private int windup,opening,parries,hits,wounds,breath=80,rest;
-    private long motion,guard=-100,lastPress=-100,lastHit=-100;
+    private long motion,guard=-100,lastPress=-100,lastHit=-100,covered=-100;
     private float locked;
     private Pose pose=Pose.OPEN;
     int windup(){return windup;}
@@ -38,14 +38,16 @@ final class RaidFight {
     int parries(){return parries;}
     int hits(){return hits;}
     int wounds(){return wounds;}
+    long covered(){return covered;}
+    boolean disarmed(long now){return covered>=0&&now-covered>=7;}
     // Ship-local position and combat clocks are authoritative. Rebuild the
     // short walking path from current blockers; never persist an entity id.
     record State(double u,double v,int windup,int opening,int parries,int hits,int wounds,
-                 int breath,int rest,long guard,long press,long hit,float locked,Duelist brain){}
+                 int breath,int rest,long guard,long press,long hit,float locked,Duelist brain,long covered){}
     State state(){
         if(floor==null)return null;
         return new State(floor.x,floor.z,windup,opening,parries,hits,wounds,breath,rest,
-                guard,lastPress,lastHit,locked,brain);
+                guard,lastPress,lastHit,locked,brain,covered);
     }
     static RaidFight restore(State s){
         var f=new RaidFight();
@@ -53,7 +55,7 @@ final class RaidFight {
         f.floor=new SparFloor();f.floor.x=s.u;f.floor.z=s.v;
         f.windup=s.windup;f.opening=s.opening;f.parries=s.parries;f.hits=s.hits;f.wounds=s.wounds;
         f.breath=s.breath;f.rest=s.rest;f.guard=s.guard;f.lastPress=s.press;f.lastHit=s.hit;
-        f.locked=s.locked;f.brain=s.brain;
+        f.locked=s.locked;f.brain=s.brain;f.covered=s.covered;
         var cue=s.brain.memory().orElseThrow().cue();
         f.motion=cue.motion();f.pose=cue.pose();
         return f;
@@ -166,7 +168,7 @@ final class RaidFight {
         RaidRun.tell(p,"bloodied");
         return hits>=3;
     }
-    private void resolve(ServerPlayer p,ShipRecord v,Wayfarer w,boolean clear,float delta,double distance){
+    private void resolve(ServerPlayer p,Windship ship,ShipRecord v,Wayfarer w,boolean clear,float delta,double distance){
         w.swing(InteractionHand.MAIN_HAND,true);
         rest=10;
         if(!clear||distance>2.7||delta>54||p.getY()>68.4){
@@ -175,6 +177,10 @@ final class RaidFight {
         if(DeckHands.facing(p,w)&&(v.sailingTicks-guard<=GUARD_TICKS||p.isBlocking())){
             parries++;opening=24;
             sound(w,SoundEvents.SHIELD_BLOCK,.96f);RaidRun.tell(p,"parry");
+            return;
+        }
+        if(covered<0&&v.crew.intercept(p,ship,w,floor)){
+            covered=v.sailingTicks;opening=18;
             return;
         }
         // An aboard encounter ends at a ransom. Never kill, throw overboard
@@ -209,7 +215,7 @@ final class RaidFight {
         if(windup>0){
             if(--windup==9)locked=w.getYRot();
             if(windup==0){
-                resolve(p,v,w,clear,delta,d);
+                resolve(p,ship,v,w,clear,delta,d);
                 w.setActivity(opening>0?OPENING:GUARD);
             }
             return;
