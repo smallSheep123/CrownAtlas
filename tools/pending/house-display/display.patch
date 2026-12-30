@@ -1,0 +1,308 @@
+--- a/tools/smoke/cn/crownatlas/AtlasSmokeHouse.java
++++ b/tools/smoke/cn/crownatlas/AtlasSmokeHouse.java
+@@ -25,6 +25,7 @@
+ import net.minecraft.world.Difficulty;
+ import net.minecraft.world.entity.player.Player;
+ import net.minecraft.world.inventory.ChestMenu;
++import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.item.Items;
+ import net.minecraft.world.level.GameType;
+ import net.minecraft.world.level.block.Blocks;
+@@ -37,8 +38,8 @@
+ import static cn.crownatlas.AtlasSmoke.*;
+ import static cn.crownatlas.HouseSite.*;
+ 
+-/** Walk to the actual house. Only the 24 silver shortfall is a fixture,
+- * once, after the unaffordable offer in this fresh, marked QA world. */
++/** Walk to the actual house. Only in fresh, marked QA worlds may the
++ * paid fixture supply 24 silver and the separate display route one sword. */
+ final class AtlasSmokeHouse implements AtlasSmokeRegional {
+     private static final List<String> SHOTS=List.of("regional_house_poor","regional_house_offer",
+             "regional_house_owned","regional_house_inside","regional_house_stored",
+@@ -52,6 +53,7 @@
+     private final AtlasSmokeTrailWalk walk=new AtlasSmokeTrailWalk(false);
+     private final UUID owner;
+     private final AtlasSmokeHouseEarned earned;
++    private final Display display;
+     private final Thread original;
+     private final Path save,marker;
+     private final String scratch,token;
+@@ -69,6 +71,11 @@
+         this(p,save,scratch,seed,false);
+     }
+     AtlasSmokeHouse(ServerPlayer p,Path save,String scratch,long seed,boolean natural){
++        this(p,save,scratch,seed,natural,false);
++    }
++    AtlasSmokeHouse(ServerPlayer p,Path save,String scratch,long seed,boolean natural,boolean showcase){
++        check(!natural||!showcase,"display fixtures forbidden on the earned route");
++        display=showcase?new Display():null;
+         this.save=save;this.scratch=scratch;this.seed=seed;
+         owner=p.getUUID();original=p.serverLevel().getServer().getRunningThread();
+         marker=save.resolve(".atlas-house");
+@@ -80,7 +87,7 @@
+                 book.escorts.live(owner)==null,"unexpected house start");
+         earned=natural?new AtlasSmokeHouseEarned(p):null;
+     }
+-    @Override public List<String> frames(){return earned==null?SHOTS:earned.frames(SHOTS);}
++    @Override public List<String> frames(){return display!=null?display.shots:earned==null?SHOTS:earned.frames(SHOTS);}
+ 
+     private void host(ServerPlayer p,boolean back){
+         var l=p.serverLevel();var s=l.getServer();
+@@ -155,6 +162,7 @@
+             sold=true;
+         }
+         check(book.ownsHouse(owner)&&book.coins(owner)==0,"lost deed or incorrect payment");
++        if(display!=null){display.sample(p,phase,delta);return;}
+         if(!lifted&&l.getBlockState(RUG).isAir()&&inventory(p,1)){
+             log("HOUSE_LIFT carpet=1 feet="+last);lifted=true;
+         }
+@@ -251,7 +259,10 @@
+         }
+     }
+ 
+-    private void next(){age=waypoint=0;pressed=false;step=Step.values()[step.ordinal()+1];}
++    private void next(){
++        age=waypoint=0;pressed=false;
++        step=display!=null&&step==Step.INSIDE?Step.HALL:Step.values()[step.ordinal()+1];
++    }
+     private void go(Minecraft mc,double[][] path){
+         var to=path[waypoint];
+         if(walk.go(mc,to[0],to[1],.26)&&mc.player.onGround()&&++waypoint==path.length)next();
+@@ -353,13 +364,14 @@
+ 
+     @Override public boolean drive(Minecraft mc,BiPredicate<Minecraft,String> photo){
+         walk.stop(mc);mc.options.keyJump.setDown(false);mc.options.keyAttack.setDown(false);
+-        check(++age<(earned!=null&&step==Step.CREDIT?20000:1800),"house timeout "+step+" screen="+mc.screen);
++        check(++age<(earned!=null&&step==Step.CREDIT?20000:1800),"house timeout "+step+(display==null?"":"/"+display.visit)+" screen="+mc.screen);
+         try{
+             if(step==Step.SAVE||step==Step.TITLE||step==Step.LOGIN){reload(mc);return false;}
+             if(mc.level==null||mc.player==null||mc.getOverlay()!=null)return false;
+             var p=mc.player;
+             if(age%160==0)log("HOUSE_WAIT step="+step+" way="+waypoint+" feet="+p.position()+
+                     " screen="+mc.screen+" hit="+mc.hitResult+" hand="+p.getMainHandItem());
++            if(display!=null&&(step==Step.OPEN||step==Step.RETURN)){display.drive(mc,photo);return false;}
+             switch(step){
+                 case ROAD->{if(age>=16)go(mc,ROAD);}
+                 case POST,ASK,BID->{if(age>=7)click(mc,sign());}
+@@ -420,6 +432,7 @@
+     @Override public void verify(ServerPlayer p){
+         host(p,true);
+         var book=VoyageBook.get(p.serverLevel());
++        if(display!=null){display.verify(p,book);return;}
+         check(step==Step.DONE&&postClicks==4&&confirmed&&credited&&cancelled&&sold&&lifted&&placed&&
+                 collected&&stored&&rejoined&&reopened&&distance>34&&book.ownsHouse(owner)&&book.coins(owner)==0&&
+                 p.position().distanceToSqr(parked)<.04&&p.containerMenu==p.inventoryMenu&&inventory(p,0)&&
+@@ -429,4 +442,212 @@
+                 (earned==null?"localQA=24":"localQA=0 earned=24 jobs=4")+
+                 " decor=true rejoin=true posts="+postClicks+" walked="+distance+" feet="+p.position());
+     }
+-}
++
++    // Exclusive disposable route. The ordinary furniture and earned routes
++    // never create this helper or supply a weapon.
++    private enum Visit { READY,FIRST,PICK,PUT,STORE,WALL,LOADED,SECOND,TAKE,HAND,CLOSE,EMPTY,THIRD,PROOF,END }
++    private final class Display {
++        private final List<String> shots=List.of(SHOTS.get(0),SHOTS.get(1),SHOTS.get(2),SHOTS.get(3),
++                "regional_house_display_store","regional_house_display_wall","regional_house_display_rejoin",
++                "regional_house_display_empty","regional_house_display_third");
++        private volatile ItemStack expected;
++        private volatile boolean armed,taken,third;
++        private volatile int opens,window;
++        private Visit visit=Visit.READY;
++        private int stable;
++        private boolean mounted,restored,cleared;
++
++        private void supply(ServerPlayer p,ChestBlockEntity chest){
++            host(p,false);
++            try{authenticate();}catch(IOException e){throw new UncheckedIOException(e);}
++            var raw=chest.saveWithoutMetadata();
++            var bag=p.getInventory();
++            check(earned==null&&step==Step.OPEN&&armed&&expected==null&&postClicks==4&&sold&&
++                    p.onGround()&&p.position().distanceToSqr(-19.5,83,44.5)<.25&&
++                    p.containerMenu==p.inventoryMenu&&p.containerMenu.getCarried().isEmpty()&&
++                    bag.isEmpty()&&bag.selected==0&&bag.items.size()==36&&HouseSite.present(p.serverLevel())&&
++                    VoyageBook.get(p.serverLevel()).escorts.live(owner)==null&&
++                    !raw.contains("LootTable")&&!raw.contains("Lock")&&chest.isEmpty(),"unsafe display fixture");
++            // Fixed input only: no quest, reward code or sluice receipt.
++            var sword=new ItemStack(Items.IRON_SWORD);
++            sword.setHoverName(Component.literal("QA #37"));
++            sword.setDamageValue(37);
++            sword.getOrCreateTag().putString("crownatlas:relic","reed_warden");
++            var copy=sword.copy();
++            bag.setItem(9,sword);bag.setChanged();p.inventoryMenu.broadcastChanges();
++            log("HOUSE_DISPLAY_FIXTURE localQA=true original=0 sword=1 damage=37 relic=reed_warden world="+scratch);
++            expected=copy;
++        }
++        private int count(net.minecraft.world.Container container){
++            int copies=0;
++            for(int i=0;i<container.getContainerSize();i++){
++                var item=container.getItem(i);
++                if(item.isEmpty())continue;
++                check(ItemStack.matches(expected,item),"changed display stack in "+i);
++                copies++;
++            }
++            return copies;
++        }
++        void sample(ServerPlayer p,Step phase,Vec3 delta){
++            if(!armed||!p.serverLevel().isPositionEntityTicking(CHEST))return;
++            check(HouseStorage.canOpen(p,CHEST),"lost private chest");
++            var chest=(ChestBlockEntity)p.serverLevel().getBlockEntity(CHEST);
++            if(expected==null)supply(p,chest);
++            var menu=p.containerMenu;
++            var cursor=menu.getCarried();
++            int held=cursor.isEmpty()?0:1;
++            int bag=count(p.getInventory()),box=count(chest);
++            check((held==0||ItemStack.matches(expected,cursor))&&bag+box+held==1&&
++                    (box==0||ItemStack.matches(expected,chest.getItem(0))),"lost or duplicated sword");
++            if(menu instanceof ChestMenu open){
++                check(open.getContainer()==chest&&open.getRowCount()==3&&open.containerId>0,"wrong server chest");
++                if(window==0){
++                    int n=opens+1;
++                    check(n<=3&&rejoined==(n>1)&&held==0&&
++                            (n==1?ItemStack.matches(expected,p.getInventory().getItem(9)):
++                            n==2?box==1:taken&&ItemStack.matches(expected,p.getMainHandItem())),"wrong opening "+n);
++                    log("HOUSE_DISPLAY_OPEN n="+n+" menu="+open.containerId+" slot="+box+" bag="+bag);
++                    window=open.containerId;opens=n;
++                }
++                check(window==open.containerId,"changed window without closing");
++                if(opens==1&&!stored&&box==1){
++                    log("HOUSE_DISPLAY_STORED slot=0 count=1 bag=0");stored=true;
++                }
++                if(opens==2&&!taken&&ItemStack.matches(expected,p.getMainHandItem())){
++                    log("HOUSE_DISPLAY_TAKEN slot=0 count=0 hand=1 damage=37");taken=true;
++                }
++                if(opens==3&&!third){
++                    check(box==0&&bag==1&&held==0,"third opening changed contents");
++                    log("HOUSE_DISPLAY_THIRD slot=0 count=0 hand=1 swords=1");third=true;
++                }
++            }else{
++                check(menu==p.inventoryMenu&&held==0,"unexpected menu or carried stack");
++                window=0;
++            }
++            if(phase==Step.SAVE&&parked==null){
++                still=p.onGround()&&window==0&&delta.lengthSqr()<.00004?still+1:0;
++                if(still>=10){
++                    host(p,false);check(stored&&box==1&&opens==1,"missing sword before save");
++                    parked=last;
++                }
++            }
++            if(phase==Step.RETURN&&!rejoined){
++                host(p,true);
++                check(last.distanceToSqr(parked)<.04&&box==1&&window==0&&opens==1,"changed saved display");
++                log("HOUSE_DISPLAY_REJOIN owner=true balance=0 stored=1 same=true feet="+last);
++                rejoined=true;
++            }
++        }
++        private void advance(){age=stable=0;visit=Visit.values()[visit.ordinal()+1];}
++        private boolean view(Minecraft mc,ItemStack stack){
++            var at=HouseDisplayClient.MOUNT;
++            boolean ready=window==0&&mc.screen==null&&mc.player.onGround()&&walk.face(mc,at.x,at.y,at.z)
++                    &&HouseDisplayClient.showing(mc,stack);
++            stable=ready?stable+1:0;
++            return stable>=6;
++        }
++        void drive(Minecraft mc,BiPredicate<Minecraft,String> photo)throws IOException{
++            var p=mc.player;
++            switch(visit){
++                case READY->{
++                    if(!armed&&age>=12&&p.onGround()&&p.getDeltaMovement().horizontalDistance()<.005&&look(mc,CHEST)){
++                        identify(mc,true);
++                        check(mc.isLocalServer()&&mc.getCurrentServer()==null&&mc.getSingleplayerServer()!=null&&
++                                mc.getSingleplayerServer().getRunningThread()==original&&owner.equals(p.getUUID())&&
++                                p.getInventory().isEmpty()&&p.getInventory().selected==0,"wrong display client");
++                        armed=true;
++                    }
++                    if(expected!=null&&ItemStack.matches(expected,p.getInventory().getItem(9)))advance();
++                }
++                case FIRST,SECOND,THIRD->{
++                    if(age>=8&&mc.screen==null&&window==0&&look(mc,CHEST)){
++                        log("HOUSE_DISPLAY_USE n="+(opens+1)+" at="+CHEST+" feet="+p.position());
++                        KeyMapping.click(mc.options.keyUse.getKey());advance();
++                    }
++                }
++                case WALL,LOADED,EMPTY->{
++                    if(visit==Visit.LOADED&&!rejoined)return;
++                    var item=visit==Visit.EMPTY?ItemStack.EMPTY:expected;
++                    if(!view(mc,item))return;
++                    int i=visit==Visit.WALL?5:visit==Visit.LOADED?6:7;
++                    if(!photo.test(mc,shots.get(i)))return;
++                    if(visit==Visit.WALL){
++                        mounted=true;log("HOUSE_DISPLAY_WALL rendered=1 same=true");
++                        advance();step=Step.SAVE;
++                    }else{
++                        if(visit==Visit.LOADED){
++                            restored=true;log("HOUSE_DISPLAY_RESTORED rendered=1 same=true");
++                        }else{
++                            cleared=true;log("HOUSE_DISPLAY_EMPTY rendered=0 hand=1");
++                        }
++                        advance();
++                    }
++                }
++                case END->{
++                    if(view(mc,ItemStack.EMPTY)&&ItemStack.matches(expected,p.getMainHandItem())){
++                        age=0;step=Step.DONE;
++                    }
++                }
++                default->menu(mc,photo);
++            }
++        }
++        private void menu(Minecraft mc,BiPredicate<Minecraft,String> photo){
++            if(!(mc.screen instanceof ContainerScreen screen)||age<8)return;
++            var menu=screen.getMenu();
++            int n=switch(visit){case PICK,PUT,STORE->1;case TAKE,HAND,CLOSE->2;default->3;};
++            if(opens!=n||menu.containerId!=window)return;
++            check(menu.getRowCount()==3&&menu.slots.size()==63&&!HouseDisplayClient.showing(mc,expected),
++                    "wrong or visible menu");
++            var first=menu.getSlot(0).getItem();
++            var cursor=menu.getCarried();
++            var hand=menu.getSlot(54).getItem();
++            switch(visit){
++                case PICK->{
++                    if(cursor.isEmpty()&&first.isEmpty()&&ItemStack.matches(expected,menu.getSlot(27).getItem())){
++                        slot(screen,27);advance();
++                    }
++                }
++                case PUT,HAND->{
++                    int target=visit==Visit.PUT?0:54;
++                    if(ItemStack.matches(expected,cursor)&&!menu.getSlot(target).hasItem()){
++                        slot(screen,target);advance();
++                    }
++                }
++                case STORE->{
++                    if(stored&&cursor.isEmpty()&&ItemStack.matches(expected,first)&&
++                            mc.player.getInventory().isEmpty()&&photo.test(mc,shots.get(4))){
++                        screen.onClose();advance();
++                    }
++                }
++                case TAKE->{
++                    if(cursor.isEmpty()&&ItemStack.matches(expected,first)&&mc.player.getInventory().isEmpty()){
++                        slot(screen,0);advance();
++                    }
++                }
++                case CLOSE,PROOF->{
++                    if(taken&&cursor.isEmpty()&&first.isEmpty()&&ItemStack.matches(expected,hand)&&
++                            ItemStack.matches(expected,mc.player.getMainHandItem())&&
++                            (visit==Visit.CLOSE||third&&photo.test(mc,shots.get(8)))){
++                        screen.onClose();advance();
++                    }
++                }
++                default->throw new IllegalStateException("invalid display menu "+visit);
++            }
++        }
++        void verify(ServerPlayer p,VoyageBook book){
++            var chest=(ChestBlockEntity)p.serverLevel().getBlockEntity(CHEST);
++            check(step==Step.DONE&&postClicks==4&&confirmed&&credited&&cancelled&&sold&&stored&&
++                    mounted&&rejoined&&restored&&taken&&cleared&&third&&opens==3&&window==0&&distance>34&&
++                    book.ownsHouse(owner)&&book.coins(owner)==0&&p.position().distanceToSqr(parked)<.04&&
++                    p.containerMenu==p.inventoryMenu&&p.inventoryMenu.getCarried().isEmpty()&&
++                    HouseStorage.canOpen(p,CHEST)&&chest.isEmpty()&&count(p.getInventory())==1&&
++                    ItemStack.matches(expected,p.getMainHandItem())&&expected.getDamageValue()==37&&
++                    expected.hasCustomHoverName()&&expected.getHoverName().getString().equals("QA #37")&&
++                    expected.getTag().getString("crownatlas:relic").equals("reed_warden")&&
++                    HouseSite.present(p.serverLevel()),"incomplete private display");
++            log("REGIONAL_HOUSE_DISPLAY_OK owner=true balance=0 price=30 localQA=24 swordQA=1 stored=1"+
++                    " rejoin=true taken=1 empty=true opens=3 swords=1 damage=37 relic=reed_warden"+
++                    " posts="+postClicks+" walked="+distance+" feet="+p.position());
++        }
++    }
++}
