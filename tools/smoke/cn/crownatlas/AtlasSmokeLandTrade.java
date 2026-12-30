@@ -37,6 +37,7 @@ final class AtlasSmokeLandTrade {
     private double along;
     private CameraType camera;
     private boolean returning;
+    private String lastClient="",lastServer="";
 
     AtlasSmokeLandTrade(){this(false);}
     AtlasSmokeLandTrade(boolean roundTrip){this.roundTrip=roundTrip;}
@@ -65,6 +66,7 @@ final class AtlasSmokeLandTrade {
         long now=p.serverLevel().getDayTime();
         var station=LandTradeWire.station(p.position(),h.position());
         var v=b.land.preview(who,deed,station,now,b.market().pack(deed).size(),b.grainPrice(now));
+        if(deskStep())observeServer(p,h,b,v);
         int rev=(int)v.revision();
         check(deed.equals(h.getUUID())&&who.equals(v.owner())&&deed.equals(v.horse())&&
                 rev>=revision&&rev<=revision+1&&rev<=clicks&&matches(v,rev)&&b.coins(who)==silver(rev)&&
@@ -107,7 +109,48 @@ final class AtlasSmokeLandTrade {
     }
     private void move(Step target){age=settled=0;step=target;}
     private void next(){move(Step.values()[step.ordinal()+1]);}
+    // Development client only. Never reissue a failed order or touch a pending quote.
+    private boolean deskStep(){return switch(step){
+        case ORDER,LOADED,HANDOFF,RECEIPT,BUY,IRON->true;
+        default->false;
+    };}
+    private void observeServer(ServerPlayer p,Horse h,VoyageBook b,LandLedger.View v){
+        String offer="none";
+        try{
+            var field=LandTradeWire.class.getDeclaredField("pending");
+            if(field.trySetAccessible()&&field.get(null) instanceof java.util.Map<?,?> all&&
+                    all.get(p) instanceof LandTradeWire.Pending q){
+                var page=q.page();
+                offer="rev"+page.view().revision()+"/live="+q.unchanged(v,b.coins(p.getUUID()),b.market().revision)+
+                        "/freight="+q.freight()+"/duty="+page.duty()+"/expired="+(p.serverLevel().getGameTime()>=q.until());
+            }
+        }catch(ReflectiveOperationException ignored){offer="unknown";}
+        String state="step="+step+" rev="+v.revision()+" clicks="+clicks+" cash="+b.coins(p.getUUID())+
+                " grain="+v.grainPrice()+" station="+v.stop()+" freight="+b.market().revision+" offer="+offer+
+                " ready="+SaddleFreightWire.ready(p)+" face="+LandTradeWire.facing(p.getEyePosition(),p.getLookAngle(),h.getBoundingBox())+
+                " inspect="+(SaddleFreight.inspect(p,h)!=null)+" sight="+(p.hasLineOfSight(h)&&h.hasLineOfSight(p));
+        if(!state.equals(lastServer)){
+            lastServer=state;
+            log("LAND_SERVER "+state+" tick="+p.serverLevel().getGameTime()+" rider="+p.position()+
+                    " look="+p.getLookAngle()+" horse="+h.position());
+        }
+    }
+    private void observeClient(Minecraft mc){
+        String overlay="none";
+        try{
+            var gui=net.minecraft.client.gui.Gui.class;
+            var message=gui.getDeclaredField("overlayMessageString");
+            var time=gui.getDeclaredField("overlayMessageTime");
+            if(message.trySetAccessible()&&time.trySetAccessible()&&time.getInt(mc.gui)>0&&
+                    message.get(mc.gui) instanceof net.minecraft.network.chat.Component c)overlay=c.getString();
+        }catch(ReflectiveOperationException ignored){overlay="unknown";}
+        String state="step="+step+" clicks="+clicks+" menu="+(mc.screen==null?"none":mc.screen.getClass().getSimpleName())+
+                (mc.screen instanceof LandTradeClient ui?" rev="+ui.snapshot().revision()+" cash="+ui.cash()+
+                " waiting="+ui.waiting()+" old="+(ui.token()==token):"")+" overlay="+overlay;
+        if(!state.equals(lastClient)){lastClient=state;log("LAND_UI "+state+" age="+age);}
+    }
     private void tick(Minecraft mc,int actor){
+        if(deskStep()&&age<=100)observeClient(mc);
         if(++age%180!=0)return;
         String at="step="+step+" rider="+mc.player.position()+" horse="+mc.level.getEntity(actor)+
                 " menu="+mc.screen+" mounted="+mc.player.isPassenger()+" progress="+along+
@@ -139,6 +182,7 @@ final class AtlasSmokeLandTrade {
     }
     private void trade(AtlasSmokeSaddle route,LandTradeClient ui,LandLedger.Action action){
         token=ui.token();clicks++;
+        log("LAND_CLICK action="+action+" rev="+ui.snapshot().revision()+" cash="+ui.cash()+" clicks="+clicks);
         route.press(ui,ui.action(action));next();
     }
     boolean accept(AtlasSmokeSaddle route,Minecraft mc,UUID horse,int actor,BiPredicate<Minecraft,String> shot){
