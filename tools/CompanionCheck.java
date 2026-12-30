@@ -84,6 +84,78 @@ public final class CompanionCheck {
         check(new CompanionPact(null, Long.MAX_VALUE - 1).offer(ONE, true, false, false) == BUSY, "wrap");
     }
 
+    private static Vec3 shortWalk(Companion data, Vec3 here, Vec3 start) {
+        Vec3 target = null;
+        for (int i = 0; i <= 5; i++)
+            target = data.nextStep(here, start.add(0, 0, .6 * i));
+        return target;
+    }
+
+    private static void walking(CompoundTag active) throws Exception {
+        var traveller = roundTrip(active);
+        var here = new Vec3(-88.875, 112.5, -789.3125);
+        check(traveller.nextStep(here, null) == null, "no dry ground yet");
+        int stationaryTargets = 0;
+        for (int i = 0; i < 70; i++)
+            if (traveller.nextStep(here, here) != null) stationaryTargets++;
+        check(stationaryTargets == 0, "standing still cannot earn a step");
+        var near = here.add(1.2, 0, 0);
+        check(near.equals(shortWalk(traveller, here, near)), "join from nearby");
+        check(near.equals(traveller.nextStep(here, null)), "retain a supported step while the player jumps");
+        check(!traveller.isDirty() && traveller.save(new CompoundTag()).equals(active), "positions are observations");
+        var loaded = roundTrip(traveller.save(new CompoundTag()));
+        check(loaded.nextStep(here, null) == null, "do not persist a path");
+        check(shortWalk(loaded, here, here.add(40, 0, 0)) == null, "coach trip is not a walking leg");
+        check(shortWalk(loaded, here, here.add(2, 3, 0)) == null, "different floors");
+        check(shortWalk(loaded, here, here.add(5.001, 0, 0)) == null, "outside meeting range");
+        check(here.add(5, 0, 0).equals(shortWalk(loaded, here, here.add(5, 0, 0))), "at meeting range");
+        check(shortWalk(loaded, here, here.add(2, 1.011, 0)) == null, "above step limit");
+        check(shortWalk(loaded, here, here.add(2, -1.011, 0)) == null, "below step limit");
+        var lower = here.add(2, -1, 0);
+        check(lower.equals(shortWalk(loaded, here, lower)), "can reconnect one step below");
+        var upper = here.add(2, 1, 0);
+        check(upper.equals(shortWalk(loaded, here, upper)), "can reconnect one step above");
+        check(near.equals(shortWalk(loaded, here, near)), "can reconnect locally");
+        Vec3 expired = null;
+        for (int i = 6; i <= 100; i++)
+            expired = loaded.nextStep(here, near.add(0, 0, i * .6));
+        check(expired == null, "do not cut across expired steps");
+        check(near.equals(shortWalk(loaded, here, near)), "backtrack to the original traveller");
+        check(loaded.pact().equals(new CompanionPact(ONE, 1)), "separation by distance is not dismissal");
+
+        // Recorded southbound stop outside the inn. Consecutive server
+        // observations contained 1.90 m and 1.94 m bursts on flat grass.
+        var clump = new Companion();
+        var start = new Vec3(-82.5, 113, -788.5);
+        var first = new Vec3(-83.496, 113, -786.334);
+        var third = new Vec3(-83.499, 113, -783.572);
+        check(clump.nextStep(start, first) == null, "no route from one point");
+        check(first.equals(clump.nextStep(start, new Vec3(-83.499, 113, -784.435))), "first burst");
+        clump.nextStep(first, third);
+        var fourth = new Vec3(-83.499, 113, -781.629);
+        check(third.equals(clump.nextStep(first, fourth)), "second burst");
+        Vec3 stop = null;
+        for (double z : new double[]{-780.766, -780.334, -780.118, -779.902, -779.687, -779.471, -779.039, -778.823})
+            stop = clump.nextStep(third, new Vec3(-83.499, 113, z));
+        check(fourth.equals(stop), "follow the next recorded footprint");
+        check(clump.nextStep(third, fourth.add(0, 0, 40)) == null, "no bridge after boarding");
+
+        var stairs = new Companion();
+        var tread = new Vec3(0, .5, .41);
+        Vec3 step = null;
+        for (int i = 0; i <= 18; i++)
+            step = stairs.nextStep(Vec3.ZERO, new Vec3(0, i == 0 ? .5 : i < 3 ? 1 : 1.5, .41 + .2 * i));
+        check(tread.equals(step), "finish first riser after waiting");
+        check(new Vec3(0, 1.5, 1.01).distanceToSqr(stairs.nextStep(tread, null)) < 1e-8, "resume stairs");
+
+        check(Companion.pace(3, 1.5) < Companion.pace(4, 1.5), "make up a small lag");
+        check(Companion.pace(9, 1.5) == Companion.pace(60, 1.5), "cap catch-up speed");
+        check(Companion.pace(5, .4) < Companion.pace(5, .9), "brake before a short turn");
+        check(Companion.pace(9, 0) == 0, "no movement at the target");
+        check(Companion.pace(Double.NaN, 1) == 0 && Companion.pace(3, -1) == 0, "invalid stride");
+        check(Companion.pace(8, 2) < 1.42 && Companion.pace(3.5, 2) > 1.2, "bounded walking input");
+    }
+
     public static void main(String[] args) throws Exception {
         choices();
         check(Companion.meeting().equals(new Vec3(-82.5, 113, -788.5)), "birch inn grounds");
@@ -95,6 +167,7 @@ public final class CompanionCheck {
         active.putDouble("x", -88.875);
         active.putDouble("y", 112.5);
         active.putDouble("z", -789.3125);
+        walking(active);
         var loaded = roundTrip(active);
         check(!loaded.locked() && loaded.pact().equals(new CompanionPact(ONE, 1)), "restore");
         check(loaded.save(new CompoundTag()).equals(active), "footing changed on read");

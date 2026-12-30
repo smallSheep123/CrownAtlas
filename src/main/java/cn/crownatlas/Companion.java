@@ -8,6 +8,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.saveddata.SavedData;
@@ -27,7 +28,7 @@ final class Companion extends SavedData {
     private WeakReference<Wayfarer> body;
     private final StreetLifeGround gait = new StreetLifeGround();
     private final FreeMarchTrail trail = new FreeMarchTrail();
-    private long cursor = -1;
+    private FreeMarchTrail.Mark cursor;
 
     static Companion get(ServerLevel level) {
         return level.getDataStorage().computeIfAbsent(Companion::load, Companion::new, KEY);
@@ -92,19 +93,24 @@ final class Companion extends SavedData {
         return true;
     }
 
+    private void forgetTrail() {
+        if (trail.size() > 0) trail.clear();
+        cursor = null;
+    }
+
     private void stop(Wayfarer actor) {
-        trail.clear();
-        cursor = -1;
-        gait.stop(actor);
+        forgetTrail();
+        if (actor != null && !actor.isRemoved()) {
+            gait.stop(actor);
+            if (!actor.busy()) actor.setActivity(Wayfarer.Activity.IDLE);
+        }
     }
 
     private void retire() {
         var actor = body == null ? null : body.get();
         body = null;
-        if (actor != null && !actor.isRemoved()) {
-            stop(actor);
-            actor.discard();
-        }
+        stop(actor);
+        if (actor != null && !actor.isRemoved()) actor.discard();
     }
 
     private void appear(ServerLevel level, ServerPlayer player) {
@@ -169,16 +175,60 @@ final class Companion extends SavedData {
         data.walk(level, actor, player);
     }
 
-    // Only ever aim at an actual footstep. Reuse the inn's yield and floor
-    // checks. Separating leaves the traveller here, including across reloads.
+    private static boolean nearby(Vec3 here, Vec3 goal) {
+        return here.distanceToSqr(goal) <= 25 && Math.abs(here.y - goal.y) <= 1.01;
+    }
+
+    // Keep the last real footprint when the server samples several steps
+    // at once. Never interpolate a route across a ride or between floors.
+    Vec3 nextStep(Vec3 here, Vec3 print) {
+        var last = trail.latest();
+        if (print != null && trail.mark(print) && trail.size() == 1) {
+            cursor = last != null && last.feet().distanceToSqr(print) <= 2.5 * 2.5
+                    && Math.abs(last.feet().y - print.y) <= 1.01 ? last : null;
+        }
+        var target = trail.lead(0, cursor == null ? -1 : cursor.sequence(), here);
+        if (target != null && nearby(here, target.feet())) {
+            cursor = target;
+            return target.feet();
+        }
+        // On a tight stair, lead can advance before our feet have climbed
+        // the previous riser. Finish that step while it is still adjacent.
+        if (cursor != null && (target == null || target.sequence() == cursor.sequence() + 1)
+                && nearby(here, cursor.feet()) && here.distanceToSqr(cursor.feet()) >= .16)
+            return cursor.feet();
+        if (target != null) forgetTrail();
+        return null;
+    }
+
     private void walk(ServerLevel level, Wayfarer actor, ServerPlayer player) {
-        if (player.onGround() && !player.isInWaterOrBubble()) trail.mark(player.position());
-        var target = trail.lead(0, cursor, actor.position());
-        if (target != null) cursor = target.sequence();
-        if (target == null || actor.distanceToSqr(player) < 4 || actor.distanceToSqr(target.feet()) < .16
-                || !gait.onSteps(level, actor, new PilgrimWay.Point(target.feet().x, target.feet().z))) {
+        var here = actor.position();
+        var goal = nextStep(here, player.onGround() && !player.isInWaterOrBubble() ? player.position() : null);
+        if (goal == null || actor.distanceToSqr(player) < 4 || here.distanceToSqr(goal) < .16
+                || !gait.onSteps(level, actor, new PilgrimWay.Point(goal.x, goal.z))) {
             gait.stop(actor);
             actor.setActivity(Wayfarer.Activity.IDLE);
+            return;
         }
+        // Keep the inn's floor and pedestrian checks in charge of every
+        // step. Never override a yield, a missing floor or a blocked lane.
+        if (actor.activity() != Wayfarer.Activity.WALK) return;
+        double dx = goal.x - here.x, dz = goal.z - here.z;
+        float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+        if (Math.abs(Mth.wrapDegrees(actor.getYRot() - yaw)) > 32) {
+            actor.getMoveControl().setWantedPosition(here.x, here.y, here.z, 0);
+            actor.setYRot(Mth.approachDegrees(actor.getYRot(), yaw, 32));
+            return;
+        }
+        double gap = player.position().subtract(here).horizontalDistance();
+        actor.getMoveControl().setWantedPosition(goal.x, here.y, goal.z, pace(gap, Math.hypot(dx, dz)));
+    }
+
+    // A Wayfarer has .26 movement speed instead of a marcher's .275.
+    // Brake over the last short step, as on a pier corner.
+    static double pace(double gap, double remaining) {
+        if (!Double.isFinite(gap) || !Double.isFinite(remaining) || gap < 0 || remaining <= 0) return 0;
+        double stride = FreeMarch.stride(0, gap, false) * .275 / .26;
+        return Math.min(stride, Math.sqrt(remaining * 2.05));
     }
 }
