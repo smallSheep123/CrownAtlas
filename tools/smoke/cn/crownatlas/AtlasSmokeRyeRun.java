@@ -66,7 +66,8 @@ final class AtlasSmokeRyeRun {
             case "regional_saddlebags" -> new AtlasSmokeSaddle(p,save,scratch,seed,new AtlasSmokeSaddlebags());
             case "regional_coach" -> new AtlasSmokeCoach(p);
             case "regional_vault" -> new AtlasSmokeReedVault(p,save,scratch,seed);
-            case "regional_vault_guard" -> new AtlasSmokeReedVault(p,save,scratch,seed,true);
+            case "regional_vault_guard" -> new AtlasSmokeReedVault(p,save,scratch,seed,true,false);
+            case "regional_vault_watch" -> new AtlasSmokeReedVault(p,save,scratch,seed,false,true);
             case "regional_west" -> new AtlasSmokeWest(p);
             case "regional_load" -> new AtlasSmokeLoad(p);
             case "regional_charter" -> new AtlasSmokeCharter(p);

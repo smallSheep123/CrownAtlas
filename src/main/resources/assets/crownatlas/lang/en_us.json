@@ -2033,6 +2033,7 @@
   "journey.crownatlas.saddle.regroup": "Someone fell behind. Stand down and return to Martin in Greenfields to regroup.",
   "journey.crownatlas.saddle.trail": "The militia is still on foot behind you. Slow down while riding.",
   "journey.crownatlas.reed.loot": "Reedbay Warden's Arming Sword",
+  "journey.crownatlas.reed.balance": "Recovers faster than an iron sword, but each hit deals less damage.",
   "journey.crownatlas.reed.taken": "You take the %s.",
   "journey.crownatlas.reed.empty": "There is nothing left to take.",
   "journey.crownatlas.reed.full": "Your pack is full. Free up a slot first.",

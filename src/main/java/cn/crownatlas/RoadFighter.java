@@ -61,6 +61,7 @@ public final class RoadFighter extends PathfinderMob {
     private RoadArcher archer;
     private RoadWatch post;
     private WoodlandWatch woodland;
+    private ReedWatch reed;
     private FreeMarch party;
     void enlist(FreeMarch group){
         party=group;
@@ -70,10 +71,12 @@ public final class RoadFighter extends PathfinderMob {
     boolean protectsAgainst(RoadFighter other){return party!=null&&party.opponents(this,other);}
     void atPost(RoadWatch watch){post=watch;}
     void atWoodland(WoodlandWatch watch){woodland=watch;}
+    void atReed(ReedWatch watch){reed=watch;}
     boolean onWatch(){return woodland!=null||post!=null&&post.posted(this);}
     void reportPost(){
         if(post!=null)post.report(this);
         if(woodland!=null)woodland.report(this);
+        if(reed!=null)reed.report(this);
     }
     private LastSight sight;
     RoadReserve effort(){return melee.effort;}

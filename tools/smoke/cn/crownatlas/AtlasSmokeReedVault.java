@@ -77,10 +77,11 @@ final class AtlasSmokeReedVault implements AtlasSmokeRegional {
     private boolean pending,accepted;
 
     private final Reverse guard;
+    private final AtlasSmokeReedWatch watch;
     AtlasSmokeReedVault(ServerPlayer p,Path save,String scratch,long seed){
-        this(p,save,scratch,seed,false);
+        this(p,save,scratch,seed,false,false);
     }
-    AtlasSmokeReedVault(ServerPlayer p,Path save,String scratch,long seed,boolean reverse){
+    AtlasSmokeReedVault(ServerPlayer p,Path save,String scratch,long seed,boolean reverse,boolean duel){
         this.save=save;this.scratch=scratch;this.seed=seed;owner=p.getUUID();
         original=p.serverLevel().getServer().getRunningThread();
         marker=save.resolve(".atlas-reed-vault");
@@ -89,12 +90,15 @@ final class AtlasSmokeReedVault implements AtlasSmokeRegional {
                 p.serverLevel().getDayTime()==1500,"unexpected Reed Bay start");
         last=p.position();host(p,false);
         guard=reverse?new Reverse():null;
+        watch=new AtlasSmokeReedWatch(p,duel);
     }
     private static final String DRY_EXIT="regional_vault_dry_exit";
     @Override public List<String> frames(){
-        if(guard==null)return SHOTS;
         var photos=new java.util.ArrayList<>(SHOTS);
-        photos.add(3,DRY_EXIT);
+        if(guard!=null)photos.add(3,DRY_EXIT);
+        photos.add(photos.indexOf(SHOTS.get(4)),AtlasSmokeReedWatch.SEEN);
+        if(watch.duel)photos.add(photos.indexOf(SHOTS.get(5)),AtlasSmokeReedWatch.DUEL);
+        photos.add(photos.indexOf(SHOTS.get(6)),AtlasSmokeReedWatch.BACK);
         return List.copyOf(photos);
     }
     private void host(ServerPlayer p,boolean back){
@@ -106,7 +110,7 @@ final class AtlasSmokeReedVault implements AtlasSmokeRegional {
                 level.getChunkSource().getGenerator() instanceof MapGenerator g&&g.start==FirstStop.REED&&
                 owner.equals(p.getUUID())&&p.gameMode.getGameModeForPlayer()==GameType.SURVIVAL,"wrong vault host");
     }
-    private static boolean hasSword(Player p){
+    static boolean hasSword(Player p){
         var sword=p.getInventory().getItem(0);
         return sword.is(Items.IRON_SWORD)&&sword.getCount()==1&&p.getInventory().countItem(Items.IRON_SWORD)==1&&
                 sword.hasCustomHoverName()&&sword.getHoverName().getContents() instanceof TranslatableContents title&&
@@ -149,6 +153,7 @@ final class AtlasSmokeReedVault implements AtlasSmokeRegional {
                     l.getBlockState(RELIC).is(Blocks.LODESTONE),"vault not pristine at first sight");
             wet=true;log("VAULT_WATER wet=true cells="+WATER.size()+" gate=closed at="+last);
         }
+        if(dry)inventory=watch.sample(p,inventory,arrived);
         if(guard!=null&&step==Step.WEST_USE){guard.sample(p);return;}
         if(!first&&clicks==1&&wetRoom(l,true)){
             first=true;log("VAULT_WEST wet=true gate=closed");
@@ -236,6 +241,7 @@ final class AtlasSmokeReedVault implements AtlasSmokeRegional {
                     owner.equals(player.getUUID("UUID"))&&player.getFloat("Health")>0&&pos.size()==3&&
                     saved.distanceToSqr(pos.getDouble(0),pos.getDouble(1),pos.getDouble(2))<.04&&
                     inventory.equals(player.getList("Inventory",Tag.TAG_COMPOUND)),"wrong vault disk state");
+            watch.disk(save);
             log("VAULT_DISK world="+scratch+" swords=1 feet="+saved);
             next();mc.createWorldOpenFlows().loadLevel(mc.screen,scratch);
         }else{
@@ -259,6 +265,10 @@ final class AtlasSmokeReedVault implements AtlasSmokeRegional {
         age=aimed=waypoint=0;
         if(guard!=null&&step==Step.WEST_USE)guard.trial=Trial.values()[guard.trial.ordinal()+1];
         else step=Step.values()[step.ordinal()+1];
+    }
+    private void approach(Minecraft mc,BiPredicate<Minecraft,String> capture){
+        if(waypoint==1&&!watch.seen)watch.look(mc,walk,capture);
+        else go(mc,ALTAR);
     }
     private void go(Minecraft mc,double[][] route){
         var to=route[waypoint];
@@ -318,10 +328,10 @@ final class AtlasSmokeReedVault implements AtlasSmokeRegional {
             case RIM->go(mc,RIM);
             case EAST_USE->use(mc,EAST);
             case SECOND->shot(mc,capture,3,walk.face(mc,741.5,61,125)&&dry&&openRoom(mc.level,false));
-            case ALTAR->go(mc,ALTAR);
+            case ALTAR->approach(mc,capture);
             case TAKE->use(mc,RELIC);
             case REWARD->shot(mc,capture,4,look(mc,RELIC)&&claimed&&hasSword(mc.player)&&age>=12);
-            case LATCH->go(mc,LATCH);
+            case LATCH->{if(watch.depart(mc,walk,capture))go(mc,LATCH);}
             case OPEN->use(mc,RETURN);
             case EXIT->{
                 if(shortcut&&openRoom(mc.level,true)&&walk.go(mc,747.5,118.5,.27))
@@ -329,7 +339,7 @@ final class AtlasSmokeReedVault implements AtlasSmokeRegional {
             }
             case OUT->go(mc,OUT);
             case BACK->{if(reopened)go(mc,BACK);}
-            case RETRY->use(mc,RELIC);
+            case RETRY->{if(watch.revisit(mc,walk,capture))use(mc,RELIC);}
             case REJOIN->shot(mc,capture,6,look(mc,RELIC)&&retried&&hasSword(mc.player)&&openRoom(mc.level,true));
             case DONE->{return age>=6;}
             default->throw new IllegalStateException("unexpected reload state");
@@ -341,12 +351,13 @@ final class AtlasSmokeReedVault implements AtlasSmokeRegional {
         check(step==Step.DONE&&!pending&&clicks==(guard==null?5:8)&&wet&&first&&dry&&claimed&&shortcut&&crossed&&exited&&
                 reopened&&returned&&retried&&distance>155&&hasSword(p)&&inventory.equals(p.getInventory().save(new ListTag()))&&
                 openRoom(p.serverLevel(),true),"incomplete vault walk "+distance);
+        watch.verify(p,guard==null?3:5);
         if(guard!=null){guard.verify(p);return;}
-        log("REGIONAL_VAULT_OK wet=true dry=true claimed=true shortcut=true rejoin=true swords=1 clicks=5"+
+        log((watch.duel?"REGIONAL_VAULT_WATCH_OK":"REGIONAL_VAULT_OK")+" wet=true dry=true claimed=true shortcut=true rejoin=true swords=1 clicks=5"+
                 " retry=true walked="+distance+" feet="+last);
     }
 
-    // Only the five-argument QA route owns listeners or an inventory fixture.
+    // Only the reverse route owns a full-pack fixture and lever listeners.
     private enum Trial { RIM,EAST,FIRST,BACK,WEST,LOW,REOPEN,HIGH,SURFACE,LAND,REENTER,AT_WEST,
         RECLOSE,SECOND,CROSS,ALTAR,
         PACK,FULL,REFUSED,TAKE,PAID }
@@ -562,7 +573,7 @@ final class AtlasSmokeReedVault implements AtlasSmokeRegional {
                 case RECLOSE->use(mc,WEST);
                 case SECOND->shot(mc,capture,3,dry&&openRoom(mc.level,false)&&walk.face(mc,741.5,61,125));
                 case CROSS->go(mc,RIM);
-                case ALTAR->go(mc,ALTAR);
+                case ALTAR->approach(mc,capture);
                 case PACK->{
                     var p=mc.player;
                     if(!armed&&age>=12&&p.onGround()&&p.getDeltaMovement().horizontalDistance()<.005&&look(mc,RELIC)){

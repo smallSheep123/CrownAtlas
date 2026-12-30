@@ -75,7 +75,7 @@ function Assert-SurveyRegional {
         $order+=$id
         $seen[$id]=$true
     }
-    if ($Name -in 'regional_vault','regional_vault_guard') {
+    if ($Name -in 'regional_vault','regional_vault_guard','regional_vault_watch') {
         $guard=$Name -ceq 'regional_vault_guard'
         $uses=@($Section -cmatch '^\[ATLAS\] VAULT_USE ')
         $actions='WEST_USE','EAST_USE','TAKE','OPEN','RETRY'
@@ -110,7 +110,42 @@ function Assert-SurveyRegional {
                 if (!$events[2*$i+1].StartsWith($expected,[StringComparison]::Ordinal)) {throw "Unpaired vault action $($i+1)"}
             }
         }
-        $frames+='second','reward','exit','rejoin'
+        $duel=$Name -ceq 'regional_vault_watch'
+        $frames+='second','sentry','reward'
+        if ($duel) {
+            $frames+='duel'
+            $result=$result -creplace 'REGIONAL_VAULT_OK','REGIONAL_VAULT_WATCH_OK'
+        }
+        $frames+='exit','sentry_back','rejoin'
+        $proof=@($Section -cmatch '^\[ATLAS\] VAULT_WATCH_(SEEN|ENTER|FALL|DISK|BACK|OK) ')
+        if (!$proof.Count -or $proof[0] -cnotmatch '^\[ATLAS\] VAULT_WATCH_SEEN id=([a-f0-9-]{36}) count=1 hp=20 ') {
+            throw 'No west guard in view'
+        }
+        $id=$Matches[1]
+        $receipt=if ($guard) {5} else {3}
+        $hp=if ($duel) {0} else {20}
+        $live=if ($duel) {0} else {1}
+        $n=if ($duel) {3} else {1}
+        $clicks=@($Section -cmatch '^\[ATLAS\] VAULT_WATCH_CLICK ')
+        $swings=@($Section -cmatch '^\[ATLAS\] VAULT_WATCH_SWING ')
+        $hits=@($Section -cmatch '^\[ATLAS\] VAULT_WATCH_HIT ')
+        if ($proof.Count -ne $n+3 -or
+            $proof[$n] -cnotmatch "^\[ATLAS\] VAULT_WATCH_DISK id=$id hp=$hp\.0 receipt=$receipt revision=$($receipt+1) " -or
+            $proof[$n+1] -cnotmatch "^\[ATLAS\] VAULT_WATCH_BACK id=$id count=$live hp=$hp " -or
+            $proof[$n+2] -cnotmatch "^\[ATLAS\] VAULT_WATCH_OK id=$id duel=$($duel.ToString().ToLowerInvariant()) swords=1 receipt=$receipt swings=$($swings.Count) hits=$($hits.Count) " -or
+            $clicks.Count -ne $swings.Count -or $hits.Count -gt $swings.Count -or
+            ($duel -and (!$hits.Count -or $proof[1] -cnotmatch '^\[ATLAS\] VAULT_WATCH_ENTER ' -or
+                $proof[2] -cnotmatch "^\[ATLAS\] VAULT_WATCH_FALL id=$id hp=0 hits=$($hits.Count) wear=[1-9]\d* ")) -or
+            (!$duel -and ($swings.Count -or @($Section -cmatch '^\[ATLAS\] VAULT_WATCH_COUNTER ').Count))) {
+            throw 'West guard combat, bypass or save mismatch'
+        }
+        $previous=-10L
+        for ($i=0;$i -lt $swings.Count;$i++) {
+            if ($clicks[$i] -cnotmatch "^\[ATLAS\] VAULT_WATCH_CLICK index=$($i+1) tick=\d+ charge=(1\.0|0\.99\d*) " -or
+                $swings[$i] -cnotmatch "^\[ATLAS\] VAULT_WATCH_SWING index=$($i+1) t=(\d+) gap=\d+ charge=(1\.0|0\.99\d*) damage=5\.0 speed=2\.0 angle=" -or
+                [long]$Matches[1]-$previous -lt 10) {throw "Unverified west sword swing $($i+1)"}
+            $previous=[long]$Matches[1]
+        }
         if (($order -join ',') -cne ('regional_vault_'+($frames -join ',regional_vault_')) -or
             @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:reed ').Count -ne 1 -or
             @($Section -cmatch "^\[ATLAS\] REGIONAL_SPAWN route=$Name .* mode=SURVIVAL ").Count -ne 1 -or
@@ -699,7 +734,7 @@ try {
     $rye='rye_rearm','rye_safe','rye_battle','rye_flee','rye_loss','rye_free','rye_slain','rye_bow','rye_guard','rye_lane','rye_mail','rye_loot','rye_use'
     $regional='regional_map','regional_coach','regional_block','regional_west','regional_load','regional_charter','regional_wild','regional_inn','regional_village','regional_picket','regional_guide','regional_shops','regional_day','regional_patrol','regional_march','regional_hunt','regional_company','regional_stride'
     $regional+='regional_saddle','regional_saddlebags'
-    $regional+='regional_vault','regional_vault_guard'
+    $regional+='regional_vault','regional_vault_guard','regional_vault_watch'
     if ($Then -and ($Then -in $regional -or $Route -in $regional)) {throw 'Use -NextWorld for independent regional journeys'}
     if ($Then -and ($Then -in $rye -or $Route -in $rye)) {throw 'Use -NextWorld for independent escort worlds'}
     $jobs=@($Route)
