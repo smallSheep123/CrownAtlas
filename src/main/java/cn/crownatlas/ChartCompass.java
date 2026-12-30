@@ -31,7 +31,7 @@ final class ChartCompass {
         int x=width-21,y=row+13;
         double yaw=toRadians(p.getViewYRot(partialTick)),sn=sin(yaw),cs=cos(yaw);
         var pin=source.pin();
-        boolean marked=pin!=null&&source.known(pin.getX(),pin.getZ());
+        boolean marked=pin!=null&&source.canPin(pin.getX(),pin.getZ());
         var pos=marked?p.getPosition(partialTick):null;
         double dx=marked?pin.getX()+.5-pos.x:0,dz=marked?pin.getZ()+.5-pos.z:0;
         double distance=marked?hypot(dx,dz):0;

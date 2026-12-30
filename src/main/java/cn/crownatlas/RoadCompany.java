@@ -75,7 +75,10 @@ final class RoadCompany {
                 !victim.isAlive()||victim.isRemoved()||victim.level()!=level||self.owner()==null||
                 !(level.getEntity(self.owner()) instanceof ServerPlayer p)||!present(self,self.owner(),p))return false;
         if(target==p)return self.raider()&&!p.isCreative();
-        if(target instanceof RoadFighter other)return self.raider()!=other.raider()&&
+        // Sharing the run ID preserves the three bodies across the fork.
+        // Only the combat hand-off admits the convoy as a target.
+        if(self.onWatch())return false;
+        if(target instanceof RoadFighter other)return !other.onWatch()&&self.raider()!=other.raider()&&
                 self.run().equals(other.run())&&self.owner().equals(other.owner());
         return target instanceof RoadMule mule&&self.raider()&&self.run().equals(mule.run())&&
                 self.owner().equals(mule.owner());

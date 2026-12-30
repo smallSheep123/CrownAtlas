@@ -1,0 +1,113 @@
+package cn.crownatlas;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import java.util.List;
+import static java.lang.Math.*;
+import static cn.crownatlas.ChartScreen.*;
+
+/** A separate small texture reuses surveyed pages, never probes the world.
+ * North stays up, and the arrow rotates with the real camera. */
+final class TravellerMap implements AutoCloseable {
+    private static final int WOOD=0xff352719,EDGE=0xffb18b53,PALE=0xffffe6ad;
+    private final ChartPaper paper=new ChartPaper("local_chart");
+    private int mode=0;
+    private long stamp=Long.MIN_VALUE;
+    private int size;
+    private List<Symbol> nearby=List.of();
+    void cycle(){mode=(mode+1)%3;stamp=Long.MIN_VALUE;}
+    int mode(){return mode;}
+    void changed(int x,int z){paper.changed(x,z);}
+    @Override public void close(){paper.close();}
+    private static void point(GuiGraphics g,int x,int y,int c){
+        g.fill(x-1,y-2,x+2,y+3,WOOD);g.fill(x-2,y-1,x+3,y+2,WOOD);
+        g.fill(x-1,y-1,x+2,y+2,c);
+    }
+    @SuppressWarnings("deprecation")
+    void render(GuiGraphics g,Source source,SurveySheet sheet,float partial){
+        var mc=Minecraft.getInstance();
+        var p=mc.player;
+        if(p==null||mc.level==null||mc.screen!=null||mc.getOverlay()!=null||mc.isPaused()
+                ||mc.options.hideGui||mc.options.renderDebug||p.isSpectator()||p.isScoping()
+                ||mc.getCameraEntity()!=p||!p.isAlive()||!source.valid())return;
+        if(mode==2){ChartCompass.render(g,source,partial);return;}
+        int w=g.guiWidth(),h=g.guiHeight(),t=p.getActiveEffects().isEmpty()?10:58;
+        int span=min(min(132,w/4),min(h/3,(h-32-t)/2))&~1;
+        if(span<64||source.sailing()&&w<370){ChartCompass.render(g,source,partial);return;}
+        int l=w-span-10,r=l+span,b=t+span;
+        long now=mc.level.getGameTime();
+        int scale=mode==0?1:2;
+        if(now<stamp||stamp==Long.MIN_VALUE||now-stamp>=4||span!=size){
+            stamp=now;size=span;
+            nearby=List.copyOf(source.symbols());
+        }
+        var pos=p.getPosition(partial);
+        int bx=(int)round(pos.x/scale)*scale,bz=(int)round(pos.z/scale)*scale;
+        var view=new ChartView(l,t,span,span,bx,bz,scale);
+        var pin=source.pin();
+        boolean marked=pin!=null&&source.canPin(pin.getX(),pin.getZ());
+        g.fill(l-4,t-4,r+4,b+4,WOOD);g.renderOutline(l-3,t-3,span+6,span+6,EDGE);
+        g.enableScissor(l,t,r,b);
+        try{
+            paper.draw(g,view,sheet);
+            ChartRoutes.draw(g,view,source.roads());
+            g.drawManaged(()->{
+                for(var c:RoadCharts.capitals()){
+                    int x=(int)floor(view.screenX(c.x()+.5)),y=(int)floor(view.screenY(c.z()+.5));
+                    if(view.contains(x,y))ChartInk.crown(g,x,y);
+                }
+                for(var s:nearby){
+                    int x=(int)floor(view.screenX(s.x())),y=(int)floor(view.screenY(s.z()));
+                    if(!view.contains(x,y)||!source.known((int)floor(s.x()),(int)floor(s.z())))continue;
+                    if(s.kind()==Kind.NPC){point(g,x,y,0xff87cf98);continue;}
+                    if(s.kind()==Kind.CITY&&RoadCharts.capital(RoadCharts.centre((int)floor(s.x()),(int)floor(s.z()))))continue;
+                    ChartInk.glyph(g,s,x,y);
+                }
+                if(marked)waypoint(g,view,pin);
+                bearing(g,l+span/2,t+span/2,p.getViewYRot(partial));
+            });
+        }finally{g.disableScissor();}
+        int mid=l+span/2;
+        var north=ChartScreen.text("north");
+        int nw=mc.font.width(north)/2;
+        g.fill(mid-nw-3,t-3,mid+nw+4,t+9,WOOD);
+        g.drawCenteredString(mc.font,north,mid,t-1,PALE);
+        Component info;
+        if(marked){
+            int dx=pin.getX(),dz=pin.getZ(),id=RoadCharts.centre(dx,dz);
+            var range=Waystation.msg("roads.metres",(int)round(hypot(dx+.5-pos.x,dz+.5-pos.z)));
+            if(id>=0){
+                var name=ChartFrame.shorten(mc.font,ChartScreen.text("site."+id),span-6-mc.font.width(range));
+                info=name.copy().append(" ").append(range);
+            }else info=range;
+        }else info=ChartScreen.text("position",p.getBlockX(),p.getBlockZ());
+        int width=min(span+8,mc.font.width(info)+10);
+        g.fill(mid-width/2,b+3,mid+(width+1)/2,b+16,0xe52b2118);
+        g.drawCenteredString(mc.font,ChartFrame.shorten(mc.font,info,width-4),mid,b+5,PALE);
+    }
+    private static void bearing(GuiGraphics g,int x,int y,double yaw){
+        double cs=cos(toRadians(yaw)),sn=sin(toRadians(yaw));
+        for(int j=-7;j<=7;j++)for(int i=-7;i<=7;i++){
+            double forward=cs*j-sn*i,across=abs(cs*i+sn*j);
+            double edge=(7.2-forward)*.47;
+            if(forward>7.1||forward< -3-.48*across||across>edge)continue;
+            boolean rim=across>edge-1.28||forward< -1.62-.48*across;
+            g.fill(x+i,y+j,x+i+1,y+j+1,rim?0xff201611:forward>0?0xfffff9da:0xfff4a232);
+        }
+    }
+    private static void waypoint(GuiGraphics g,ChartView v,BlockPos p){
+        double dx=(p.getX()+.5-v.centerX())/v.scale(),dy=(p.getZ()+.5-v.centerZ())/v.scale();
+        double factor=max(1,max(abs(dx),abs(dy))/(v.width()/2.-6));
+        if(dy<0&&abs(dx/factor)<10)factor=max(factor,-dy/(v.width()/2.-15));
+        int x=v.left()+v.width()/2+(int)round(dx/factor),y=v.top()+v.height()/2+(int)round(dy/factor);
+        if(factor>1&&RoadCharts.capital(RoadCharts.centre(p.getX(),p.getZ()))){
+            ChartInk.crown(g,x,y);
+            g.fill(x-3,y+3,x+4,y+4,0xffff6540);
+            return;
+        }
+        g.fill(x-1,y-5,x+1,y+4,WOOD);g.fill(x,y-5,x+5,y,WOOD);
+        g.fill(x,y-4,x+4,y-1,0xffbe3624);g.fill(x-1,y-5,x+1,y-4,PALE);
+    }
+}

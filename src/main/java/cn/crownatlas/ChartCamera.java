@@ -4,7 +4,7 @@ import static java.lang.Math.*;
 
 /** Mouse gestures never own the player. Only this paper window moves. */
 final class ChartCamera {
-    private static final int[] STEPS={1,2,4,8,16,32,64,96};
+    private static final int[] STEPS={1,2,4,8,16,32,64,96,128,144,160,176,192,200,224,256,288,320,352,384,448,512};
     private ChartView view,press;
     private int zoom,button=-1;
     private boolean following=true,dragging;
@@ -30,13 +30,31 @@ final class ChartCamera {
     }
     void follow(double x,double z){if(following&&press==null)center(x,z);}
     void recenter(double x,double z){cancel();following=true;center(x,z);}
+    void region(RoadCharts.Region area){
+        if(area==null||view==null)return;
+        cancel();following=false;zoom=0;
+        while(zoom<STEPS.length-1&&((view.width()-48.)*STEPS[zoom]<area.width()
+                ||(view.height()-36.)*STEPS[zoom]<area.height()))zoom++;
+        center(area.x(),area.z());
+    }
+    void overview(){
+        cancel();following=false;zoom=0;
+        while(zoom<STEPS.length-1&&
+            ((long)(view.width()-12)*STEPS[zoom]<2*SurveySheet.HALF_X||
+             (long)(view.height()-12)*STEPS[zoom]<2*SurveySheet.HALF_Z))zoom++;
+        center(0,0);
+    }
+    void local(double x,double z,boolean ship){
+        zoom=ship?1:0;
+        recenter(x,z);
+    }
     void scroll(double x,double y,double amount){
         if(!Double.isFinite(amount)||!view.contains(x,y))return;
         if(amount*roll<0)roll=0;
         roll+=amount;
         int step=(int)roll;
         double residual=roll-step;
-        if(step!=0)zoom(x,y,(int)max(-8,min(8,-(long)step)));
+        if(step!=0)zoom(x,y,(int)max(-STEPS.length,min(STEPS.length,-(long)step)));
         roll=residual;
     }
     void zoom(double x,double y,int step){

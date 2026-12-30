@@ -4,7 +4,11 @@
 
 [总纲](game-design.md)　[顺序](roadmap.md)　[实测记录](milestone-34.md)　[贡献指南](../CONTRIBUTING.md)　[协作任务 #103](https://github.com/smallSheep123/CrownAtlas/issues/103)
 
-## 今天的交接
+## 12 月 30 日 20:30 验收
+
+按 [分工与时点](https://github.com/smallSheep123/CrownAtlas/issues/103#issuecomment-8217888579) 继续。A 先在 pc-a/regional-roads 固定北行、雇车、购图和驻营，再接入战后装备。B 继续已认领的 pc-b/household、pc-b/wild-reach 和 pc-b/land-charter，交第一份能运行的增量就可推进下一项。各端保留单独小提交。B 在 #103 留版本、文件、已测及未测范围，A 审核增量，统一接入共享文件，发回候选提交供 B 同步复核。
+
+## 17:00 交接记录
 
 两端都以 #103 最后明确标出的仓库、分支和完整提交号为准。不要按“最新一个 PR”或本地缓存猜版本。GitHub 上留出的任务没有自动控制另一台电脑的能力。B 端需要在该任务中给出收到的提交号和独立实测，才能标记为双机通过。
 

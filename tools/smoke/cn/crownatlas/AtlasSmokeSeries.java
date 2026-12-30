@@ -22,7 +22,7 @@ final class AtlasSmokeSeries {
     // The new groups use private controllers or named photographs. Only
     // accept the reviewed, complete sequence, including paired camera rows.
     private static String sequence(String route){
-        if(AtlasSmokePreflight.rye(route))return route;
+        if(AtlasSmokePreflight.fromMain(route))return route;
         return switch(route){
             case "ration_walk" -> "sky_ration_walk";
             case "ration_apple" -> "sky_ration_apple";

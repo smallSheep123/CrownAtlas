@@ -25,6 +25,9 @@ final class SurveyMap extends SavedData {
     private ExplorationLedger visits=new ExplorationLedger();
     private CompoundTag preserved;
     private BlockPos pin;
+    // Keep public landmarks separate from the v1 "pin" tag. An old reader
+    // must never mistake an unvisited city for a corrupt terrain sample.
+    private int destination=-1;
     SurveyMap(UUID owner,String dimension){
         this.owner=owner; this.dimension=dimension;
     }
@@ -48,10 +51,25 @@ final class SurveyMap extends SavedData {
     boolean locked(){return preserved!=null;}
     boolean mark(BlockPos at){
         if(locked()||at!=null&&(at.getY()!=0||!sheet.known(at.getX(),at.getZ())))return false;
-        if(java.util.Objects.equals(pin,at))return true;
+        if(destination<0&&java.util.Objects.equals(pin,at))return true;
+        destination=-1;
         pin=at==null?null:at.immutable();
         setDirty();
         return true;
+    }
+    boolean mark(BlockPos at,RoadCharts roads){
+        if(at==null||sheet.known(at.getX(),at.getZ()))return mark(at);
+        if(locked()||at.getY()!=0||!roads.allows(at.getX(),at.getZ()))return false;
+        if(!at.equals(pin)){
+            destination=RoadCharts.centre(at.getX(),at.getZ());
+            pin=at.immutable();setDirty();
+        }
+        return true;
+    }
+    void reconcile(RoadCharts roads){
+        if(locked()||destination<0)return;
+        if(sheet.known(pin.getX(),pin.getZ()))mark(pin);
+        else if(!roads.lists(destination))mark(null);
     }
     boolean visit(SurveySites.Site site,long tick){
         if(locked()||!sheet.known(site.x(),site.z()))return false;
@@ -94,6 +112,13 @@ final class SurveyMap extends SavedData {
                 m.pin=BlockPos.of(tag.getLong("pin"));
                 require(m.pin.getY()==0&&m.sheet.known(m.pin.getX(),m.pin.getZ()));
             }
+            if(tag.contains("destination")){
+                require(m.pin==null&&tag.contains("destination",Tag.TAG_INT));
+                m.destination=tag.getInt("destination");
+                require(RoadCharts.valid(m.destination));
+                var town=RoadCharts.town(m.destination);
+                m.pin=new BlockPos(town.x(),0,town.z());
+            }
             var history=new ArrayList<Visit>();
             for(var e:list(tag,"visits")){
                 var t=(CompoundTag)e;
@@ -114,7 +139,9 @@ final class SurveyMap extends SavedData {
         t.putInt("format",FORMAT);
         t.putUUID("owner",owner);t.putString("world",dimension);
         if(!wake.empty())t.putIntArray("wake",wake.snapshot());
-        if(pin!=null)t.putLong("pin",pin.asLong());
+        t.remove("destination");t.remove("pin");
+        if(destination>=0)t.putInt("destination",destination);
+        else if(pin!=null)t.putLong("pin",pin.asLong());
         var pages=new ListTag();
         for(var e:sheet.pages.entrySet()){
             var entry=new CompoundTag();

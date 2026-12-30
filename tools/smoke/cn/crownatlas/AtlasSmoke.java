@@ -127,7 +127,7 @@ public final class AtlasSmoke {
             default -> null;
         };
         presetKey=ResourceLocation.tryParse(ordinaryMap?"minecraft:normal":doorstep==null?"crownatlas:main":"crownatlas:"+doorstep.id);
-        ryeStart=plan.size()==1&&AtlasSmokePreflight.rye(plan.get(0).name());
+        ryeStart=plan.size()==1&&AtlasSmokePreflight.fromMain(plan.get(0).name());
         auto=!ryeStart&&doorstep==null&&!ordinaryMap&&plan.stream().noneMatch(v->v.walk()>0||v.trek());
         mc.options.onboardAccessibility=false;
         mc.options.pauseOnLostFocus=false;

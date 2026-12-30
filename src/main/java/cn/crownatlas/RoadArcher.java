@@ -210,6 +210,7 @@ final class RoadArcher {
             // No payment for an obstructed aim or a rejected entity.
             if(!body.effort().commit(true))arrow.discard();
             spent++;airborne=arrow;
+            body.reportPost();
         }
         arrow.receipt=arrow.receipt.confirm(now,arrow.original,arrow.getUUID(),added?
                 ArrowHandoff.Evidence.COMMITTED:ArrowHandoff.Evidence.NOT_COMMITTED);

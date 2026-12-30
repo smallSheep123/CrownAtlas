@@ -71,9 +71,9 @@ final class AtlasSmokeViews {
             throw new IOException("Bad view file "+path);
         var views=parse(Files.readAllLines(path,StandardCharsets.UTF_8));
         var fileName=path.getFileName().toString();
-        if((fileName.startsWith("rye_")||AtlasSmokePreflight.rye(views.get(0).name()))&&
-                (!AtlasSmokePreflight.rye(views.get(0).name())||!fileName.equals(views.get(0).name()+".tsv")))
-            throw new IllegalArgumentException("Escort survey needs its matching standalone table");
+        if((fileName.startsWith("rye_")||fileName.startsWith("regional_")||AtlasSmokePreflight.fromMain(views.get(0).name()))&&
+                (!AtlasSmokePreflight.fromMain(views.get(0).name())||!fileName.equals(views.get(0).name()+".tsv")))
+            throw new IllegalArgumentException("Main spawn survey needs its matching standalone table");
         return views;
     }
     static List<View> parse(List<String> lines){

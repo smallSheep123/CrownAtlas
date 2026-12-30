@@ -1,6 +1,6 @@
 # 从青禾村出发，先选怎么打
 
-[当前试玩版与记录](trial-checks.md)　以下实测来自陆战初版。
+[本轮北线与驻营测试](regional-travel.md)　下表保留[陆战初版](trial-checks.md)的历史记录。当前版在单人世界先生成营地，初有两名刀手、一名弓手。
 
 **0.7.0-alpha.36　　Minecraft Java 1.20.1、Forge 47.4.10、Java 17**
 

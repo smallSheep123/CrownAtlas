@@ -3,6 +3,7 @@ package cn.crownatlas;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
+import net.minecraft.core.BlockPos;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -18,6 +19,21 @@ final class ChartInk {
         boolean touches(int x,int y,int end,int base){return x<=r&&y<=b&&end>=l&&base>=t;}
     }
     private record Name(int x,int y,int half,Symbol symbol){}
+    private record Hit(Box box,BlockPos point){}
+    private final ArrayList<Hit> hits=new ArrayList<>();
+    private ChartView painted;
+    private int crowns;
+    private int royalLabels;
+    int crownCount(){return crowns;}
+    int crownLabels(){return royalLabels;}
+    BlockPos destination(double mx,double my,ChartView view){
+        if(!view.equals(painted))return null;
+        for(var h:hits){
+            var b=h.box();
+            if(mx>=b.l&&mx<b.r&&my>=b.t&&my<b.b)return h.point();
+        }
+        return null;
+    }
     private record Flag(int x,int y,int footX,int footY,boolean outside){}
     private final ArrayList<Box> taken=new ArrayList<>();
     private final ArrayList<Name> names=new ArrayList<>();
@@ -32,12 +48,13 @@ final class ChartInk {
         return true;
     }
     private static int tier(Kind kind){
-        return switch(kind){case CITY,PORT,SHIP->0;case NPC->2;default->1;};
+        return switch(kind){case CITY,PORT,SHIP->0;case NPC,HOSTILE,STOP->2;default->1;};
     }
 
     @SuppressWarnings("deprecation")
-    void paint(GuiGraphics g,Font font,Source source,ChartView v,double px,double pz,double yaw,int mx,int my){
-        names.clear();taken.clear();tooltip=List.of();focus=null;
+    void paint(GuiGraphics g,Font font,Source source,ChartView v,double px,double pz,double yaw,int mx,int my,boolean routes){
+        names.clear();taken.clear();hits.clear();tooltip=List.of();focus=null;painted=v;crowns=royalLabels=0;
+        if(routes)ChartRoutes.draw(g,v,source.roads());
         int x=(int)floor(v.screenX(px)),y=(int)floor(v.screenY(pz));
         if(v.contains(x,y)){
             taken.add(new Box(x-4,y-4,x+5,y+5));
@@ -48,17 +65,21 @@ final class ChartInk {
             }
         }
         var pin=source.pin();
-        var mark=pin!=null&&source.known(pin.getX(),pin.getZ())?
+        var mark=pin!=null&&source.canPin(pin.getX(),pin.getZ())?
                 flag(g,font,v,pin.getX()+.5,pin.getZ()+.5,px,pz,mx,my):null;
         north(g,font,v);
         var visible=source.symbols();
         var aboard=v.contains(x,y)&&v.scale()<=4&&source.sailing()?overlap(source,visible,v,px,pz):null;
         g.drawManaged(()->{
             if(aboard!=null)gunwales(g,x,y,aboard.yaw());
+            for(var town:RoadCharts.capitals())publicSite(g,v,town,true,mx,my);
+            if(routes&&v.scale()<=32)for(var town:source.roads().stops())
+                if(!source.known(town.x(),town.z()))publicSite(g,v,town,false,mx,my);
             for(int t=0;t<(v.scale()<=2?3:2);t++){
                 for(int i=0;i<visible.size();i++){
                     var s=visible.get(i);
                     if(s==aboard||t!=tier(s.kind()))continue;
+                    if(s.kind()==Kind.CITY&&RoadCharts.capital(RoadCharts.centre((int)floor(s.x()),(int)floor(s.z()))))continue;
                     double sx=v.screenX(s.x()),sy=v.screenY(s.z());
                     if(!v.contains(sx,sy))continue;
                     int ix=(int)floor(sx),iy=(int)floor(sy),half=3-t;
@@ -68,7 +89,7 @@ final class ChartInk {
                     glyph(g,s,ix,iy);
                     if(s.label()==null)continue;
                     if(tooltip.isEmpty()&&abs(mx-ix)<=half+1&&abs(my-iy)<=half+1)hover(s);
-                    if(s.kind()!=Kind.NPC&&s.kind()!=Kind.SHIP&&(t==0||v.scale()<=16))
+                    if(s.kind()!=Kind.NPC&&s.kind()!=Kind.HOSTILE&&s.kind()!=Kind.SHIP&&(t==0||v.scale()<=16))
                         names.add(new Name(ix,iy,half,s));
                 }
             }
@@ -80,8 +101,38 @@ final class ChartInk {
         for(var n:names)label(g,font,n,v,mx,my);
         if(focus==null&&v.contains(mx,my)){
             int wx=(int)floor(v.worldX(mx)),wz=(int)floor(v.worldZ(my));
-            focus=source.known(wx,wz)?position(wx,wz):text("unknown");
+            focus=source.known(wx,wz)?position(wx,wz):!SurveySheet.inside(wx,wz)?
+                    Component.translatable("journey.crownatlas.roads.edge"):text("unknown");
         }
+    }
+    private void publicSite(GuiGraphics g,ChartView v,Routes.Town town,boolean royal,int mx,int my){
+        int ix=(int)floor(v.screenX(town.x()+.5)),iy=(int)floor(v.screenY(town.z()+.5));
+        if(!v.contains(ix,iy))return;
+        int r=royal?5:3;
+        int x=ix,y=iy;
+        if(!clear(x-r,y-r,x+r+1,y+r+1)){
+            if(!royal)return;
+            // A crown, especially Redridge, may touch the player's arrow
+            // at realm scale. Keep a leader to the actual city centre.
+            int[] dx={0,-1,1,0,-1,1,-1,1},dz={-1,0,0,1,-1,-1,1,1};
+            for(int i=0;i<dx.length;i++){
+                int a=ix+dx[i]*14,b=iy+dz[i]*14;
+                if(!v.contains(a-r,b-r)||!v.contains(a+r,b+r)||!clear(a-r,b-r,a+r+1,b+r+1))continue;
+                for(int k=0;k<10;k++){
+                    int u=ix+dx[i]*k,w=iy+dz[i]*k;
+                    if(clear(u,w,u,w))g.fill(u,w,u+1,w+1,ROOF);
+                }
+                x=a;y=b;break;
+            }
+        }
+        var symbol=new Symbol(town.x()+.5,town.z()+.5,royal?Kind.CAPITAL:Kind.GUIDE,text("site."+town.id()),0);
+        var box=new Box(x-r,y-r,x+r+1,y+r+1);
+        taken.add(box);
+        hits.add(new Hit(box,new BlockPos(town.x(),0,town.z())));
+        if(royal)crowns++;
+        glyph(g,symbol,x,y);
+        if(tooltip.isEmpty()&&inside(mx,my,box.l,box.t,box.r,box.b))hover(symbol);
+        names.add(new Name(x,y,r,symbol));
     }
     private static Symbol overlap(Source source,List<Symbol> visible,ChartView v,double x,double z){
         Symbol ship=null;
@@ -107,19 +158,55 @@ final class ChartInk {
     }
     private void hover(Symbol s){
         focus=s.label();
-        tooltip=List.of(focus,position((int)floor(s.x()),(int)floor(s.z())));
+        var at=position((int)floor(s.x()),(int)floor(s.z()));
+        if(s.kind()==Kind.CAPITAL||s.kind()==Kind.GUIDE){
+            var type=Component.translatable("journey.crownatlas."+(s.kind()==Kind.CAPITAL?"royal.capital":"roads.paper"));
+            var p=net.minecraft.client.Minecraft.getInstance().player;
+            var range=Waystation.msg("royal.asCrow",(int)round(hypot(p.getX()-s.x(),p.getZ()-s.z())));
+            var entry=type.copy().append("  ").append(focus);
+            if(s.kind()==Kind.CAPITAL){
+                var style=Tradition.region((int)floor(s.x()),(int)floor(s.z()));
+                tooltip=List.of(entry,Waystation.msg("realm."+style.name().toLowerCase(java.util.Locale.ROOT)),at,range);
+            }else tooltip=List.of(entry,Waystation.msg("roads.charted"),at,range);
+        }else tooltip=List.of(focus,at);
     }
     private void label(GuiGraphics g,Font f,Name n,ChartView v,int mx,int my){
         Component title=ChartFrame.shorten(f,n.symbol.label(),min(v.width()/3,112));
         int w=f.width(title)+4,h=f.lineHeight+2;
-        for(int i=0;i<4;i++){
-            int dx=n.half+2;
-            int l=i==0?n.x+dx:i==1?n.x-dx-w:n.x-w/2;
-            int t=i<2?n.y-h/2:i==2?n.y+dx:n.y-dx-h;
+        boolean royal=n.symbol.kind()==Kind.CAPITAL;
+        // Prefer a close caption. In the northern cluster, allow an offset
+        // label with a fine leader. Never cover a neighbouring crown.
+        for(int trial=0;trial<(royal?100:4);trial++){
+            int i=trial&3,band=trial>>2;
+            int dx=n.half+3+(band==0?0:((band-1)/8)*9+3);
+            int slide=band==0?0:(((band-1)%8)/2+1)*7*((band&1)==1?1:-1);
+            int l=i==0?n.x+dx:i==1?n.x-dx-w:n.x-w/2+slide;
+            int t=i<2?n.y-h/2+slide:i==2?n.y+dx:n.y-dx-h;
             if(l<v.left()+2||l+w>v.right()-2||t<v.top()+2||t+h>v.bottom()-2||!clear(l,t,l+w,t+h))continue;
+            if(band!=0){
+                int ax=min(l+w-1,max(l,n.x)),ay=min(t+h-1,max(t,n.y));
+                int vx=ax-n.x,vy=ay-n.y,steps=max(abs(vx),abs(vy));
+                boolean path=true;
+                for(int k=n.half+2;k<steps;k++){
+                    int u=n.x+vx*k/steps,j=n.y+vy*k/steps;
+                    if(!clear(u,j,u,j)){path=false;break;}
+                }
+                if(!path&&trial<84)continue;
+                for(int k=n.half+2;k<steps;k++){
+                    int u=n.x+vx*k/steps,j=n.y+vy*k/steps;
+                    if(path||clear(u,j,u,j))g.fill(u,j,u+1,j+1,0xc4573c23);
+                }
+            }
             taken.add(new Box(l,t,l+w,t+h));
-            g.fill(l,t,l+w,t+h,0xdce4d4ae);
-            g.drawString(f,title,l+2,t+1,INK,false);
+            if(royal||n.symbol.kind()==Kind.GUIDE)
+                hits.add(new Hit(new Box(l,t,l+w,t+h),BlockPos.containing(n.symbol.x(),0,n.symbol.z())));
+            g.fill(l,t,l+w,t+h,royal?0xfa58301d:0xdce4d4ae);
+            if(royal){
+                royalLabels++;
+                var style=Tradition.region((int)floor(n.symbol.x()),(int)floor(n.symbol.z()));
+                g.fill(l,t,l+2,t+h,0xff000000|style.colour);
+            }
+            g.drawString(f,title,l+2,t+1,royal?HIGH:INK,false);
             if(tooltip.isEmpty()&&inside(mx,my,l,t,l+w,t+h))hover(n.symbol);
             return;
         }
@@ -201,9 +288,22 @@ final class ChartInk {
         }
         return p;
     }
-    private static void glyph(GuiGraphics g,Symbol s,int x,int y){
+    static void glyph(GuiGraphics g,Symbol s,int x,int y){
         switch(s.kind()){
+            case CAPITAL -> crown(g,x,y);
+            case GUIDE -> {
+                g.fill(x-3,y-3,x+4,y+4,ROOF);g.fill(x-2,y-2,x+3,y+3,HIGH);
+                g.fill(x-1,y-1,x+2,y+2,ROOF);
+            }
             case NPC -> g.fill(x-1,y-1,x+2,y+2,PINE);
+            case HOSTILE -> {
+                g.fill(x-2,y-1,x+3,y+2,INK);g.fill(x-1,y-2,x+2,y+3,INK);
+                g.fill(x-1,y-1,x+2,y+2,0xffed5947);
+            }
+            case STOP -> {
+                g.fill(x-3,y-3,x+4,y+4,INK);g.fill(x-2,y-2,x+3,y+3,BRASS);
+                g.fill(x-1,y-1,x+2,y+2,INK);g.fill(x,y,x+1,y+1,HIGH);
+            }
             case SHIP -> needle(g,x,y,s.yaw(),true);
             case PORT -> {
                 g.fill(x-1,y-3,x+2,y,SEA);g.fill(x,y-2,x+1,y-1,HIGH);
@@ -230,7 +330,15 @@ final class ChartInk {
         }
     }
     /** MC yaw 0 faces +Z, positive yaw turns toward -X. */
-    private static void needle(GuiGraphics g,int x,int y,double yaw,boolean ship){
+    static void crown(GuiGraphics g,int x,int y){
+        g.fill(x-4,y-2,x+5,y+5,INK);
+        g.fill(x-5,y-4,x-2,y+1,INK);g.fill(x+3,y-4,x+6,y+1,INK);
+        g.fill(x-1,y-5,x+2,y,INK);g.fill(x-3,y,x+4,y+2,BRASS);
+        g.fill(x-4,y-3,x-3,y+1,HIGH);g.fill(x+4,y-3,x+5,y+1,HIGH);
+        g.fill(x,y-4,x+1,y+1,HIGH);
+        g.fill(x-3,y+3,x+4,y+4,HIGH);g.fill(x,y,x+1,y+2,FLAG);
+    }
+    static void needle(GuiGraphics g,int x,int y,double yaw,boolean ship){
         int n=ship?3:4;
         double rad=toRadians(yaw),sn=sin(rad),cs=cos(rad);
         for(int j=-n;j<=n;j++)for(int i=-n;i<=n;i++){

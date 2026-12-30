@@ -55,6 +55,9 @@ final class Routes {
     final List<Marker> markers=new ArrayList<>();
     final RoadNotes notes=new RoadNotes();
     final List<int[]> links=new ArrayList<>();
+    // Only links between settlements. A gate road can also end at a quay or a field.
+    record Crossing(Town from,int dir,Town to,int back,int first,int second,int outside,int limit){}
+    final List<Crossing> crossings=new ArrayList<>();
     private final List<Leg> candidates=new ArrayList<>();
     private final Set<Integer> used=new HashSet<>();
     private final Set<Integer> openGates=new HashSet<>();
@@ -235,8 +238,11 @@ final class Routes {
         if(!used.add(a.id*4+ad)||!used.add(b.id*4+bd))throw new IllegalStateException("shared exit");
         links.add(new int[]{a.id,b.id,type});
         Point p=a.gate(ad),q=b.gate(bd);
+        int first=legs.size();
         gateRoad(a,ad,type);
+        int second=legs.size();
         gateRoad(b,bd,type);
+        int outside=legs.size();
         List<Point> path=new ArrayList<>();
         path.add(p);
         for(int n=0;n<control.length;n+=2){
@@ -299,6 +305,7 @@ final class Routes {
                 if(road!=null)road.offer(marker,l,d[i]);
             }
         }
+        crossings.add(new Crossing(a,ad,b,bd,first,second,outside,legs.size()));
     }
     private static double cap(double y,double a,double delta){return Math.min(a+delta,Math.max(y,a-delta));}
 

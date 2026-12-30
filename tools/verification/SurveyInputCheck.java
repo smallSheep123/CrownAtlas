@@ -48,6 +48,14 @@ public final class SurveyInputCheck {
                 rye.replace("84","ground"),rye.replace("64.5","64.4"),rye.replace("32","12")))
             reject(()->AtlasSmokeViews.parse(List.of(invalid)),invalid);
         reject(()->AtlasSmokeViews.parse(List.of(v,rye)),"overlapping escort");
+        var coach=rye.replace("rye_safe","regional_coach");
+        var maps=rye.replace("rye_safe","regional_map");
+        reject(()->AtlasSmokeViews.parse(List.of(coach,maps)),"shared regional wallet");
+        reject(()->AtlasSmokeViews.parse(List.of(coach.replace("regional_coach","regional_block"),maps)),"shared obstruction");
+        reject(()->AtlasSmokeViews.parse(List.of(v,coach)),"overlapping coach");
+        reject(()->AtlasSmokeViews.parse(List.of(coach.replace("64.5","-119.5"))),"starting at the coach");
+        reject(()->AtlasSmokeViews.parse(List.of(maps.replace("HUD","F1"))),"hidden map interface");
+        reject(()->AtlasSmokeViews.parse(List.of(maps.replace("regional_map","regional_unknown"))),"unknown regional journey");
         String loss=rye.replace("rye_safe","rye_loss");
         reject(()->AtlasSmokeViews.parse(List.of(loss,rye)),"multiple escorts in one save");
         reject(()->AtlasSmokeViews.parse(List.of(loss.replace("180","90"))),"relocated loss fixture");
@@ -57,6 +65,7 @@ public final class SurveyInputCheck {
         // Use the shipped market schedule and street actors. A checkout
         // without the preview buyer scripts must still run the full matrix.
         String[][] paths={{"ration_walk","ration_apple,ration_shifts,marketlife"},{"helm","helm_posts,helm_bindings,helm_handoff"},
+                {"regional_coach","regional_map,rye_safe"},{"regional_map","regional_coach,regional_block"},
                 {"rye_safe","rye_battle,rye_flee,rye_loss"},{"rye_loss","rye_safe"},{"rye_free","rye_safe"},{"rye_slain","rye_loss"},{"rye_safe","rye_slain"},
                 {"rye_safe","rye_battle,rye_flee"},{"rye_flee","ration_walk,rye_safe"},{"helm","rye_battle,rye_safe,marketlife"},
                 {"streetfaces","shoal_salt,shoal_signal"},{"port_workday","bridge_home,greenrain"},{"voyage_escort","guest,voyage_hooks"}};
@@ -67,7 +76,7 @@ public final class SurveyInputCheck {
             for(int i=0;i<jobs.length;i++){
                 var job=route.get(i);
                 if(!job.name().equals(jobs[i]))throw new AssertionError("world order");
-                if(jobs[i].startsWith("rye_")&&!job.views().equals(
+                if(AtlasSmokePreflight.fromMain(jobs[i])&&!job.views().equals(
                         AtlasSmokeViews.parse(List.of(rye.replace("rye_safe",jobs[i])))))
                     throw new AssertionError("wrong main spawn "+jobs[i]);
             }

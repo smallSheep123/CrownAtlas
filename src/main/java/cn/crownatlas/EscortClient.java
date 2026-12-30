@@ -34,6 +34,7 @@ public final class EscortClient {
     }
     private static Hint state;
     private static int ttl;
+    static boolean active(){return state!=null&&ttl>0;}
     static void hint(Hint h){state=h.stage()==Stage.HOME?null:h;ttl=65;}
     static void pulse(RoadPulse.Sample m){
         var p=Minecraft.getInstance().player;
@@ -99,7 +100,7 @@ public final class EscortClient {
             actor=a;
         }
         if(mc.screen instanceof Panel ui&&ui.actor==actor&&v.session()==ui.offer.session()){
-            ui.offer=v;ui.sending=0;ui.confirm=false;ui.age=0;ui.journal=false;ui.armory=false;ui.rebuild();
+            ui.offer=v;ui.sending=0;ui.confirm=false;ui.age=0;ui.journal=false;ui.armory=false;ui.directions=false;ui.rebuild();
         }else if(mc.screen==null)mc.setScreen(new Panel(v,actor));
         else if(actor!=null)Travellers.close(actor,v.session());
     }
@@ -208,6 +209,7 @@ public final class EscortClient {
             super.render(g,mx,my,dt);
         }
         private boolean armory;
+        private boolean directions;
         private static final Act[] PURCHASES={Act.WEAPON,Act.SHIELD,Act.BOW,Act.ARROWS,Act.MAIL};
         private static final String[] PIECES={"blade","shield","bow","quiver","mail"};
         private int kitStart,kitHeight,kitLabel;
@@ -280,6 +282,12 @@ public final class EscortClient {
             var c=offer.team();var at=offer.place();
             if(journal){readOnly();return;}
             if(armory){gearButtons();return;}
+            if(directions){
+                addRenderableWidget(new TravellerClient.Reply(x+7,actionLine,w-14,Waystation.msg("roads.return"),b->{
+                    directions=false;rebuild();
+                }));
+                return;
+            }
             if(actor==null&&offer.cargo().present()&&!confirm){
                 addRenderableWidget(new TravellerClient.Reply(x+w-97,lower+2,88,CarrierDesk.msg("show"),b->{
                     if(sending==0){journal=true;rebuild();}
@@ -315,7 +323,10 @@ public final class EscortClient {
             }
             opts.add(new Option(null,msg(confirm?"back":"close")));
             boolean store=at!=Place.FIELD&&!c.active()&&!confirm;
-            int step=(w-12)/(opts.size()+(store?1:0));
+            boolean ask=store&&at==Place.FARM;
+            int step=(w-12)/(opts.size()+(store?1:0)+(ask?1:0));
+            if(ask)addRenderableWidget(new TravellerClient.Reply(x+7+step*(opts.size()+1),actionLine,step-2,
+                    Waystation.msg("roads.ask"),b->{if(sending==0){directions=true;rebuild();}}));
             if(store)addRenderableWidget(new TravellerClient.Reply(x+7+step*opts.size(),actionLine,step-2,
                     RoadKit.msg("open"),b->{if(sending==0){armory=true;rebuild();}}));
             for(int i=0;i<opts.size();i++){
@@ -361,7 +372,9 @@ public final class EscortClient {
                 g.drawString(font,line,left,top,INK,false);top+=font.lineHeight+1;
             }
             Component purpose;
-            if(c.stage==Stage.FORK)purpose=msg("choice");
+            if(c.stage==Stage.FORK)purpose=offer.camp()>0?Component.translatable("journey.crownatlas.camp.forkWarn",offer.camp()):
+                    offer.camp()==0?Component.translatable("journey.crownatlas.camp.forkSafe"):
+                    offer.camp()==-2?Component.translatable("journey.crownatlas.camp.closed"):msg("choice");
             else if(c.active())purpose=msg("muleHp",(int)ceil(c.hp[MULE])).copy().append("    ")
                     .append(c.stage==Stage.ROAD?msg("offer",HIGH,LOW):msg("wage",c.pay()));
             else if(offer.place()==Place.FARM)purpose=msg("offer",HIGH,LOW).copy().append("    ").append(msg("decide"));
@@ -381,6 +394,11 @@ public final class EscortClient {
             g.fill(x+4,header-2,x+w-4,actionLine-2,0xffead5a7);
             if(journal){ledger(g,mx,my,dt);return;}
             if(armory){equipment(g,mx,my,dt);return;}
+            if(directions){
+                fit(g,Waystation.msg("roads.where",Waystation.town(0)),x+10,y+8,w-20,GOLD);
+                WaystationClient.directions(g,font,0,x+12,header+8,w-24,actionLine-9);
+                super.render(g,mx,my,dt);return;
+            }
             info(g);
             int start=x+6+(w>=390?side:0);
             for(int i=0;i<GUARDS;i++){

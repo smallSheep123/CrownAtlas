@@ -17,7 +17,9 @@ final class TravelTime {
         return Math.addExact(Math.max(0,real),offset);
     }
     static int unwrap(CompoundTag tag,VoyageBook book){
-        int version=tag.getInt("version");
+        return unwrap(tag,book,tag.getInt("version"));
+    }
+    static int unwrap(CompoundTag tag,VoyageBook book,int version){
         boolean updated=version==VERSION;
         if(updated!=tag.contains(BASE)||updated!=tag.contains(OFFSET)||updated!=tag.contains(REV)||
                 !updated&&tag.contains(ConsignmentSave.KEY))

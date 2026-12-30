@@ -21,6 +21,7 @@ final class VoyageBook extends SavedData {
     static final int FARE=3;
     private final ArrayList<ShipRecord> ships=new ArrayList<>();
     private final Map<UUID,Long> purses=new HashMap<>();
+    private final Map<UUID,RoadCharts> roadCharts=new HashMap<>();
     private final Map<UUID,Long> passages=new HashMap<>();
     long completed(UUID who){return passages.getOrDefault(who,0L);}
     private Freight freight=Freight.open();
@@ -51,7 +52,11 @@ final class VoyageBook extends SavedData {
         book.whiteSail=QuayRelay.read(t);
         book.packWork=PackWork.read(t);
         try{
-            int version=EscortSave.unwrap(t,TravelTime.unwrap(t,book));
+            int outer=t.getInt("version");
+            if((outer==10)!=t.contains("beforeRoadSheets")||outer==10&&
+                    (!t.contains("beforeRoadSheets",Tag.TAG_INT)||t.getInt("beforeRoadSheets")<1||
+                     t.getInt("beforeRoadSheets")>9))throw new IllegalArgumentException("Unpaired road sheets");
+            int version=EscortSave.unwrap(t,TravelTime.unwrap(t,book,outer==10?t.getInt("beforeRoadSheets"):outer));
             // Version 7 wraps, rather than replacing, voyage versions 1..6.
             // A build that predates provisions will lock and preserve the ledger.
             boolean provisioned=version==7;
@@ -83,9 +88,17 @@ final class VoyageBook extends SavedData {
                     book.passages.put(entry.getUUID("player"),count);
                 }
                 long balance=entry.getLong("silver");
+                if(entry.contains("roadSheets")){
+                    if(outer!=10||!entry.contains("roadSheets",Tag.TAG_INT_ARRAY))
+                        throw new IllegalArgumentException("Unrecognised road sheets");
+                    var charts=RoadCharts.restore(entry.getIntArray("roadSheets"));
+                    if(!charts.any())throw new IllegalArgumentException("Empty road purchase");
+                    book.roadCharts.put(entry.getUUID("player"),charts);
+                }
                 if(balance<0||book.purses.put(entry.getUUID("player"),balance)!=null)
                     throw new IllegalArgumentException("bad account");
             }
+            if(outer==10&&book.roadCharts.isEmpty())throw new IllegalArgumentException("Missing road purchases");
             for(Tag a:vessels){
                 var v=new ShipRecord((CompoundTag)a);
                 if(v.free()||v.job==ShipRecord.Job.PASSAGE&&!book.purses.containsKey(v.customer)||
@@ -123,7 +136,7 @@ final class VoyageBook extends SavedData {
             if(t.contains(ConsignmentSave.KEY)!=book.consignment.used())
                 throw new IllegalArgumentException("invalid carrier receipts");
         }catch(RuntimeException invalid){
-            book.ships.clear();book.purses.clear();book.passages.clear();
+            book.ships.clear();book.purses.clear();book.passages.clear();book.roadCharts.clear();
             book.locked=true;book.unsupported=t.copy();
             com.mojang.logging.LogUtils.getLogger().error("Cannot safely resume shipping. Leaving the original ledger untouched.",invalid);
         }
@@ -153,6 +166,7 @@ final class VoyageBook extends SavedData {
         purses.forEach((player,money)->{
             var account=new CompoundTag();
             account.putUUID("player",player);account.putLong("silver",money);
+            if(roadCharts.containsKey(player))account.putIntArray("roadSheets",roadCharts.get(player).ids());
             if(completed(player)>0)account.putLong("passages",completed(player));
             balances.add(account);
         });
@@ -178,7 +192,25 @@ final class VoyageBook extends SavedData {
         t.put("vessels",vessels);t.put("purses",balances);
         EscortSave.write(t,escorts);
         TravelTime.wrap(t,this);
+        if(!roadCharts.isEmpty()){
+            t.putInt("beforeRoadSheets",t.getInt("version"));t.putInt("version",10);
+        }else t.remove("beforeRoadSheets");
         return t;
+    }
+    RoadCharts charts(UUID who){
+        var sheets=roadCharts.get(who);
+        return sheets==null?RoadCharts.empty():sheets;
+    }
+    // Same account, same SavedData write. A sale must survive or roll back
+    // together with its debit, even across an interrupted world save.
+    boolean buyChart(UUID who,int town,long priceSeen){
+        if(locked||who==null||!RoadCharts.valid(town)||coins(who)!=priceSeen||priceSeen<RoadCharts.PRICE)return false;
+        var before=charts(who);
+        var after=before.add(town);
+        if(after==before)return false;
+        credit(who,-RoadCharts.PRICE);
+        roadCharts.put(who,after);
+        return true;
     }
     boolean locked(){return locked;}
     long coins(UUID player){return purses.getOrDefault(player,6L);}

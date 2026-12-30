@@ -1,0 +1,201 @@
+package cn.crownatlas;
+
+import java.util.*;
+import java.util.concurrent.ThreadLocalRandom;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.network.NetworkDirection;
+import net.minecraftforge.network.PacketDistributor;
+import net.minecraftforge.network.simple.SimpleChannel;
+import static java.lang.Math.*;
+
+/** Maps and tickets are sold by real residents. The client chooses a button,
+ * not the station, destination, quoted purse, fare, position or travel time. */
+final class Waystation {
+    private Waystation(){}
+    record Offer(long token,int actor,UUID npc,int session,int from,int to,long cash,int fare,boolean owned,boolean busy){}
+    private record Choice(long token,boolean coach){}
+    private record Pending(Offer offer,long expires){}
+    private record Post(int from,int to,double x,double y,double z,float yaw){
+        String key(){return id(from,to);}
+        boolean local(Wayfarer actor){
+            return actor.identity().equals(key())&&actor.distanceToSqr(x,y,z)<25;
+        }
+    }
+    private static final Map<ServerPlayer,Pending> pending=new WeakHashMap<>();
+    private static final Map<ServerLevel,Map<String,UUID>> attendance=new WeakHashMap<>();
+    private static SimpleChannel wire;
+    static Component msg(String key,Object... args){return Component.translatable("journey.crownatlas."+key,args);}
+    static Component town(int id){return Component.translatable("chart.crownatlas.site."+id);}
+    static int fare(int from,int to){return (CoachMotion.metres(from,to)+599)/600;}
+    static String id(int from,int to){return to<0?"roads/"+from:"coach/"+from+"/"+to;}
+    static boolean is(String id){return id.startsWith("roads/")||id.startsWith("coach/");}
+    static Component label(String id){return msg(id.startsWith("coach/")?"coach.driver":"roads.seller");}
+    private static Post coach(int from,int to){
+        var s=CoachMotion.station(from,to);
+        if(s==null)return null;
+        double a=toRadians(s.yaw());
+        return new Post(from,to,s.x()+cos(a)*2.5,s.y(),s.z()+sin(a)*2.5,s.yaw()+90);
+    }
+    private static Post maps(Routes.Town t){
+        var p=WaystationSites.primary(t);
+        return new Post(t.id(),-1,p.x(),p.y(),p.z(),p.yaw());
+    }
+    private static final class Stops {
+        static final List<Post> coaches=java.util.stream.Stream.of(coach(0,1),coach(1,0),coach(1,2),coach(2,1))
+                .filter(Objects::nonNull).toList();
+        static final Map<String,Post> catalog=directory();
+        static Map<String,Post> directory(){
+            Map<String,Post> result=new HashMap<>();
+            for(var t:Atlas.graph.towns){var p=maps(t);result.put(p.key(),p);}
+            for(var p:coaches)result.put(p.key(),p);
+            return Map.copyOf(result);
+        }
+    }
+    static void tick(ServerLevel level){
+        if(!level.players().isEmpty()&&level.getGameTime()%10!=0)return;
+        var old=attendance.remove(level);
+        if(old==null)old=new HashMap<>();
+        Map<String,UUID> next=new HashMap<>();
+        for(var p:level.players()){
+            if(p.isSpectator()||!p.isAlive())continue;
+            if(!p.getPersistentData().getBoolean("crownatlas:chartNotice")&&p.tickCount>30){
+                p.getPersistentData().putBoolean("crownatlas:chartNotice",true);
+                tell(p,"roads.hint",Component.keybind("chart.crownatlas.key"),Component.keybind("journey.crownatlas.royal.mapToggle"));
+                if(p.distanceToSqr(.5,84,64.5)<65*65)tell(p,"roads.hintTown");
+            }
+            for(var t:Atlas.tile(p.getBlockX(),p.getBlockZ()).towns){
+                if(abs(p.getX()-t.x())>68||abs(p.getZ()-t.z())>103)continue;
+                attend(p,Stops.catalog.get(id(t.id(),-1)),old,next);
+            }
+            for(var stop:Stops.coaches)attend(p,stop,old,next);
+        }
+        for(var entry:old.entrySet()){
+            if(level.getEntity(entry.getValue()) instanceof Wayfarer w&&w.identity().equals(entry.getKey()))w.discard();
+        }
+        if(!next.isEmpty())attendance.put(level,next);
+    }
+    private static void attend(ServerPlayer p,Post s,Map<String,UUID> old,Map<String,UUID> next){
+        if(p.distanceToSqr(s.x,s.y,s.z)>56*56)return;
+        String key=s.key();
+        if(next.containsKey(key))return;
+        var l=p.serverLevel();
+        if(!l.isPositionEntityTicking(BlockPos.containing(s.x,s.y,s.z)))return;
+        UUID uuid=old.getOrDefault(key,Wayfarer.stableId(l,key));
+        Wayfarer w;
+        if(l.getEntity(uuid) instanceof Wayfarer existing&&existing.isAlive()&&existing.identity().equals(key)){
+            w=existing;
+        }else{
+            Vec3 foot=find(l,s);
+            if(foot==null)return;
+            w=Wayfarer.create(l,Wayfarer.Role.COURIER,key);
+            w.moveTo(foot.x,foot.y,foot.z,s.yaw,0);
+            w.setYBodyRot(s.yaw);w.setYHeadRot(s.yaw);
+            w.setInvulnerable(true);w.setCustomNameVisible(true);
+            w.setActivity(Wayfarer.Activity.WORK);
+            if(!l.noCollision(w,w.getBoundingBox())||!l.addFreshEntity(w))return;
+        }
+        old.remove(key);next.put(key,uuid);
+        if(!w.busy())w.noticeCustomer(p);
+    }
+    private static Vec3 find(ServerLevel l,Post s){
+        if(s.to<0)return WaystationSites.find(l,s.from);
+        // Short, loaded-column fallbacks only. Do not put a clerk on a roof.
+        for(int i=0;i<9;i++){
+            double offset=(i%2==1?1:-1)*((i+1)/2);
+            double a=toRadians(s.yaw);
+            double x=s.x+offset*cos(a),z=s.z+offset*sin(a);
+            if(!l.isPositionEntityTicking(BlockPos.containing(x,s.y,z)))continue;
+            var spot=StreetLifeGround.footing(l,x,s.y,z);
+            if(spot!=null)return spot;
+        }
+        return null;
+    }
+    static void register(SimpleChannel channel){
+        wire=channel;
+        wire.registerMessage(15,Offer.class,(m,b)->{
+            b.writeLong(m.token);b.writeVarInt(m.actor);b.writeUUID(m.npc);b.writeVarInt(m.session);
+            b.writeVarInt(m.from);b.writeVarInt(m.to);b.writeVarLong(m.cash);b.writeVarInt(m.fare);
+            b.writeBoolean(m.owned);b.writeBoolean(m.busy);
+        },b->new Offer(b.readLong(),b.readVarInt(),b.readUUID(),b.readVarInt(),b.readVarInt(),b.readVarInt(),
+                b.readVarLong(),b.readVarInt(),b.readBoolean(),b.readBoolean()),(m,source)->{
+            var ctx=source.get();ctx.enqueueWork(()->WaystationClient.open(m));ctx.setPacketHandled(true);
+        },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        wire.registerMessage(16,Choice.class,(m,b)->{b.writeLong(m.token);b.writeBoolean(m.coach);},
+                b->new Choice(b.readLong(),b.readBoolean()),(m,source)->{
+                    var ctx=source.get();var p=ctx.getSender();
+                    if(p!=null)ctx.enqueueWork(()->accept(p,m));
+                    ctx.setPacketHandled(true);
+                },Optional.of(NetworkDirection.PLAY_TO_SERVER));
+    }
+    static void choose(Offer offer,boolean ride){wire.sendToServer(new Choice(offer.token,ride));}
+    static void release(ServerPlayer p){pending.remove(p);}
+    private static boolean valid(ServerPlayer p,Wayfarer actor,Post post){
+        var l=p.serverLevel();
+        return post!=null&&p.isAlive()&&!p.isSpectator()&&!p.isRemoved()&&actor.isAlive()&&actor.level()==l&&
+                l.getChunkSource().getGenerator() instanceof MapGenerator&&l.isPositionEntityTicking(actor.blockPosition())&&
+                p.distanceToSqr(actor)<=25&&post.local(actor)&&actor.speakingTo(p)&&actor.hasLineOfSight(p)&&p.hasLineOfSight(actor)&&
+                actor.getUUID().equals(Wayfarer.stableId(l,post.key()));
+    }
+    private static boolean busy(VoyageBook book,ServerPlayer p){
+        var id=p.getUUID();
+        return book.escorts.active(id)||book.assigned(p)||id.equals(book.packWork.helper());
+    }
+    static void show(ServerPlayer p,Wayfarer actor){
+        var post=Stops.catalog.get(actor.identity());
+        if(!valid(p,actor,post)){actor.endConversation();return;}
+        var l=p.serverLevel();var book=VoyageBook.get(l);
+        if(book.locked()){actor.endConversation();EscortWire.tell(p,"broken");return;}
+        var offer=new Offer(ThreadLocalRandom.current().nextLong(1,Long.MAX_VALUE),actor.getId(),actor.getUUID(),
+                actor.conversation(),post.from,post.to,book.coins(p.getUUID()),fare(post.from,post.to),
+                book.charts(p.getUUID()).bought(post.from),busy(book,p));
+        pending.put(p,new Pending(offer,l.getGameTime()+880));
+        wire.send(PacketDistributor.PLAYER.with(()->p),offer);
+    }
+    private static void tell(ServerPlayer p,String key,Object... args){p.displayClientMessage(msg(key,args),false);}
+    private static void accept(ServerPlayer p,Choice choice){
+        var q=pending.get(p);
+        if(q==null||q.offer.token!=choice.token)return;
+        pending.remove(p);
+        var a=q.offer;var l=p.serverLevel();
+        if(!(l.getEntity(a.actor) instanceof Wayfarer w)||!w.getUUID().equals(a.npc)||
+                w.conversation()!=a.session||!w.speakingTo(p)){tell(p,"coach.invalid");return;}
+        try{
+            var who=p.getUUID();var book=VoyageBook.get(l);
+            if(book.locked()||q.expires<l.getGameTime()||book.coins(who)!=a.cash||
+                    !valid(p,w,Stops.catalog.get(id(a.from,a.to)))){tell(p,"coach.invalid");return;}
+            if(!choice.coach){
+                if(a.owned||book.charts(who).bought(a.from)){tell(p,"roads.owned");return;}
+                if(!SurveyMap.available(p)||SurveyMap.get(p).locked()){EscortWire.tell(p,"broken");return;}
+                if(!book.buyChart(who,a.from,a.cash)){tell(p,"roads.broke");return;}
+                SurveyWalk.updateSheets(p);FreightWire.sync(p);
+                tell(p,"roads.stamp",Component.keybind("chart.crownatlas.key"));return;
+            }
+            if(a.to<0||a.fare<1||a.fare!=fare(a.from,a.to)){tell(p,"coach.next");return;}
+            if(a.busy||busy(book,p)){tell(p,"coach.busy");return;}
+            if(a.cash<a.fare){tell(p,"coach.funds");return;}
+            if(!p.onGround()||p.isPassenger()||p.isShiftKeyDown()){tell(p,"coach.onFoot");return;}
+            var vehicle=CoachTravel.board(p,a.from,a.to,(r,end)->{
+                switch(end){
+                    case ARRIVED->{
+                        tell(r,"coach.arrived",town(a.to));
+                        if(a.to==1)tell(r,a.from==0?"coach.nextNorth":"coach.nextSouth");
+                    }
+                    case LEFT->tell(r,"coach.leave");
+                    case BLOCKED->{
+                        if(!book.locked()&&book.coins(who)<=Long.MAX_VALUE-a.fare){
+                            book.credit(who,a.fare);FreightWire.sync(r);tell(r,"coach.refund",a.fare);
+                        }else tell(r,"coach.halt");
+                    }
+                    case INTERRUPTED->{}
+                }
+            });
+            if(vehicle==null){tell(p,"coach.later");return;}
+            book.credit(who,-a.fare);FreightWire.sync(p);
+            tell(p,"coach.receipt",a.fare,book.coins(who));
+        }finally{w.endConversation();}
+    }
+}

@@ -83,7 +83,8 @@ final class ChartFrame {
         int keys=r-72;
         int metre=switch(v.scale()){
             case 1 -> 25;case 2 -> 50;case 4 -> 100;case 8 -> 200;
-            case 16 -> 500;case 32 -> 1000;case 64 -> 2000;default -> 3000;
+            case 16 -> 500;case 32 -> 1000;case 64 -> 2000;case 96 -> 3000;
+            case 128,160,192 -> 5000;default -> 10000;
         };
         var scale=text("scale",metre);
         int end=keys-5-font.width(scale),start=end-5-metre/v.scale();

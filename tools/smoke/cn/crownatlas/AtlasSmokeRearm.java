@@ -64,7 +64,8 @@ public final class AtlasSmokeRearm {
             return "run="+company.getUUID("run")+" arrows=1 player="+player.getInt("points")+"/"+
                     player.getInt("delay")+"/"+player.getLong("seq")+"/"+player.getInt("steps")+
                     " slot3="+Arrays.toString(company.getLongArray("effort3"))+
-                    " slot4="+Arrays.toString(company.getLongArray("effort4"))+" empty=0,1,2,5";
+                    " slot4="+Arrays.toString(company.getLongArray("effort4"))+
+                    " slot5="+Arrays.toString(company.getLongArray("effort5"))+" empty=0,1,2";
         }
     }
     private Evidence evidence(VoyageBook b,CompoundTag forge){
@@ -83,7 +84,7 @@ public final class AtlasSmokeRearm {
         check(rows.size()==1,"expected one contract");
         var row=rows.getCompound(0);
         for(int i=0;i<MULE;i++){
-            boolean assigned=i==3||i==BOWMAN;
+            boolean assigned=i>=GUARDS;
             check((c.hp[i]>0)==assigned&&(c.effort[i]!=null)==assigned&&
                     (assigned?row.getLongArray("effort"+i).length==7:!row.contains("effort"+i)),"lost slot "+i);
         }
@@ -119,7 +120,7 @@ public final class AtlasSmokeRearm {
                     f.arrowsSpent()==(i==BOWMAN?1:0)&&!f.isUsingItem(),"rearm changed actor "+i+" "+evidence.trace());
         }
         check(l.getEntity(RoadMule.id(l,c.run)) instanceof RoadMule&&
-                l.getEntitiesOfClass(RoadFighter.class,p.getBoundingBox().inflate(32)).size()==2&&
+                l.getEntitiesOfClass(RoadFighter.class,p.getBoundingBox().inflate(32)).size()==3&&
                 l.getEntitiesOfClass(Arrow.class,p.getBoundingBox().inflate(32)).isEmpty(),"duplicate actors or flight");
         liveAt=l.getGameTime();restored=true;
         log("REARM_ACTORS "+evidence.trace()+" at="+liveAt);

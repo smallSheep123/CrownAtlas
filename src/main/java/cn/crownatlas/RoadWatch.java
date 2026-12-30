@@ -1,0 +1,170 @@
+package cn.crownatlas;
+
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.Vec3;
+import static cn.crownatlas.EscortLedger.*;
+import static cn.crownatlas.EscortTrail.*;
+import static java.lang.Math.*;
+
+/** The same three bodies serve on foot and in a convoy fight. Only the
+ * server's local single-player world uses the shared picket. Remote camps
+ * own neither entities nor chunk tickets. */
+final class RoadWatch {
+    private static final int NEAR=76,AWAY=96;
+    private final RoadFighter[] watch=new RoadFighter[MULE-GUARDS];
+    private final Vec3[] home=new Vec3[watch.length];
+    private RoadCamp camp;
+    private UUID run,owner,engaged;
+    private long alarm,retry;
+    private static final Point FRONT=new Point(89.5,85,5.5,103);
+    static Point post(int i){return i==GUARDS?FRONT:slot(i);}
+    boolean posted(RoadFighter f){return f.raider()&&watch[f.slot()-GUARDS]==f;}
+
+    /** The northern trail approaches to within nine blocks of the bow.
+     * Nearness alone is not an order to shoot someone taking the detour. */
+    static boolean exposed(double x,double z){
+        return x>=84&&x<=113&&z>=(x>102.5?3:-1.5)&&z<=21;
+    }
+    private void retire(){
+        for(int j=0;j<watch.length;j++){
+            var body=watch[j];watch[j]=null;home[j]=null;
+            if(body!=null&&!body.isRemoved())body.discard();
+        }
+        owner=run=null;alarm=retry=0;
+    }
+    void tick(ServerLevel l,VoyageBook book){
+        if(!RoadCamp.single(l)){
+            retire();engaged=null;camp=null;
+            return;
+        }
+        var p=l.players().get(0);
+        if(!p.isAlive()||p.isRemoved()||p.isSpectator()||p.hasDisconnected()){
+            retire();return;
+        }
+        var c=book.escorts.live(p.getUUID());
+        boolean active=c!=null&&c.active();
+        long now=l.getGameTime();
+        if(camp==null)camp=RoadCamp.get(l);
+        if(active&&c.stage==Stage.FIGHT){
+            if(!c.run.equals(engaged)){
+                camp.resume(c,now);
+                engaged=c.run;
+            }
+            retire();return; // EscortMarch owns all combatants from this point.
+        }
+        engaged=null;
+        if(active&&(c.stage==Stage.CLEAR||c.stage==Stage.ARRIVED))camp.resume(c,now);
+        double x=p.getX()-96,z=p.getZ()-5,d=x*x+z*z;
+        if(d>AWAY*AWAY){
+            retire();
+            camp.returnIfAway(now,true,active);
+            return;
+        }
+        if(camp.count()<=0){retire();return;}
+        if(run==null&&d>NEAR*NEAR)return;
+        if(!p.getUUID().equals(owner)||active&&!c.run.equals(run)){
+            retire();
+            owner=p.getUUID();run=active?c.run:UUID.randomUUID();
+        }
+        boolean tryPosts=now>=retry;
+        for(int j=0;j<watch.length;j++){
+            int i=GUARDS+j;
+            var f=watch[j];
+            if(f!=null&&(f.isDeadOrDying()||f.isRemoved())){
+                if(f.isDeadOrDying())report(f);
+                watch[j]=f=null;
+            }
+            if(camp.hp(i)<=0)continue;
+            if(f==null&&tryPosts)watch[j]=f=materialise(p,i);
+            if(f==null)continue;
+            double range=f.distanceToSqr(p);
+            boolean hostile=!p.isCreative()&&range<=RoadMelee.PURSUIT*RoadMelee.PURSUIT&&
+                    p.distanceToSqr(home[j])<=24*24&&
+                    (now<alarm||!active&&exposed(p.getX(),p.getZ()))&&
+                    RoadFooting.loaded(l,f.position(),p.position(),1)&&f.hasLineOfSight(p);
+            if(hostile)alarm=now+80;
+            f.order(p,home[j],hostile?p:null,false);
+        }
+        if(tryPosts)retry=now+10;
+    }
+    private RoadFighter materialise(ServerPlayer p,int slot){
+        var l=p.serverLevel();
+        var post=post(slot);
+        for(int pass=0;pass<=8;pass++){
+            double a=pass*PI*.25,x=post.x()+(pass==0?0:cos(a)),z=post.z()+(pass==0?0:sin(a));
+            if(!l.isPositionEntityTicking(BlockPos.containing(x,post.y(),z)))continue;
+            var feet=StreetLifeGround.footing(l,x,post.y(),z);
+            if(feet==null)continue;
+            // Reconstruct previously present residents on login; never
+            // materialise a new man beside a traveller looking down the road.
+            if(p.distanceToSqr(feet)<25||p.tickCount>50&&p.distanceToSqr(feet)<24*24&&
+                    StreetLifeGround.visible(l,feet))continue;
+            var f=RoadFighter.spawn(l,run,owner,slot,true,feet,post.yaw(),camp.hp(slot));
+            if(f==null)continue;
+            home[slot-GUARDS]=feet;
+            f.atPost(this);
+            f.setCustomName(EscortWire.msg("bandit"));
+            if(slot==BOWMAN)f.resumeQuiver(camp.arrows());
+            return f;
+        }
+        return null;
+    }
+    // No entity creation here. An obstructed or quiet post is passed without
+    // battle, XP or a fabricated victory. A vacant slot never becomes a kill.
+    void meet(ServerPlayer p,Company c,LivingEntity[] herd){
+        if(camp==null){
+            c.advance(Stage.FIGHT);
+            for(int i=GUARDS;i<=BOWMAN;i++)c.hp[i]=FULL;
+            return;
+        }
+        boolean ready=c.run.equals(run);
+        for(int j=0;j<watch.length;j++){
+            if(camp.hp(GUARDS+j)==0)continue;
+            var f=watch[j];
+            if(f==null||!f.isAlive()||f.isRemoved()||!c.run.equals(f.run())||
+                    !RoadCompany.present(f,c.owner,p)||!p.serverLevel().isPositionEntityTicking(f.blockPosition())||
+                    abs(f.getX()-72)>135||abs(f.getZ()-12)>99||f.getY()<40||f.getY()>124){
+                ready=false;break;
+            }
+        }
+        if(!camp.deploy(c,ready))return;
+        for(int j=0;j<watch.length;j++){
+            var f=watch[j];
+            if(f==null||camp.hp(GUARDS+j)==0)continue;
+            int i=GUARDS+j;
+            herd[i]=f;watch[j]=null;
+            c.effort[i]=f.effort();
+            c.feet[i]=new Spot(f.getX(),f.getY(),f.getZ(),f.getYRot());
+        }
+        engaged=c.run;
+        retire();
+    }
+    void resume(RoadFighter f){
+        if(camp!=null&&f.run().equals(engaged))f.atPost(this);
+    }
+    // A cancelled contract retires its escorts but cannot dismiss a living
+    // enemy from under the player's nose. Keep those bodies under the original
+    // identity until they have gone out of range.
+    void returnSurvivors(UUID old,LivingEntity[] herd){
+        if(camp==null||!old.equals(engaged))return;
+        for(int j=0;j<watch.length;j++){
+            if(!(herd[GUARDS+j] instanceof RoadFighter f)||!f.isAlive()||f.isRemoved()||
+                    !old.equals(f.run())||camp.hp(f.slot())==0)continue;
+            var at=post(f.slot());
+            watch[j]=f;home[j]=new Vec3(at.x(),at.y(),at.z());
+            owner=f.owner();run=old;herd[GUARDS+j]=null;
+        }
+        engaged=null;
+    }
+    void report(RoadFighter f){
+        if(camp==null||!f.raider())return;
+        if(!posted(f)&&!f.run().equals(engaged))return;
+        long now=f.level().getGameTime();
+        camp.report(f.slot(),f.getHealth(),f.arrowsSpent(),now);
+        alarm=now+80;
+    }
+}

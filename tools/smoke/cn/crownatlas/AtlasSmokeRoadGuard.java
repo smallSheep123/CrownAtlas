@@ -286,7 +286,12 @@ public final class AtlasSmokeRoadGuard {
             }
             case 12->{if(ui!=null&&click(mc,ui.button(Act.DIRECT,0),"DIRECT"))next();}
             case 13->{
-                if(stage==Stage.DIRECT&&walk.go(mc,min(88.7,animalX+11.6),2.30,.42)&&p.getX()>88)next();
+                // For a second shot keep a clear diagonal to the archer.
+                // The original right shoulder now intersects both swordsmen
+                // and correctly leads him to put the bow away.
+                if(stage==Stage.DIRECT&&rearm!=null){
+                    if(walk.go(mc,min(92.6,animalX+8.75),-7.2,.42)&&p.getX()>92)next();
+                }else if(stage==Stage.DIRECT&&walk.go(mc,min(88.7,animalX+11.6),2.30,.42)&&p.getX()>88)next();
                 else if(stage==Stage.FIGHT)next();
             }
             case 14->{
@@ -337,7 +342,7 @@ public final class AtlasSmokeRoadGuard {
         check(!read.locked()&&read.coins(player)==0&&c!=null&&c.run==null&&!c.active()&&c.delivered==0&&
                 c.failed==1&&c.count()==0&&c.last==(rearm!=null?Result.FLED:returned?Result.SLAIN:Result.MULE)&&
                 l.getEntity(RoadMule.id(l,run))==null&&p.isAlive(),"unsettled guard contract");
-        for(int i=0;i<MULE;i++)check(l.getEntity(RoadFighter.id(l,run,i))==null,"stale fighter");
+        check(AtlasSmokeCamp.released(l,player,run),"stale fighter");
         for(var id:shots)check(l.getEntity(id)==null,"surviving stray arrow");
         check(dead==null?!returned:returned&&respawn&&deathFrame,"partial respawn");
         check(clicks==(rearm==null?6:8)&&paid==2&&walked>119&&armed&&(rearm!=null||swapped)&&high<=100&&low>=0&&low<high&&

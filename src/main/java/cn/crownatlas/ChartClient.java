@@ -35,7 +35,9 @@ public final class ChartClient {
         private Keys(){}
         static final KeyMapping MAP=new KeyMapping("chart.crownatlas.key",KeyConflictContext.IN_GAME,
                 InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_M,"key.categories.gameplay");
-        @SubscribeEvent public static void register(RegisterKeyMappingsEvent event){event.register(MAP);}
+        static final KeyMapping MINI=new KeyMapping("journey.crownatlas.royal.mapToggle",KeyConflictContext.IN_GAME,
+                InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_Z,"key.categories.gameplay");
+        @SubscribeEvent public static void register(RegisterKeyMappingsEvent event){event.register(MAP);event.register(MINI);}
     }
     private static final Minecraft mc=Minecraft.getInstance();
     private static Chart chart;
@@ -49,7 +51,7 @@ public final class ChartClient {
     static BlockPos pin(){return chart!=null&&chart.valid()?chart.pin:null;}
     static boolean known(int x,int z){return chart!=null&&chart.valid()&&chart.known(x,z);}
     private static void clear(){
-        if(chart!=null)chart.paper.close();
+        if(chart!=null){chart.paper.close();chart.mini.close();}
         chart=null;
     }
     @SubscribeEvent public static void left(ClientPlayerNetworkEvent.LoggingOut e){clear();}
@@ -58,19 +60,26 @@ public final class ChartClient {
     }
     @SubscribeEvent public static void removed(EntityLeaveLevelEvent e){
         if(e.getLevel().isClientSide()&&chart!=null&&chart.level==e.getLevel()&&
-                (e.getEntity() instanceof Windship||e.getEntity() instanceof Wayfarer))chart.lastActors=Long.MIN_VALUE;
+                (e.getEntity() instanceof Windship||e.getEntity() instanceof Wayfarer||
+                        e.getEntity() instanceof RoadFighter))chart.lastActors=Long.MIN_VALUE;
     }
     @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event){
         if(event.phase!=TickEvent.Phase.END)return;
         if(chart!=null&&!chart.valid())clear();
+        while(Keys.MINI.consumeClick())if(chart!=null&&mc.screen==null)chart.mini.cycle();
         boolean open=false;
         while(Keys.MAP.consumeClick())open=true;
         if(open&&chart!=null&&mc.player.isAlive()&&mc.screen==null&&!mc.player.isSpectator())
             mc.setScreen(new ChartScreen(chart));
     }
     @SubscribeEvent public static void hud(RenderGuiEvent.Post event){
-        if(chart!=null)ChartCompass.render(event.getGuiGraphics(),chart,event.getPartialTick());
+        if(chart!=null)chart.mini.render(event.getGuiGraphics(),chart,chart.sheet,event.getPartialTick());
     }
+    static void accept(SurveyChannel.Sheets m){
+        if(chart!=null&&chart.valid()&&chart.token.equals(m.token()))chart.roads=RoadCharts.restore(m.ids());
+    }
+    static RoadCharts roads(){return chart!=null&&chart.valid()?chart.roads:RoadCharts.empty();}
+    static int miniMode(){return chart!=null&&chart.valid()?chart.mini.mode():-1;}
     static void accept(SurveyChannel.Frame f){
         if(mc.player==null||mc.level==null||!mc.player.getUUID().equals(f.owner())||
                 !mc.level.dimension().location().equals(f.world()))return;
@@ -87,6 +96,8 @@ public final class ChartClient {
         final ClientLevel level;
         final SurveySheet sheet=new SurveySheet();
         final ChartPaper paper=new ChartPaper();
+        final TravellerMap mini=new TravellerMap();
+        RoadCharts roads=RoadCharts.empty();
         final SurveyWake wake=new SurveyWake();
         int[] course=new int[0];
         final List<Symbol> landmarks=new ArrayList<>(),visible=new ArrayList<>();
@@ -104,9 +115,10 @@ public final class ChartClient {
         }
         @Override public boolean sailing(){return SailClient.onDeck();}
         @Override public boolean known(int x,int z){return sheet.known(x,z);}
+        @Override public RoadCharts roads(){return roads;}
         @Override public BlockPos pin(){return pin;}
         @Override public void pin(BlockPos value){
-            if(!valid()||value!=null&&!known(value.getX(),value.getZ()))return;
+            if(!valid()||value!=null&&!canPin(value.getX(),value.getZ()))return;
             SurveyChannel.mark(token,value);
         }
         @Override @SuppressWarnings("deprecation") public void paint(GuiGraphics g,ChartView v){
@@ -162,12 +174,18 @@ public final class ChartClient {
                 if(badge&&actor.onWindship()&&actor.distanceToSqr(p)<400)continue;
                 if(!detects(actor,radius))continue;
                 Component label=actor.getCustomName();
-                visible.add(new Symbol(actor.getX(),actor.getZ(),Kind.NPC,label==null?text("person"):label,actor.getYRot()));
+                visible.add(new Symbol(actor.getX(),actor.getZ(),Waystation.is(actor.identity())?Kind.STOP:Kind.NPC,
+                        label==null?text("person"):label,actor.getYRot()));
+            }
+            if(lastScale<=2)for(var body:level.getEntitiesOfClass(RoadFighter.class,box)){
+                if(!detects(body,radius))continue;
+                visible.add(new Symbol(body.getX(),body.getZ(),body.raider()?Kind.HOSTILE:Kind.NPC,
+                        body.getDisplayName(),body.getYRot()));
             }
             return visible;
         }
         private void record(int x,int z,int sample){
-            if(sheet.record(x,z,sample))paper.changed(x,z);
+            if(sheet.record(x,z,sample)){paper.changed(x,z);mini.changed(x,z);}
         }
         void update(SurveyChannel.Frame f){
             if(f.swatches().length!=0&&SurveySheet.pageKey(f.page())){

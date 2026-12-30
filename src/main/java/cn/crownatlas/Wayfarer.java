@@ -41,6 +41,7 @@ public final class Wayfarer extends PathfinderMob {
     private static final Role[] ROLES=Role.values();
     private static final Activity[] ACTS=Activity.values();
     private UUID speaker;
+    private UUID customer;
     private int talkUntil,session;
     int conversation(){return session;}
     private Activity before=Activity.IDLE;
@@ -139,10 +140,10 @@ public final class Wayfarer extends PathfinderMob {
         setZza(0);setXxa(0);
     }
     @Override public boolean isPushable(){
-        return !EscortMarch.named(identity())&&!PackRoad.GUIDE.equals(identity())&&!identity().startsWith("deck/")&&!ShipGuest.street(identity())&&super.isPushable();
+        return !Waystation.is(identity())&&!EscortMarch.named(identity())&&!PackRoad.GUIDE.equals(identity())&&!identity().startsWith("deck/")&&!ShipGuest.street(identity())&&super.isPushable();
     }
     @Override public void push(net.minecraft.world.entity.Entity other){
-        if(!EscortMarch.named(identity())&&!PackRoad.GUIDE.equals(identity())&&!identity().startsWith("deck/")&&!ShipGuest.street(identity()))super.push(other);
+        if(!Waystation.is(identity())&&!EscortMarch.named(identity())&&!PackRoad.GUIDE.equals(identity())&&!identity().startsWith("deck/")&&!ShipGuest.street(identity()))super.push(other);
     }
     @Override public boolean shouldBeSaved(){return false;}
     @Override public boolean canBeLeashed(Player player){return false;}
@@ -225,6 +226,7 @@ public final class Wayfarer extends PathfinderMob {
     String portJob(){return role()==Role.NETTER?"netshop":"quayload";}
     Component line(String field){
         String local=identity();
+        if(Waystation.is(local))return Waystation.label(local);
         if(EscortMarch.named(local)){
             String person=EscortMarch.FARM.equals(local)?"hirer":"receiver";
             return EscortWire.msg(field.equals("name")?person:person+"Role");
@@ -281,6 +283,31 @@ public final class Wayfarer extends PathfinderMob {
     }
     boolean busy(){return speaker!=null;}
     boolean speakingTo(Player player){return player.getUUID().equals(speaker);}
+    private ServerPlayer nearbyCustomer(){
+        if(customer!=null&&level() instanceof ServerLevel world&&world.getEntity(customer) instanceof ServerPlayer p
+                &&p.isAlive()&&!p.isSpectator()&&distanceToSqr(p)<=9*9)return p;
+        return null;
+    }
+    // The grain and travel counters keep one visitor while nearby.
+    // This ensures two passers-by cannot trade
+    // the clerk's attention with every small change in distance.
+    void noticeCustomer(ServerPlayer nearest){
+        var current=nearbyCustomer();
+        if(current==null||!hasLineOfSight(current))
+            customer=distanceToSqr(nearest)<8*8&&hasLineOfSight(nearest)?nearest.getUUID():null;
+        // A customer has the clerk's attention, not the workbench.
+        setActivity(customer!=null||(level().getGameTime()/55)%4==0?Activity.IDLE:Activity.WORK);
+    }
+    @Override protected void customServerAiStep(){
+        super.customServerAiStep();
+        if(customer==null||speaker!=null)return;
+        // LookControl holds a target for only two ticks. Renew it before
+        // every look tick, without rescanning the neighbourhood or forcing
+        // the body pose. Conversation owns the gaze while the menu is open.
+        var visitor=nearbyCustomer();
+        if(visitor!=null)getLookControl().setLookAt(visitor,12,18);
+        else customer=null;
+    }
     void endConversation(){
         if(speaker==null)return;
         speaker=null;

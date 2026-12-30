@@ -15,6 +15,9 @@ final class AtlasSmokePreflight {
     // Keep the escort selectors independent of the game/Forge controllers.
     private static final Set<String> RYE=Set.of("rye_rearm","rye_safe","rye_battle","rye_flee","rye_loss","rye_free","rye_slain","rye_bow","rye_guard","rye_lane","rye_mail");
     static boolean rye(String name){return RYE.contains(name);}
+    static boolean fromMain(String name){
+        return rye(name)||name.equals("regional_coach")||name.equals("regional_map")||name.equals("regional_block");
+    }
     // These are standalone native salt-spawn controllers. A multi-row table
     // instead passes through the numbered landfall inspector, which cannot
     // interpret a command name. Do not accept a generic offing_* exemption.
@@ -41,8 +44,8 @@ final class AtlasSmokePreflight {
     // preflight a table. Physical access remains a separate in-game check.
     static void tag(View v){
         String s=v.name();
-        if(s.startsWith("rye_"))
-            require(rye(s)&&v.equals(new View(s,.5,84,64.5,AtlasSmokeViews.Height.EXACT,180,0,1500,false,0,32)),s);
+        if(s.startsWith("rye_")||s.startsWith("regional_"))
+            require(fromMain(s)&&v.equals(new View(s,.5,84,64.5,AtlasSmokeViews.Height.EXACT,180,0,1500,false,0,32)),s);
         if(s.equals("berth_block")||s.equals("berth_salt")||s.equals("berth_risk")||s.equals("berth_rejoin")||s.equals("bill_salt"))
             require(v.equals(new View(s,-16394.5,66,11973.5,AtlasSmokeViews.Height.EXACT,-90,0,1500,false,0,32)),s);
         suffix(s,"shoal_",1,8);
@@ -83,7 +86,7 @@ final class AtlasSmokePreflight {
         boolean shift=false;
         for(int i=0;i<views.size();i++){
             String s=views.get(i).name();
-            if(rye(s)||OFFING.contains(s)||s.equals("berth_block")||s.equals("berth_salt")||s.equals("berth_risk")||s.equals("berth_rejoin")||s.equals("bill_salt"))require(views.size()==1,s+" requires its own world");
+            if(fromMain(s)||OFFING.contains(s)||s.equals("berth_block")||s.equals("berth_salt")||s.equals("berth_risk")||s.equals("berth_rejoin")||s.equals("bill_salt"))require(views.size()==1,s+" requires its own world");
             // A -Then table shares a server. A second order cannot start
             // from an empty book, and repeating a helm journey would inherit
             // an occupied berth and duplicate the evidence filenames.

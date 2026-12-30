@@ -48,6 +48,7 @@ final class EscortMarch {
     private static Vec3 point(Point p){return new Vec3(p.x(),p.y(),p.z());}
     private static Vec3 pos(Spot p){return new Vec3(p.x(),p.y(),p.z());}
     private final Map<UUID,Line> live=new HashMap<>();
+    private final RoadWatch watch=new RoadWatch();
     private Wayfarer farmer,keeper;
     private static Wayfarer post(ServerLevel l,String id,Point at,Wayfarer w){
         ServerPlayer nearest=null;
@@ -74,10 +75,9 @@ final class EscortMarch {
             if(!l.noCollision(w,w.getBoundingBox())||!l.addFreshEntity(w))return null;
         }
         if(!w.busy()){
-            if(distance<8*8)w.getLookControl().setLookAt(nearest,36,18);
+            w.noticeCustomer(nearest);
             if(w.distanceToSqr(at.x(),at.y(),at.z())>1)
                 w.getMoveControl().setWantedPosition(at.x(),at.y(),at.z(),.6);
-            w.setActivity((l.getGameTime()/55)%4==0?Wayfarer.Activity.IDLE:Wayfarer.Activity.WORK);
         }
         return w;
     }
@@ -98,6 +98,7 @@ final class EscortMarch {
                 line.retire();it.remove();
             }
         }
+        watch.tick(l,book);
         for(ServerPlayer p:l.players()){
             RoadVigor.tick(p,book);
             if(p.isRemoved()||!p.isAlive()||p.isSpectator())continue;
@@ -111,7 +112,7 @@ final class EscortMarch {
                 }
                 continue;
             }
-            var line=live.computeIfAbsent(who,k->new Line(c));
+            var line=live.computeIfAbsent(who,k->new Line(c,watch));
             if(!line.step(p,book)){
                 line.retire();live.remove(who);
             }
@@ -128,9 +129,10 @@ final class EscortMarch {
     void finish(ServerPlayer p,VoyageBook b,Company c,Result r){
         if(!c.active())return;
         var line=live.remove(p.getUUID());
-        if(line!=null){line.snapshot(p);line.retire();}
+        if(line!=null)line.snapshot(p);
         boolean moved=c.stage!=Stage.ROAD;
         b.escorts.close(b,c,r,p.serverLevel().getDayTime());
+        if(line!=null)line.retire();
         tell(p,switch(r){case SLAIN->"killed";case MULE->"deadMule";default->"abandoned";});
         if(moved)tell(p,"nextHigh");
         EscortWire.stop(p);
@@ -149,11 +151,13 @@ final class EscortMarch {
     private static final class Line {
         final Company c;
         final UUID run;
+        final RoadWatch watch;
         final LivingEntity[] herd=new LivingEntity[7];
         boolean waiting,lagging;
         long lastHint;
-        Line(Company c){this.c=c;run=c.run;}
+        Line(Company c,RoadWatch watch){this.c=c;run=c.run;this.watch=watch;}
         void retire(){
+            if(!c.active())watch.returnSurvivors(run,herd);
             for(int i=0;i<herd.length;i++){
                 var m=herd[i];
                 if(m!=null&&!m.isRemoved())m.discard();
@@ -183,6 +187,7 @@ final class EscortMarch {
                     if(f==null)continue;
                     f.gear(i<GUARDS&&c.kit(i)?1:0);
                     if(i==BOWMAN)f.resumeQuiver(c.arrowsSpent);
+                    if(i>=GUARDS)watch.resume(f);
                     f.setCustomName(i<GUARDS?msg("name"+c.name(i)):msg("bandit"));
                     herd[i]=f;
                 }
@@ -275,9 +280,8 @@ final class EscortMarch {
             switch(c.stage){
                 case ROAD->{c.advance(Stage.FORK);tell(p,"forkHud",key());}
                 case DIRECT->{
-                    c.advance(Stage.FIGHT);
-                    for(int i=GUARDS;i<5;i++)c.hp[i]=FULL;
-                    tell(p,"ambush");
+                    watch.meet(p,c,herd);
+                    if(c.stage==Stage.FIGHT)tell(p,"ambush");
                 }
                 case WOODS->{c.advance(Stage.CLEAR);tell(p,"slipped");}
                 case CLEAR->{c.advance(Stage.ARRIVED);tell(p,"ready",msg("receiver"));}

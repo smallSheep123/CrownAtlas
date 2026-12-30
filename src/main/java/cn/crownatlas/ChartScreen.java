@@ -12,7 +12,7 @@ import java.util.Optional;
 
 /** Personal chart. The client may move a viewport and edit a pin, never the actor. */
 public final class ChartScreen extends Screen {
-    public enum Kind { CITY,PORT,TOWN,VILLAGE,CROSSING,LANDMARK,SHIP,NPC }
+    public enum Kind { CITY,PORT,TOWN,VILLAGE,CROSSING,LANDMARK,SHIP,NPC,CAPITAL,GUIDE,HOSTILE,STOP }
     public record Symbol(double x,double z,Kind kind,Component label,double yaw,boolean aboard) {
         public Symbol(double x,double z,Kind kind,Component label,double yaw){this(x,z,kind,label,yaw,false);}
     }
@@ -20,6 +20,8 @@ public final class ChartScreen extends Screen {
         boolean valid();
         boolean sailing();
         boolean known(int x,int z);
+        default RoadCharts roads(){return RoadCharts.empty();}
+        default boolean canPin(int x,int z){return known(x,z)||roads().allows(x,z);}
         /** Paint only explored terrain. The paper underlay and scissor are already in place. */
         void paint(GuiGraphics g,ChartView view);
         /** Discoveries and currently visible mobile actors, never the world catalogue. */
@@ -32,12 +34,17 @@ public final class ChartScreen extends Screen {
     final Source source;
     private final ChartCamera camera=new ChartCamera();
     private final ChartInk ink=new ChartInk();
+    private boolean showRoutes=true;
+    private static Component label(String id){return Component.translatable("journey.crownatlas."+id);}
     public ChartScreen(Source source){
         super(text("title"));
         this.source=Objects.requireNonNull(source);
     }
     static Component text(String key,Object... args){return Component.translatable("chart.crownatlas."+key,args);}
     public ChartView view(){return camera.view();}
+    int crownCount(){return ink.crownCount();}
+    int crownLabelCount(){return ink.crownLabels();}
+    BlockPos destination(double mx,double my){return ink.destination(mx,my,view());}
     @Override public boolean isPauseScreen(){return false;}
 
     private boolean active(){
@@ -48,18 +55,49 @@ public final class ChartScreen extends Screen {
         if(!active())return;
         boolean ship=source.sailing();
         int x=Math.max(7,width/(ship?8:12))+ChartFrame.BORDER;
-        int y=Math.max(7,height/(ship?8:12))+ChartFrame.BORDER;
+        int y=Math.max(25,height/(ship?8:12))+ChartFrame.BORDER;
         camera.layout(x,y,Math.max(1,width-x*2),Math.max(1,height-y*2-ChartFrame.FOOTER),
                 ship,minecraft.player.getX(),minecraft.player.getZ());
     }
     @Override public void tick(){if(!active()||view()==null)onClose();}
     @Override public void removed(){camera.cancel();}
     public void recenter(){
-        if(active()&&view()!=null)camera.recenter(minecraft.player.getX(),minecraft.player.getZ());
+        if(active()&&view()!=null)camera.local(minecraft.player.getX(),minecraft.player.getZ(),source.sailing());
+    }
+    private void toggleWorld(){if(view().scale()>=64)recenter();else camera.overview();}
+    private int topControl(double x,double y){
+        var v=view();
+        if(y<v.top()-26||y>=v.top()-8)return -1;
+        if(x>=v.left()&&x<v.left()+86)return 4;
+        if(source.roads().any()){
+            if(x>=v.left()+89&&x<v.left()+171)return 5;
+            if(x>=v.left()+174&&x<Math.min(v.right(),v.left()+256))return 6;
+        }
+        return -1;
+    }
+    private void titleBar(GuiGraphics g,int hover){
+        var v=view();int l=v.left(),t=v.top()-26;
+        for(int i=0;i<(source.roads().any()?3:1);i++){
+            int a=l+(i==0?0:i==1?89:174),b=Math.min(v.right(),a+(i==0?86:82));
+            if(b<=a+8)continue;
+            var text=ChartFrame.shorten(font,label(i==0?(v.scale()>=64?"royal.nearby":"royal.overview"):
+                    i==1?"roads.showLocal":(showRoutes?"roads.hide":"roads.show")),b-a-4);
+            g.fill(a,t,b,t+18,0xff37291f);g.fill(a+1,t+1,b-1,t+17,hover==i+4?0xff815637:0xff32483f);
+            g.fill(a+1,t+1,b-1,t+2,0xffd7b56b);
+            g.drawCenteredString(font,text,(a+b)/2,t+5,0xffffedbf);
+        }
+        int start=l+(source.roads().any()?260:90);
+        var hint=label(v.scale()>=64?"royal.focus":"royal.all");
+        int end=Math.min(v.right(),start+font.width(hint)+12);
+        if(end-start>78){
+            g.fill(start,t+1,end,t+17,0xda2b231c);
+            g.drawString(font,ChartFrame.shorten(font,hint,end-start-10),start+5,t+5,0xfff9e4ba,false);
+        }
     }
     @Override public boolean keyPressed(int key,int scan,int modifiers){
         if(ChartClient.matches(key,scan)){onClose();return true;}
         if(key==GLFW.GLFW_KEY_HOME){recenter();return true;}
+        if(key==GLFW.GLFW_KEY_END&&active()&&view()!=null){toggleWorld();return true;}
         return super.keyPressed(key,scan,modifiers);
     }
     @Override public boolean mouseScrolled(double x,double y,double amount){
@@ -71,6 +109,16 @@ public final class ChartScreen extends Screen {
         var v=view();
         if(!active()||v==null)return false;
         if(button>=2&&ChartClient.matchesMouse(button)){onClose();return true;}
+        int top=topControl(x,y);
+        if(button==0&&top>=0){
+            camera.cancel();
+            if(top==4)toggleWorld();
+            else if(top==5){
+                showRoutes=true;
+                camera.region(source.roads().nearest(minecraft.player.getX(),minecraft.player.getZ()));
+            }else showRoutes=!showRoutes;
+            return true;
+        }
         if(v.contains(x,y)&&(button==0||button==1)){
             camera.press(x,y,button);
             return true;
@@ -96,7 +144,11 @@ public final class ChartScreen extends Screen {
         var click=camera.release(x,y,button);
         if(click!=null&&active()){
             if(click.clear())source.pin(null);
-            else if(source.known(click.x(),click.z()))source.pin(new BlockPos(click.x(),0,click.z()));
+            else {
+                var target=ink.destination(x,y,view());
+                if(target!=null&&source.canPin(target.getX(),target.getZ()))source.pin(target);
+                else if(source.known(click.x(),click.z()))source.pin(new BlockPos(click.x(),0,click.z()));
+            }
         }
         return true;
     }
@@ -112,11 +164,16 @@ public final class ChartScreen extends Screen {
         try{
             g.fill(v.left(),v.top(),v.right(),v.bottom(),ChartFrame.PAPER);
             source.paint(g,v);
-            ink.paint(g,font,source,v,p.x,p.z,player.getViewYRot(partial),mx,my);
+            ink.paint(g,font,source,v,p.x,p.z,player.getViewYRot(partial),mx,my,showRoutes);
         }finally{g.disableScissor();}
         var tools=ChartFrame.paint(g,font,camera,control,mx,my,ink.focus());
+        int top=topControl(mx,my);
+        titleBar(g,top);
         if(camera.grabbing())return;
-        var tip=switch(control){
+        var tip=switch(top<0?control:top){
+            case 4 -> List.of(label("royal.all"),label("royal.zoom"));
+            case 5 -> List.of(label("roads.learn"));
+            case 6 -> List.of(label("roads.guide"));
             case 0 -> List.of(text("zoomOut"));
             case 1 -> List.of(text("zoomIn"));
             case 2 -> List.of(text("center"),InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_HOME).getDisplayName());

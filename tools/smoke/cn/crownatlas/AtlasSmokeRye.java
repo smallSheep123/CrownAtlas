@@ -27,12 +27,16 @@ import static java.lang.Math.*;
  * grant, direct trade, attack damage, movement packet or position edits. */
 final class AtlasSmokeRye {
     private final String route;
+    private final AtlasSmokeCounterGaze gaze;
+    private final AtlasSmokeCamp camp;
     private final UUID owner;
     private final boolean safe,flee,loss,alone,slain;
     private final AtlasSmokeRyeBow bow;
     private final AtlasSmokeRyeMail mail;
     private volatile AtlasSmokeMailSave mailSave;
     private AtlasSmokeTrailWalk direct;
+    private double returning=Double.NaN;
+    private boolean unsigned;
     private ServerPlayer fallen;
     private volatile boolean respawned;
     private boolean deathFrame,pressedRespawn;
@@ -63,6 +67,11 @@ final class AtlasSmokeRye {
     private UUID order;
     AtlasSmokeRye(ServerPlayer p,String route,Path save,String scratch,long seed){
         this.route=route;this.save=save;this.scratch=scratch;this.seed=seed;
+        gaze=route.equals("rye_safe")?new AtlasSmokeCounterGaze():null;
+        camp=switch(route){
+            case "rye_safe","rye_free","rye_bow","rye_battle"->new AtlasSmokeCamp();
+            default->null;
+        };
         mail=route.equals("rye_mail")?new AtlasSmokeRyeMail(p):null;
         owner=p.getUUID();alone=route.equals("rye_free");safe=alone||mail!=null||route.equals("rye_safe");flee=route.equals("rye_flee");slain=route.equals("rye_slain");
         loss=slain||route.equals("rye_loss"); // both buy feed without hiring anyone
@@ -176,15 +185,20 @@ final class AtlasSmokeRye {
         leastHealth=Math.min(leastHealth,p.getHealth());
         var here=p.position();
         measure(here,p.tickCount);
+        if(gaze!=null)gaze.sample(p);
         if(samples%5==0){
             if(l.getEntity(Wayfarer.stableId(l,EscortMarch.FARM)) instanceof Wayfarer a)merchant=a.getId();
             if(l.getEntity(Wayfarer.stableId(l,EscortMarch.INN)) instanceof Wayfarer a)keeper=a.getId();
         }
         var b=VoyageBook.get(l);var c=b.escorts.live(owner);
+        if(camp!=null)camp.sample(p,c);
         check(!b.locked(),"grain account locked");
         silver=(int)b.coins(owner);
         if(bow!=null)bow.sample(p,c,silver);
-        if(mail!=null)mail.sample(p,c,silver);
+        if(mail!=null){
+            mail.sample(p,c,silver);
+            if(!unsigned)unsigned=AtlasSmokeCamp.unsigned(p,c);
+        }
         if(c!=null){
             if(c.active()){
                 if(order==null)order=c.run;
@@ -240,11 +254,21 @@ final class AtlasSmokeRye {
         if(!(mc.level.getEntity(id) instanceof Wayfarer actor))return false;
         if(!walking.face(mc,actor.getX(),actor.getY()+1.17,actor.getZ())||
                 !(mc.hitResult instanceof EntityHitResult target)||target.getEntity()!=actor)return false;
+        if(gaze!=null&&!gaze.ready(actor))return false;
         check(mc.gameMode.interact(mc.player,actor,InteractionHand.MAIN_HAND).consumesAction(),"conversation refused");
         return true;
     }
     private void clickK(Minecraft mc){
         if(mc.screen==null&&age%15==1)KeyMapping.click(EscortClient.PARTY.getKey());
+    }
+    private boolean returnByWoods(Minecraft mc){
+        var p=mc.player;
+        if(p.getX()<77)return walking.go(mc,5.5,.5,.44);
+        var path=EscortTrail.route(true);
+        returning=path.project(p.getX(),p.getZ(),Double.isNaN(returning)?path.length():returning);
+        var next=path.at(returning-2.7);
+        walking.go(mc,next.x(),next.z(),.35);
+        return false;
     }
     private boolean aligned(Minecraft mc){
         var ui=panel(mc);
@@ -321,11 +345,15 @@ final class AtlasSmokeRye {
             }
             case 10->{
                 if(flee){resume=new AtlasSmokeTrailResume(mc,save,scratch,seed);return false;}
+                if(camp!=null&&!camp.observe(mc,walking,photo))return false;
                 next();
             }
             case 11->{
                 clickK(mc);
-                if(panel(mc)!=null&&panel(mc).offer.team().stage==Stage.FORK&&age>8&&photo.test(mc,"rye_fork"))next();
+                if(panel(mc)!=null&&panel(mc).offer.team().stage==Stage.FORK&&age>8){
+                    check(panel(mc).offer.camp()==3,"wrong fork warning");
+                    if(photo.test(mc,"rye_fork"))next();
+                }
             }
             case 12->{if(press(mc,safe?Act.WOODS:Act.DIRECT,0))next();}
             case 13->{
@@ -379,6 +407,7 @@ final class AtlasSmokeRye {
                         if(photo.test(mc,"rye_clash"))closeFrame=true;
                     }else melee(mc);
                 }else if(rejoining){
+                    if(camp!=null&&!camp.afterFight(mc,walking,photo))return false;
                     // Return from a pursuit to the physical column before
                     // resuming W at the rear. The march waits beyond 14 m.
                     var at=EscortTrail.route(false).at(metres-4.8,1.45);
@@ -436,7 +465,11 @@ final class AtlasSmokeRye {
                         panel(mc).button(Act.GIVE,0)==null,"old receipt or missing price");
                 if(photo.test(mc,"rye_morning")){mc.screen.onClose();next();}
             }
-            case 24->{return mc.screen==null&&age>9;}
+            case 24->{
+                if(mc.screen!=null||age<=9)return false;
+                if(camp!=null)check(RoadCampVisual.burning()==safe,"wrong fire after mission");
+                return true;
+            }
             case 25->{
                 var q=panel(mc).offer;
                 check(q.team().last==(slain?Result.SLAIN:Result.MULE)&&q.team().failed==1&&q.tomorrow()==3&&q.cash()==4,"loss forecast");
@@ -464,12 +497,12 @@ final class AtlasSmokeRye {
                 check(q.cash()==3&&q.team().dead==0&&q.team().count()==1&&q.team().armoured==0,"returned hire failed");
                 if(photo.test(mc,"rye_rehire")){mc.screen.onClose();step=24;age=0;}
             }
-            // Iron run. No dawn jump. Return by the main road on foot and
+            // Iron run. No dawn jump. Return by the woodland trail on foot and
             // take a second contract, deliberately retreating after a live hit.
             case 33->{if(mail.shop(mc,photo))next();}
             case 34->{if(mail.inventory(mc,photo,"rye_mail_worn"))mailSave=new AtlasSmokeMailSave(mc,save,scratch,seed);}
             case 35->{if(mail.inventory(mc,photo,"rye_mail_back"))next();}
-            case 36->{if(walking.go(mc,5.5,.5,.44))next();}
+            case 36->{if(returnByWoods(mc))next();}
             case 37->{if(walking.go(mc,1,4.8,.45))next();}
             case 38->{if(walking.go(mc,2.34,46.9,.28))next();}
             case 39->{if(face(mc,merchant))next();}
@@ -519,6 +552,9 @@ final class AtlasSmokeRye {
         return true;
     }
     void verify(ServerPlayer p){
+        if(gaze!=null)gaze.verify();
+        if(camp!=null)camp.verify(p,safe,order);
+        if(flee)AtlasSmokeCamp.survivors(p,order);
         if(singleSession()){
             measure(p.position(),p.tickCount);
             check(trace!=null&&packets>0,"missing movement observer");
@@ -532,7 +568,7 @@ final class AtlasSmokeRye {
         if(slain)check(fallen!=null&&p!=fallen&&respawned&&pressedRespawn&&deathFrame&&l.getDifficulty()==Difficulty.NORMAL&&
                 combat&&hits==0&&!issued&&!paid&&silver==4&&choices==3&&cleared(b,l.getDayTime()),"bad slain outcome");
         else if(mail!=null){
-            check(mailSave!=null&&mailSave.done()&&combat&&passed&&paid&&!changedDay&&c.last==Result.FLED&&
+            check(mailSave!=null&&mailSave.done()&&unsigned&&combat&&passed&&paid&&!changedDay&&c.last==Result.FLED&&
                     c.delivered==1&&c.failed==1&&choices==7&&silver==3&&crew==0&&dead==0&&
                     !issued&&hits==0&&distance>470&&b.coins(owner)==3,"wrong iron result");
             mail.verify(p,order);
@@ -553,8 +589,6 @@ final class AtlasSmokeRye {
                 " combat="+combat+" nextDay="+changedDay+" rejoin="+(resume!=null||mailSave!=null)+" inputs="+choices);
     }
     private boolean mcGone(net.minecraft.server.level.ServerLevel l){
-        if(order==null||l.getEntity(RoadMule.id(l,order))!=null)return false;
-        for(int i=0;i<MULE;i++)if(l.getEntity(RoadFighter.id(l,order,i))!=null)return false;
-        return true;
+        return AtlasSmokeCamp.released(l,owner,order);
     }
 }

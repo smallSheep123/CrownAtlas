@@ -122,6 +122,7 @@ public final class MapGenerator extends ChunkGenerator {
             RidgeRefuge.paint(p);
             PackWayhouse.paint(p);
             RedWorkshops.paint(p);
+            LocalCraft.paint(p);
             Heightmap.primeHeightmaps(chunk,EnumSet.of(Heightmap.Types.OCEAN_FLOOR_WG,Heightmap.Types.WORLD_SURFACE_WG));
             return chunk;
         },Util.backgroundExecutor());

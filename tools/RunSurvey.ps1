@@ -47,6 +47,44 @@ function Open-SurveyCompiler {
     }
     throw 'All three survey compilers are busy. Retry with this profile after a client exits.'
 }
+function Assert-SurveyRegional {
+    param([string]$Name,[string[]]$Section,[string]$Folder,[bool]$Multi)
+    $dir=Get-Item -LiteralPath "$Folder/screenshots"
+    if ($dir.Attributes -band [IO.FileAttributes]::ReparsePoint) {throw 'Redirected screenshots'}
+    $prefix=if ($Multi) {"atlas-pack_series_$($Name)_"} else {'atlas-pack_'}
+    $photos=@($Section -cmatch '^\[ATLAS\] REGIONAL_SHOT ')
+    $count=$photos.Count
+    if (!$count -or @($Section -cmatch "^\[ATLAS\] REGIONAL_SPAWN route=$Name original=").Count -ne 1 -or
+        @($Section -ceq "[ATLAS] REGIONAL_OK route=$Name shots=$count").Count -ne 1 -or
+        @($Section -ceq "[ATLAS] ROW_DONE row=1 view=$Name").Count -ne 1 -or
+        @($Section -cmatch "^\[ATLAS\] ATLAS_END errors=0 .* views=1 walks=1 shots=$count ").Count -ne 1) {
+        throw "Incomplete regional journey $Name"
+    }
+    $seen=@{}
+    $order=@()
+    foreach ($line in $photos) {
+        if ($line -cnotmatch "^\[ATLAS\] REGIONAL_SHOT route=$Name label=(regional_[a-z0-9_]{1,48})$") {
+            throw "Unexpected regional frame $line"
+        }
+        $id=$Matches[1]
+        $file=Get-Item -LiteralPath "$Folder/screenshots/$prefix$id.png" -ErrorAction SilentlyContinue
+        if (!$file -or $file.PSIsContainer -or $file.Length -le 100 -or
+            ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $seen.ContainsKey($id)) {
+            throw "Missing, redirected or duplicate regional photo $id"
+        }
+        $order+=$id
+        $seen[$id]=$true
+    }
+    if ($Name -eq 'regional_coach') {
+        if (($order -join ',') -cne 'regional_coach_desk,regional_coach_road,regional_coach_birch,regional_coach_north,regional_coach_city,regional_coach_left' -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_COACH_OK rides=3 arrivals=2 shift=1 silver=2 ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] COACH_TICKET ').Count -ne 3) {throw 'Incomplete coach journey'}
+    } elseif ($Name -eq 'regional_block') {
+        if (($order -join ',') -cne 'regional_block_start,regional_block_refused,regional_block_wait,regional_block_refund' -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_BLOCK_OK refused=1 receipts=1 refunds=1 silver=6 restored=true ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] COACH_BARRIER ').Count -ne 3) {throw 'Incomplete roadblock test'}
+    } elseif (@($Section -cmatch '^\[ATLAS\] REGIONAL_MAP_OK( |$)').Count -ne 1) {throw 'Incomplete regional map test'}
+}
 function Assert-SurveyRye {
     param([string]$Name,[string[]]$Section,[string]$Folder,[bool]$Multi)
     $photos=Get-Item -LiteralPath "$Folder/screenshots"
@@ -153,7 +191,7 @@ function Assert-SurveyRye {
     if ($Name -eq 'rye_slain') {
         $fall=@($Section -cmatch '^\[ATLAS\] ESCORT_(SLAIN|RESPAWN|HEALTH|RESULT) ')
         if ($inputs -ne 3 -or $clicks[0] -cnotmatch ' act=FOOD ' -or $clicks[1] -cnotmatch ' act=START ' -or
-            $fall.Count -ne 4 -or $fall[0] -cnotmatch "^\[ATLAS\] ESCORT_SLAIN run=$run owner=([a-f0-9-]{36}) raider=[34] difficulty=NORMAL$" -or
+            $fall.Count -ne 4 -or $fall[0] -cnotmatch "^\[ATLAS\] ESCORT_SLAIN run=$run owner=([a-f0-9-]{36}) raider=[345] difficulty=NORMAL$" -or
             $fall[1] -cnotmatch "^\[ATLAS\] ESCORT_RESPAWN run=$run owner=$($Matches[1]) at=\(" -or
             $fall[2] -cnotmatch '^\[ATLAS\] ESCORT_HEALTH difficulty=NORMAL least=0\.0 end=[1-9]' -or
             $fall[3] -cne $tail[0]) {throw "Incomplete defeat or respawn $Name"}
@@ -195,7 +233,7 @@ function Assert-SurveyRye {
         if ($first -eq $run -or $iron[1] -cne '[ATLAS] RYE_MAIL_BUY silver=3 slots=4 armour=15' -or
             $iron[2] -cnotmatch '^\[ATLAS\] RYE_MAIL_DISK silver=3 slots=4 feet=' -or
             $iron[3] -cnotmatch '^\[ATLAS\] RYE_MAIL_REJOIN silver=3 slots=4 armour=15 feet=' -or
-            $iron[4] -cnotmatch "^\[ATLAS\] RYE_MAIL_DAMAGE run=$run enemy=[34] raw=([\d.]+) applied=([\d.]+) hp=\S+ wear=\d+$" -or
+            $iron[4] -cnotmatch "^\[ATLAS\] RYE_MAIL_DAMAGE run=$run enemy=[345] raw=([\d.]+) applied=([\d.]+) hp=\S+ wear=\d+$" -or
             [double]$Matches[1] -le [double]$Matches[2] -or [double]$Matches[2] -le 0 -or
             $iron[5] -cne "[ATLAS] RYE_MAIL_OK first=$first second=$run silver=3 delivered=1 fled=1") {
             throw 'Incomplete iron rejoin or damage observation'
@@ -210,7 +248,7 @@ function Assert-SurveyRye {
         $first=$Matches[1]
         $bar='\[(?:\d+, ){6}\d+\]'
         if (@($Section -cmatch "^\[ATLAS\] GUARD_BLOCK run=$run arrow=$first ").Count -ne 1 -or
-            $events[0] -cnotmatch "^\[ATLAS\] REARM_QUIT (run=$run arrows=1 player=\d+/\d+/\d+/\d+ (slot3=$bar slot4=$bar empty=0,1,2,5))$") {
+            $events[0] -cnotmatch "^\[ATLAS\] REARM_QUIT (run=$run arrows=1 player=\d+/\d+/\d+/\d+ (slot3=$bar slot4=$bar slot5=$bar empty=0,1,2))$") {
             throw 'Missing original party or shield impact'
         }
         $state=$Matches[1]
@@ -460,6 +498,8 @@ try {
     $tour='ration_walk','ration_apple','ration_shifts','citizen_market','citizen_tools',
         'helm','helm_posts','helm_bindings','helm_handoff','shoal_salt','shoal_signal'
     $rye='rye_rearm','rye_safe','rye_battle','rye_flee','rye_loss','rye_free','rye_slain','rye_bow','rye_guard','rye_lane','rye_mail'
+    $regional='regional_map','regional_coach','regional_block'
+    if ($Then -and ($Then -in $regional -or $Route -in $regional)) {throw 'Use -NextWorld for independent regional journeys'}
     if ($Then -and ($Then -in $rye -or $Route -in $rye)) {throw 'Use -NextWorld for independent escort worlds'}
     $jobs=@($Route)
     if ($NextWorld) {
@@ -467,6 +507,7 @@ try {
         $jobs+=$NextWorld.Split(',')
         $safe='streetfaces','greenway','greenrain','marketlife','lanternroad','foottraffic','port_workday','port_workday_outer','port_workday_loop'
         $safe+=$rye
+        $safe+=$regional
         $safe+='roadface','roadface_short'
         $safe+=$tour
         $safe+='weather','seasample','streetseam','whitewalls','portbreeze','gull_coast','tideline','reef_slope'
@@ -548,6 +589,7 @@ try {
         throw "Check $log"
     }
     if (!$NextWorld -and $Route -in $rye) {Assert-SurveyRye $Route $lines $dest $false}
+    if (!$NextWorld -and $Route -in $regional) {Assert-SurveyRegional $Route $lines $dest $false}
     if ($NextWorld) {
         $starts=@($lines -match '^\[ATLAS\] SERIES_BEGIN ')
         $closed=@($lines -match '^\[ATLAS\] SERIES_CLOSED ')
@@ -582,6 +624,7 @@ try {
             # Require the relevant controller to have finished inside this
             # world's own log section. No result can satisfy the next job.
             if ($label -in $rye) {Assert-SurveyRye $label $section $dest $true}
+            if ($label -in $regional) {Assert-SurveyRegional $label $section $dest $true}
             if ($label -in $tour) {Assert-SurveyTour $label $section $dest}
             if ($label.StartsWith('voyage') -or $label -eq 'guest') {Assert-SurveyVoyage $label $section $dest}
             if ($label -in 'bridge_out','bridge_home','bridge_rain','bridge_sun','bridge_late') {

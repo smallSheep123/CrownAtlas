@@ -65,7 +65,12 @@ final class SurveyWalk {
         if(s==null||p.serverLevel()!=s.world||!s.token.equals(m.token())||s.map.locked()||
                 !p.isAlive()||p.isSpectator()||p.hasDisconnected())return;
         // Collapse rapid drag/key repeats. Echo only authoritative state.
-        if(s.map.mark(m.point()))s.dirtyPin=true;
+        if(s.map.mark(m.point(),VoyageBook.get(s.world).charts(p.getUUID())))s.dirtyPin=true;
+    }
+    static void updateSheets(ServerPlayer p){
+        var s=active.get(p);
+        if(s!=null&&!s.start&&s.world==p.serverLevel())
+            SurveyChannel.sheets(p,s.token,VoyageBook.get(s.world).charts(p.getUUID()));
     }
 
     private final SurveyMap map;
@@ -80,6 +85,8 @@ final class SurveyWalk {
     private long retryAt;
     private SurveyWalk(ServerPlayer p){
         world=p.serverLevel();map=SurveyMap.get(p);
+        var book=VoyageBook.get(world);
+        if(!book.locked())map.reconcile(book.charts(p.getUUID()));
         int x=p.getBlockX()>>7,z=p.getBlockZ()>>7;
         // Stream the local chart first, including the pin, then distant pages
         // one at a time. A quiet tick can send one extra after login.
@@ -141,6 +148,10 @@ final class SurveyWalk {
                 map.pin(),n==0?EMPTY:Arrays.copyOf(changes,n),k==null?0:k,
                 k==null?EMPTY:map.sheet.pages.get(k).cells.clone(),wake,List.copyOf(newSites)));
         boolean extra=!oldPages.isEmpty()&&extraPage(spare,start,changed||dirtyPin||!newSites.isEmpty(),n,wake.length);
+        if(start){
+            var owned=VoyageBook.get(world).charts(p.getUUID());
+            if(owned.any())SurveyChannel.sheets(p,token,owned);
+        }
         start=false;dirtyPin=false;newSites.clear();
         if(extra){
             int next=oldPages.remove();

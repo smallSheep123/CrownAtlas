@@ -45,6 +45,10 @@ public final class RoadFighter extends PathfinderMob {
     private final RoadFooting feet;
     private RoadMelee melee;
     private RoadArcher archer;
+    private RoadWatch post;
+    void atPost(RoadWatch watch){post=watch;}
+    boolean onWatch(){return post!=null&&post.posted(this);}
+    void reportPost(){if(post!=null)post.report(this);}
     private LastSight sight;
     RoadReserve effort(){return melee.effort;}
     int arrowsSpent(){return archer==null?0:archer.spent();}
@@ -134,6 +138,7 @@ public final class RoadFighter extends PathfinderMob {
         if(level().isClientSide||!(attacker instanceof RoadFighter||attacker instanceof ServerPlayer)||
                 !RoadCompany.hostile(this,attacker))return false;
         boolean hurt=super.hurt(source,amount);
+        if(hurt||isDeadOrDying())reportPost();
         if(hurt&&archer!=null)archer.interrupt();
         return hurt;
     }

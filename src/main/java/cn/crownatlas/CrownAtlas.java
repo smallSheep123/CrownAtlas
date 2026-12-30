@@ -37,6 +37,7 @@ public final class CrownAtlas {
         DryingNet.register(bus);
         Travellers.register(bus);
         RoadCompany.register(bus);
+        CoachTravel.register(bus);
         MinecraftForge.EVENT_BUS.addListener(net.minecraftforge.eventbus.api.EventPriority.LOWEST,EscortMarch::death);
         Voyages.register(bus);
         SurveyWalk.register();

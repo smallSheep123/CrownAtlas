@@ -14,7 +14,13 @@ import static java.lang.Math.*;
 /** One viewport texture. Keep the survey sparse at all zooms. No level or
  * generator access, no GPU texture per page, no rebuild on cursor motion. */
 final class ChartPaper implements AutoCloseable {
-    private static final ResourceLocation ID=ResourceLocation.tryParse("crownatlas:dynamic/survey");
+    private final ResourceLocation ID;
+    private final boolean compact;
+    ChartPaper(){this("survey");}
+    ChartPaper(String name){
+        ID=ResourceLocation.tryParse("crownatlas:dynamic/"+name);
+        compact="local_chart".equals(name);
+    }
     private static final int[] BAYER={0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5};
     private static final int PAPER=ChartFrame.PAPER&0xffffff;
     private final Map<Integer,Summary> summaries=new HashMap<>();
@@ -119,12 +125,34 @@ final class ChartPaper implements AutoCloseable {
             int wz=lastZ+y*step;
             for(int x=0;x<width;x++,i++){
                 int code=pixels[i],wx=lastX+x*step;
-                int rgb=code==0?PAPER:ink(code,i,x,y,wx,wz);
+                int rgb=code==0?blank(wx,wz):ink(code,i,x,y,wx,wz);
                 int hash=(wx*0x9e3779b9)^(wz*0x1b873593);
                 int grain=((hash^hash>>>15)&3)-1;
                 rgb+=grain*0x010101;
                 image.setPixelRGBA(x,y,0xff000000|(rgb>>16)|(rgb&0xff00)|((rgb&255)<<16));
             }
+        }
+    }
+    private int blank(int x,int z){
+        if(!SurveySheet.inside(x,z))return 0x958366;
+        return step<32?PAPER:Coast.colour(x,z);
+    }
+    // The broad outline is public, not a height map. Sample the same
+    // shoreline function once, never consult chunks, dungeons or mobs.
+    private static final class Coast {
+        private static final int W=SurveySheet.HALF_X/64,H=SurveySheet.HALF_Z/64;
+        private static final byte[] WATER=new byte[W*H];
+        static {
+            for(int j=0;j<H;j++)for(int i=0;i<W;i++){
+                int x=(i-W/2)*128+64,z=(j-H/2)*128+64;
+                if(Relief.coast(x,z)<0||Inland.distance(x,z)<0)WATER[j*W+i]=1;
+            }
+        }
+        static int colour(int x,int z){
+            int i=(x>>7)+W/2,j=(z>>7)+H/2,k=j*W+i;
+            if(WATER[k]==0)return PAPER;
+            if(i>0&&i<W-1&&j>0&&j<H-1&&(WATER[k-1]+WATER[k+1]+WATER[k-W]+WATER[k+W])<4)return 0xa89977;
+            return 0xa7b5a2;
         }
     }
     private void page(SurveySheet.Page page,int k,int level,int span){
@@ -150,9 +178,16 @@ final class ChartPaper implements AutoCloseable {
         int color=rgb(code);
         int l=x>0?pixels[i-1]:code,r=x+1<width?pixels[i+1]:code;
         int u=y>0?pixels[i-width]:code,d=y+1<height?pixels[i+width]:code;
+        if(compact){
+            if(type(code)==LANE){
+                boolean verge=type(l)!=LANE||type(r)!=LANE||type(u)!=LANE||type(d)!=LANE;
+                color=verge?0x6c492c:0xe6bf77;
+            }else if(type(code)==WOODS)color=mix(color,0x416445,12);
+            else if(type(code)==SOIL)color=mix(color,0x8c8b59,10);
+        }
         if(step<=8&&wet(code)&&(l!=0&&!wet(l)||r!=0&&!wet(r)||u!=0&&!wet(u)||d!=0&&!wet(d)))
             color=mix(color,0x394c45,10);
-        if(step<=8&&type(code)==WOODS&&((wx/step*7+wz/step*3)&7)==0)color=mix(color,0x283e2d,6);
+        if(!compact&&step<=8&&type(code)==WOODS&&((wx/step*7+wz/step*3)&7)==0)color=mix(color,0x283e2d,6);
         if(step<=4){
             int fade=l*r*u*d==0?10:0;
             for(int dist=2;dist<=6&&fade==0;dist+=2){

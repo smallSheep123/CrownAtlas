@@ -66,7 +66,7 @@ final class AtlasSmokeTrailResume {
 
     // At a fork no marching, meal or order can advance. Only in-world
     // separation and head turns may still change the last feet snapshots.
-    private record Snapshot(CompoundTag record,long silver,Set<UUID> party){}
+    private record Snapshot(CompoundTag record,long silver,Set<UUID> party,Set<UUID> picket){}
     private Snapshot snapshot(VoyageBook b,ServerPlayer p){
         var c=b.escorts.live(owner);
         check(!b.locked()&&c!=null&&c.stage==Stage.FORK&&c.run!=null&&c.count()>0&&c.ate&&c.ticks==MEAL
@@ -92,12 +92,15 @@ final class AtlasSmokeTrailResume {
                     &&f.gear()==(c.kit(i)?1:0)),"different road actor "+i);
             party.add(id);
         }
+        Set<UUID> picket=Set.of();
         if(p!=null){
             int nearby=p.serverLevel().getEntitiesOfClass(LivingEntity.class,p.getBoundingBox().inflate(32),
-                    a->a instanceof RoadMule||a instanceof RoadFighter).size();
+                    a->a instanceof RoadMule||a instanceof RoadFighter f&&!f.raider()).size();
             check(nearby==party.size()&&nearby==c.count()+1,"duplicate guards or mule "+nearby);
+            picket=AtlasSmokeCamp.picket(p,c);
+            if(picket==null)return null;
         }
-        return new Snapshot(row,b.coins(owner),Set.copyOf(party));
+        return new Snapshot(row,b.coins(owner),Set.copyOf(party),picket);
     }
     private Snapshot sample(MinecraftServer s,boolean back){
         var p=s.getPlayerList().getPlayer(owner);
@@ -197,12 +200,16 @@ final class AtlasSmokeTrailResume {
             check(before.equals(roster),"changed company after login "+roster);
             after=roster;
         }
+        var expected=new HashSet<>(after.party);
+        expected.addAll(after.picket);
         var visible=new HashSet<UUID>();
         for(var e:mc.level.entitiesForRendering())if(e instanceof RoadFighter||e instanceof RoadMule)
-            check(e.isAlive()&&after.party.contains(e.getUUID())&&visible.add(e.getUUID()),"unexpected escort client actor");
-        stable=visible.equals(after.party)&&p.onGround()&&mc.screen==null&&mc.getOverlay()==null?stable+1:0;
+            check(e.isAlive()&&expected.contains(e.getUUID())&&visible.add(e.getUUID()),"unexpected road client actor");
+        stable=visible.equals(expected)&&p.onGround()&&mc.screen==null&&mc.getOverlay()==null?stable+1:0;
         if(stable<8)return false;
-        report("REJOIN",after);step=Step.DONE;
+        report("REJOIN",after);
+        log("PICKET_REJOIN party="+after.party+" picket="+after.picket+" matched="+visible.size());
+        step=Step.DONE;
         return true;
     }
 }
