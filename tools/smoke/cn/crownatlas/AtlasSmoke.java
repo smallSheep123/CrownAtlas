@@ -220,6 +220,8 @@ public final class AtlasSmoke {
             if(doorstep==null){
                 var at=AtlasSmokeField.place(p,AtlasSmokeRoadFolk.choose(p,view));
                 if(AtlasSmokeThrough.matches(view))AtlasSmokeThrough.begin(p,at);
+                if(AtlasSmokeNorth.matches(view))AtlasSmokeNorth.begin(p,at);
+                if(AtlasSmokeNorthGate.matches(view))AtlasSmokeNorthGate.begin(p,at);
                 if(AtlasSmokePack.matches(view))AtlasSmokePack.begin(p,at);
                 if(AtlasSmokePackTurn.matches(view))AtlasSmokePackTurn.begin(p,at);
                 if(AtlasSmokePackBay.matches(view))AtlasSmokePackBay.begin(p,at);
@@ -339,6 +341,20 @@ public final class AtlasSmoke {
             if(AtlasSmokePack.drive(mc)){
                 release();
                 server(Stage.ARRIVE,AtlasSmokePack::arrive);
+            }
+            return;
+        }
+        if(AtlasSmokeNorthGate.matches(mark.view())){
+            if(AtlasSmokeNorthGate.drive(mc)){
+                release();
+                server(Stage.ARRIVE,AtlasSmokeNorthGate::arrive);
+            }
+            return;
+        }
+        if(AtlasSmokeNorth.matches(mark.view())){
+            if(AtlasSmokeNorth.drive(mc)){
+                release();
+                server(Stage.ARRIVE,AtlasSmokeNorth::arrive);
             }
             return;
         }

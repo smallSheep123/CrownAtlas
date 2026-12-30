@@ -67,7 +67,7 @@ public final class NearbyPlayersCheck {
     // road clocks and berths. Do not infer that a walker could always spawn.
     private enum Scene { AWAY, COAST, SPREAD, CROWD }
     private void run(int n,Scene scene){
-        int walkers=ThroughWay.NUMBER+1;
+        int walkers=NorthWay.FIRST+NorthWay.COUNT;
         var base=new RoadApproach[walkers];var after=new RoadApproach[walkers];
         for(int i=0;i<walkers;i++){base[i]=new RoadApproach();after[i]=new RoadApproach();}
         boolean[] street=new boolean[STOPS.size()],dock=new boolean[5];
@@ -102,9 +102,10 @@ public final class NearbyPlayersCheck {
                 check(base[i].due(t,i)==after[i].due(t,i),"different recheck time");
                 if(!base[i].due(t,i))continue;
                 boolean post=i==ThroughWay.NUMBER,reed=i<PilgrimWay.COUNT;int w=i-PilgrimWay.COUNT;
-                var road=post?ThroughWay.road():reed?PilgrimWay.reed():GreenWay.road(w);
-                double start=post?ThroughWay.start():reed?road.start(i):GreenWay.start(w);
-                double rate=post?ThroughWay.RATE:reed?PilgrimWay.pace(i):GreenWay.pace(w);
+                int lane=i-NorthWay.FIRST;
+                var road=lane>=0?NorthWay.road(lane):post?ThroughWay.road():reed?PilgrimWay.reed():GreenWay.road(w);
+                double start=lane>=0?NorthWay.start(lane):post?ThroughWay.start():reed?road.start(i):GreenWay.start(w);
+                double rate=lane>=0?NorthWay.rate(lane):post?ThroughWay.RATE:reed?PilgrimWay.pace(i):GreenWay.pace(w);
                 var a=road.locate(road.cycle(start+t*rate));
                 var local=query(a.x(),a.z());old+=n;actual+=local.size();
                 check(enter(base[i],all,t,96,a.x(),a.z())==enter(after[i],local,t,96,a.x(),a.z()),"admission changed");

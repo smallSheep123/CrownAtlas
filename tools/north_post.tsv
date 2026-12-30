@@ -1,0 +1,5 @@
+# A fresh QA world. Align the two dormant clocks at the inn, then let
+# only the normal walker system move the pair. Only camera marks change.
+sky_birch_cross     -86.38 ground -753.5   -90 5 morning F1 0 12
+sky_birch_away        0.50 ground -153.5   180 6 morning F1 0 12
+sky_birch_return    -82.50 ground -764.5   -90 5 morning F1 0 12

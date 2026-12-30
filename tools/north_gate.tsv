@@ -1,0 +1,5 @@
+# Fresh temporary world. Stand facing away from each incoming walker.
+# The client turns, walks up using W, asks for directions, waits in the
+# original lane for a pass and follows into town with ordinary controls.
+rain_gate_red     -71.40  154.5 -1378.50   180 5 dusk   HUD 0 12
+rain_gate_green     1.40 ground   -37.50     0 5 night  HUD 0 12

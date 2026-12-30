@@ -26,6 +26,10 @@ public final class WayfarerRenderer extends HumanoidMobRenderer<Wayfarer,Wayfare
             "crownatlas","textures/entity/wayfarer/sailmaker.png");
     private static final ResourceLocation CHANDLER=ResourceLocation.fromNamespaceAndPath(
             "crownatlas","textures/entity/wayfarer/chandler.png");
+    private static final ResourceLocation POST=ResourceLocation.fromNamespaceAndPath(
+            "crownatlas","textures/entity/wayfarer/northpost.png");
+    private static final ResourceLocation PACK=ResourceLocation.fromNamespaceAndPath(
+            "crownatlas","textures/entity/wayfarer/northpack.png");
     private static final ResourceLocation[] COUNTER=new ResourceLocation[CounterFolk.ALL.size()];
     private static final ResourceLocation[] ROUND=new ResourceLocation[5];
     private static final ResourceLocation[] SOUTH=new ResourceLocation[FootTraffic.Purpose.values().length];
@@ -66,6 +70,12 @@ public final class WayfarerRenderer extends HumanoidMobRenderer<Wayfarer,Wayfare
         addLayer(new HumanoidArmorLayer<>(this,
                 new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER_INNER_ARMOR)),
                 new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER_OUTER_ARMOR)),context.getModelManager()));
+        for(int i=0;i<layers.size();i++){
+            if(layers.get(i).getClass()==net.minecraft.client.renderer.entity.layers.ItemInHandLayer.class){
+                layers.set(i,new NorthStaff(this,context.getItemInHandRenderer()));
+                break;
+            }
+        }
         addLayer(new RoadLanternLayer(this,context.getBlockRenderDispatcher()));
         addLayer(new ShoreParcelLayer(this));
         addLayer(new BlacktideLayer(this));
@@ -81,6 +91,8 @@ public final class WayfarerRenderer extends HumanoidMobRenderer<Wayfarer,Wayfare
     @Override public ResourceLocation getTextureLocation(Wayfarer npc){
         int lamp=PierWatch.port(npc.identity());
         if(lamp!=0)return ROUND[lamp-4];
+        if(NorthWay.POST.equals(npc.identity()))return POST;
+        if(NorthWay.PACK.equals(npc.identity()))return PACK;
         var seller=CounterFolk.member(npc.identity());
         if(seller!=null)return COUNTER[seller.number()-1];
         if(GuestRoute.SAILMAKER.knows(npc.identity()))return SAILMAKER;

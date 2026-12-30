@@ -16,6 +16,8 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
     private final CounterHands hands=new CounterHands();
     private final WayfarerTailor tailor;
     private final RainWrap weather;
+    final ModelPart staff;
+    float poleStep,poleLift;
     private final PierWatchGear rounds;
     private final CounterWear sellers;
     final CounterTools trades;
@@ -34,6 +36,7 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         super(root);
         tailor=new WayfarerTailor(head,body);
         weather=new RainWrap(root);
+        staff=root.getChild("walkingStick");
         rounds=new PierWatchGear(root);
         sellers=new CounterWear(root);
         trades=new CounterTools(root);
@@ -125,6 +128,7 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         }
         WayfarerTailor.cut(head,body);
         RainWrap.define(root);
+        NorthStaff.define(root);
         RedWorkGear.define(root);
         SouthWalkGear.define(root);
         ChandlerGear.define(root);
@@ -177,6 +181,8 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         chandler.move(this,npc,age);
         sailor.move(this,npc,age);
         salt.move(this,npc,age);
+        poleStep=poleLift=0;
+        NorthLoad.move(this,npc,stride,speed,age);
         if(PackRoad.GUIDE.equals(npc.identity())){
             boolean checking=npc.activity()==Wayfarer.Activity.WORK;
             rightArm.setRotation(checking?-.96f+.12f*Mth.sin(age*.17f):-.42f+.045f*Mth.sin(stride*.66f),-.08f,.12f);
@@ -346,6 +352,17 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         if(lamp!=0){
             tailor.select(job,npc.variant(),false,false);
             pack.visible=roll.visible=hood.visible=false;
+        }
+        if(NorthWay.POST.equals(npc.identity())||NorthWay.PACK.equals(npc.identity())){
+            tailor.select(job,npc.variant(),false,false);
+            boolean courier=job==COURIER;
+            cap.visible=false;
+            hood.visible=courier&&npc.getItemBySlot(EquipmentSlot.HEAD).isEmpty();
+            locks.visible=!courier&&npc.getItemBySlot(EquipmentSlot.HEAD).isEmpty();
+            mantle.visible=npc.getItemBySlot(EquipmentSlot.CHEST).isEmpty();
+            if(courier){
+                pack.xScale=.90f;pack.zScale=.96f;pack.yScale=.86f;
+            }
         }
         boolean rainCap=weather.set(npc,pack.visible,t,speed);
         if(lamp!=0){
