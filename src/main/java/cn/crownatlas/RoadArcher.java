@@ -71,6 +71,13 @@ final class RoadArcher {
         forecast=ArrowForecast.empty();
         blocked=backed=0;
     }
+    // A real close blow has crossed the bow's safety margin, even if the
+    // shove leaves a larger gap by the time the next spacing order runs.
+    // Finish switching once. Do not refresh the draw delay on each wound.
+    void struck(boolean close){
+        if(close&&body.getMainHandItem()==bow)blade();
+        else interrupt();
+    }
     void detach(){
         interrupt();
         if(airborne!=null&&!airborne.isRemoved())airborne.discard();

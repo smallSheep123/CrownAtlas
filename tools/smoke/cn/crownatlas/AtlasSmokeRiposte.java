@@ -215,7 +215,7 @@ public final class AtlasSmokeRiposte {
             }
             log(tag("HIT",now)+gap(f,p)+" primary="+primary+" chain20="+(primary?chain:0)+
                     " since="+(hitAt<0?-1:now-hitAt)+" hp="+f.getHealth()+" damage="+min(f.getHealth(),damage)+
-                    " pose="+f.pose()+" ground="+f.onGround());
+                    " pose="+f.pose()+" ground="+f.onGround()+" sword="+(f.getMainHandItem().getItem() instanceof SwordItem));
             hitAt=now;peak=net=elapsed=0;
         }
         // Position samples include terrain and voluntary motion. They are

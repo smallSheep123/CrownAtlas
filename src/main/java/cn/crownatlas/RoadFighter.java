@@ -212,14 +212,15 @@ public final class RoadFighter extends PathfinderMob {
                 !RoadCompany.hostile(this,attacker))return false;
         long now=level().getGameTime();
         var who=attacker.getUUID();
-        boolean direct=melee!=null&&raider()&&!retreating()&&attacker instanceof ServerPlayer&&
+        boolean primary=melee!=null&&raider()&&!retreating()&&attacker instanceof ServerPlayer&&
                 directAt==now&&who.equals(directBy)&&source.getDirectEntity()==attacker&&
-                source.is(DamageTypes.PLAYER_ATTACK)&&!getMainHandItem().is(Items.BOW)&&
+                source.is(DamageTypes.PLAYER_ATTACK);
+        boolean direct=primary&&distanceToSqr(attacker)<=3.65*3.65&&
                 facing((LivingEntity)attacker,.64)&&hasLineOfSight(attacker);
-        boolean balanced=direct&&onGround()&&!isInWaterOrBubble()&&!melee.tired();
+        boolean balanced=direct&&!getMainHandItem().is(Items.BOW)&&onGround()&&!isInWaterOrBubble()&&!melee.tired();
         double factor=direct?riposte.leverage(now,who,pose(),melee.pressing(),balanced):1;
         boolean held=factor<1&&riposte.pressured(now,who);
-        if(direct)directAt=-1;
+        if(primary)directAt=-1;
         double previous=leverage;
         float before=getHealth();
         boolean hurt;
@@ -229,13 +230,14 @@ public final class RoadFighter extends PathfinderMob {
         }finally{
             leverage=previous;
         }
-        if(direct&&hurt&&isAlive()&&getHealth()<before)riposte.hit(now,who,held);
+        boolean pressed=direct&&hurt&&isAlive()&&getHealth()<before;
+        if(pressed)riposte.hit(now,who,held);
+        if(hurt&&archer!=null)archer.struck(pressed);
         if(hurt||isDeadOrDying()){
             if(!raider()&&isDeadOrDying())applyService(0);
             reportPost();
             if(party!=null)party.hurt(this);
         }
-        if(hurt&&archer!=null)archer.interrupt();
         return hurt;
     }
     @Override public boolean canAttack(LivingEntity enemy){
