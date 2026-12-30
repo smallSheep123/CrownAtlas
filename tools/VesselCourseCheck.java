@@ -96,6 +96,36 @@ public final class VesselCourseCheck {
         for(int i=0;i<80;i++)s=step(s.order(false,0,0,false));
         check(s.speed()==0&&!s.anchor(),"coast to rest");
     }
+    private static void handovers(SailingLane lane){
+        var moving=running(lane,220).order(true,2,1,false);
+        for(int i=0;i<18;i++)moving=step(moving);
+        // A captain can give up the wheel while braking, coasting with
+        // furled sails, or stationary after a rescue or a reconnect.
+        var coast=moving.order(true,0,0,false);
+        var brake=moving.order(true,0,0,true);
+        var parked=moving.halt();
+        for(var c:new VesselCourse[]{coast,brake,parked,reload(parked)})for(int mode=0;mode<2;mode++){
+            var s=c.handover(mode==0);
+            check(s.anchor()&&!s.manual()&&s.sail()==0&&s.rudder()==0&&s.helm()==c.helm(),"no resume after handover");
+            check(s.progress()==c.progress()&&distance(s,c)==0&&s.speed()==c.speed(),"handover jumped");
+            for(int i=0;i<100;i++){
+                var next=step(s);
+                check(next.anchor()&&!next.manual()&&next.sail()==0&&abs(next.speed())<=abs(s.speed()),"raised anchor");
+                if(s.speed()==0)check(distance(s,next)==0&&next.progress()==s.progress(),"parked drift");
+                s=next;
+            }
+            check(s.speed()==0&&s.helm()==0&&s.tick().equals(s),"pilot did not hold");
+            var resumed=s.order(false,2,0,false);
+            for(int i=0;i<200;i++)resumed=step(resumed);
+            check(resumed.speed()==.5&&!resumed.anchor()&&!resumed.manual()&&resumed.progress()>s.progress()+30,
+                    "resume from held handover");
+        }
+        for(int sail=1;sail<=2;sail++){
+            var s=moving.order(true,sail,-1,false);
+            check(s.handover(true).equals(s.order(false,2,0,false)),"changed normal pilot order");
+            check(s.handover(false).equals(s.order(false,sail,0,false)),"changed walking trim");
+        }
+    }
     private static void diversions(SailingLane lane){
         long start=System.nanoTime();
         int blocked=0,longest=0,total=0;
@@ -161,6 +191,7 @@ public final class VesselCourseCheck {
             if(lane==null)continue;
             total+=passage(lane);
             helm(lane);
+            handovers(lane);
             diversions(lane);
             count++;
         }

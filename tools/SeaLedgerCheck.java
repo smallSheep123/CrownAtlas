@@ -6,6 +6,8 @@ import java.io.File;
 import java.io.IOException;
 import java.util.UUID;
 import java.util.function.Consumer;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtIo;
@@ -103,6 +105,58 @@ public final class SeaLedgerCheck {
             check(b.forfeit(hull,A)&&hull.free()&&hull.port()==7&&b.occupied(7)&&hull.load==0&&b.coins(A)==purse,
                     "abandoned delivery is unpaid, public boat remains");
             check(!b.forfeit(hull,A)&&b.bookPassage(hull,B,WATCH,6),"another traveller can board");
+        }
+    }
+    private static void stranded()throws IOException{
+        for(var goods:Freight.Good.values())for(var role:ShipRecord.Job.values()){
+            int port=goods.home,to=goods.buyer;
+            var gangway=SailingLane.gangway(port);
+            double dx=Math.signum(gangway.x()-SailingLane.berth(port).x());
+            for(int offset=-1;offset<=12;offset++){
+                double x=gangway.x()+dx*offset,z=gangway.z();
+                check(QuayRelease.within(port,x,offset>=7?66:67,z)==(offset>=3&&offset<=10),"pier bounds");
+                check(!QuayRelease.within(to,x,66,z)&&!QuayRelease.within(port,x,65,z)&&
+                        !QuayRelease.within(port,x,66,z+1.51),"wrong pier");
+            }
+            var b=new VoyageBook();
+            b.credit(A,8);
+            for(var who:new UUID[]{A,B})check(b.trade(who,b.atMarket(200).revision,port,goods,0,Freight.Cord.GREEN)
+                    ==Freight.Result.BOUGHT,"pack");
+            var mine=b.market().pack(A);var theirs=b.market().pack(B);
+            var v=offered(b,port);
+            check(b.bookPassage(v,A,role,to)&&!QuayRelease.idle(v),"unsailed ticket");
+            long purse=b.coins(A),other=b.coins(B);
+            v.stage=SAILING;
+            if(role==HAND||role==CAPTAIN)v.load=1;
+            v.course=v.course.order(false,2,0,false);
+            while(v.course.progress()<50)advance(v);
+            check(!QuayRelease.clear(v.course,gangway.x()+9*dx,gangway.z()),"swimmable ship");
+            while(v.course.progress()<150)advance(v);
+            check(!QuayRelease.idle(v),"still sailing");
+            b=reload(b);v=b.contract(A);
+            check(QuayRelease.clear(v.course,gangway.x()+9*dx,gangway.z())&&
+                    !QuayRelease.clear(v.course,v.course.x()+104,v.course.z()),"unload boundary");
+            var t=QuayRelease.Ticket.offer(v,purse);
+            var id=t.view().token();
+            var skip=new QuayRelease.Choice(id,QuayRelease.NONE,SailOrder.ABANDON);
+            var review=new QuayRelease.Choice(id,QuayRelease.NONE,SailOrder.OPEN);
+            var confirm=t.review(review);
+            var a=new QuayRelease.Choice(id,confirm.view().confirmation(),SailOrder.ABANDON);
+            check(t.matches(v,A,purse)&&!t.matches(v,B,purse)&&!t.matches(v,A,purse+1)&&
+                    !t.accepts(skip)&&!t.accepts(a)&&t.review(skip)==null,"single packet or bystander");
+            check(confirm.review(review)==null&&confirm.accepts(a)&&!confirm.accepts(skip)&&
+                    !confirm.accepts(new QuayRelease.Choice(id,a.proof(),SailOrder.CANCEL))&&
+                    !confirm.accepts(new QuayRelease.Choice(B,a.proof(),SailOrder.ABANDON)),"invalid confirmation");
+            v.revision++;check(!confirm.matches(v,A,purse),"stale revision");v.revision--;
+            v.run++;check(!confirm.matches(v,A,purse),"stale run");v.run--;
+            v.raidState=1;check(!confirm.matches(v,A,purse),"in combat");v.raidState=0;
+            check(confirm.matches(v,A,purse)&&b.forfeit(v,A)&&!b.forfeit(v,A)&&!confirm.matches(v,A,purse),
+                    "cannot forfeit once");
+            b=reload(b);
+            check(!b.occupied(to)&&b.contract(A)==null&&b.completed(A)==0&&b.coins(A)==purse&&b.coins(B)==other&&
+                    mine.equals(b.market().pack(A))&&theirs.equals(b.market().pack(B))&&b.onFoot(A)!=0,"changed assets");
+            var replacement=offered(b,port);
+            check(b.bookPassage(replacement,A,role,to)&&!confirm.matches(replacement,A,purse),"rebook");
         }
     }
     private static void advance(ShipRecord v){
@@ -262,9 +316,130 @@ public final class SeaLedgerCheck {
             check(b.coins(account.getUUID("player"))==account.getLong("silver"),"saved balance changed");
         }
     }
+    // A fresh ledger and real course, with handoff and swim represented by
+    // their committed ship states. No live player; open water is assumed.
+    private static void returnToDuty(int from,int to,ShipRecord.Job job)throws IOException{
+        var b=new VoyageBook();
+        var v=offered(b,from);
+        check(b.bookPassage(v,A,job,to)&&b.protect(v,A,true),"hire");
+        v.stage=SAILING;
+        if(job==CAPTAIN)v.load=1;
+        int station=OffingCourse.station(from,to,true);
+        v.course=v.course.order(false,2,0,false);
+        while(v.course.progress()<station-16)advance(v);
+        v.park();
+        b=reload(b);v=b.contract(A);
+        check(v.heldApproach()&&v.proposedMotion()==v.course&&v.wage()==0,"no automatic departure");
+        v.course=v.course.order(false,2,0,false);
+        while(v.course.progress()<station){v.moved(v.proposedMotion());v.sailingTicks++;}
+        var pursuit=OffingCourse.begin(v.course,1,true,true,.97,1,q->true);
+        check(pursuit!=null,"lost after break");
+        while(!pursuit.hanging()){
+            advance(v);
+            check(pursuit.advance(v.course,true,-6,q->true)&&pursuit.elapsed()<800,"lost in storm");
+        }
+        check(pursuit.turnAside()&&!pursuit.turnAside(),"single hook");
+        v.raidState=3;
+        for(int i=0;i<3;i++){
+            if(job==CAPTAIN){
+                v.course=v.course.order(true,2,0,false);
+                advance(v);v.atWheel++;
+                v.course=v.course.handover(false);
+            }
+            v.park();v.revision++;
+            var at=v.course;
+            var t=QuayRelease.Ticket.offer(v,b.coins(A));
+            b=reload(b);v=b.contract(A);
+            check(v.course.equals(at)&&v.protectionPay()==6&&v.wage()==0&&b.coins(A)==6&&
+                    !b.settle(v,A)&&!b.cancel(v,A)&&v.load==(job==CAPTAIN?1:0),"fall, reload or double pay");
+            v.course=v.course.order(false,2,0,false);v.revision++;
+            check(!t.matches(v,A,6),"old shore ticket");
+            for(int j=0;j<140;j++)advance(v);
+        }
+        while(!v.course.arrived())advance(v);
+        v.stage=ARRIVAL;
+        if(job==CAPTAIN){
+            check(!b.settle(v,A),"undeclared cargo");
+            v.load--;v.delivered++;
+        }
+        b=reload(b);v=b.contract(A);
+        long expected=6+(job==CAPTAIN?14:11);
+        check(b.settle(v,A)&&!b.settle(v,A)&&b.coins(A)==expected&&b.completed(A)==1,"bad landing wage");
+        b=reload(b);
+        check(!b.settle(v,A)&&b.contract(A)==null&&b.coins(A)==expected&&b.completed(A)==1,"duplicate settlement");
+    }
+    private static final class Rail {
+        private final ShipFrame f;
+        private final java.util.List<AABB> deck=new java.util.ArrayList<>(),rails=new java.util.ArrayList<>();
+        Rail(VesselCourse c){
+            f=ShipFrame.of(c.x(),c.z(),c.yaw());
+            var floor=new DeckFloor();
+            for(int j=-DeckFloor.RADIUS;j<=DeckFloor.RADIUS;j++)if(floor.slice(f,j))
+                deck.add(new AABB(floor.minX,62.15,floor.minZ,floor.maxX,67,floor.maxZ));
+            // Actual broadside boxes in DeckParts. The test lane is along
+            // the straight rails at |v| <= 7.5, inside the tapered ends.
+            double dx=Math.abs(f.c())*.12+Math.abs(f.s())*.505;
+            double dz=Math.abs(f.s())*.12+Math.abs(f.c())*.505;
+            for(int side:new int[]{1,-1})for(int i=-8;i<=8;i++){
+                double x=f.wx(4.38*side,i),z=f.wz(4.38*side,i);
+                rails.add(new AABB(x-dx,67,z-dz,x+dx,68.08,z+dz));
+            }
+        }
+        boolean rail(AABB box){
+            for(var solid:rails)if(solid.intersects(box))return true;
+            return false;
+        }
+        boolean open(AABB box){
+            for(var solid:deck)if(solid.intersects(box))return false;
+            return !rail(box);
+        }
+        boolean touch(int side,double v){
+            // Swim in from the open side until 5 cm off the physical hull.
+            double r=6;
+            while(r>0){
+                double x=f.wx(side*r,v),z=f.wz(side*r,v);
+                if(!open(new AABB(x-.30001,62.2,z-.30001,x+.30001,64,z+.30001)))break;
+                r-=.005;
+            }
+            double x=f.wx(side*(r+.055),v),z=f.wz(side*(r+.055),v),a=f.wx(side*2.55,v),b=f.wz(side*2.55,v);
+            var p=new Vec3(x,62.2,z);
+            var q=ShipLine.liftPoint(f,p,a,b,this::open,this::rail);
+            check(q!=null&&q.distanceTo(p)<=1.400001&&f.covers(x,z,2.6),"refused open water");
+            check(open(new AABB(q.x-.299999,62.205,q.z-.299999,q.x+.299999,70.85,q.z+.299999)),"under rail");
+            if(q==p)return false;
+            // Pier, second hull or blocked landing: never pull through it.
+            check(ShipLine.liftPoint(f,p,a,b,this::open,box->false)==null,"went around foreign roof");
+            var pier=new AABB(x-3,65,z-3,x+3,69,z+3);
+            var hull=new AABB(q.x-.30,62,q.z-.30,q.x+.30,69,q.z+.30);
+            var landing=new AABB(a-.35,67,b-.35,a+.35,70,b+.35);
+            for(var wall:new AABB[]{pier,hull,landing})
+                check(ShipLine.liftPoint(f,p,a,b,area->!wall.intersects(area)&&open(area),this::rail)==null,
+                        "forced blocked hoist");
+            return true;
+        }
+    }
+    private static void lifeline()throws IOException{
+        int rows=0,blocked=0;
+        for(int leg:new int[]{45,54,67,76,78,87}){
+            int from=leg/10,to=leg%10;
+            for(var role:new ShipRecord.Job[]{CAPTAIN,WATCH})returnToDuty(from,to,role);
+            var boat=VesselCourse.start(from,to).order(false,2,0,false);
+            for(int at:new int[]{140,170,350,OffingCourse.station(from,to,true)}){
+                while(boat.progress()<at)boat=boat.tick();
+                var scene=new Rail(boat.halt());
+                for(int side:new int[]{-1,1})for(int j=-75;j<=75;j++){
+                    rows++;if(scene.touch(side,j*.1))blocked++;
+                }
+            }
+        }
+        check(rows==7248&&blocked>1000&&blocked<rows,"missing swimmer cases");
+        System.out.printf("LIFELINE samples=%d overhangs=%d rejected=%d receipts=12%n",rows,blocked,blocked*4);
+    }
     public static void main(String[] args)throws IOException{
+        lifeline();
         tickets();
         lostContracts();
+        stranded();
         passage(PASSAGE,0);
         passage(HAND,31);
         passage(WATCH,23);

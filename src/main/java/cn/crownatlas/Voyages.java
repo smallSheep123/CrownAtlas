@@ -38,7 +38,7 @@ final class Voyages {
             EntityType.Builder.<MooringTarget>of(MooringTarget::new,MobCategory.MISC)
                     .sized(1.5f,2).clientTrackingRange(8).updateInterval(2).noSave().noSummon().fireImmune()
                     .build("crownatlas:mooring_target"));
-    private static final String VERSION="8";
+    private static final String VERSION="9";
     private static final SimpleChannel SAIL=NetworkRegistry.newSimpleChannel(
             ResourceLocation.tryParse("crownatlas:sailing"),()->VERSION,VERSION::equals,VERSION::equals);
     private record Request(int id,UUID uuid,SailOrder action,long revision){}
@@ -50,6 +50,7 @@ final class Voyages {
         CrewPacket.register(SAIL);
         MooringRun.register(SAIL);
         RaidFight.register(SAIL);
+        QuayRelease.register(SAIL);
         MinecraftForge.EVENT_BUS.addListener(Voyages::strike);
         MinecraftForge.EVENT_BUS.addListener(Voyages::returning);
         MinecraftForge.EVENT_BUS.addListener(Voyages::leaving);
@@ -90,6 +91,7 @@ final class Voyages {
                 net.minecraft.network.chat.Component.keybind("journey.crownatlas.openChart")),true);
     }
     private static void leaving(PlayerEvent.PlayerLoggedOutEvent event){
+        if(event.getEntity() instanceof ServerPlayer p)QuayRelease.forget(p);
         if(event.getEntity() instanceof ServerPlayer p&&
                 p.serverLevel().getChunkSource().getGenerator() instanceof MapGenerator)
             VoyageBook.get(p.serverLevel()).leaving(p);
@@ -337,7 +339,7 @@ final class Voyages {
                 if(Math.hypot(u,z+8)>3.6)return "helpHelm";
                 v.course=c.order(true,c.sail(),0,c.anchor());
             }
-            case RELEASE -> v.course=c.order(false,2,0,false);
+            case RELEASE -> v.course=c.handover(true);
             case FULL,HALF,REEF -> v.course=c.order(true,op==FULL?2:op==HALF?1:0,c.rudder(),c.anchor());
             case LEFT,RIGHT,STRAIGHT -> v.course=c.order(true,c.sail(),op==LEFT?-1:op==RIGHT?1:0,c.anchor());
             case HOLD -> v.course=c.order(c.manual(),0,0,true);

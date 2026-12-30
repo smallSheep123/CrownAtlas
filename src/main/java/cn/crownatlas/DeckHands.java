@@ -25,6 +25,10 @@ final class DeckHands {
     private final Wayfarer[] actors=new Wayfarer[POSTS.length];
     private DeckSpar spar;
     private ShipWatch watch;
+    private SeaOutlook.Site coast;
+    private net.minecraft.core.BlockPos crest;
+    private net.minecraft.world.level.block.Block stone;
+    private int scan;
     private ShipFrame previous;
     ShipWatch.Alarm alarm(){return watch.alarm;}
     ShipWatch.Task task(){return watch==null?ShipWatch.Task.NONE:watch.task();}
@@ -47,6 +51,7 @@ final class DeckHands {
     void dismiss(ServerLevel level){
         guest.dismiss();
         watch=null;
+        coast=null;crest=null;stone=null;scan=0;
         previous=null;
         spar=null;
         for(int i=0;i<POSTS.length;i++){
@@ -136,6 +141,52 @@ final class DeckHands {
             }
         };
     }
+    // A sighting is a crew movement only. The rope still belongs to the
+    // passenger and the voyage ledger remains the sole source of rewards.
+    private void lookout(ServerLevel level,ShipRecord trip,ShipFrame f){
+        var c=trip.course;
+        var eye=watch.bearing;
+        if(!trip.onDuty()||c.manual()||c.anchor()||c.speed()<.1||trip.training()||
+                trip.escort.active()||trip.raidState==1||trip.raid.underway()||trip.line.occupied()){
+            eye.clear();scan=0;return;
+        }
+        boolean dim=level.isNight()||level.isRaining();
+        var target=trip.mooring.sight();
+        if(target!=null){
+            double u=f.u(target.getX(),target.getZ()),v=f.v(target.getX(),target.getZ());
+            if(target.side()*u>=8)eye.set(1,u,v,target.fishing()?66.35:65.04,dim,target.step());
+            else eye.clear();
+            scan=0;return;
+        }
+        // Reuse the small published island index once per second. A mark
+        // in the route book alone is insufficient on older worlds: verify
+        // the actual summit in a resident chunk, never request terrain.
+        if(--scan<=0){
+            scan=20;
+            coast=SeaOutlook.nearest(f.x(),f.z(),94);
+            if(coast!=null){
+                var plan=SeaOutlookPlan.of(coast);
+                int col=SeaOutlookPlan.column(0,0),y=SeaOutlookPlan.TOP;
+                while(y>0&&plan.get(col,y)==SeaOutlookPlan.Tile.SKIP)y--;
+                if(y==0)coast=null;
+                else {
+                    crest=new net.minecraft.core.BlockPos(coast.x(),Relief.SEA+y,coast.z());
+                    stone=SeaOutlookPainter.block(plan.get(col,y));
+                }
+            }
+        }
+        if(coast!=null){
+            double u=f.u(coast.x()+.5,coast.z()+.5),v=f.v(coast.x()+.5,coast.z()+.5);
+            int range=level.isThundering()?73:dim?84:94;
+            if(v>0&&u*u+v*v<=range*range){
+                var chunk=level.getChunkSource().getChunkNow(coast.x()>>4,coast.z()>>4);
+                if(chunk!=null&&chunk.getBlockState(crest).is(stone)){
+                    eye.set(-coast.id(),u,v,crest.getY()+.5,dim,-1);return;
+                }
+            }
+        }
+        eye.clear();
+    }
     private void plan(ServerLevel level,Windship ship,ShipRecord trip,ShipFrame f){
         if(watch==null)watch=new ShipWatch();
         watch.parcels(ship.parcelMask());
@@ -163,6 +214,7 @@ final class DeckHands {
         }else watch.alarm.set(0,0,0,false,0,0);
         previous=f;
         watch.flank(trip.escort.side());
+        lookout(level,trip,f);
         watch.tick(trip.onDuty(),c.manual(),c.anchor(),trip.training()||trip.escort.active()||trip.raidState==1,level.isRaining(),
                 level.isThundering(),port,c.sail(),c.progress(),length);
         for(int i=0;i<4;i++){

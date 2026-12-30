@@ -28,19 +28,29 @@ import static org.lwjgl.glfw.GLFW.*;
  * no order calls, fake packets, forced positions or writes to voyage data. */
 final class AtlasSmokeHelm {
     private static AtlasSmokeHelm run;
+    private static AtlasSmokeQuayRelease quay;
     private static volatile UUID previousShip;
     static boolean matches(View view){
-        return view.name().equals("helm_salt")||view.name().equals("helm_posts")||view.name().equals("helm_abandon")
-                ||view.name().equals("helm_bindings")||AtlasSmokeTally.matches(view);
+        return view.name().equals("quay_release")||view.name().equals("helm_salt")||view.name().equals("helm_posts")||view.name().equals("helm_abandon")
+                ||view.name().equals("helm_bindings")||view.name().equals("helm_handoff")||AtlasSmokeTally.matches(view);
     }
     static boolean drive(Minecraft mc,Mark mark){
         if(AtlasSmokeTally.matches(mark.view()))return AtlasSmokeTally.drive(mc,mark);
         if(mc.player==null||mc.level==null||mc.getOverlay()!=null)return false;
+        if(mark.view().name().equals("quay_release")){
+            if(quay==null){
+                if(mc.screen!=null||!mc.player.onGround()||mc.player.position().distanceToSqr(mark.position())>.04)return false;
+                quay=new AtlasSmokeQuayRelease(mc,previousShip);
+            }
+            try{return quay.tick(mc);}
+            catch(RuntimeException failure){quay.restore(mc);throw failure;}
+        }
         if(run==null){
             if(mc.screen!=null||!mc.player.onGround()||mc.player.position().distanceToSqr(mark.position())>.04)return false;
             var name=mark.view().name();
             run=new AtlasSmokeHelm(mc,name.equals("helm_posts")||name.equals("helm_abandon"),name.equals("helm_abandon"));
             if(name.equals("helm_bindings"))run.rebind();
+            run.handoff=name.equals("helm_handoff");
         }
         try{return run.tick(mc);}
         catch(RuntimeException failure){
@@ -50,6 +60,7 @@ final class AtlasSmokeHelm {
     }
     static int arrive(ServerPlayer p){
         if(AtlasSmokeTally.pending())return AtlasSmokeTally.finish(p);
+        if(quay!=null){var test=quay;quay=null;return test.verify(p);}
         var sample=run;
         run=null;
         return sample.finish(p);
@@ -57,6 +68,7 @@ final class AtlasSmokeHelm {
     private enum Phase { PIER,BOARD,HUD,CHINESE,ENGLISH,SIGNED,LOADED,DEPART,WALK,PILOT,HELM,
         PANEL_EN,PANEL_ZH,TURN_RIGHT,CENTER_RIGHT,TURN_LEFT,CENTER_LEFT,HALF_SAIL,FULL_SAIL,
         STEERING,RETURN,END,CARGO_WALK,CARGO_AIM,CARGO_ACK,RIG_WALK,RIG_AIM,RIG_ACK,
+        HOLDING,WHEEL_RELEASE,RELEASE_ACK,STILL,CONTINUE,PILOT_MOVES,RETAKE,FURLED,WALK_OFF,
         BOW_WALK,BOW_AIM,BOW_ACK,NPC_AIM,NPC_TALK,WHEEL_AIM,WHEEL_ACK,FARE,REFUND,
         OFFER,DOUBLE_CLICK,BACK,ARM,DISMISS,REOPEN,CONFIRM,FORFEIT,REBOOK,REBOOK_REFUND }
     private record Snapshot(long revision,ShipRecord.Stage stage,ShipRecord.Job job,int cargo,int stations,long balance,
@@ -77,6 +89,9 @@ final class AtlasSmokeHelm {
     private long revision,purse;
     private float bow;
     private boolean turned;
+    private boolean handoff;
+    private int returned;
+    private VesselCourse stopped;
     private double peak;
     private Vec3 previous;
 
@@ -522,7 +537,75 @@ final class AtlasSmokeHelm {
             case STEERING -> {
                 if(age>8&&photo(mc,"helm_hud")){board(mc);next(Phase.RETURN);}
             }
-            case RETURN -> {if(age>10&&clicked(mc,RELEASE))next(Phase.END);}
+            case RETURN -> {
+                if(age>10&&clicked(mc,handoff?HOLD:RELEASE))next(handoff?Phase.HOLDING:Phase.END);
+            }
+            // Three real handovers: right-click the wheel while anchored,
+            // use the board after furling, and walk away after furling.
+            case HOLDING -> {
+                if(c.anchor()&&c.manual()&&c.speed()==0&&accepted()){
+                    stopped=c;
+                    board(mc);next(Phase.WHEEL_RELEASE);
+                }
+            }
+            case WHEEL_RELEASE -> use(mc,vessel,age,RELEASE,-.52,1.34,-8.05,Phase.RELEASE_ACK);
+            case RELEASE_ACK -> {
+                mc.options.keyUse.setDown(false);
+                if(!c.manual()){
+                    check(c.anchor()&&c.sail()==0&&c.rudder()==0,"unrequested departure "+c);
+                    if(c.speed()==0&&accepted()){
+                        if(returned==0)check(c.progress()==stopped.progress(),"wheel raised anchor");
+                        stopped=c;next(Phase.STILL);
+                    }
+                }
+            }
+            case STILL -> {
+                check(c.equals(stopped)&&reading.revision()==revision,"unattended drift "+c);
+                if(age>=50){
+                    log("HELM_STILL trial="+returned+" progress="+c.progress()+" speed="+c.speed()+
+                            " anchor="+c.anchor()+" manual="+c.manual()+" feetV="+vessel.frame().v(p.getX(),p.getZ()));
+                    if(mc.screen==null)board(mc);
+                    next(Phase.CONTINUE);
+                }
+            }
+            case CONTINUE -> {
+                check(stopped.equals(c),"drift while awaiting RESUME");
+                if(age>10&&mc.screen instanceof SailClientPanel&&photo(mc,"handoff_"+returned)){
+                    check(clicked(mc,RESUME),"no continue button from deck");
+                    next(Phase.PILOT_MOVES);
+                }
+            }
+            case PILOT_MOVES -> {
+                if(c.progress()>stopped.progress()+6&&c.speed()>.16&&!c.anchor()&&!c.manual()&&accepted()){
+                    if(++returned==3){
+                        board(mc);
+                        check(mc.screen==null,"handover panel did not close");
+                        restore(mc);return true;
+                    }
+                    check(clicked(mc,HELM),"no retake at wheel");
+                    next(Phase.RETAKE);
+                }
+            }
+            case RETAKE -> {
+                if(age>10&&c.manual()&&accepted()){
+                    check(clicked(mc,REEF),"no furl at wheel");
+                    next(Phase.FURLED);
+                }
+            }
+            case FURLED -> {
+                if(age>10&&c.sail()==0&&accepted()){
+                    check(c.manual()&&!c.anchor(),"furl changed authority");
+                    if(returned==1){
+                        check(clicked(mc,RELEASE),"no furl handover");
+                        next(Phase.RELEASE_ACK);
+                    }else{
+                        board(mc);next(Phase.WALK_OFF);
+                    }
+                }
+            }
+            case WALK_OFF -> {
+                if(mc.screen==null&&walk(mc,vessel,-1.5,-2.45))next(Phase.RELEASE_ACK);
+            }
             case END -> {
                 if(age>12&&!c.manual()&&accepted()){
                     board(mc);
@@ -547,7 +630,8 @@ final class AtlasSmokeHelm {
         }
         check(v!=null&&v.owns(p)&&v.onDuty()&&v.course.progress()>137&&v.course.speed()>0&&v.load==1
                 &&v.course.rudder()==0&&!v.course.manual()&&v.atWheel>20&&v.revision==revision
-                &&shots==(posts?13:7)&&clicks==5&&orders==(posts?15:11)&&turned&&opened==(posts?4:3)
+                &&turned&&(handoff?returned==3&&shots==11&&clicks==13&&orders==21&&opened==5&&uses==1
+                :shots==(posts?13:7)&&clicks==5&&orders==(posts?15:11)&&opened==(posts?4:3))
                 &&(!posts||uses==4&&v.stations==3&&v.work==9),"incomplete helm run");
         if(posts)previousShip=ship;
         log("HELM_END pass=true shots="+shots+" clicks="+clicks+" orders="+orders+" board="+opened+

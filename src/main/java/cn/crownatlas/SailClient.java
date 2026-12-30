@@ -74,6 +74,33 @@ public final class SailClient {
 
     private static Windship vessel;
     private static SailState state;
+    private static QuayRelease.View berth;
+    static void quay(QuayRelease.View next){
+        var mc=Minecraft.getInstance();
+        if(next.from()==0){
+            if(berth!=null&&next.token().equals(berth.token()))berth=null;
+            return;
+        }
+        if(!QuayRelease.standing(mc.player,next.from())||
+                next.armed()&&(berth==null||!next.token().equals(berth.token())||!(mc.screen instanceof SailClientPanel))){
+            if(mc.getConnection()!=null)QuayRelease.request(next,CANCEL);
+            return;
+        }
+        berth=next;
+    }
+    static boolean ashore(){
+        return !show&&berth!=null&&QuayRelease.standing(Minecraft.getInstance().player,berth.from());
+    }
+    static boolean atQuay(QuayRelease.View offer){
+        return ashore()&&offer.token().equals(berth.token());
+    }
+    static boolean reply(QuayRelease.View offer,SailOrder action){
+        if(berth==null||!offer.token().equals(berth.token()))return false;
+        if(action!=CANCEL&&(!ashore()||berth.armed()!=(action==ABANDON)))return false;
+        if(Minecraft.getInstance().getConnection()!=null)QuayRelease.request(berth,action);
+        if(action!=OPEN)berth=null;
+        return true;
+    }
     static CrewWork.View workView(){
         return state!=null&&state.owner()&&state.help().ticks()>0&&current(state)?state.help():null;
     }
@@ -106,6 +133,7 @@ public final class SailClient {
     // the same entity id. A cached manifest belongs to one body, not its id.
     @SubscribeEvent public static void session(ClientPlayerNetworkEvent event){
         vessel=null;
+        berth=null;
         clearManifest();
         boardHeld=focused=false;
         while(Keys.BOARD.consumeClick()){}
@@ -286,9 +314,11 @@ public final class SailClient {
         boolean pressed=false;
         for(var k:Keys.HELM)while(k.consumeClick()){}
         while(Keys.BOARD.consumeClick())pressed=true;
-        if(pressed&&!boardHeld&&show&&mc.screen==null){
-            if(canRescue())choose(state,RESCUE);
-            else open(vessel);
+        if(pressed&&!boardHeld&&mc.screen==null){
+            if(show){
+                if(canRescue())choose(state,RESCUE);
+                else open(vessel);
+            }else if(ashore()&&!berth.armed())mc.setScreen(new SailClientPanel(berth));
         }
         boardHeld=down;
     }
@@ -300,6 +330,7 @@ public final class SailClient {
         MooringClient.tick(mc,vessel,state);
         RaidClient.tick(mc,vessel,state);
         var p=mc.player;
+        if(berth!=null&&!QuayRelease.standing(p,berth.from()))reply(berth,CANCEL);
         if(p==null||mc.level==null||!p.isAlive()||p.isSpectator()){
             track(null);
             boardHeld=false;
@@ -338,7 +369,7 @@ public final class SailClient {
         var mc=Minecraft.getInstance();
         if(mc.player==null||mc.screen!=null||mc.options.hideGui||mc.options.renderDebug)return;
         GuiGraphics g=event.getGuiGraphics();
-        if(!show){
+        if(!show&&!ashore()){
             if(clock<haulingUntil){
                 var line=get("rescueProgress");
                 g.fill(7,7,15+mc.font.width(line),22,0xc1191b19);
@@ -346,19 +377,22 @@ public final class SailClient {
             }
             return;
         }
-        SailClientPosts.draw(g,mc);
-        HookRenderer.prompt(g,mc,vessel,state);
-        MooringClient.hud(g,mc,vessel,state);
-        RaidClient.hud(g,mc,vessel,state);
+        if(show){
+            SailClientPosts.draw(g,mc);
+            HookRenderer.prompt(g,mc,vessel,state);
+            MooringClient.hud(g,mc,vessel,state);
+            RaidClient.hud(g,mc,vessel,state);
+        }
         var font=mc.font;
         var key=Keys.BOARD.getTranslatedKeyMessage();
-        var prompt=get(canRescue()?"rescue":"openChart");
+        var prompt=get(!show?"outstandingVoyage":canRescue()?"rescue":"openChart");
         int x=7,y=7,k=font.width(key)+8,right=x+k+font.width(prompt)+12;
         g.fill(x,y,right,y+15,0xc1191b19);
         g.fill(x,y,x+k,y+15,0xd53c5048);
         g.fill(x,y+14,x+k,y+15,0xffae8a53);
         g.drawString(font,key,x+4,y+3,0xfff7d594,false);
         g.drawString(font,prompt,x+k+6,y+3,0xffeee4cf,false);
+        if(!show)return;
         y+=19;
         if(state!=null&&state.drill()&&state.owner()){
             var score=get("score").copy().append(" "+state.points()+" / 3    ")

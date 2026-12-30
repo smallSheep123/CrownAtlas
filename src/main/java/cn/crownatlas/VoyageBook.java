@@ -507,7 +507,7 @@ final class VoyageBook extends SavedData {
         if(c.manual()){
             var f=ship.frame();
             if(Math.hypot(f.u(passenger.getX(),passenger.getZ()),f.v(passenger.getX(),passenger.getZ())+8)>3.6){
-                c=c.order(false,c.sail(),0,c.anchor());
+                c=c.handover(false);
                 v.course=c;v.revision++;
             }else if(c.speed()>.05&&!c.pilotage()&&v.atWheel<4800)v.atWheel++;
         }

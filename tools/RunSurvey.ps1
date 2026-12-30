@@ -48,7 +48,7 @@ function Open-SurveyCompiler {
 }
 function Assert-SurveyVoyage {
     param([string]$Name,[string[]]$Section,[string]$Folder)
-    $mode=switch ($Name) {'voyage' {'voyage_salt'} 'voyage_rain' {'rain_voyage_salt'} default {$Name}}
+    $mode=switch ($Name) {'voyage' {'voyage_salt'} 'voyage_rain' {'rain_voyage_salt'} 'guest' {'voyage_guest'} default {$Name}}
     $result=@($Section -cmatch '^\[ATLAS\] VOYAGE_END ')
     $frames=@($Section -cmatch '^\[ATLAS\] VOYAGE_SHOT ')
     if (@($Section -cmatch '^\[ATLAS\] VOYAGE_START ').Count -ne 1 -or
@@ -70,6 +70,49 @@ function Assert-SurveyVoyage {
         }
         $seen[$id]=$true
     }
+    if ($Name -notin 'guest','voyage_escort','voyage_recall','voyage_hooks','voyage_rails') {return}
+    if (@($Section -cmatch "^\[ATLAS\] VOYAGE_FRESH view=$mode clear=true$").Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] VOYAGE_START .* service=6->7$').Count -ne 1 -or
+        @($Section -cmatch "^\[ATLAS\] ATLAS_END errors=0 .* views=2 walks=2 shots=$($frames.Count+2) ").Count -ne 1) {
+        throw "Bad short-voyage world $Name"
+    }
+    if ($Name -eq 'guest') {
+        if (@($Section -cmatch '^\[ATLAS\] GUEST_DIALOGUE .* resumed=(IDLE|WALK)$').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] GUEST_END preGate=true .* rejoin=0 ').Count -ne 1 -or
+            $frames.Count -ne 6 -or $result[0] -cnotmatch ' job=CAPTAIN ') {throw 'Missing guest conversation'}
+        $prefix="series_${mode}_"
+        $required='pier','deck','mabel','mabel_answer','anchor','sea'
+    } else {
+        $kind=$Name.Substring(7)
+        $prefix="series_${mode}_${kind}_"
+        $recall=if ($kind -eq 'recall') {'true'} else {'false'}
+        if (@($Section -cmatch "^\[ATLAS\] ESCORT_END pass=true recall=$recall ").Count -ne 1 -or
+            $result[0] -cnotmatch ' orders=4 steering=0 .* job=WATCH .* retired=true drill=false$') {
+            throw "Missing guard drill $Name"
+        }
+        $required='pier','deck','offer','overtake','retire','clear','old_drill'
+        if ($kind -eq 'recall') {$required+='recall'}
+        else {
+            $required+='close','break'
+            if ($kind -eq 'rails') {
+                $required+='fore','waist','aft','credit'
+                if (@($Section -cmatch '^\[ATLAS\] RAIL_END pass=true .* uses=3 .* due=3 saved=3 .* pictures=3$').Count -ne 1) {
+                    throw 'Incomplete rail drill'
+                }
+            } else {
+                $required+='beam'
+                if ($kind -eq 'hooks') {
+                    $required+='credit'
+                    if (@($Section -cmatch '^\[ATLAS\] HOOK_END pass=true .* events=2 due=1 stored=true .* back=true$').Count -ne 1) {
+                        throw 'Missing repeat hook check'
+                    }
+                }
+            }
+        }
+    }
+    foreach ($pose in $required) {
+        if (!$seen.ContainsKey($prefix+$pose)) {throw "Missing photograph $Name/$pose"}
+    }
 }
 Push-Location -LiteralPath $project
 try {
@@ -90,7 +133,8 @@ try {
         $safe+='roadface','roadface_short'
         $safe+='weather','seasample','streetseam','whitewalls','portbreeze','gull_coast','tideline','reef_slope'
         $safe+='pack_west','pack_turn','pack_talk','pier_watch','pier_watch_outer'
-        $safe+='bridge_out','bridge_home'
+        $safe+='bridge_out','bridge_home','bridge_rain','bridge_sun','bridge_late'
+        $safe+='guest','voyage_escort','voyage_recall','voyage_hooks','voyage_rails'
         $safe+='voyage','voyage_board','voyage_haul','voyage_passage','voyage_watch','voyage_drift','voyage_rain'
         if (@($jobs | Select-Object -Unique).Count -ne $jobs.Count) {throw 'Duplicate route'}
         foreach ($job in $jobs) {
@@ -192,12 +236,20 @@ try {
             }
             # Require the relevant controller to have finished inside this
             # world's own log section. No result can satisfy the next job.
-            if ($label.StartsWith('voyage')) {Assert-SurveyVoyage $label $section $dest}
-            if ($label -in 'bridge_out','bridge_home') {
-                $east=if ($label -eq 'bridge_out') {'true'} else {'false'}
+            if ($label.StartsWith('voyage') -or $label -eq 'guest') {Assert-SurveyVoyage $label $section $dest}
+            if ($label -in 'bridge_out','bridge_home','bridge_rain','bridge_sun','bridge_late') {
+                $east=if ($label -eq 'bridge_home') {'false'} else {'true'}
                 if (@($section -cmatch "^\[ATLAS\] BRIDGE_BEGIN east=$east clockOnly=true ").Count -ne 1 -or
                     @($section -cmatch '^\[ATLAS\] BRIDGE_OK ').Count -ne 1) {
                     throw "Incomplete bridge crossing for $label in $log"
+                }
+            }
+            if ($label -in 'bridge_rain','bridge_sun','bridge_late') {
+                $pose=@{bridge_sun='sky_salute_east';bridge_rain='rain_salute_east';bridge_late='sky_salute_dark_east'}[$label]
+                $expected=if ($label -eq 'bridge_late') {'raised=0 answered=0 lamp=true'} else {'raised=1 answered=1 lamp=false'}
+                if (@($section -ceq "[ATLAS] SALUTE_OK $pose $expected").Count -ne 1 -or
+                    @($section -cmatch "^\[ATLAS\] SALUTE_POSE $pose ").Count -ne 1) {
+                    throw "Incomplete exchange for $label in $log"
                 }
             }
             if (($label -eq 'pier_watch' -and @($section -cmatch '^\[ATLAS\] PIER_PASS ').Count -ne 7) -or

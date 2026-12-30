@@ -25,6 +25,7 @@ final class PackTrain extends SavedData {
     private List<Mob> walkers=List.of();
     private long anchor,retry,laps;
     private final PackRoad.Passing passing=new PackRoad.Passing();
+    private final PassingThanks thanks=new PassingThanks();
     private int shoulder,scan;
     private boolean fresh,turningBack;
     private int visits,probes,queries,retired;
@@ -76,7 +77,7 @@ final class PackTrain extends SavedData {
         }
     }
     private void clear(long now){
-        guide.discard();mule.discard();
+        thanks.clear();guide.discard();mule.discard();
         guide=null;mule=null;walkers=List.of();
         retired++;retry=now+40;scan=shoulder=0;passing.clear();turningBack=false;
     }
@@ -154,6 +155,7 @@ final class PackTrain extends SavedData {
         var box=guide.getBoundingBox().minmax(mule.getBoundingBox()).inflate(4,1.5,4);
         walkers=level.getEntitiesOfClass(Mob.class,box,e->e!=guide&&e!=mule&&e.isAlive());
         var a=step.guide();
+        thanks.observe(level,guide,a,walkers);
         if(PackRoad.width(a.x())==0){passing.clear();shoulder=0;return;}
         passing.begin(clock.side());
         for(var p:NearbyPlayers.around(level,guide.getX(),guide.getZ())){
@@ -191,6 +193,7 @@ final class PackTrain extends SavedData {
     private boolean active(ServerLevel level){
         if(!guide.isAlive()||!mule.isAlive()||!visibleRange(level)||
                 !level.isPositionEntityTicking(guide.blockPosition())||!level.isPositionEntityTicking(mule.blockPosition()))return false;
+        thanks.follow(level,guide);
         if(guide.busy()){turningBack=true;waitHere(TALK);return true;}
         var current=clock.now();
         int age=current.stop();

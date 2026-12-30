@@ -581,7 +581,7 @@ public final class AtlasSmokeRejoin {
                 }
             }
             if((arrival==null||!arrival.paid())&&(hook==null||!hook.paid())&&mc.player!=null&&mc.level!=null&&owner.equals(mc.player.getUUID())&&
-                    mc.player.position().subtract(savedPlayer).horizontalDistance()<(offing!=null?1100:mooring!=null?350:study==null?60:250)){
+                    mc.player.position().subtract(savedPlayer).horizontalDistance()<(offing!=null?1100:mooring!=null?mooring.range():study==null?60:250)){
                 var p=mc.player;
                 if((arrival==null&&study==null&&hook==null&&mooring==null&&offing==null)||
                         clientFrames<36&&(offing==null||!offing.retargeted()))verifyLook(p.getYRot(),p.getXRot(),"client");
@@ -762,7 +762,7 @@ public final class AtlasSmokeRejoin {
                 " firstClientShip="+firstClientShip+" firstClientSupport="+firstClientSupport+
                 " maxClientStep="+clientStep+" sampleTicks="+samples+" hp="+p.getHealth());
         int expected=(chart!=null?4:study!=null&&study.paired()?3:arrival==null?2:3)+(work==null?0:AtlasSmokeCrew.SHOTS)
-                +(haul==null?0:3)+(guest==null?0:2)+(freight==null?0:5)+(mooring==null?0:AtlasSmokeMooring.SHOTS-1)
+                +(haul==null?0:3)+(guest==null?0:2)+(freight==null?0:5)+(mooring==null?0:mooring.shots()-1)
                 +(crate?AtlasSmokeOffing.SHOTS:offing==null?0:AtlasSmokeOffing.SHOTS-1)
                 +(offing!=null&&offing.interrupted()?1:0);
         check(photos==expected&&lostSupport==0&&clientFalls==0&&firstClientSupport>=0&&clientStep<1.55&&

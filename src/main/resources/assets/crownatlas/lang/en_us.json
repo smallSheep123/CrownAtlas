@@ -1065,5 +1065,7 @@
   "journey.crownatlas.packWork.paid": "You received %s silver pennies. Your purse now holds %s silver pennies.",
   "journey.crownatlas.packWork.unavailable": "I can manage on my own for now, though I thank you for asking.",
   "journey.crownatlas.packWork.checking": "Something wrong? Pack leaning, or a strap coming loose? If not, let's keep moving.",
-  "journey.crownatlas.packWork.settling": "Grayear kept steady the whole way, thanks to you. Here's the %s silver pence I promised."
+  "journey.crownatlas.packWork.settling": "Grayear kept steady the whole way, thanks to you. Here's the %s silver pence I promised.",
+  "journey.crownatlas.quayLoss": "Contract cargo cannot be delivered, but your pack stays.",
+  "journey.crownatlas.watchCoast.guard": "Pirate skiffs catch up after departure. Cut hooks early or repel them on deck for %s extra silver at port."
 }

@@ -32,8 +32,11 @@ import static org.lwjgl.glfw.GLFW.*;
 @Mod.EventBusSubscriber(modid="crownatlas",value=Dist.CLIENT)
 public final class AtlasSmokeRescue {
     private static volatile AtlasSmokeRescue active;
-    static boolean matches(View view){return view.name().equals("rescue_salt");}
+    static boolean matches(View view){return view.name().equals("rescue_salt")||view.name().equals("rescue_sailing")||
+            view.name().equals("rescue_rail");}
     static boolean drive(Minecraft mc,Mark mark){
+        if(mark.view().name().equals("rescue_sailing")||mark.view().name().equals("rescue_rail"))
+            return AtlasSmokeSeaRescue.drive(mc,mark);
         if(active==null){
             if(!mc.player.onGround()||mc.player.position().distanceToSqr(mark.position())>.04)return false;
             active=new AtlasSmokeRescue(mc);
@@ -48,12 +51,14 @@ public final class AtlasSmokeRescue {
         }
     }
     static int arrive(ServerPlayer player){
+        if(AtlasSmokeSeaRescue.active!=null)return AtlasSmokeSeaRescue.arrive(player);
         var test=active;
         active=null;
         return test.verify(player);
     }
     @SubscribeEvent(priority=EventPriority.LOWEST)
     public static void server(TickEvent.ServerTickEvent event){
+        AtlasSmokeSeaRescue.observe(event);
         var t=active;
         if(t==null||event.phase!=TickEvent.Phase.END||t.host!=event.getServer()||t.failure!=null)return;
         try{t.observe();}catch(RuntimeException error){t.failure=error;}
