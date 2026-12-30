@@ -38,7 +38,7 @@ final class Voyages {
             EntityType.Builder.<MooringTarget>of(MooringTarget::new,MobCategory.MISC)
                     .sized(1.5f,2).clientTrackingRange(8).updateInterval(2).noSave().noSummon().fireImmune()
                     .build("crownatlas:mooring_target"));
-    private static final String VERSION="9";
+    private static final String VERSION="10";
     private static final SimpleChannel SAIL=NetworkRegistry.newSimpleChannel(
             ResourceLocation.tryParse("crownatlas:sailing"),()->VERSION,VERSION::equals,VERSION::equals);
     private record Request(int id,UUID uuid,SailOrder action,long revision){}
@@ -51,6 +51,7 @@ final class Voyages {
         MooringRun.register(SAIL);
         RaidFight.register(SAIL);
         QuayRelease.register(SAIL);
+        SoundingWire.register(SAIL);
         MinecraftForge.EVENT_BUS.addListener(Voyages::strike);
         MinecraftForge.EVENT_BUS.addListener(Voyages::returning);
         MinecraftForge.EVENT_BUS.addListener(Voyages::leaving);

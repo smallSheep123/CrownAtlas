@@ -122,6 +122,7 @@ public final class SailClient {
         arrows=0;
         helm.clear();
         SailClientPosts.clear();
+        SoundingClient.clear();
         openAfter=openUntil=actionAfter=haulingUntil=arrivalUntil=clock;
     }
     private static void track(Windship ship){
@@ -299,6 +300,7 @@ public final class SailClient {
         if(!show||!e.isUseItem()||e.getHand()!=InteractionHand.MAIN_HAND)return;
         if(RaidClient.use(Minecraft.getInstance(),vessel,state)||
                 HookRenderer.use(Minecraft.getInstance(),vessel,state)||
+                SoundingClient.use(Minecraft.getInstance(),vessel,state)||
                 SailClientPosts.use(Minecraft.getInstance(),vessel,state)){
             e.setSwingHand(false);
             e.setCanceled(true);
@@ -354,6 +356,7 @@ public final class SailClient {
         if(aboard)haulingUntil=clock;
         if(!aboard){confirmedAboard=false;receipt=null;}
         SailClientPosts.tick(mc,aboard?vessel:null,state);
+        SoundingClient.tick(mc,aboard?vessel:null,state);
         sampleBoard(mc);
         boolean lostFocus=focused&&!mc.isWindowActive();
         focused=mc.isWindowActive();
@@ -378,7 +381,7 @@ public final class SailClient {
             return;
         }
         if(show){
-            SailClientPosts.draw(g,mc);
+            if(!SoundingClient.hud(g,mc,vessel,state))SailClientPosts.draw(g,mc);
             HookRenderer.prompt(g,mc,vessel,state);
             MooringClient.hud(g,mc,vessel,state);
             RaidClient.hud(g,mc,vessel,state);

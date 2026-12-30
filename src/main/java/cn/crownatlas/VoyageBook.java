@@ -44,10 +44,11 @@ final class VoyageBook extends SavedData {
         book.whiteSail=QuayRelay.read(t);
         book.packWork=PackWork.read(t);
         try{
-            boolean recovered=t.getInt("version")==4,intercept=t.getInt("version")==5;
-            int base=recovered||intercept?t.getInt("base"):t.getInt("version");
+            int version=t.getInt("version");
+            boolean extended=version>=4&&version<=6;
+            int base=extended?t.getInt("base"):version;
             if(!t.contains("version",Tag.TAG_INT)||base<1||base>3||
-                    (recovered||intercept)!=t.contains("base")||t.contains("base")&&!t.contains("base",Tag.TAG_INT)||
+                    extended!=t.contains("base")||t.contains("base")&&!t.contains("base",Tag.TAG_INT)||
                     !t.contains("purses",Tag.TAG_LIST)||!t.contains("vessels",Tag.TAG_LIST))
                 throw new IllegalArgumentException("unknown shipping ledger");
             var coins=(ListTag)t.get("purses");
@@ -78,11 +79,11 @@ final class VoyageBook extends SavedData {
                     throw new IllegalArgumentException("duplicate itinerary");
                 book.ships.add(v);
             }
-            if(intercept!=book.ships.stream().anyMatch(v->v.raidState!=0||v.protection)||
-                    book.ships.stream().anyMatch(v->v.raidState!=0&&!v.protection&&book.completed(v.customer)==0))
+            if(version!=book.ledgerVersion(base))
+                throw new IllegalArgumentException("inconsistent ship receipts");
+            if(book.ships.stream().anyMatch(v->v.raidState!=0&&!v.protection&&book.completed(v.customer)==0))
                 throw new IllegalArgumentException("inconsistent passage history");
-            if(!intercept&&recovered!=book.ships.stream().anyMatch(v->v.salvaged!=0)||
-                    book.ships.stream().anyMatch(v->v.salvaged!=0&&!book.purses.containsKey(v.customer)))
+            if(book.ships.stream().anyMatch(v->v.salvaged!=0&&!book.purses.containsKey(v.customer)))
                 throw new IllegalArgumentException("inconsistent line receipts");
             if(base<3&&t.contains(HarbourGoods.KEY))
                 throw new IllegalArgumentException("unexpected dock jobs");
@@ -113,6 +114,14 @@ final class VoyageBook extends SavedData {
         }
         return book;
     }
+    // An older build must hold this ledger intact while a sounding wage
+    // is due. Use its native version again after the last affected voyage.
+    private int ledgerVersion(int base){
+        if(ships.stream().anyMatch(v->v.sounding.pay()!=0))return 6;
+        if(ships.stream().anyMatch(v->v.raidState!=0||v.protection))return 5;
+        if(ships.stream().anyMatch(v->v.salvaged!=0))return 4;
+        return base;
+    }
     @Override public CompoundTag save(CompoundTag t){
         if(locked)return unsupported.copy();
         var vessels=new ListTag();
@@ -136,13 +145,9 @@ final class VoyageBook extends SavedData {
         if(goods.empty())t.remove(HarbourGoods.KEY);
         else t.put(HarbourGoods.KEY,goods.write());
         int base=goods.empty()?(freight.revision>0?2:1):3;
-        if(ships.stream().anyMatch(v->v.raidState!=0||v.protection)){
-            t.putInt("version",5);t.putInt("base",base);
-        }else if(ships.stream().anyMatch(v->v.salvaged!=0)){
-            t.putInt("version",4);t.putInt("base",base);
-        }else{
-            t.putInt("version",base);t.remove("base");
-        }
+        int version=ledgerVersion(base);
+        t.putInt("version",version);
+        if(version!=base)t.putInt("base",base);else t.remove("base");
         t.put("vessels",vessels);t.put("purses",balances);
         return t;
     }
@@ -360,6 +365,7 @@ final class VoyageBook extends SavedData {
         data.remove(FREE_DECK);
         if(locked||!p.isAlive())return;
         var trip=contract(p.getUUID());
+        if(trip!=null)trip.sounding.clear();
         if(trip!=null&&trip.raidState==1){
             trip.raid.suspend(trip);trip.course=trip.course.halt();trip.revision++;setDirty();
         }else if(trip!=null&&trip.parkApproach()){trip.revision++;setDirty();}
@@ -411,6 +417,7 @@ final class VoyageBook extends SavedData {
         return true;
     }
     private static void remove(ServerLevel level,ShipRecord v,Entity entity){
+        v.sounding.clear();
         v.raid.suspend(v);v.mooring.dismiss();v.fairway.dismiss();
         v.escort.dismiss();v.guard.stop(entity instanceof Windship hull?hull:null);
         v.line.release();
@@ -475,6 +482,7 @@ final class VoyageBook extends SavedData {
             v.mooring.tick(level,ship,v,this);
             v.raid.tick(level,ship,v,this);
             v.fairway.tick(level,ship,v,this);
+            v.sounding.tick(level,ship,v);
             Voyages.presence(this,ship,v);
             if(v.docked()&&v.port()==7)ferry=v;
             if(v.docked()&&v.port()==5)north=v;

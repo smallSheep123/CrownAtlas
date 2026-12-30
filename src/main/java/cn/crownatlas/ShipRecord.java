@@ -18,6 +18,7 @@ final class ShipRecord {
     final EscortWork guard=new EscortWork();
     final MooringRun mooring=new MooringRun();
     final FairwayRun fairway=new FairwayRun();
+    final SoundingWork sounding=new SoundingWork();
     int salvaged;
     // 0 clear, 1 underway, 2 outran, 3 cut, 4 yielded, 5 defended, 6 broke contact.
     final RaidRun raid=new RaidRun();
@@ -60,6 +61,7 @@ final class ShipRecord {
         job=position;
         customer=player;
         run++;
+        sounding.reset();
         fairway.reset();
         protection=false;coastMotion=null;
         raid.clear();raidState=0;
@@ -77,6 +79,7 @@ final class ShipRecord {
         lastGuard=-100;guarding=false;
     }
     void release(){
+        sounding.reset();
         fairway.reset();
         protection=false;coastMotion=null;
         raid.clear();raidState=0;
@@ -145,7 +148,7 @@ final class ShipRecord {
     }
     int wage(){
         if(stage!=Stage.ARRIVAL)return 0;
-        return assist.pay()+guard.wage()+protectionPay()+switch(job){
+        return assist.pay()+guard.wage()+protectionPay()+sounding.pay()+switch(job){
             case PASSAGE -> 0;
             case HAND -> 4+work+delivered*3;
             case WATCH -> 5+(drillPassed?14:0)+work;
@@ -219,6 +222,7 @@ final class ShipRecord {
                     !MooringPass.valid(course,salvaged,sailingTicks))throw new IllegalArgumentException("invalid line receipt");
         }
         assist.load(t,this);guard.load(t,this);
+        sounding.load(t,this);
         crew.guest.load(t,this);
         // A crew drill is voluntary and may be abandoned. Never persist a live
         // sparring opponent, but preserve completed, unpaid work.
@@ -254,6 +258,7 @@ final class ShipRecord {
         if(salvaged!=0)t.putInt("salvaged",salvaged);
         if(fairway.passed)t.putBoolean("lighterPassed",true);
         assist.save(t);guard.save(t);
+        sounding.save(t);
         crew.guest.save(t,this);
         return t;
     }

@@ -1476,5 +1476,14 @@
   "journey.crownatlas.stall.163.2.snow": "丝绸长幡经不住冻雨刮，反倒油布旗耐折腾。",
   "journey.crownatlas.stall.164.0.snow": "天寒地冻琥珀发脆，下刀重半分整块都要崩裂。",
   "journey.crownatlas.stall.164.1.snow": "擀毡盆里全是滚水汽，一迈出棚子脸颊就像刀割。",
-  "journey.crownatlas.stall.164.2.snow": "雪落下来反倒衬得肉桂更香，你闻见没？"
+  "journey.crownatlas.stall.164.2.snow": "雪落下来反倒衬得肉桂更香，你闻见没？",
+  "journey.crownatlas.sounding.cast": "空着手到船头，盯准舷外水面，按住%1$s再点%2$s放锤。",
+  "journey.crownatlas.sounding.sink": "绳子正往下走，稳住手，等锤头着底。",
+  "journey.crownatlas.sounding.reel": "锤头着底了，点%1$s把测深绳收上来。",
+  "journey.crownatlas.sounding.deep": "眼下测得水深%1$s米。",
+  "journey.crownatlas.sounding.shoal": "前面水浅，水深只剩%1$s米，快收帆慢行。",
+  "journey.crownatlas.sounding.port": "前面水深%1$s米，左舷水深些，往左打舵。",
+  "journey.crownatlas.sounding.starboard": "前面水深%1$s米，右舷水深些，往右打舵。",
+  "journey.crownatlas.sounding.pay": "记在账上了，到港另领一枚银便士。",
+  "journey.crownatlas.sounding.abort": "错过了测点，绳子先收回船了。"
 }

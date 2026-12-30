@@ -1478,5 +1478,14 @@
   "journey.crownatlas.stall.163.2.snow": "Silk pennants fray in sleet, while oiled linen holds up.",
   "journey.crownatlas.stall.164.0.snow": "Cold makes amber brittle, one heavy cut ruins the piece.",
   "journey.crownatlas.stall.164.1.snow": "Steaming felt tubs make the outside air cut like a blade.",
-  "journey.crownatlas.stall.164.2.snow": "Snow makes the cinnamon smell even sharper, no?"
+  "journey.crownatlas.stall.164.2.snow": "Snow makes the cinnamon smell even sharper, no?",
+  "journey.crownatlas.sounding.cast": "At the bow, look out at the water empty-handed. Hold %1$s and press %2$s.",
+  "journey.crownatlas.sounding.sink": "The line is running out. Hold steady until the lead hits bottom.",
+  "journey.crownatlas.sounding.reel": "The lead hit bottom. Press %1$s to haul the line in.",
+  "journey.crownatlas.sounding.deep": "Sounding reads %1$s meters of water here.",
+  "journey.crownatlas.sounding.shoal": "Water ahead is only %1$s meters deep. Shorten sail and slow down.",
+  "journey.crownatlas.sounding.port": "Water ahead is %1$s meters deep. Steer to port for deeper water.",
+  "journey.crownatlas.sounding.starboard": "Water ahead is %1$s meters deep. Steer to starboard for deeper water.",
+  "journey.crownatlas.sounding.pay": "Sounding is logged. Collect an extra silver penny at port.",
+  "journey.crownatlas.sounding.abort": "We missed the mark. The line is hauled back in."
 }
