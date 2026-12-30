@@ -42,6 +42,7 @@ public final class Wayfarer extends PathfinderMob {
     private static final Activity[] ACTS=Activity.values();
     private UUID speaker;
     private UUID customer;
+    private VillageGlance glance;
     private int talkUntil,session;
     int conversation(){return session;}
     private Activity before=Activity.IDLE;
@@ -126,7 +127,10 @@ public final class Wayfarer extends PathfinderMob {
         foot.guard(underHook(ship.alert()));
         setPos(f.wx(foot.u(),foot.v()),ship.getY(),f.wz(foot.u(),foot.v()));
     }
-    @Override protected void registerGoals(){goalSelector.addGoal(0,new FloatGoal(this));}
+    @Override protected void registerGoals(){
+        goalSelector.addGoal(0,new FloatGoal(this));
+        goalSelector.addGoal(5,glance=new VillageGlance(this));
+    }
     // Deck crew are controlled in hull space. A client-side push from an
     // interpolated crewmember would otherwise slide a stationary passenger.
     void chandler(String key){
@@ -305,9 +309,12 @@ public final class Wayfarer extends PathfinderMob {
     }
     boolean busy(){return speaker!=null;}
     boolean speakingTo(Player player){return player.getUUID().equals(speaker);}
+    boolean isNoticing(Player p){return !busy()&&!isSleeping()&&glance!=null&&glance.watching(p);}
+    boolean watchingStreet(){return glance!=null&&glance.active();}
+    void releaseCustomer(){customer=null;}
     private ServerPlayer nearbyCustomer(){
         if(customer!=null&&level() instanceof ServerLevel world&&world.getEntity(customer) instanceof ServerPlayer p
-                &&p.isAlive()&&!p.isSpectator()&&distanceToSqr(p)<=9*9)return p;
+                &&p.isAlive()&&!p.isSpectator()&&distanceToSqr(p)<=7*7)return p;
         return null;
     }
     // The grain and travel counters keep one visitor while nearby.
@@ -315,20 +322,17 @@ public final class Wayfarer extends PathfinderMob {
     // the clerk's attention with every small change in distance.
     void noticeCustomer(ServerPlayer nearest){
         var current=nearbyCustomer();
-        if(current==null||!hasLineOfSight(current))
-            customer=distanceToSqr(nearest)<8*8&&hasLineOfSight(nearest)?nearest.getUUID():null;
+        if(current==null||!getSensing().hasLineOfSight(current))
+            customer=distanceToSqr(nearest)<5.5*5.5&&getSensing().hasLineOfSight(nearest)?nearest.getUUID():null;
+        if(EscortMarch.named(identity())||Waystation.is(identity()))return;
         // A customer has the clerk's attention, not the workbench.
         setActivity(customer!=null||(level().getGameTime()/55)%4==0?Activity.IDLE:Activity.WORK);
     }
     @Override protected void customServerAiStep(){
         super.customServerAiStep();
-        if(customer==null||speaker!=null)return;
-        // LookControl holds a target for only two ticks. Renew it before
-        // every look tick, without rescanning the neighbourhood or forcing
-        // the body pose. Conversation owns the gaze while the menu is open.
-        var visitor=nearbyCustomer();
-        if(visitor!=null)getLookControl().setLookAt(visitor,12,18);
-        else customer=null;
+        if(isSleeping()||speaker!=null)return;
+        if(EscortMarch.named(identity())||Waystation.is(identity()))CounterShift.step(this);
+        if(customer!=null&&nearbyCustomer()==null)releaseCustomer();
     }
     void endConversation(){
         if(speaker==null)return;
@@ -382,7 +386,7 @@ public final class Wayfarer extends PathfinderMob {
         getLookControl().setLookAt(other,28,25);
     }
     @Override protected InteractionResult mobInteract(Player player,InteractionHand hand){
-        if(hand!=InteractionHand.MAIN_HAND||player.isSpectator()||!isAlive()||
+        if(hand!=InteractionHand.MAIN_HAND||player.isSpectator()||!isAlive()||isSleeping()||
                 identity().startsWith("deck/adrift/")||identity().startsWith("deck/raid/")||
                 identity().startsWith("deck/lighter/"))return InteractionResult.PASS;
         if(player instanceof ServerPlayer visitor){
@@ -402,6 +406,7 @@ public final class Wayfarer extends PathfinderMob {
                 }
                 if(work.busyFor(visitor.getUUID()))limit=20*12;
             }
+            if(EscortMarch.named(identity())||Waystation.is(identity()))CounterShift.pause(this);
             before=activity();session++;
             speaker=visitor.getUUID();
             talkUntil=tickCount+limit;

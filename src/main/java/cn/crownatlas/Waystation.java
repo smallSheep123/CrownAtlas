@@ -128,7 +128,7 @@ final class Waystation {
             if(!l.noCollision(w,w.getBoundingBox())||!l.addFreshEntity(w))return;
         }
         old.remove(key);next.put(key,uuid);
-        if(!w.busy())w.noticeCustomer(p);
+        CounterShift.attend(w,p,s.x,s.y,s.z,s.yaw,s.from,s.to);
     }
     private static Vec3 find(ServerLevel l,Post s){
         if(s.to<0)return WaystationSites.find(l,s.from);

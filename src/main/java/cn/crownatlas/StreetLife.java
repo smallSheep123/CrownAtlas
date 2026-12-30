@@ -404,15 +404,8 @@ final class StreetLife extends SavedData {
             float facing=shift==Shift.RAIN&&(route==NETS||route==RIDGE)?172:stop.facing();
             float look=Mth.approachDegrees(mob.getYRot(),facing,12);
             mob.setYRot(look);mob.setYBodyRot(look);
-            // A short glance at someone passing by, without turning the
-            // whole body, tracking through walls or interrupting work.
-            if((shift==Shift.RAIN||mob.activity()==GUARD)&&Math.floorMod(mob.tickCount+route.id().hashCode(),95)<28){
-                for(var player:NearbyPlayers.around(level,mob.getX(),mob.getZ()))if(!player.isSpectator()&&player.distanceToSqr(mob)<49
-                        &&mob.hasLineOfSight(player)){
-                    mob.getLookControl().setLookAt(player,12,10);
-                    return;
-                }
-            }
+            // The head may be following a passer-by while the body stays at work.
+            if(mob.watchingStreet())return;
             mob.setYHeadRot(Mth.approachDegrees(mob.getYHeadRot(),look,8));
         }
 

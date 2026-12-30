@@ -406,8 +406,22 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
             cap.visible=hood.visible=scarf.visible=bonnet.visible=false;
             mantle.visible=roll.visible=false;
         }
-        lids.visible=npc.isDeadOrDying()||Math.floorMod(npc.tickCount+(key&255),69+((key>>>8)&31))<3;
+        lids.visible=npc.isSleeping()||npc.isDeadOrDying()||Math.floorMod(npc.tickCount+(key&255),69+((key>>>8)&31))<3;
         voice.visible=false;
+        if(npc.isSleeping()){
+            // LivingEntityRenderer owns bed orientation. Reset shared props
+            // even when the previous draw was a loaded courier in the rain.
+            pack.visible=roll.visible=parcel.visible=false;
+            head.setRotation(.03f,.09f,.04f);
+            head.y=.24f*breath;
+            body.setRotation(0,0,0);
+            leftArm.setRotation(-.17f,.14f,-.08f);
+            rightArm.setRotation(-.28f,-.22f,.08f);
+            leftLeg.setRotation(-.025f,.05f,0);
+            rightLeg.setRotation(.025f,-.05f,0);
+            hat.copyFrom(head);
+            return;
+        }
         parcel.visible=(job==PORTER||job==FOREMAN)&&npc.hauling()&&!npc.isDeadOrDying()&&!npc.isSwimming();
         if(parcel.visible){
             // Reuse the foreman's grasp but suppress the public wooden

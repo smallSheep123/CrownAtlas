@@ -243,7 +243,29 @@ public final class RoadMeleeCheck {
         }
         System.out.println("ROAD_RIPOSTE_OK pairs="+pairs+" lateLock=5 cooldown=24");
     }
+    private static void plant(){
+        for(int angle=-180;angle<=180;angle+=5){
+            double u=-Math.sin(Math.toRadians(angle)),v=Math.cos(Math.toRadians(angle));
+            var leg=RoadMelee.Plant.plant(14,-11,angle,u*2.675,v*2.675);
+            check(leg!=null&&Math.abs(leg.u()-u)<.0001&&Math.abs(leg.v()-v)<.0001,"turn");
+            check(leg.remaining(14,-11,5)==.78,"initial budget");
+            check(Math.abs(leg.remaining(14+u*.4,-11+v*.4,4)-.38)<1e-6,"double stride");
+            check(leg.remaining(14+u*.6,-11+v*.6,3)>.17,"unfinished");
+            check(leg.remaining(14+u*.8,-11+v*.8,3)==0,"overshoot");
+            check(leg.remaining(14,-11,2)==0&&leg.remaining(14,-11,6)==0,"late tracking");
+            check(leg.remaining(14-u*.1,-11-v*.1,4)==0,"shoved");
+            check(leg.remaining(14+v*.25,-11-u*.25,4)==0,"sidestepping");
+            check(RoadMelee.Plant.plant(0,0,angle,u*1.6,v*1.6)==null,"crowding");
+            check(RoadMelee.Plant.plant(0,0,angle,u*3.8,v*3.8)==null,"long lunge");
+            check(RoadMelee.Plant.plant(0,0,angle,u*2+v*1.1,v*2-u*1.1)==null,"flank");
+            check(RoadMelee.Plant.plant(0,0,angle,-u*2,-v*2)==null,"turn around");
+            var shortStep=RoadMelee.Plant.plant(0,0,angle,u*1.82,v*1.82);
+            check(Math.abs(shortStep.length()-.32)<1e-6,"overshoot a near target");
+        }
+        System.out.println("ROAD_PLANT_OK headings=73 lateTicks=2");
+    }
     public static void main(String... args){
+        plant();
         reply();
         for(int a=0;a<3;a++)for(int b=3;b<6;b++)for(int mask=0;mask<4;mask++)
             duel(a,b,(mask&1)!=0,(mask&2)!=0);

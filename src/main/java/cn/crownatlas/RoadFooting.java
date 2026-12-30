@@ -148,6 +148,17 @@ final class RoadFooting extends MoveControl {
         return ways;
     }
     private boolean flat(Step s){return s!=null&&abs(s.at().y-mob.getY())<=.601;}
+    boolean plant(ServerLevel level,RoadMelee.Plant plant,int until){
+        if(plant==null||!mob.onGround()||mob.isInWaterOrBubble())return false;
+        double left=plant.remaining(mob.getX(),mob.getZ(),until);
+        if(left<.04)return false;
+        var end=mob.position().add(plant.u()*left,0,plant.v()*left);
+        if(!loaded(level,mob.position(),end,1))return false;
+        var next=free(level,end,nearby(level));
+        if(!flat(next))return false;
+        follow(next,1.05,plant.yaw());
+        return true;
+    }
     void act(Intent intent,float yaw){
         switch(intent){
             case CLOSE -> follow(forward,1.08,yaw);
