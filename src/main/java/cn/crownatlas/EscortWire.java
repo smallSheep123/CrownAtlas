@@ -130,6 +130,11 @@ final class EscortWire {
             claim=RoadSpoils.wild(RoadCamp.get(l),team,p.getPersistentData());
             if(claim!=null)salvage=byFire(p)?4:3;
         }
+        if(message==null&&place==Place.FIELD&&!team.active()&&salvage==0){
+            var free=book.march.free;
+            if(free.awayFromFarm(p,team))message=SaddleWire.msg("regroup");
+            else if(free.separated(p))message=Waystation.msg("party.fallback");
+        }
         var buyback=place!=Place.FIELD&&RoadResale.trading(p)?RoadResale.find(team,p.getInventory().items):null;
         long token=ThreadLocalRandom.current().nextLong(1,Long.MAX_VALUE),clock=l.getDayTime();
         var q=new Quote(token,w==null?-1:w.getId(),w==null?new UUID(0,0):w.getUUID(),
@@ -175,6 +180,7 @@ final class EscortWire {
                 show(p,w,msg("stale"));return;
             }
             boolean ok=out?free.follow(p,book,q.revision):free.dismiss(p,q.revision);
+            if(ok&&!out&&free.awayFromFarm(p,team)){show(p,null,SaddleWire.msg("regroup"));return;}
             show(p,null,ok?(out?Waystation.msg("party.step",team.count()):Waystation.msg("party.return")):
                     Waystation.msg(out?"party.wait":free.fighting(p)?"party.busy":"party.fallback"));
             return;
@@ -218,6 +224,9 @@ final class EscortWire {
         }
         boolean roster=m.act==Act.HIRE||m.act==Act.KIT||m.act==Act.HEAL;
         if((roster||m.act==Act.START)&&!book.march.free.atCounter(p)){
+            if(book.march.free.awayFromFarm(p,book.escorts.live(p.getUUID()))){
+                show(p,w,SaddleWire.msg("regroup"));return;
+            }
             show(p,w,Waystation.msg(book.march.free.fighting(p)?"party.busy":"party.fallback"));return;
         }
         var kit=m.act.personal()?RoadKit.assemble(p,m.act):null;

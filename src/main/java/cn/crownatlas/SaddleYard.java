@@ -248,6 +248,9 @@ final class SaddleYard {
         if(reason!=null){
             p.displayClientMessage(msg(reason),true);
             event.setCanceled(true);
+        }else if(!book.march.free.canRide(p)){
+            p.displayClientMessage(Waystation.msg("party.meet"),true);
+            event.setCanceled(true);
         }
     }
     private static void waitByRoad(Horse h){

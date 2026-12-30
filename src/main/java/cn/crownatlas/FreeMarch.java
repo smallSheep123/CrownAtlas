@@ -6,6 +6,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.animal.horse.Horse;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -23,12 +24,27 @@ final class FreeMarch {
     private final FreeMarchRoster.Hire[] keys=new FreeMarchRoster.Hire[GUARDS];
     private final long[] cursors=new long[GUARDS];
     private final FreeMarchTrail trail=new FreeMarchTrail();
+    private final SaddleMarch saddle=new SaddleMarch();
     private FreeMarchRoster roster;
     private ServerPlayer leader;
     private long tick,alertUntil;
     private boolean ready;
 
     boolean travelling(UUID owner){return roster!=null&&roster.company.owner.equals(owner);}
+    // Already issued bodies must have a real departure point. A rider can
+    // always get back in the saddle to go and find a known straggler.
+    boolean canRide(ServerPlayer p){
+        if(p!=leader||roster==null)return true;
+        for(int i=0;i<GUARDS;i++){
+            var hire=roster.hire(i);
+            if(hire!=null&&!saddle.known(hire)&&(!nearby(guards[i])||!hire.equals(keys[i])))return false;
+        }
+        return true;
+    }
+    boolean separated(ServerPlayer p){return p==leader&&saddle.apart;}
+    boolean awayFromFarm(ServerPlayer p,Company company){
+        return leader==null&&!SaddleMarch.farm(p.position())&&SaddleMarch.waiting(p.getPersistentData(),company);
+    }
     boolean fighting(ServerPlayer p){
         return p==leader&&leader!=null&&p.serverLevel().getGameTime()<alertUntil;
     }
@@ -75,26 +91,42 @@ final class FreeMarch {
         if(!eligible(p,l)||VoyageBook.get(l)!=book||aboard(p))return false;
         if(leader!=null)return leader==p&&roster.canWalk();
         var c=book.escorts.live(p.getUUID());
-        return c!=null&&FreeMarchRoster.start(book,p.getUUID(),c.revision)!=null;
+        return c!=null&&!awayFromFarm(p,c)&&FreeMarchRoster.start(book,p.getUUID(),c.revision)!=null;
     }
     boolean follow(ServerPlayer p,VoyageBook book,long expected){
         var l=p.serverLevel();
         if(leader!=null||!eligible(p,l)||VoyageBook.get(l)!=book||aboard(p))return false;
         var hires=FreeMarchRoster.start(book,p.getUUID(),expected);
-        if(hires==null)return false;
+        if(hires==null||awayFromFarm(p,hires.company))return false;
+        SaddleMarch.assembled(p.getPersistentData(),hires.company);
         leader=p;roster=hires;
         return true;
     }
     // Merely speaking does not revoke the march. While being chased, or
     // before the detail has caught up, no one can be treated from afar.
     boolean atCounter(ServerPlayer p){
-        if(leader==null)return true;
+        if(leader==null){
+            var c=VoyageBook.get(p.serverLevel()).escorts.live(p.getUUID());
+            if(!SaddleMarch.waiting(p.getPersistentData(),c))return true;
+            if(!SaddleMarch.farm(p.position())||aboard(p))return false;
+            SaddleMarch.assembled(p.getPersistentData(),c);
+            return true;
+        }
         if(p!=leader||roster==null||!roster.canWalk()||!eligible(p,p.serverLevel())||fighting(p))return false;
-        for(var g:guards)if(g!=null&&g.isAlive()&&g.distanceToSqr(p)>GATHER*GATHER)return false;
+        for(int i=0;i<GUARDS;i++){
+            var g=guards[i];
+            // A fresh hire at the same counter hasn't stepped out yet.
+            if(saddle.known(roster.company,i)&&!nearby(g))return false;
+            if(g!=null&&g.isAlive()&&g.distanceToSqr(p)>GATHER*GATHER)return false;
+        }
         return true;
     }
     boolean dismiss(ServerPlayer p,long expected){
-        if(p!=leader||roster==null||roster.company.revision!=expected||!atCounter(p))return false;
+        if(p!=leader||roster==null||roster.company.revision!=expected)return false;
+        if(!atCounter(p)){
+            if(!saddle.tracked||fighting(p)||!eligible(p,p.serverLevel())||!roster.canWalk())return false;
+            saddle.update(p.getPersistentData(),roster.company,true,false);
+        }else if(saddle.tracked)SaddleMarch.assembled(p.getPersistentData(),roster.company);
         close();
         return true;
     }
@@ -121,7 +153,7 @@ final class FreeMarch {
     }
     private void pack(){
         for(int i=0;i<GUARDS;i++)retire(i);
-        trail.clear();Arrays.fill(danger,null);ready=false;
+        trail.clear();saddle.clear();Arrays.fill(danger,null);ready=false;
     }
     void close(){
         pack();roster=null;leader=null;alertUntil=0;
@@ -139,14 +171,26 @@ final class FreeMarch {
         ready=false;
         Arrays.fill(danger,null);
         if(!eligible(leader,l)||!roster.canWalk()){close();return;}
-        if(aboard(leader)){pack();return;}
+        var horse=leader.getVehicle() instanceof Horse h&&h.isAlive()&&SaddleYard.owned(leader.getUUID(),h)?h:null;
+        if(horse==null&&aboard(leader)){
+            if(saddle.apart)close();else pack();
+            return;
+        }
+        if(horse!=null&&!saddle.tracked){
+            saddle.tracked=true;
+            leader.displayClientMessage(SaddleWire.msg("trail"),true);
+        }
         tick=l.getGameTime();
         for(int i=0;i<GUARDS;i++){
             var g=guards[i];
             if(g==null)continue;
             if(g.isDeadOrDying())hurt(g);
             if(g.isRemoved()||!roster.current(keys[i])){retire(i);continue;}
+            if(saddle.tracked)saddle.remember(keys[i],g.position(),g.onGround()&&!g.isInWaterOrBubble());
             if(g.distanceToSqr(leader)>LEASH*LEASH){
+                // Retain the same live guard while its own chunk is ticking.
+                // The guard stops getting orders. No chunk tickets follow it.
+                if(saddle.tracked)continue;
                 // Never scan a rectangle between far-apart map regions.
                 if(tick>=alertUntil&&(!l.isPositionEntityTicking(g.blockPosition())||
                         leader.getLookAngle().dot(g.position().subtract(leader.position()))<0))retire(i);
@@ -155,7 +199,19 @@ final class FreeMarch {
             equip(i,g);
         }
         if(!roster.canWalk()){close();return;}
-        if(leader.onGround()&&!leader.isInWaterOrBubble())trail.mark(leader.position());
+        if(saddle.tracked){
+            boolean outside=false,together=true;
+            for(int i=0;i<GUARDS;i++)if(roster.company.hp[i]>0){
+                var g=guards[i];
+                if(g==null&&!saddle.known(roster.company,i))continue;
+                if(g==null||!nearby(g))outside=true;
+                if(g==null||g.distanceToSqr(leader)>GATHER*GATHER)together=false;
+            }
+            if(saddle.update(leader.getPersistentData(),roster.company,outside,together))
+                leader.displayClientMessage(Waystation.msg("party.fallback"),true);
+        }
+        var walker=horse!=null?horse:leader;
+        if(walker.onGround()&&!walker.isInWaterOrBubble())trail.mark(walker.position());
         ready=true;
     }
 
@@ -222,7 +278,16 @@ final class FreeMarch {
         if(tick<alertUntil||(tick+slot)%5!=0)return null;
         var hire=roster.hire(slot);
         if(hire==null)return null;
-        var spot=trail.join(rank,this::clear);
+        FreeMarchTrail.Mark spot;
+        if(saddle.known(hire)){
+            var here=saddle.returnPoint(hire,leader.position(),LEASH);
+            var level=leader.serverLevel();
+            if(here==null||!level.isPositionEntityTicking(BlockPos.containing(here))||
+                    !RoadFooting.loaded(level,here,here,1)||!level.getWorldBorder().isWithinBounds(BlockPos.containing(here)))return null;
+            var ground=StreetLifeGround.footing(level,here.x,here.y,here.z);
+            if(ground==null||Math.abs(ground.y-here.y)>.1)return null;
+            spot=new FreeMarchTrail.Mark(-1,here,0);
+        }else spot=trail.join(rank,this::clear);
         if(spot==null)return null;
         // RoadCompany checks exact body collision with all other actors as
         // well as occupancy by this UUID before adding anything to the level.
@@ -231,6 +296,7 @@ final class FreeMarch {
         if(g==null)return null;
         g.enlist(this);
         keys[slot]=hire;cursors[slot]=spot.sequence();
+        saddle.remember(hire,spot.feet(),true);
         g.setCustomName(EscortWire.msg("name"+roster.company.name(slot)));
         g.equip(roster.company);
         return guards[slot]=g;
