@@ -11,6 +11,7 @@ import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
+import net.minecraftforge.event.entity.living.LivingKnockBackEvent;
 import net.minecraftforge.event.entity.living.ShieldBlockEvent;
 import net.minecraftforge.event.entity.player.AttackEntityEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
@@ -61,6 +62,12 @@ public final class AtlasSmokeRiposte {
             var a=find(f);
             if(a!=null)a.touch=f.level().getGameTime();
         }
+    }
+    @SubscribeEvent(priority=EventPriority.LOWEST)
+    public static void push(LivingKnockBackEvent e){
+        // Keep each impulse, including a second push in the same tick.
+        if(e.getEntity() instanceof RoadFighter f&&find(f)!=null)
+            log("RIPOSTE_PUSH t="+f.level().getGameTime()+" slot="+f.slot()+" strength="+e.getStrength());
     }
     @SubscribeEvent(priority=EventPriority.LOWEST)
     public static void block(ShieldBlockEvent e){
