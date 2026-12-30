@@ -12,7 +12,7 @@ import net.minecraft.world.phys.Vec3;
 
 /** Read-only evidence, derived from the old survey's actual files. Do not
  * call a CrownAtlas reader to predict what that same reader should return. */
-record UpgradeRecord(Vec3 feet,float yaw,float pitch,long time,CompoundTag receipt,CompoundTag chart,String version) {
+record UpgradeRecord(Vec3 feet,float yaw,float pitch,long time,CompoundTag receipt,CompoundTag chart,String version,int wear) {
     static final UUID DEV=UUID.fromString("380df991-f603-344c-a090-369bad2a924a");
     private static final String OLD="0.7.0-alpha.39",PATCH="0.7.0-alpha.40.1";
     private static final String PARTY="0.7.0-alpha.40.2";
@@ -58,16 +58,19 @@ record UpgradeRecord(Vec3 feet,float yaw,float pitch,long time,CompoundTag recei
             check(p.contains(key)&&p.get(key).equals(disk.get(key)),"player files disagree: "+key);
         var items=p.getList("Inventory",Tag.TAG_COMPOUND);
         var blade=items.getCompound(0);
+        // Day402b finished in eleven cuts. The earlier recorded runs took twelve.
+        // Compare the same blade on both sides of the save, including the second login.
+        int wear=before!=null?before.wear:PARTY.equals(expected)?11:12;
         check(DEV.equals(p.getUUID("UUID"))&&p.getFloat("Health")>0&&!p.contains("RootVehicle")&&
                 items.size()==1&&blade.getString("id").equals("minecraft:iron_sword")&&blade.getByte("Count")==1&&
-                blade.getByte("Slot")==p.getInt("SelectedItemSlot")&&blade.getCompound("tag").getInt("Damage")==12,
+                blade.getByte("Slot")==p.getInt("SelectedItemSlot")&&blade.getCompound("tag").getInt("Damage")==wear,
                 "wrong player, mount or equipment "+items);
         var pos=p.getList("Pos",Tag.TAG_DOUBLE);var rot=p.getList("Rotation",Tag.TAG_FLOAT);
         var receipt=stamp(p.getCompound("ForgeData"));
         check(pos.size()==3&&rot.size()==2&&receipt.getInt("v")==1&&receipt.hasUUID("run")&&
                 DEV.equals(receipt.getUUID("owner"))&&receipt.getLong("attempt")>=48000,"missing recovery receipt");
         var state=new UpgradeRecord(new Vec3(pos.getDouble(0),pos.getDouble(1),pos.getDouble(2)),
-                rot.getFloat(0),rot.getFloat(1),world.getLong("Time"),receipt,data(save,MAP),expected);
+                rot.getFloat(0),rot.getFloat(1),world.getLong("Time"),receipt,data(save,MAP),expected,wear);
         if(before==null){
             check(supported(expected)&&state.feet.distanceToSqr(69,83.75,2.1)<1&&
                     Math.abs(Math.IEEEremainder(state.yaw+77,360))<4&&Math.abs(state.pitch)<6,"wrong regional_day endpoint");
@@ -78,7 +81,7 @@ record UpgradeRecord(Vec3 feet,float yaw,float pitch,long time,CompoundTag recei
         }
         state.account(data(save,BOOK),data(save,CAMP),state.time);
         int cells=state.exploration(state.chart);
-        System.out.println("ATLAS_PROOF UPGRADE disk="+expected+" silver=1 wear=12 pos="+state.feet+
+        System.out.println("ATLAS_PROOF UPGRADE disk="+expected+" silver=1 wear="+wear+" pos="+state.feet+
                 " yaw="+state.yaw+" pitch="+state.pitch+" cooldown="+(state.relief()-state.time)+
                 " cells="+cells+" receipt="+receipt.getUUID("run"));
         return state;

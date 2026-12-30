@@ -28,7 +28,9 @@ final class Companion extends SavedData {
     private WeakReference<Wayfarer> body;
     private final StreetLifeGround gait = new StreetLifeGround();
     private final FreeMarchTrail trail = new FreeMarchTrail();
-    private FreeMarchTrail.Mark cursor;
+    private FreeMarchTrail.Mark cursor, landing;
+    private Vec3 lastPlayerFoot;
+    private int still;
 
     static Companion get(ServerLevel level) {
         return level.getDataStorage().computeIfAbsent(Companion::load, Companion::new, KEY);
@@ -101,7 +103,9 @@ final class Companion extends SavedData {
 
     private void forgetTrail() {
         if (trail.size() > 0) trail.clear();
-        cursor = null;
+        cursor = landing = null;
+        lastPlayerFoot = null;
+        still = 0;
     }
 
     private void stop(Wayfarer actor) {
@@ -189,15 +193,24 @@ final class Companion extends SavedData {
     // at once. Never interpolate a route across a ride or between floors.
     Vec3 nextStep(Vec3 here, Vec3 print) {
         var last = trail.latest();
-        if (print != null && trail.mark(print) && trail.size() == 1) {
-            cursor = last != null && last.feet().distanceToSqr(print) <= 2.5 * 2.5
-                    && Math.abs(last.feet().y - print.y) <= 1.01 ? last : null;
+        if (print != null && trail.mark(print)) {
+            if (trail.size() == 1) {
+                landing = null;
+                cursor = last != null && last.feet().distanceToSqr(print) <= 2.5 * 2.5
+                        && Math.abs(last.feet().y - print.y) <= 1.01 ? last : null;
+            } else if (Math.abs(here.y - print.y) > 1.01 && nearby(here, last.feet())) {
+                // A close turn can skip two marks. Keep just the actual
+                // predecessor of the first step on the higher/lower floor.
+                landing = last;
+            }
         }
         var target = trail.lead(0, cursor == null ? -1 : cursor.sequence(), here);
         if (target != null && nearby(here, target.feet())) {
             cursor = target;
             return target.feet();
         }
+        if (target != null && landing != null && landing.sequence() + 1 == target.sequence())
+            cursor = landing;
         // On a tight stair, lead can advance before our feet have climbed
         // the previous riser. Finish that step while it is still adjacent.
         if (cursor != null && (target == null || target.sequence() == cursor.sequence() + 1)
@@ -207,10 +220,25 @@ final class Companion extends SavedData {
         return null;
     }
 
+    // Close the last fraction of a leg once the player actually stops.
+    // Never initiate movement from a stationary login or a lost trail.
+    Vec3 arrival(Vec3 here, Vec3 goal, Vec3 player, boolean visible) {
+        still = player != null && player.equals(lastPlayerFoot) ? Math.min(6, still + 1) : 0;
+        lastPlayerFoot = player;
+        // A nearby player on the far side of a wall has not been reached.
+        if (!visible || still < 6 || goal == null || here.distanceToSqr(goal) > 1.5 * 1.5
+                || Math.abs(here.y - player.y) > .6 || here.distanceToSqr(player) > 4 * 4) return goal;
+        return here.distanceToSqr(player) > 2.75 * 2.75 ? player : null;
+    }
+
     private void walk(ServerLevel level, Wayfarer actor, ServerPlayer player) {
         var here = actor.position();
-        var goal = nextStep(here, player.onGround() && !player.isInWaterOrBubble() ? player.position() : null);
-        if (goal == null || actor.distanceToSqr(player) < 4 || here.distanceToSqr(goal) < .16
+        var print = player.onGround() && !player.isInWaterOrBubble() ? player.position() : null;
+        var step = nextStep(here, print);
+        double distanceSq = actor.distanceToSqr(player);
+        boolean visible = step != null && distanceSq <= 4 * 4 && actor.hasLineOfSight(player);
+        var goal = arrival(here, step, print, visible);
+        if (goal == null || (visible && distanceSq < 4) || here.distanceToSqr(goal) < .16
                 || !gait.onSteps(level, actor, new PilgrimWay.Point(goal.x, goal.z))) {
             gait.stop(actor);
             actor.setActivity(Wayfarer.Activity.IDLE);
