@@ -52,6 +52,31 @@ final class BridgeParty {
         return merchant!=null&&(merchant.busy()||seen(level,merchant.position(),range))||
                 mule!=null&&seen(level,mule.position(),range);
     }
+    // A completed load has no remaining paid mileage. A visible empty
+    // return retraces the last physical route, including its forest fork.
+    static Leg depotLeg(UUID previous,BridgePartyPath at,boolean leave){
+        boolean back=leave||at.returning();
+        return new Leg(previous,at.woods(),back,back?0:at.metres(),true,true,false);
+    }
+    static boolean atDepot(BridgePartyPath at){return !at.assembling()&&at.metres()==0;}
+
+    /** True while the pair from the previous load is still walking home.
+     * The next dispatch can be recorded, but cannot earn its first step yet. */
+    boolean unloading(ServerLevel level,UUID next,boolean leave){
+        if(here==null||trip.equals(next))return false;
+        if(next!=null&&atDepot(here)){
+            // Keep both live entities, UUIDs, rope and feet. Only the freight
+            // receipt changes. Normal align() handles the turn and new route.
+            trip=next;
+            return false;
+        }
+        if(leave&&level.getGameTime()%20==0&&!visible(level)){
+            retire();
+            return false;
+        }
+        tick(level,depotLeg(trip,here,leave));
+        return here!=null;
+    }
     void retire(){
         if(merchant!=null){merchant.endConversation();merchant.discard();merchant=null;}
         if(mule!=null){mule.discard();mule=null;}

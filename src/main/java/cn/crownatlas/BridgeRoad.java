@@ -53,18 +53,17 @@ final class BridgeRoad {
         if(guards<0)return;
         boolean far=outside(player);
         var trip=journey.trip();
-        if(journey.finished()&&party.merchant()!=null){
-            // The shipment has settled. Drop the bags but let the customer
-            // talk to the driver until they leave the scene.
-            if(far||now%20==0&&now-trip.time()>300&&!party.visible(level))party.retire();
-            else{
-                var last=leg(trip.progress());
-                party.tick(level,last);
-                if(party.merchant()!=null)return;
-            }
-        }
         if(trip==null||journey.finished()){
-            if(now%20!=0||!journey.schedule(now,clock,guards,book.escorts.active(player.getUUID())))return;
+            // The view of yesterday's unloaded wagon cannot veto a new
+            // morning dispatch. Give the driver a short stop for conversation.
+            if(now%20!=0||!journey.schedule(now,clock,guards,book.escorts.active(player.getUUID()))){
+                if(trip!=null){
+                    if(far){
+                        if(party.merchant()!=null||party.mule()!=null)party.retire();
+                    }else party.unloading(level,null,now-trip.time()>300);
+                }
+                return;
+            }
             book.setDirty();
             trip=journey.trip();
         }
@@ -72,6 +71,10 @@ final class BridgeRoad {
         if(far){
             if(party.merchant()!=null||party.mule()!=null)party.retire();
             if(now%20!=0&&trip.side()==BridgeConsignment.Side.DISTANT)return;
+        }else if(party.unloading(level,trip.plan().batch(),true)){
+            // Advance the clock with zero progress until the same pair
+            // reaches the loading post, or passes completely out of view.
+            local=true;
         }else{
             var from=leg(trip.progress());
             long step=journey.request(now);
