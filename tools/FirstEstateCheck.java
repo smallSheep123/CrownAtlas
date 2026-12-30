@@ -3,6 +3,7 @@ package cn.crownatlas;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.List;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
@@ -11,10 +12,13 @@ import static cn.crownatlas.LandLedger.Stop.*;
 
 /** One player's economy from a new save. Travel and reach are fixtures,
  * not measured riding times. No seed money, combat loot or free iron.
- * The last target is a cash reserve, not a housing transaction. */
+ * Both properties and all earlier holdings use the live purchase and save paths. */
 public final class FirstEstateCheck {
     private static final UUID OWNER=new UUID(47,101),HORSE=new UUID(47,102);
-    private static final int DAY=24_000,RESERVE=30;
+    private static final int DAY=24_000,HOUSE_PRICE=HousePurchase.PRICE;
+    private static final HouseDeed.Cell FRAME=new HouseDeed.Cell(-13,84,46);
+    private static final HouseDeed.Cell AISLE=new HouseDeed.Cell(-14,83,47);
+    private static final HouseDeed.Cell ROOM=new HouseDeed.Cell(-16,83,49);
     private VoyageBook book=new VoyageBook();
     private long now,freightPay,ironCost,ironSales,profit;
     private int loops,reads,checks,lost,shortages;
@@ -29,11 +33,28 @@ public final class FirstEstateCheck {
         now=clock;
         book.settleWorks(now);
     }
+    private void rejected(CompoundTag bad){
+        var frozen=VoyageBook.read(bad);
+        check(frozen.locked()&&!frozen.ownsHouse(OWNER)&&frozen.house.offer(frozen,OWNER,now)==null
+                &&bad.equals(frozen.save(new CompoundTag())),"damaged combined ledger preservation");
+    }
     private void reload()throws IOException{
         var before=book.save(new CompoundTag());
+        var root=before.copy();
+        if(book.ownsHouse(OWNER)){
+            check(root.getInt("version")==15&&root.getInt("beforeBirchWorks")==14&&
+                    root.getInt("beforeHouseDeed")==13,"forge and home over cargo");
+            var skipped=root.copy();
+            skipped.putInt("beforeBirchWorks",13);
+            rejected(skipped);
+            var missing=root.copy();
+            for(var row:missing.getList("purses",10))((CompoundTag)row).remove("houseDeed");
+            rejected(missing);
+        }
         var bytes=new ByteArrayOutputStream();
-        NbtIo.writeCompressed(before,bytes);
-        book=VoyageBook.read(NbtIo.readCompressed(new ByteArrayInputStream(bytes.toByteArray())));
+        NbtIo.writeCompressed(root,bytes);
+        var loaded=NbtIo.readCompressed(new ByteArrayInputStream(bytes.toByteArray()));
+        book=VoyageBook.read(loaded);
         check(!book.locked()&&!book.isDirty()&&before.equals(book.save(new CompoundTag())),"save round trip");
         reads++;
     }
@@ -125,8 +146,42 @@ public final class FirstEstateCheck {
         check(cash()-before==switch(action){
             case BUY->-v.price();
             case COLLECT->v.till();
+            case SELL->BirchWorks.SALE+v.till();
             default->0;
         },"shop balance");
+    }
+    private void holdings(long balance,boolean smith){
+        check(cash()==balance&&HORSE.equals(book.mounts.owned(OWNER))&&book.land.count(HORSE)==1&&
+                book.land.carryingFeed(HORSE)&&book.land.delivered()==loops&&book.ironSupply()==13,"cash, horse and load");
+        check((smith?OWNER.equals(book.works.owner()):book.works.owner()==null)&&
+                book.escorts.live(OWNER).delivered==1&&book.bridge.journey.finished(),"other holdings");
+        check(book.ownsHouse(OWNER)&&book.house.offer(book,OWNER,now)==null&&book.allowsHouse(OWNER,List.of(ROOM))&&
+                !book.allowsHouse(OWNER,List.of(ROOM,FRAME))&&
+                !book.allowsHouse(OWNER,List.of(AISLE)),"deed and passage");
+    }
+    private void buyHome()throws IOException{
+        at(now+1500);
+        move(NORTH,ACCEPT); // Leave a real, unpaid load on the same horse across the sale.
+        at(now+800);
+        long before=cash();
+        var expired=book.house.offer(book,OWNER,now);
+        var live=book.house.offer(book,OWNER,now);
+        check(!book.house.buy(book,OWNER,expired,now)&&cash()==before,"replaced quote");
+        reload();
+        check(!book.house.buy(book,OWNER,live,now)&&!book.ownsHouse(OWNER)&&cash()==before,"old offer after reload");
+        live=book.house.offer(book,OWNER,now);
+        check(book.house.buy(book,OWNER,live,now)&&!book.house.buy(book,OWNER,live,now),"one house payment");
+        long balance=before-HOUSE_PRICE;
+        reload();
+        holdings(balance,true);
+        check(!book.house.buy(book,OWNER,live,now)&&cash()==balance,"old ticket after reload");
+        at(now+1800);
+        var offer=shop();
+        order(BirchWorks.Act.SELL);
+        reload();
+        holdings(balance+BirchWorks.SALE+offer.till(),false);
+        check(!book.works.act(book,OWNER,now,offer,cash(),BirchWorks.Act.SELL)&&
+                !book.house.buy(book,OWNER,live,now)&&cash()==balance+BirchWorks.SALE+offer.till(),"repeat purchase or sale");
     }
     private void run()throws IOException{
         solo();
@@ -150,6 +205,8 @@ public final class FirstEstateCheck {
         reload();
         check(cash()==3&&shop().stock()==2&&OWNER.equals(book.works.owner())&&
                 shop().mode()==BirchWorks.Mode.TOOLS,"prior sales did not stock the new forge");
+        var unfunded=book.house.offer(book,OWNER,now);
+        check(!book.house.buy(book,OWNER,unfunded,now)&&!book.ownsHouse(OWNER)&&cash()==3,"cannot yet afford home");
         System.out.printf("day=3 birchSmithy=-%d balance=%d stock=2 tomorrowGrain=3%n",BirchWorks.PRICE,cash());
         order(BirchWorks.Act.ARMS);
         morning(4);
@@ -161,9 +218,10 @@ public final class FirstEstateCheck {
         order(BirchWorks.Act.TOOLS);
         circuit(3L*DAY+11000);
         reload();
+        check(!book.house.buy(book,OWNER,unfunded,now)&&!book.ownsHouse(OWNER),"unconfirmed offer survived reload");
         check(shop().stock()==2&&shop().supplied()==13&&shop().made()==1&&cash()==18,"north replenishment");
         int day=4;
-        while(cash()+shop().till()<RESERVE&&day<20){
+        while(cash()+shop().till()<HOUSE_PRICE&&day<20){
             morning(++day);
             at((day-1L)*DAY+6000);
             if(shop().local()==0)shortages++;
@@ -171,11 +229,14 @@ public final class FirstEstateCheck {
         }
         order(BirchWorks.Act.COLLECT);
         reload();
-        check(HORSE.equals(book.mounts.owned(OWNER))&&shop().till()==0&&cash()>=RESERVE&&
+        check(HORSE.equals(book.mounts.owned(OWNER))&&shop().till()==0&&cash()>=HOUSE_PRICE&&
                 cash()==6+6-SaddleBook.PRICE+freightPay-ironCost+ironSales-BirchWorks.PRICE+profit,"cash reserve");
+        long reserve=cash();
+        buyHome();
         System.out.printf("FIRST_ESTATE_OK checks=%d reloads=%d day=%d tick=%d loops=%d convoyLosses=%d shortageDays=%d "+
-                "wages=%d ironCost=%d ironSales=%d forgeCollected=%d cash=%d reserveTarget=%d housingPurchased=false%n",
-                checks,reads,day,now,loops,lost,shortages,freightPay,ironCost,ironSales,profit,cash(),RESERVE);
+                "wages=%d ironCost=%d ironSales=%d forgeCollected=%d reserve=%d house=-%d shopSale=+%d cash=%d "+
+                "housingPurchased=true houseSave=v15-v14-v13%n",checks,reads,day,now,loops,lost,shortages,freightPay,
+                ironCost,ironSales,profit,reserve,HOUSE_PRICE,BirchWorks.SALE,cash());
     }
     public static void main(String... args)throws IOException{new FirstEstateCheck().run();}
 }
