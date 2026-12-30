@@ -1,5 +1,6 @@
 package cn.crownatlas;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -21,6 +22,7 @@ import net.minecraft.world.entity.ai.goal.TemptGoal;
 import net.minecraft.world.entity.animal.horse.Horse;
 import net.minecraft.world.entity.animal.horse.Variant;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.HorseInventoryMenu;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -29,6 +31,8 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
 import net.minecraftforge.event.entity.EntityMountEvent;
+import net.minecraftforge.event.entity.living.LivingAttackEvent;
+import net.minecraftforge.event.entity.player.PlayerContainerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import static cn.crownatlas.SaddleWire.msg;
 
@@ -41,6 +45,22 @@ final class SaddleYard {
     private static final Vec3 POST=new Vec3(3.5,79,-115.5);
     static final List<Vec3> PITCHES=List.of(POST,POST.add(0,0,-2),POST.add(0,0,2));
     private static final Map<ServerLevel,UUID> stable=new WeakHashMap<>();
+    private static final Map<ServerLevel,Sightings> seen=new WeakHashMap<>();
+
+    // A sighting can suspend a sale but never grants rights, writes a
+    // duplicate receipt or spawns a replacement. Keep it across unloads.
+    static final class Sightings {
+        private final Map<UUID,UUID> riders=new HashMap<>();
+        private boolean warned;
+        void saw(UUID horse,UUID rider){riders.put(horse,rider);}
+        void killed(UUID horse,UUID rider){riders.remove(horse,rider);}
+        boolean canSell(SaddleBook book,UUID rider){
+            return book.owned(rider)==null&&!riders.containsValue(rider);
+        }
+    }
+    private static Sightings seen(ServerLevel level){
+        return seen.computeIfAbsent(level,k->new Sightings());
+    }
 
     static void register(){
         SaddleWire.register();
@@ -50,6 +70,9 @@ final class SaddleYard {
         bus.addListener(SaddleYard::mount);
         bus.addListener(SaddleYard::arrive);
         bus.addListener(SaddleYard::leave);
+        bus.addListener(SaddleYard::protect);
+        bus.addListener(SaddleYard::inventory);
+        bus.addListener(SaddleYard::checkRider);
     }
 
     /** No inventory, breeding, independent saving or passenger saving until
@@ -98,7 +121,7 @@ final class SaddleYard {
     }
 
     private static boolean supported(ServerLevel level){
-        return level.dimension()==Level.OVERWORLD&&level.getChunkSource().getGenerator() instanceof MapGenerator;
+        return level!=null&&level.dimension()==Level.OVERWORLD&&level.getChunkSource().getGenerator() instanceof MapGenerator;
     }
     private static boolean customer(ServerPlayer p){
         return p.isAlive()&&!p.isRemoved()&&!p.isSpectator()&&!p.isCreative()&&!p.hasDisconnected();
@@ -130,6 +153,13 @@ final class SaddleYard {
         if(!customer(p)||p.distanceToSqr(POST)>56*56){close(level);return;}
         var book=VoyageBook.get(level);
         if(book.locked()||book.mounts.owned(p.getUUID())!=null){close(level);return;}
+        var records=seen(level);
+        if(!records.canSell(book.mounts,p.getUUID())){
+            close(level);
+            if(!records.warned){records.warned=true;p.displayClientMessage(msg("unverified"),false);}
+            return;
+        }
+        records.warned=false;
         var sale=stock(level);
         if(sale!=null){
             if(sale.distanceToSqr(POST)>25||sale.isInWall()||sale.isInWaterOrBubble())close(level);
@@ -155,7 +185,7 @@ final class SaddleYard {
     }
     static boolean available(ServerPlayer p,VoyageBook book){
         UUID who=p.getUUID();
-        return !book.locked()&&book.mounts.owned(who)==null&&!p.isPassenger()&&!p.isVehicle()&&
+        return !book.locked()&&seen(p.serverLevel()).canSell(book.mounts,who)&&!p.isPassenger()&&!p.isVehicle()&&
                 p.onGround()&&!p.isSleeping()&&!book.escorts.active(who)&&!book.assigned(p)&&
                 !book.march.free.fighting(p)&&!who.equals(book.packWork.helper());
     }
@@ -173,11 +203,18 @@ final class SaddleYard {
             close(level);return false;
         }
         h.deliver(p.getUUID());
+        seen(level).saw(h.getUUID(),p.getUUID());
         stable.remove(level);
         return true;
     }
-    private static boolean privateMount(Horse h){
-        return h.getPersistentData().hasUUID(OWNER)&&h.getPersistentData().getUUID(OWNER).equals(h.getOwnerUUID());
+    private static boolean marked(Horse h){
+        return h.level() instanceof ServerLevel level&&supported(level.getServer().overworld())&&
+                h.getPersistentData().hasUUID(OWNER);
+    }
+    private static boolean verified(UUID rider,Horse h){
+        var home=((ServerLevel)h.level()).getServer().overworld();
+        return h.isTamed()&&VoyageBook.get(home).mounts.matches(
+                rider,h.getPersistentData().getUUID(OWNER),h.getOwnerUUID(),h.getUUID());
     }
     private static void interact(PlayerInteractEvent.EntityInteract event){
         if(!(event.getTarget() instanceof Horse h))return;
@@ -189,7 +226,8 @@ final class SaddleYard {
         }else if(displayed(h)){
             if(event.getHand()==InteractionHand.MAIN_HAND&&event.getEntity() instanceof ServerPlayer player)
                 SaddleWire.show(player,h);
-        }else if(!privateMount(h)||event.getEntity().getUUID().equals(h.getOwnerUUID()))return;
+        }else if(!marked(h)||verified(event.getEntity().getUUID(),h))return;
+        else if(event.getEntity() instanceof ServerPlayer p)p.displayClientMessage(msg("unverified"),false);
         event.setCanceled(true);event.setCancellationResult(InteractionResult.SUCCESS);
     }
     private static void mount(EntityMountEvent event){
@@ -198,11 +236,12 @@ final class SaddleYard {
         if(passenger instanceof Horse horse&&displayed(horse)){event.setCanceled(true);return;}
         if(!(event.getEntityBeingMounted() instanceof Horse h)||h.level().isClientSide)return;
         if(displayed(h)){event.setCanceled(true);return;}
-        if(!privateMount(h))return;
-        if(!passenger.getUUID().equals(h.getOwnerUUID())){event.setCanceled(true);return;}
+        if(!marked(h))return;
         // Don't interfere with vanilla restoring a mounted player from
         // RootVehicle. Only a new attempt can suspend a live foot party.
-        if(!(passenger instanceof ServerPlayer p)||p.tickCount==0||!supported(p.serverLevel()))return;
+        if(passenger instanceof ServerPlayer joining&&joining.tickCount==0)return;
+        if(!(passenger instanceof ServerPlayer p)||!verified(p.getUUID(),h)){event.setCanceled(true);return;}
+        if(!supported(p.serverLevel()))return;
         var book=VoyageBook.get(p.serverLevel());
         String reason=book.escorts.active(p.getUUID())?"foot":book.march.free.fighting(p)?"underAttack":null;
         if(reason!=null){
@@ -216,14 +255,40 @@ final class SaddleYard {
         h.goalSelector.removeAllGoals(goal->goal instanceof RandomStrollGoal||goal instanceof TemptGoal);
     }
     private static void arrive(EntityJoinLevelEvent event){
-        if(event.getEntity() instanceof Horse h&&!h.level().isClientSide&&privateMount(h))waitByRoad(h);
+        if(event.getEntity() instanceof Horse h&&event.getLevel() instanceof ServerLevel level&&marked(h)){
+            // Do not load the journal or query any chunk from a join event.
+            if(level.dimension()==Level.OVERWORLD)seen(level).saw(h.getUUID(),h.getPersistentData().getUUID(OWNER));
+            waitByRoad(h);
+        }
     }
     private static void leave(EntityLeaveLevelEvent event){
         if(!(event.getEntity() instanceof Horse h)||!(event.getLevel() instanceof ServerLevel level)||
-                h.getRemovalReason()!=Entity.RemovalReason.KILLED||!privateMount(h))return;
+                h.getRemovalReason()!=Entity.RemovalReason.KILLED||!marked(h))return;
         var home=level.getServer().overworld();
         if(!supported(home))return;
+        var rider=h.getPersistentData().getUUID(OWNER);
+        seen(home).killed(h.getUUID(),rider);
         var book=VoyageBook.get(home);
-        book.mounts.lost(book,h.getOwnerUUID(),h.getUUID());
+        if(book.mounts.matches(rider,rider,h.getOwnerUUID(),h.getUUID()))
+            book.mounts.lost(book,rider,h.getUUID());
+    }
+    private static void protect(LivingAttackEvent event){
+        if(event.getEntity() instanceof Horse h&&h.level() instanceof ServerLevel&&marked(h)&&
+                !verified(h.getOwnerUUID(),h))event.setCanceled(true);
+    }
+    private static boolean unverifiedPassenger(ServerPlayer p){
+        return p.getVehicle() instanceof Horse h&&marked(h)&&!verified(p.getUUID(),h);
+    }
+    private static void inventory(PlayerContainerEvent.Open event){
+        if(event.getContainer() instanceof HorseInventoryMenu&&event.getEntity() instanceof ServerPlayer p&&
+                unverifiedPassenger(p))p.closeContainer();
+    }
+    private static void checkRider(TickEvent.PlayerTickEvent event){
+        // Vanilla discards a RootVehicle if login reattachment is cancelled.
+        // Once it has completed we can dismount safely, leaving the body.
+        if(event.phase!=TickEvent.Phase.END||!(event.player instanceof ServerPlayer p)||
+                !(p.getVehicle() instanceof Horse h)||!h.onGround()||!unverifiedPassenger(p))return;
+        p.stopRiding();
+        p.displayClientMessage(msg("unverified"),false);
     }
 }

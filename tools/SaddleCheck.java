@@ -91,6 +91,37 @@ public final class SaddleCheck {
         check(b.buyChart(OWNER,0,b.coins(OWNER)),"map");
         upgrade(b,10);
     }
+    private static void splitSaves()throws IOException{
+        var b=new VoyageBook();
+        b.credit(OWNER,30);
+        var before=save(b);
+        var seen=new SaddleYard.Sightings();
+        check(seen.canSell(b.mounts,OWNER),"empty yard");
+        check(b.mounts.buy(b,OWNER,FIRST,b.coins(OWNER)),"first sale");
+        var after=save(b);
+        seen.saw(FIRST,OWNER);
+        check(b.mounts.matches(OWNER,OWNER,OWNER,FIRST),"signed mount");
+        check(!b.mounts.matches(OWNER,OTHER,OWNER,FIRST)&&!b.mounts.matches(OWNER,OWNER,OTHER,FIRST)&&
+                !b.mounts.matches(OTHER,OWNER,OWNER,FIRST)&&!b.mounts.matches(OWNER,OWNER,OWNER,SECOND)&&
+                !b.mounts.matches(OWNER,OWNER,null,FIRST)&&!b.mounts.matches(null,null,null,null),"mismatched parties");
+        // Revert only the account. The old body cannot supply an extra saddle
+        // or make its owner pay twice, and no new data is written to disk.
+        var stale=round(before);
+        check(!stale.mounts.matches(OWNER,OWNER,OWNER,FIRST)&&!seen.canSell(stale.mounts,OWNER)&&
+                seen.canSell(stale.mounts,OTHER)&&!stale.isDirty()&&before.equals(save(stale)),"stale account");
+        seen.killed(SECOND,OWNER);
+        seen.killed(FIRST,OTHER);
+        check(!seen.canSell(stale.mounts,OWNER),"unrelated losses");
+        var later=round(after);
+        check(later.mounts.matches(OWNER,OWNER,OWNER,FIRST)&&!later.isDirty()&&after.equals(save(later)),
+                "matching backup restored");
+        // Revert only the body. Absence cannot clear an existing deed.
+        check(!new SaddleYard.Sightings().canSell(later.mounts,OWNER),"unloaded horse");
+        seen.killed(FIRST,OWNER);
+        check(!seen.canSell(later.mounts,OWNER)&&later.mounts.lost(later,OWNER,FIRST)&&
+                seen.canSell(later.mounts,OWNER),"only death reopens sales");
+        refuse(before,t->{t.putInt("version",11);t.putString("opaque","external");});
+    }
     private static void refuse(CompoundTag source,Consumer<CompoundTag> change)throws IOException{
         var bad=source.copy();
         change.accept(bad);
@@ -120,7 +151,7 @@ public final class SaddleCheck {
             }
         };
         logger.addFilter(expected);
-        try{malformed(save(b));}
+        try{malformed(save(b));splitSaves();}
         finally{logger.getContext().getConfiguration().getLoggerConfig(logger.getName()).removeFilter(expected);}
         check(new VoyageBook().mounts.owned(OWNER)==null,"new world");
     }
