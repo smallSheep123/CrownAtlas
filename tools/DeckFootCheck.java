@@ -84,7 +84,30 @@ public final class DeckFootCheck {
         check(score==3,"incomplete bout");
         runs++;
     }
+    private static void lowerGuard(){
+        var at=new DeckFoot();
+        at.follow(DeckFoot.pack(8,1.5,6.5));
+        for(int time:new int[]{1,3,7,8,20,200}){
+            float last=0;
+            for(int tick=0;tick<time+8;tick++){
+                at.guard(tick<time);
+                check(at.brace(0)==last,"broken pose interpolation");
+                for(int sub=1;sub<=4;sub++){
+                    float lift=at.brace(sub/4f);
+                    check(lift>=0&&lift<=1&&Math.abs(lift-last)<.05f,"arm jump");
+                    check(tick<time?lift>=last:lift<=last,"wrong direction");
+                    last=lift;
+                }
+                if(tick==time-1&&time>=8)check(last==1,"no guard");
+            }
+            check(last==0&&at.u()==1.5&&at.v()==6.5,"feet or stance not recovered");
+        }
+        at.guard(true);
+        at.follow(DeckFoot.pack(12,1.5,6.5));
+        check(at.brace(.5f)==0,"stale alarm on hull change");
+    }
     public static void main(String[] args){
+        lowerGuard();
         samples();
         for(double speed:new double[]{0,.17,.34,.50})
             for(double rate:new double[]{-.85,0,.85})

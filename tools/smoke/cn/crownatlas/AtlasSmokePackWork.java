@@ -32,7 +32,9 @@ public final class AtlasSmokePackWork {
     private static volatile AtlasSmokePackWork active;
     private final UUID player,leader,animal;
     private volatile ServerLevel level;
-    private final boolean reload;
+    private final boolean reload,shelter;
+    private volatile int parked;
+    private int beforeBreak,walkedBefore;
     private volatile AtlasSmokePackResume resume;
     private int missing;
     private boolean normal,bridge,receipt;
@@ -56,10 +58,12 @@ public final class AtlasSmokePackWork {
     private AtlasSmokePackWork(ServerPlayer p,Mark at){
         level=p.serverLevel();player=p.getUUID();last=at.position();
         reload=at.view().name().equals("sky_hire_resume");
+        shelter=at.view().name().equals("rain_hire_pause");
+        if(shelter)AtlasSmokePackBay.clock(p,66,true);
         leader=Wayfarer.stableId(level,PackRoad.GUIDE);animal=Wayfarer.stableId(level,PackRoad.BEAST);
         jumps=p.getStats().getValue(Stats.CUSTOM.get(Stats.JUMP));
     }
-    static boolean matches(View v){return v.name().equals("sky_hire_walk")||v.name().equals("sky_hire_resume");}
+    static boolean matches(View v){return v.name().equals("sky_hire_walk")||v.name().equals("sky_hire_resume")||v.name().equals("rain_hire_pause");}
     static void begin(ServerPlayer p,Mark at){active=new AtlasSmokePackWork(p,at);}
     @SubscribeEvent public static void stop(net.minecraftforge.event.server.ServerStoppedEvent e){
         var s=active;
@@ -102,7 +106,7 @@ public final class AtlasSmokePackWork {
         if(h<0){
             h=a.getId();m=b.getId();
             if(resume!=null&&resume.awaitingPair())resume.pair(p,a,b);
-            else check(a.getX()<373,"late start "+a.position());
+            else check(a.getX()<(shelter?80:373),"late start "+a.position());
         }
         check(a.getId()==h&&b.getId()==m&&b.handler()==h&&b.grain()&&!p.getBoundingBox().intersects(a.getBoundingBox())
                 &&!p.getBoundingBox().intersects(b.getBoundingBox()),"changed pack or clipping "+p.position()+" "+b.position());
@@ -142,6 +146,16 @@ public final class AtlasSmokePackWork {
             log("PACK_JOB_START n="+accepts+" actor="+a.position()+" player="+source);
         }
         if(accepts!=2)return;
+        if(shelter&&PackTrain.present(level).atShelter()){
+            var stamp=new CompoundTag();job.write(stamp);
+            int walked=stamp.getCompound(PackWork.KEY).getInt("walked");
+            if(++parked==1){
+                beforeBreak=job.left();walkedBefore=walked;
+                log("PACK_JOB_BAY start remaining="+beforeBreak+" cm="+walkedBefore+" feet="+last);
+            }
+            check(!owed&&beforeBreak>0&&beforeBreak<72&&beforeBreak==job.left()&&walkedBefore==walked&&
+                    !level.canSeeSky(b.blockPosition().above())&&level.isRaining()&&silver==6,"work during stop");
+        }
         if(!returned){
             var root=new CompoundTag();job.write(root);
             boolean trailing=root.getCompound(PackWork.KEY).getBoolean("warned");
@@ -223,6 +237,18 @@ public final class AtlasSmokePackWork {
         boolean follow=stage==Stage.TRAIL||stage==Stage.WAIT||stage==Stage.DEFER||stage==Stage.APPROACH||stage==Stage.PAID;
         var target=follow?(net.minecraft.world.entity.Mob)b:a;
         var diff=target.getEyePosition().subtract(p.getEyePosition());
+        double chase=diff.horizontalDistance();
+        if(shelter&&stage==Stage.TRAIL&&b.getX()>107&&b.getX()<151){
+            // Real hoofprints lead around the posts. No path or position
+            // is sent to the server, only the normal forward key below.
+            if(trail.isEmpty()||trail.peekLast().distanceToSqr(b.getEyePosition())>.28)
+                trail.addLast(b.getEyePosition());
+            while(!trail.isEmpty()&&trail.peekFirst().subtract(p.getEyePosition()).horizontalDistance()<1.34)
+                trail.removeFirst();
+            if(!trail.isEmpty()&&(parked<1||a.activity()!=Wayfarer.Activity.WORK))
+                diff=trail.peekFirst().subtract(p.getEyePosition());
+            if(a.activity()==Wayfarer.Activity.WORK)diff=a.getEyePosition().subtract(p.getEyePosition());
+        }
         // Observe the animal's real turn along the plank bridge. Once it
         // has left us behind, retrace those bends with normal walking input.
         if(stage==Stage.DEFER){
@@ -251,15 +277,15 @@ public final class AtlasSmokePackWork {
             return false;
         }
         if(stage==Stage.TRAIL||stage==Stage.APPROACH){
-            if(!bridge&&p.getX()>430)bridge=photo(mc,"bridge");
-            boolean walking=diff.horizontalDistance()>(stage==Stage.TRAIL?3.2:1.72);
+            if(!bridge&&(shelter?parked>=65:p.getX()>430))bridge=photo(mc,shelter?"feed":"bridge");
+            boolean walking=chase>(stage==Stage.TRAIL?3.2:1.72);
             if(walking&&abs(Mth.wrapDegrees(p.getYRot()-yaw))<5){
                 mc.options.keyUp.setDown(true);
-                if(!jumped&&p.getX()>382&&p.onGround()){mc.options.keyJump.setDown(true);jumped=true;}
+                if(!jumped&&p.getX()>(shelter?95:382)&&p.onGround()){mc.options.keyJump.setDown(true);jumped=true;}
             }
             if(stage==Stage.TRAIL||a.distanceToSqr(p)>21.8)return false;
             mc.options.keyUp.setDown(false);
-        }else if(a.getX()<377.5||stage==Stage.RECALL&&accepts<1||stage==Stage.RETRY&&!quit)return false;
+        }else if(a.getX()<(shelter?85.5:377.5)||stage==Stage.RECALL&&accepts<1||stage==Stage.RETRY&&!quit)return false;
         if(a.activity()==Wayfarer.Activity.TALK||p.distanceToSqr(target)>2.85*2.85||
                 !p.hasLineOfSight(target)||!(mc.hitResult instanceof EntityHitResult hit)||hit.getEntity()!=target)return false;
         var result=mc.gameMode.interact(p,target,InteractionHand.MAIN_HAND);
@@ -275,6 +301,10 @@ public final class AtlasSmokePackWork {
         check(s.shots==(s.reload?9:5)&&(!s.reload||s.normal&&s.waited&&s.resume.complete())&&s.bridge&&s.receipt&&s.marks==6&&s.read&&s.returned&&s.quit&&s.paid>25&&s.metres>71&&
                 s.player.equals(p.getUUID())&&p.getStats().getValue(Stats.CUSTOM.get(Stats.JUMP))>s.jumps&&
                 !after.locked()&&after.packWork.helper()==null&&after.coins(s.player)==8,"incomplete hired passage");
+        if(s.shelter){
+            check(s.parked>150&&s.beforeBreak>0&&s.walkedBefore>2000,"did not stop on paid walk");
+            log("PACK_JOB_BAY_OK held="+s.parked+" preserved="+s.walkedBefore+" cm");
+        }
         log("PACK_JOB_OK t="+s.ticks+" marks=6 metres="+s.metres+" jump=1 caughtUp=true logins="+(s.reload?3:0)+" wallet=8 photos="+s.shots);
         return s.shots;
     }

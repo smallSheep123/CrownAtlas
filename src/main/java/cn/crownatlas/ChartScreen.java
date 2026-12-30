@@ -13,7 +13,9 @@ import java.util.Optional;
 /** Personal chart. The client may move a viewport and edit a pin, never the actor. */
 public final class ChartScreen extends Screen {
     public enum Kind { CITY,PORT,TOWN,VILLAGE,CROSSING,LANDMARK,SHIP,NPC }
-    public record Symbol(double x,double z,Kind kind,Component label,double yaw) {}
+    public record Symbol(double x,double z,Kind kind,Component label,double yaw,boolean aboard) {
+        public Symbol(double x,double z,Kind kind,Component label,double yaw){this(x,z,kind,label,yaw,false);}
+    }
     public interface Source {
         boolean valid();
         boolean sailing();
@@ -27,7 +29,7 @@ public final class ChartScreen extends Screen {
         void pin(BlockPos value);
     }
 
-    private final Source source;
+    final Source source;
     private final ChartCamera camera=new ChartCamera();
     private final ChartInk ink=new ChartInk();
     public ChartScreen(Source source){

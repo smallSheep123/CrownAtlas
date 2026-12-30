@@ -260,6 +260,7 @@ final class RoadFolk extends SavedData {
                 blocked=20+number*3;
                 return true;
             }
+            if(number>=PilgrimWay.COUNT)PackVerge.passing(level,npc);
             double measured=road.project(next,east,npc.getX(),npc.getZ());
             // Never pass an end stop through a clipped segment projection.
             phase=road.moving(next,east,measured);

@@ -46,6 +46,35 @@ public final class SurveyMapCheck {
         check(!next.locked()&&!next.isDirty(),"valid chart refused or dirty on read");
         return next;
     }
+    private static void sight(){
+        check(!ChartSight.loaded((x,z)->x!=0,-20.5,1,34,1),"unknown intermediate chunk");
+        check(!ChartSight.loaded((x,z)->x!=1,1,1,16,1),"unknown endpoint");
+        check(!ChartSight.loaded((x,z)->x!=1||z!=0,1,1,30,30),"missing corner flank");
+        check(!ChartSight.loaded((x,z)->true,0,0,65,0),"off chart");
+        check(!ChartSight.loaded((x,z)->true,0,0,Double.NaN,0),"invalid ray");
+        // Independent dense samples, in both directions across +/- coordinates.
+        var rng=new java.util.Random(7022);
+        int peak=0,accepted=0;
+        for(int i=0;i<2048;i++){
+            double x=(rng.nextInt(513)-256)/4.,z=(rng.nextInt(513)-256)/4.;
+            double d=rng.nextInt(65),a=rng.nextDouble()*Math.PI*2;
+            double dx=i%4==0?0:Math.rint(d*Math.sin(a)*8)/8;
+            double dz=i%4==1?0:Math.rint(d*Math.cos(a)*8)/8;
+            if(dx*dx+dz*dz>4096)continue;
+            accepted++;
+            var path=new HashSet<Integer>();
+            check(ChartSight.loaded((cx,cz)->path.add(key(cx,cz)),x,z,x+dx,z+dz),"duplicate chunk");
+            var back=new HashSet<Integer>();
+            check(ChartSight.loaded((cx,cz)->back.add(key(cx,cz)),x+dx,z+dz,x,z)&&path.equals(back),"asymmetric");
+            for(int j=0;j<=256;j++){
+                int cx=(int)Math.floor((x+dx*j/256)/16),cz=(int)Math.floor((z+dz*j/256)/16);
+                if(!path.contains(key(cx,cz)))throw new AssertionError("ray skipped terrain");
+            }
+            peak=Math.max(peak,path.size());
+        }
+        check(peak<=13,"unexpected ray fanout");
+        System.out.println("ChartSight samples="+accepted+" peakChunks="+peak);
+    }
     private static void swatches(){
         check(SurveyTint.MAX==45&&valid(FIRST)&&!valid(0),"save palette or unseen sentinel changed");
         var sheet=new SurveySheet();
@@ -269,7 +298,35 @@ public final class SurveyMapCheck {
         damaged(clean,"truncated tick",t->visit(t).putInt("first",10));
         check(!SurveyMap.read(clean,OWNER,WORLD).locked(),"valid original damaged by refusal");
     }
+    private static void streaming(){
+        check(!ChartPaper.affected(-12,-16,-8,-16,4,4,2),"left neighbour");
+        check(!ChartPaper.affected(0,-16,-8,-16,4,4,2),"right neighbour");
+        check(!ChartPaper.affected(-4,-8,-8,-16,4,4,2),"bottom neighbour");
+        check(ChartPaper.affected(-1,-9,-8,-16,4,4,2),"last visible cell");
+        check(ChartPaper.affected(-128,0,-96,0,4,4,96),"partial mip on left");
+        check(ChartPaper.affected(120,64,0,0,1,1,96),"partial mip on right");
+        check(!ChartPaper.affected(128,0,0,0,1,1,96),"next mip on right");
+        check(!SurveyWalk.extraPage(false,false,false,0,0),"server budget exhausted");
+        check(!SurveyWalk.extraPage(true,true,false,0,0),"first packet");
+        check(!SurveyWalk.extraPage(true,false,true,0,0),"pin or range");
+        check(!SurveyWalk.extraPage(true,false,false,1,0),"survey in progress");
+        check(!SurveyWalk.extraPage(true,false,false,0,1),"wake in progress");
+        int left=276,ticks=0,uploads=0;
+        while(left>0){
+            int pages=SurveyWalk.extraPage(true,ticks==0,false,0,0)?2:1;
+            boolean redraw=false;
+            while(pages-->0&&left>0){
+                int page=276-left--;
+                redraw|=ChartPaper.affected(page<<7,0,-434,-220,434,220,2);
+            }
+            if(redraw)uploads++;
+            ticks++;
+        }
+        check(ticks==139&&uploads==3,"unbounded stream or stale view");
+        System.out.println("Chart stream fixture pages=276 ticks="+ticks+" viewportUploads="+uploads);
+    }
     private static void wake()throws IOException{
+        streaming();
         var map=new SurveyMap(OWNER,WORLD);
         for(int i=0;i<1250;i++){
             int x=-16384+24*i;
@@ -290,7 +347,7 @@ public final class SurveyMapCheck {
         damaged(t,"duplicate wake",v->v.putIntArray("wake",new int[]{0,0}));
     }
     public static void main(String... args)throws IOException{
-        swatches();extent();squares();sites();pinsAndRecovery();sea();wake();
+        sight();swatches();extent();squares();sites();pinsAndRecovery();sea();wake();
         System.out.printf("SurveyMapCheck PASS checks=%d extent=%dx%d cells=4m sites=168 ports=9 locales=2 "+
                 "routes=%d positions=%d NBT=%d locked=%d%n",checks,HALF_X*2,HALF_Z*2,passages,positions,roundTrips,locked);
     }

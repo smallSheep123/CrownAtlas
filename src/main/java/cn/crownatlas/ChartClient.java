@@ -8,6 +8,10 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.chunk.ChunkStatus;
+import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
+import net.minecraftforge.event.level.ChunkEvent;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
@@ -49,6 +53,13 @@ public final class ChartClient {
         chart=null;
     }
     @SubscribeEvent public static void left(ClientPlayerNetworkEvent.LoggingOut e){clear();}
+    @SubscribeEvent public static void unload(ChunkEvent.Unload e){
+        if(e.getLevel().isClientSide()&&chart!=null&&chart.level==e.getLevel())chart.lastActors=Long.MIN_VALUE;
+    }
+    @SubscribeEvent public static void removed(EntityLeaveLevelEvent e){
+        if(e.getLevel().isClientSide()&&chart!=null&&chart.level==e.getLevel()&&
+                (e.getEntity() instanceof Windship||e.getEntity() instanceof Wayfarer))chart.lastActors=Long.MIN_VALUE;
+    }
     @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event){
         if(event.phase!=TickEvent.Phase.END)return;
         if(chart!=null&&!chart.valid())clear();
@@ -82,7 +93,12 @@ public final class ChartClient {
         BlockPos pin;
         int range;
         long lastActors=Long.MIN_VALUE;
-        Chart(ClientLevel level,UUID owner,UUID token){this.level=level;this.owner=owner;this.token=token;}
+        int lastScale;
+        final ChartSight.Loaded loaded;
+        Chart(ClientLevel level,UUID owner,UUID token){
+            this.level=level;this.owner=owner;this.token=token;
+            loaded=(cx,cz)->level.getChunkSource().getChunk(cx,cz,ChunkStatus.FULL,false)!=null;
+        }
         @Override public boolean valid(){
             return chart==this&&mc.level==level&&mc.player!=null&&owner.equals(mc.player.getUUID());
         }
@@ -107,8 +123,16 @@ public final class ChartClient {
                 }
             });
         }
+        private boolean detects(Entity target,int radius){
+            var p=mc.player;
+            return target.isAlive()&&!target.isInvisibleTo(p)&&target.level()==level&&level.getEntity(target.getId())==target
+                    &&target.distanceToSqr(p)<=radius*radius&&known(target.getBlockX(),target.getBlockZ())
+                    &&ChartSight.loaded(loaded,p.getX(),p.getZ(),target.getX(),target.getZ())&&p.hasLineOfSight(target);
+        }
         @Override public List<Symbol> symbols(){
-            if(lastActors==level.getGameTime())return visible;
+            if(!valid()||!mc.player.isAlive()||mc.player.isSpectator())return List.of();
+            if(lastActors==level.getGameTime()&&lastScale==scale())return visible;
+            lastScale=scale();
             lastActors=level.getGameTime();
             visible.clear();
             var delivery=WhiteSailClient.destination();
@@ -117,33 +141,45 @@ public final class ChartClient {
                         Kind.LANDMARK,WhiteSailClient.objective(),0));
             visible.addAll(landmarks);
             var p=mc.player;
-            if(range<=0||p==null)return visible;
+            if(range<=0)return visible;
             int radius=Math.min(64,range);
             var box=p.getBoundingBox().inflate(radius);
+            boolean badge=false;
             for(var hull:level.getEntitiesOfClass(Windship.class,box)){
-                if(hull.isRemoved()||hull.distanceToSqr(p)>radius*radius||!hull.aboard(p)&&!p.hasLineOfSight(hull))continue;
-                visible.add(new Symbol(hull.getX(),hull.getZ(),Kind.SHIP,text("ship"),hull.getYRot()));
+                if(!detects(hull,radius))continue;
+                boolean aboard=hull.aboard(p);
+                visible.add(new Symbol(hull.getX(),hull.getZ(),Kind.SHIP,text("ship"),hull.getYRot(),aboard));
+                if(aboard&&sailing()&&lastScale==2&&mc.screen instanceof ChartScreen c&&c.view()!=null){
+                    var v=c.view();
+                    badge=v.contains(v.screenX(p.getX()),v.screenY(p.getZ()));
+                }
             }
-            if(scale()<=2)for(var actor:level.getEntitiesOfClass(Wayfarer.class,box)){
-                if(!actor.isAlive()||actor.isInvisibleTo(p)||actor.distanceToSqr(p)>radius*radius||
-                        !p.hasLineOfSight(actor))continue;
+            if(lastScale<=2)for(var actor:level.getEntitiesOfClass(Wayfarer.class,box)){
+                // The default sailing scale puts these deckhands well inside
+                // the 12 px ship emblem. No need to raycast hidden marks.
+                if(badge&&actor.onWindship()&&actor.distanceToSqr(p)<400)continue;
+                if(!detects(actor,radius))continue;
                 Component label=actor.getCustomName();
                 visible.add(new Symbol(actor.getX(),actor.getZ(),Kind.NPC,label==null?text("person"):label,actor.getYRot()));
             }
             return visible;
         }
+        private void record(int x,int z,int sample){
+            if(sheet.record(x,z,sample))paper.changed(x,z);
+        }
         void update(SurveyChannel.Frame f){
             if(f.swatches().length!=0&&SurveySheet.pageKey(f.page())){
                 int x=SurveySheet.x(f.page())<<7,z=SurveySheet.z(f.page())<<7;
                 int[] a=f.swatches();
-                for(int i=0;i<a.length;i++)if(a[i]!=0)sheet.record(x+4*(i&31),z+4*(i>>5),a[i]);
+                for(int i=0;i<a.length;i++)if(a[i]!=0)record(x+4*(i&31),z+4*(i>>5),a[i]);
             }
             int[] a=f.changes();
-            for(int i=0;i<a.length;i+=2)sheet.record(SurveySheet.x(a[i])<<2,SurveySheet.z(a[i])<<2,a[i+1]);
+            for(int i=0;i<a.length;i+=2)record(SurveySheet.x(a[i])<<2,SurveySheet.z(a[i])<<2,a[i+1]);
             if(f.wake().length!=0){
                 for(int point:f.wake())wake.note(SurveySheet.x(point),SurveySheet.z(point));
                 course=wake.snapshot();
             }
+            if(f.range()!=range||!f.places().isEmpty())lastActors=Long.MIN_VALUE;
             range=f.range();
             pin=f.pin();
             for(var site:f.places()){

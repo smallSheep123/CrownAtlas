@@ -94,7 +94,7 @@ final class PackWorkWire {
                     stats.getValue(Stats.CUSTOM.get(Stats.JUMP)),player.onGround());
         }
         Notice notice=work.observe(now,train==null?0:train.leg(),near,near?train.marker():0,
-                near?(int)Math.round(player.getX()*100):0,cm);
+                near?(int)Math.round(player.getX()*100):0,cm,near&&train.offRoad(),near&&train.atShelter());
         if(near||notice!=Notice.NONE)book.setDirty();
         if(player==null||!player.isAlive()||notice==Notice.NONE)return;
         player.displayClientMessage(switch(notice){

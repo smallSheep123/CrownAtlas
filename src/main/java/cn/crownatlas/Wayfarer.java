@@ -89,6 +89,15 @@ public final class Wayfarer extends PathfinderMob {
     void deckFoot(Windship ship,double u,double v){
         entityData.set(FOOT,ship==null?0L:DeckFoot.pack(ship.getId(),u,v));
     }
+    // The signed signal is already tracked with the ladder. Raising an
+    // arm never selects a target or changes the crew's interaction state.
+    static boolean underHook(int alert){
+        int phase=Math.abs(alert);
+        return phase==RaidRun.CAST||phase==RaidRun.CLIMB||phase==RaidRun.FIGHT;
+    }
+    float brace(float age){
+        return foot==null?0:foot.brace(age-tickCount);
+    }
     private void followDeck(){
         long sample=entityData.get(FOOT);
         if(sample==0||!(level().getEntity(DeckFoot.vessel(sample)) instanceof Windship ship)||ship.isRemoved()){
@@ -104,6 +113,7 @@ public final class Wayfarer extends PathfinderMob {
                 foot.follow(DeckFoot.pack(ship.getId(),f.u(getX(),getZ()),f.v(getX(),getZ())));
         }
         foot.follow(sample);
+        foot.guard(underHook(ship.alert()));
         setPos(f.wx(foot.u(),foot.v()),ship.getY(),f.wz(foot.u(),foot.v()));
     }
     @Override protected void registerGoals(){goalSelector.addGoal(0,new FloatGoal(this));}

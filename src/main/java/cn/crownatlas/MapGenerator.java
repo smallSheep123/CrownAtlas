@@ -120,6 +120,7 @@ public final class MapGenerator extends ChunkGenerator {
             FenLanding.paint(p);
             ReedLane.paint(p);
             RidgeRefuge.paint(p);
+            PackWayhouse.paint(p);
             RedWorkshops.paint(p);
             Heightmap.primeHeightmaps(chunk,EnumSet.of(Heightmap.Types.OCEAN_FLOOR_WG,Heightmap.Types.WORLD_SURFACE_WG));
             return chunk;

@@ -116,7 +116,7 @@ public final class AtlasSmoke {
         distance=shortRoad?5:configured;
         quayStart=plan.size()==1&&switch(plan.get(0).name()){
             case "coastal_pay","coastal_watch","coastal_resume","offing_helm","offing_hand","offing_passage","offing_parry","offing_defeat","offing_crate","offing_resume",
-                    "mooring_drift","mooring_skiff","freight_delivery","freight_pair","freight_salt","helm_posts","voyage_death","rejoin_salt","map_ground","map_voyage","crew_rejoin","hook_return" -> true;
+                    "mooring_drift","mooring_skiff","freight_delivery","freight_pair","freight_salt","helm_posts","voyage_death","rejoin_salt","map_ground","map_history","map_voyage","crew_rejoin","hook_return" -> true;
             default -> false;
         };
         ordinaryMap=plan.size()==1&&plan.get(0).name().equals("map_other");
@@ -222,6 +222,7 @@ public final class AtlasSmoke {
                 if(AtlasSmokeThrough.matches(view))AtlasSmokeThrough.begin(p,at);
                 if(AtlasSmokePack.matches(view))AtlasSmokePack.begin(p,at);
                 if(AtlasSmokePackTurn.matches(view))AtlasSmokePackTurn.begin(p,at);
+                if(AtlasSmokePackBay.matches(view))AtlasSmokePackBay.begin(p,at);
                 if(AtlasSmokePackWork.matches(view))AtlasSmokePackWork.begin(p,at);
                 if(AtlasSmokeBridge.matches(view))AtlasSmokeBridge.begin(p,at);
                 return at;
@@ -237,6 +238,7 @@ public final class AtlasSmoke {
             if(!AtlasSmokeCoastal.matches(view))level.setDayTime(view.time());
             log(doorstep.name()+"_START original="+p.position()+" yaw="+p.getYRot()+" ground="+p.getBlockStateOn());
             var at=new Mark(view,p.position(),AtlasSmokeField.ground(level,p.getX(),p.getZ()),false);
+            if(AtlasSmokeHistory.matches(view))AtlasSmokeHistory.begin(p,save,scratch,seed);
             if(AtlasSmokeThrough.matches(view))AtlasSmokeThrough.begin(p,at);
             return at;
         });
@@ -282,6 +284,13 @@ public final class AtlasSmoke {
         }
     }
     private void settle(){
+        if(AtlasSmokeHistory.matches(mark.view())){
+            if(AtlasSmokeHistory.drive(mc)){
+                release();
+                server(Stage.ARRIVE,AtlasSmokeHistory::arrive);
+            }
+            return;
+        }
         if(AtlasSmokeBridge.matches(mark.view())){
             if(AtlasSmokeBridge.drive(mc)){
                 release();
@@ -293,6 +302,13 @@ public final class AtlasSmoke {
             if(AtlasSmokePackWork.drive(mc,save,scratch,seed)){
                 release();
                 server(Stage.ARRIVE,AtlasSmokePackWork::arrive);
+            }
+            return;
+        }
+        if(AtlasSmokePackBay.matches(mark.view())){
+            if(AtlasSmokePackBay.drive(mc)){
+                release();
+                server(Stage.ARRIVE,AtlasSmokePackBay::arrive);
             }
             return;
         }
@@ -367,6 +383,7 @@ public final class AtlasSmoke {
             }
             return;
         }
+        if(AtlasSmokeSight.viewing(mc,mark.view()))return;
         if(AtlasSmokeMarketLife.dialogue(mc,mark.view()))return;
         if(AtlasSmokePierWatch.dialogue(mc,mark.view()))return;
         if(AtlasSmokeTalk.settle(mc,mark.view()))return;
@@ -467,6 +484,7 @@ public final class AtlasSmoke {
         check(mc.options.getCloudsType()==CloudStatus.OFF,"cloud rendering reenabled");
         if(!ending){
             if(!AtlasSmokePortGulls.framed(mark.view().name()))return;
+            if(!AtlasSmokeSight.framed(mc,mark.view()))return;
             if(!AtlasSmokePierWatch.framed(mc,mark.view()))return;
             AtlasSmokeCliffs.exposure(mc,mark.view().name());
             AtlasSmokeRoadNotes.width(mark.view().name());

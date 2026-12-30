@@ -24,6 +24,7 @@ public final class DeckAlarmCheck {
             double enemy=side*(3-min(3,min((t-400)*.11,(520-t)*.11)));
             double boatU=side*8.7,boatV=min(0,-70+t*.25);
             crew.alarm.set(alert?side:0,boatU,boatV,boarding,enemy,1.2);
+            crew.alarm.cover=t>=300&&t<520&&alert;
             crew.clearVisitors();crew.avoid(px,pz);crew.avoid(mirror*guest.u(),guest.v());
             crew.hand(3).busy=t>=0&&t<12;
             crew.tick(true,intent==2&&t>35&&t<190,false,alert,wet,false,6,2,5000,10000);
@@ -51,6 +52,7 @@ public final class DeckAlarmCheck {
                 continue;
             }
             if(t<12)require(crew.hand(3).pose==TALK,"conversation");
+            else require((crew.hand(3).gear==ShipWatch.Gear.SWORD)==crew.alarm.cover,"sword timing");
             require(crew.task()==ShipWatch.Task.NONE&&guest.sheltered(),"work during alarm");
             for(int i=0;i<4;i++)require(!crew.hand(i).swing,"tool swing");
             var mate=crew.hand(0);
@@ -79,7 +81,36 @@ public final class DeckAlarmCheck {
         require(worked,"no resumption");
         searches=max(searches,crew.searches()+guest.searches());runs++;
     }
+    // A visitor at the sheltered rail must still see the last rungs.
+    // The 0.6 m entity box is axis-aligned in world space; use its
+    // circumscribed radius so the test also covers a diagonal heading.
+    private static void ladder(int side,int mirror){
+        var crew=new ShipWatch();
+        var guest=GuestWalk.fromSeat((64+48)|((32+72)<<8));
+        double px=-side*2.75,pz=6.5;
+        for(int t=0;t<700;t++){
+            crew.alarm.set(side,side*8.7,0,false,0,0);
+            crew.alarm.cover=t>=450&&t<650;
+            crew.clearVisitors();crew.avoid(px,pz);crew.avoid(mirror*guest.u(),guest.v());
+            crew.tick(true,false,false,true,false,false,6,2,5000,10000);
+            guest.clear();guest.avoid(mirror*px,pz);
+            for(int i=0;i<4;i++)guest.avoid(mirror*crew.hand(i).u(),crew.hand(i).v());
+            guest.lookOut(crew.alarm,mirror);
+            guest.tick(false,false,false,false,false,false,false,false,0);
+            if(t<600||t>=641)continue;
+            var foot=RaidLadderPath.foot(side,(t-600)/40.);
+            double dx=foot.u()-px,dz=foot.v()-pz;
+            for(int i=0;i<5;i++){
+                double u=(i<4?crew.hand(i).u():mirror*guest.u())-px;
+                double v=(i<4?crew.hand(i).v():guest.v())-pz;
+                double along=max(0,min(1,(u*dx+v*dz)/(dx*dx+dz*dz)));
+                require(hypot(u-along*dx,v-along*dz)>.425,"ladder occluded by "+i);
+            }
+        }
+        require(crew.hand(3).gear==ShipWatch.Gear.EMPTY,"sword after departure");
+    }
     public static void main(String[] args){
+        for(int side:new int[]{1,-1})for(int mirror:new int[]{1,-1})ladder(side,mirror);
         for(int side:new int[]{1,-1})for(int mirror:new int[]{1,-1})
             for(int start:new int[]{65,450,965,1730})for(int load:new int[]{0,3})
                 for(int intent=0;intent<3;intent++)run(side,mirror,start,load,intent);
