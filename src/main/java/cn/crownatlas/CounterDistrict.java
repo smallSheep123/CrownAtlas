@@ -1,7 +1,9 @@
 package cn.crownatlas;
 
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import cn.crownatlas.StreetLifeRoutes.Route;
 import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -51,12 +53,12 @@ final class CounterDistrict {
         final Yard yard;
         final StreetLife.Resident[] keepers;
         long requested;
-        Group(Yard y,CompoundTag saved){
+        Group(Yard y,CompoundTag saved,Route[] paths){
             yard=y;
             keepers=new StreetLife.Resident[y.stands.size()];
             for(int i=0;i<keepers.length;i++){
                 var member=y.stands.get(i);
-                var owner=new StreetLife.Resident(CounterRoute.at(member));
+                var owner=new StreetLife.Resident(paths[i]);
                 var id=member.id();
                 if(saved.contains(id,Tag.TAG_COMPOUND))owner.read(saved.getCompound(id));
                 keepers[i]=owner;
@@ -68,6 +70,9 @@ final class CounterDistrict {
         }
     }
     private final ArrayList<Group> active=new ArrayList<>();
+    // Level-bound, lazily visited yards only. Reuse the surveyed feet, never
+    // an actor, its clock, the save record or the loaded state of a block.
+    private final IdentityHashMap<Yard,Route[]> routes=new IdentityHashMap<>(2);
     private CompoundTag cold=new CompoundTag();
     private Tag unsupported;
     private long arrival=-1;
@@ -109,7 +114,8 @@ final class CounterDistrict {
             var g=active.get(i);
             if(g.yard==yard){g.requested=now;return;}
         }
-        var group=new Group(yard,cold);
+        var paths=routes.computeIfAbsent(yard,y->CounterRoute.forYard(y.stands));
+        var group=new Group(yard,cold,paths);
         group.requested=now;
         active.add(group);
     }
