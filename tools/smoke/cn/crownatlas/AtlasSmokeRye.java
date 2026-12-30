@@ -1,6 +1,9 @@
 package cn.crownatlas;
 
+import io.netty.channel.ChannelHandlerContext;
+import io.netty.channel.ChannelInboundHandlerAdapter;
 import java.nio.file.Path;
+import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import java.util.UUID;
 import java.util.function.BiPredicate;
 import net.minecraft.client.KeyMapping;
@@ -49,8 +52,13 @@ final class AtlasSmokeRye {
     private int step,age,choices;
     private long token;
     private Vec3 last;
+    private static final String STEPS="atlas_rye_free_steps";
+    private Trace trace;
+    private RuntimeException traceFault;
+    private int packets,batches;
     private double distance,peak;
     private boolean rejoining,closeFrame;
+    private final AtlasSmokeRyeLoot loot;
     private int hits;
     private volatile int actual;
     private UUID order;
@@ -60,10 +68,12 @@ final class AtlasSmokeRye {
         owner=p.getUUID();alone=route.equals("rye_free");safe=alone||mail!=null||route.equals("rye_safe");flee=route.equals("rye_flee");slain=route.equals("rye_slain");
         loss=slain||route.equals("rye_loss"); // both buy feed without hiring anyone
         walking=new AtlasSmokeTrailWalk(safe);
+        if(alone)observeMoves(p);
         bow=route.equals("rye_bow")?new AtlasSmokeRyeBow(p):null;
         var b=VoyageBook.get(p.serverLevel());
         check(!b.locked()&&b.coins(owner)==6&&b.escorts.live(owner)==null,"not a fresh grain account");
         last=p.position();
+        loot=route.equals("rye_loot")?new AtlasSmokeRyeLoot(p):null;
     }
     void fallen(ServerPlayer p,RoadFighter f){
         // Observe the real lethal melee event, even if the march already retired its actors.
@@ -71,6 +81,64 @@ final class AtlasSmokeRye {
                 order==null||!order.equals(f.run())||stage!=Stage.FIGHT||fallen!=null)return;
         fallen=p;
         log("ESCORT_SLAIN run="+order+" owner="+owner+" raider="+f.slot()+" difficulty="+p.serverLevel().getDifficulty());
+    }
+    // All points are the server's actual feet. A long tick can consume
+    // several ordinary moves, but no individual edge may cross either cap.
+    static final class Trace {
+        Vec3 at;
+        double length,peak;
+        int moves;
+        Trace(Vec3 start){at=start;}
+        void record(Vec3 next){
+            double leg=next.subtract(at).horizontalDistance();
+            check(leg<.72&&abs(next.y-at.y)<1.15,"observer discontinuity "+at+" to "+next);
+            if(leg>0||next.y!=at.y)moves++;
+            length+=leg;peak=max(peak,leg);at=next;
+        }
+    }
+    private void boundary(ServerPlayer p,boolean after){
+        if(trace==null||traceFault!=null)return;
+        try{
+            trace.record(p.position());
+            if(after)packets++;
+        }catch(RuntimeException failure){traceFault=failure;}
+    }
+    private void observeMoves(ServerPlayer p){
+        var server=p.serverLevel().getServer();
+        var conn=p.connection.connection;
+        check(Boolean.getBoolean("atlas.smoke")&&conn.isMemoryConnection()&&server.isSameThread()&&
+                server.isSingleplayerOwner(p.getGameProfile()),"not a local solo survey");
+        trace=new Trace(p.position());
+        var pipe=conn.channel().pipeline();
+        var where=pipe.context(conn);
+        check(where!=null&&pipe.context(STEPS)==null,"unexpected local pipeline");
+        // Same FIFO observer as AtlasSmokeDeckStudy. Never read requested
+        // coordinates, supply inputs, or modify, replace or delay a packet.
+        pipe.addBefore(where.name(),STEPS,new ChannelInboundHandlerAdapter(){
+            @Override public void channelRead(ChannelHandlerContext ctx,Object msg)throws Exception{
+                if(msg instanceof ServerboundMovePlayerPacket move&&move.hasPosition()){
+                    server.execute(()->boundary(p,false));
+                    ctx.fireChannelRead(msg);
+                    server.execute(()->boundary(p,true));
+                }else ctx.fireChannelRead(msg);
+            }
+        });
+    }
+    private void measure(Vec3 here,int tick){
+        if(traceFault!=null)throw traceFault;
+        var segment=trace==null?new Trace(last):trace;
+        segment.record(here);
+        if(trace!=null){
+            double net=here.subtract(last).horizontalDistance();
+            if(net>=.72||abs(here.y-last.y)>=1.15){
+                check(segment.moves>=2,"missing intermediate server feet");
+                batches++;
+                log("RYE_FREE_BATCH tick="+tick+" moves="+segment.moves+" net="+net+
+                        " path="+segment.length+" largest="+segment.peak+" from="+last+" to="+here);
+            }
+        }
+        distance+=segment.length;peak=max(peak,segment.peak);last=here;
+        segment.moves=0;segment.length=segment.peak=0;
     }
     void sample(ServerPlayer p){
         if(!p.getUUID().equals(owner)||p.isRemoved())return;
@@ -93,14 +161,13 @@ final class AtlasSmokeRye {
         check(p.isAlive()&&!p.isPassenger()&&!p.getAbilities().mayfly,"escort player lost");
         leastHealth=Math.min(leastHealth,p.getHealth());
         var here=p.position();
-        double leg=here.subtract(last).horizontalDistance();
-        check(leg<.72&&abs(here.y-last.y)<1.15,"observer discontinuity "+last+" to "+here);
-        distance+=leg;peak=max(leg,peak);last=here;
+        measure(here,p.tickCount);
         if(samples%5==0){
             if(l.getEntity(Wayfarer.stableId(l,EscortMarch.FARM)) instanceof Wayfarer a)merchant=a.getId();
             if(l.getEntity(Wayfarer.stableId(l,EscortMarch.INN)) instanceof Wayfarer a)keeper=a.getId();
         }
         var b=VoyageBook.get(l);var c=b.escorts.live(owner);
+        if(loot!=null)loot.sample(p,c,b);
         check(!b.locked(),"grain account locked");
         silver=(int)b.coins(owner);
         if(bow!=null)bow.sample(p,c,silver);
@@ -202,6 +269,7 @@ final class AtlasSmokeRye {
         if(resume!=null&&!resume.done()){
             if(!resume.drive(mc))return false;
             check(mc.player!=null&&owner.equals(mc.player.getUUID()),"player lost on rejoin");
+            if(loot!=null){loot.rejoined(mc);age=0;return false;}
             next();return false;
         }
         if(mc.player==null||mc.level==null||mc.getOverlay()!=null)return false;
@@ -259,6 +327,11 @@ final class AtlasSmokeRye {
                 }
             }
             case 14->{
+                if(loot!=null&&stage==Stage.CLEAR&&!loot.finished()){
+                    loot.drive(mc,walking,photo,(m,a)->press(m,a,0));
+                    if(loot.saving())resume=new AtlasSmokeTrailResume(mc,save,scratch,seed,loot);
+                    break;
+                }
                 if(slain){
                     if(mc.screen instanceof DeathScreen screen){
                         if(!deathFrame)deathFrame=photo.test(mc,"rye_death");
@@ -333,6 +406,12 @@ final class AtlasSmokeRye {
                 }
             }
             case 19->{
+                if(loot!=null){
+                    if(age==1){mc.screen.onClose();break;}
+                    clickK(mc);
+                    if(aligned(mc)&&age>18&&loot.receipt(mc,photo)){mc.screen.onClose();step=24;age=0;}
+                    break;
+                }
                 int first=-1;
                 for(int i=0;i<3;i++)if(panel(mc).offer.team().hp[i]>0){first=i;break;}
                 if(first<0||press(mc,Act.KIT,first))next();
@@ -439,10 +518,22 @@ final class AtlasSmokeRye {
         return true;
     }
     void verify(ServerPlayer p){
+        if(alone){
+            measure(p.position(),p.tickCount);
+            check(trace!=null&&packets>0,"missing movement observer");
+            p.connection.connection.channel().pipeline().remove(STEPS);
+            trace=null;
+            log("RYE_FREE_TRACE positionPackets="+packets+" batches="+batches+" peak="+peak);
+        }
         var l=p.serverLevel();var b=VoyageBook.get(l);var c=b.escorts.live(owner);
         check(p.isAlive()&&mcGone(l)&&order!=null&&actual>=18&&stage==Stage.HOME&&
                 !c.active()&&c.run==null&&choices>=(slain?3:loss?4:5)&&distance>(flee||slain?119:180),"incomplete trip");
-        if(slain)check(fallen!=null&&p!=fallen&&respawned&&pressedRespawn&&deathFrame&&l.getDifficulty()==Difficulty.NORMAL&&
+        if(loot!=null){
+            check(resume!=null&&resume.done()&&combat&&!passed&&paid&&!changedDay&&
+                    c.last==Result.DELIVERED&&c.delivered==1&&c.failed==0&&!c.spoils&&crew+dead==3&&
+                    choices==10&&silver==10&&b.coins(owner)==10&&l.getDifficulty()==Difficulty.NORMAL,"bad salvage delivery");
+            loot.verify(p,order);
+        }else if(slain)check(fallen!=null&&p!=fallen&&respawned&&pressedRespawn&&deathFrame&&l.getDifficulty()==Difficulty.NORMAL&&
                 combat&&hits==0&&!issued&&!paid&&silver==4&&choices==3&&cleared(b,l.getDayTime()),"bad slain outcome");
         else if(mail!=null){
             check(mailSave!=null&&mailSave.done()&&combat&&passed&&paid&&!changedDay&&c.last==Result.FLED&&

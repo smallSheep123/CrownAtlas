@@ -20,9 +20,9 @@ final class EscortWire {
     private record Inspect(){}
     private record Choose(long token,Act act,int index){}
     record View(long token,int actor,UUID npc,int session,Place place,long cash,int cost,int tomorrow,
-                long day,Company team,Component message,CarrierDesk.Page cargo,int skill){}
+                long day,Company team,Component message,CarrierDesk.Page cargo,int skill,int salvage){}
     private record Quote(long token,int actor,UUID npc,int session,Place place,long revision,
-                         long cash,int cost,long day,long until){}
+                         long cash,int cost,long day,long until,RoadSpoils claim){}
     record Hint(Stage stage,boolean waiting,boolean paused,int distance,int hp,int count,int morale){}
     private static final Map<ServerPlayer,Quote> prompts=new WeakHashMap<>();
     private static final Map<ServerPlayer,Long> asked=new WeakHashMap<>();
@@ -73,7 +73,7 @@ final class EscortWire {
         b.writeFloat(c.hp[MULE]);
         for(int i=0;i<GUARDS;i++){b.writeFloat(c.hp[i]);b.writeVarInt(c.issue[i]);b.writeVarInt(c.trips[i]);}
         b.writeNullable(m.message,(buf,cpt)->buf.writeComponent(cpt));
-        m.cargo.write(b);b.writeByte(m.skill);
+        m.cargo.write(b);b.writeByte(m.skill);b.writeByte(m.salvage);
     }
     private static View read(FriendlyByteBuf b){
         long token=b.readLong();int actor=b.readVarInt();var npc=b.readUUID();int session=b.readVarInt();
@@ -85,7 +85,7 @@ final class EscortWire {
         c.food=b.readUnsignedByte();c.morale=b.readUnsignedByte();c.armoured=b.readUnsignedByte();c.falling=b.readUnsignedByte();
         c.woods=b.readBoolean();c.paused=b.readBoolean();c.guard=b.readBoolean();c.hp[MULE]=b.readFloat();
         for(int i=0;i<GUARDS;i++){c.hp[i]=b.readFloat();c.issue[i]=b.readVarInt();c.trips[i]=b.readVarInt();}
-        return new View(token,actor,npc,session,place,silver,cost,next,day,c,b.readNullable(FriendlyByteBuf::readComponent),CarrierDesk.Page.read(b),b.readUnsignedByte());
+        return new View(token,actor,npc,session,place,silver,cost,next,day,c,b.readNullable(FriendlyByteBuf::readComponent),CarrierDesk.Page.read(b),b.readUnsignedByte(),b.readUnsignedByte());
     }
     static void status(ServerPlayer p,Company c,boolean waiting){
         int left=(int)Math.ceil(EscortTrail.route(c.woods).length()-c.metres);
@@ -118,13 +118,15 @@ final class EscortWire {
         var team=ledger.view(p.getUUID());
         var place=w==null?Place.FIELD:EscortMarch.place(w);
         long token=ThreadLocalRandom.current().nextLong(1,Long.MAX_VALUE),clock=l.getDayTime();
+        var claim=place==Place.FIELD&&!p.isCreative()?RoadSpoils.offer(team,p.getPersistentData()):null;
+        int salvage=claim==null?0:book.march.besideMule(p)?2:1;
         var q=new Quote(token,w==null?-1:w.getId(),w==null?new UUID(0,0):w.getUUID(),
                 w==null?0:w.conversation(),place,team.revision,book.coins(p.getUUID()),
-                ledger.quote(clock),ledger.day(clock),l.getGameTime()+880);
+                ledger.quote(clock),ledger.day(clock),l.getGameTime()+880,salvage==2?claim:null);
         prompts.put(p,q);
         wire.send(PacketDistributor.PLAYER.with(()->p),new View(token,q.actor,q.npc,q.session,place,
                 q.cash,q.cost,ledger.tomorrow(clock),q.day,team,message,
-                CarrierDesk.Page.of(book,p.getUUID(),book.travelTime(l.getGameTime()),CarrierDesk.Reply.NONE),RoadVigor.rank(p)));
+                CarrierDesk.Page.of(book,p.getUUID(),book.travelTime(l.getGameTime()),CarrierDesk.Reply.NONE),RoadVigor.rank(p),salvage));
     }
     private static void accept(ServerPlayer p,Choose m){
         var q=prompts.get(p);
@@ -142,6 +144,22 @@ final class EscortWire {
         }
         if(level.getGameTime()>q.until||q.day!=book.escorts.day(level.getDayTime())){
             show(p,w,msg("stale"));return;
+        }
+        if(m.act.salvage()){
+            if(p.hasDisconnected()||p.isCreative()||level.getEntity(p.getUUID())!=p)return;
+            var plan=RoadKit.assemble(p,m.act);
+            var reply=RoadSpoils.take(book,p.getUUID(),p.getPersistentData(),q.claim,q.place,m.act,m.index,
+                    q.revision,q.cash,book.march.besideMule(p),plan!=null);
+            if(reply==Answer.OK){
+                plan.handOver(p);
+                show(p,null,RoadKit.msg("spoilTaken",plan.pieces().get(0).stack().getHoverName()));
+            }else show(p,w,switch(reply){
+                case PACK_FULL->RoadKit.msg("full");
+                case DISTANT->msg("tooFar");
+                case LOCKED->msg("broken");
+                default->msg("stale");
+            });
+            return;
         }
         var kit=m.act.personal()?RoadKit.assemble(p,m.act):null;
         if(m.act.personal()&&kit==null){show(p,w,RoadKit.msg("full"));return;}

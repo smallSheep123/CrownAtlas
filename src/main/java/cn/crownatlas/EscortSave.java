@@ -36,6 +36,7 @@ final class EscortSave {
         var t=new CompoundTag();
         t.putUUID("owner",c.owner);
         if(c.active())t.putUUID("run",c.run);
+        if(c.spoils)t.putUUID("spoilsFor",c.run);
         if(c.arrowsSpent!=0)t.putInt("arrowsSpent",c.arrowsSpent);
         t.putString("stage",c.stage.name());t.putString("result",c.last.name());
         t.putLong("revision",c.revision);
@@ -127,6 +128,12 @@ final class EscortSave {
                 var p=t.getCompound("at"+i);
                 c.feet[i]=new Spot(p.getDouble("x"),p.getDouble("y"),p.getDouble("z"),p.getFloat("yaw"));
             }
+        }
+        // Old CLEAR/ARRIVED records never imply an award. Only a real new
+        // victory writes the owning run, and the canonical row omits spent grants.
+        if(t.contains("spoilsFor")){
+            if(!c.canRecover()||!t.hasUUID("spoilsFor")||!c.run.equals(t.getUUID("spoilsFor")))throw bad();
+            c.spoils=true;
         }
         if(c.arrowsSpent<0||c.arrowsSpent>QUIVER||c.arrowsSpent>0&&(c.stage!=Stage.FIGHT||c.hp[BOWMAN]<=0)||
                 c.revision<1||c.revision>Long.MAX_VALUE/2||drafted-c.count()!=c.dead||c.food<0||c.food>CAP||

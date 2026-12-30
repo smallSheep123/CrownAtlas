@@ -25,6 +25,7 @@ public class Proof {
     private static int stage,age;
     private static final boolean SALT=Boolean.getBoolean("atlas.salt");
     private static final boolean REDRIDGE=Boolean.getBoolean("atlas.redridge");
+    private static final boolean FARM=Boolean.getBoolean("atlas.farm");
     private static String world;
     private static CompletableFuture<String> result;
     private static void verify(boolean v,String message){
@@ -172,7 +173,9 @@ public class Proof {
                 verify(root.getFileName().toString().startsWith("forge-proof-"),"wrong root");
                 world="JarQA-"+UUID.randomUUID();
                 verify(!Files.exists(root.resolve("saves").resolve(world)),"unexpected world");
-                var set=new LevelSettings(world,GameType.ADVENTURE,false,Difficulty.PEACEFUL,false,new GameRules(),WorldDataConfiguration.DEFAULT);
+                verify(!FARM||!SALT&&!REDRIDGE&&reel==0,"farm proof needs an independent main world");
+                var set=new LevelSettings(world,FARM?GameType.SURVIVAL:GameType.ADVENTURE,false,
+                        FARM?Difficulty.NORMAL:Difficulty.PEACEFUL,false,new GameRules(),WorldDataConfiguration.DEFAULT);
                 if(reel!=0)Postcards.init(mc);
                 mc.options.pauseOnLostFocus=false;
                 stage=1;
@@ -195,7 +198,7 @@ public class Proof {
                 verify(mc.options.renderDistance().get()==12&&mc.options.simulationDistance().get()==6,
                         "expected render distance 12 and simulation distance 6");
                 System.out.println("ATLAS_PROOF map="+installed+" seed=143748 render=12 simulation=6");
-                if(SALT||REDRIDGE){stage=7;return;}
+                if(SALT||REDRIDGE||FARM){stage=7;return;}
                 stage=2;
                 result=CompletableFuture.supplyAsync(()->read(host.overworld()),host);
                 // Keep each port on the integrated server's thread. The production
@@ -208,7 +211,7 @@ public class Proof {
                     },host);
                 }
             }else if(stage==7){
-                String evidence=REDRIDGE?RedridgeProof.tick(mc):SaltProof.tick(mc);
+                String evidence=FARM?FarmProof.tick(mc):REDRIDGE?RedridgeProof.tick(mc):SaltProof.tick(mc);
                 if(evidence==null)return;
                 System.out.println("ATLAS_PROOF PASS "+evidence);
                 stage=3;

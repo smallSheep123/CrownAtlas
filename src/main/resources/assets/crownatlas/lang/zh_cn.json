@@ -1738,5 +1738,12 @@
   "journey.crownatlas.grit.drain": "停止疾跑、放下盾牌或收起弓弦可恢复体力",
   "journey.crownatlas.grit.weak": "体力低，攻击剩45%",
   "journey.crownatlas.kit.total": "余额%s银",
-  "journey.crownatlas.grit.tip": "挥砍与放箭耗体力20，格挡耗8，停手收盾即可恢复"
+  "journey.crownatlas.grit.tip": "挥砍与放箭耗体力20，格挡耗8，停手收盾即可恢复",
+  "journey.crownatlas.kit.salvage": "查看战利品",
+  "journey.crownatlas.kit.spoilHelp": "仅限领取一件，交货或结束合同后失效",
+  "journey.crownatlas.kit.spoilBlade": "受损石剑，耐久%1$s/%2$s",
+  "journey.crownatlas.kit.spoilBow": "旧弓无箭，耐久%1$s/%2$s",
+  "journey.crownatlas.kit.spoilSkip": "稍后再选",
+  "journey.crownatlas.kit.spoilTaken": "已领取%1$s",
+  "journey.crownatlas.kit.spoilHint": "靠近驮骡按%1$s查看战利品，交货前可领取"
 }

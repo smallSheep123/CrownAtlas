@@ -121,6 +121,14 @@ final class EscortMarch {
         if(animal==null||!animal.isAlive()||p.distanceToSqr(animal)>16*16)return false;
         return !delivery||line.c.stage==Stage.ARRIVED&&animal.distanceToSqr(END.x(),END.y(),END.z())<=9;
     }
+    boolean besideMule(ServerPlayer p){
+        var line=live.get(p.getUUID());
+        if(line==null||!line.run.equals(line.c.run)||!(line.herd[MULE] instanceof RoadMule mule))return false;
+        var level=p.serverLevel();
+        return mule.owner().equals(p.getUUID())&&line.run.equals(mule.run())&&RoadCompany.present(mule,mule.owner(),p)&&
+                mule.distanceToSqr(p)<=36&&level.isPositionEntityTicking(mule.blockPosition())&&
+                RoadFooting.loaded(level,p.position(),mule.position(),1)&&p.hasLineOfSight(mule);
+    }
     void retire(UUID owner){
         var line=live.remove(owner);
         if(line!=null)line.retire();
@@ -295,8 +303,8 @@ final class EscortMarch {
                 if(now%15==0)status(p,c,true);
                 return true;
             }
-            if(c.stage==Stage.FIGHT&&c.hp[3]==0&&c.hp[4]==0&&c.hp[5]==0){
-                c.advance(Stage.CLEAR);tell(p,"clear");
+            if(c.clearAmbush()){
+                p.displayClientMessage(msg("clear").copy().append("  ").append(RoadKit.msg("spoilHint",key())),false);
             }
             if(behind&&!lagging&&c.stage!=Stage.FIGHT)tell(p,"slow");
             lagging=behind;

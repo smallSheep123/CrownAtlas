@@ -269,6 +269,90 @@ public final class EscortLedgerCheck {
         check(same(save(b),t),"leaked mutable backup");
         locked++;
     }
+    private static CompoundTag playerFile(CompoundTag player)throws IOException{
+        var bytes=new ByteArrayOutputStream();
+        NbtIo.writeCompressed(player,bytes);
+        return NbtIo.readCompressed(new ByteArrayInputStream(bytes.toByteArray()));
+    }
+    private static Company clearRoad(VoyageBook b,UUID who){
+        act(b,who,FARM,START,0,OK);
+        fork(b,who,false);
+        var c=b.escorts.live(who);
+        encounter(c);
+        c.drop(5); // the current ambush has just two raiders
+        check(c.drop(3)&&!c.clearAmbush()&&!c.spoils,"partial win");
+        check(c.drop(4)&&c.clearAmbush()&&!c.clearAmbush()&&c.spoils,"opening the same chest twice");
+        return c;
+    }
+    private static void spoils()throws IOException{
+        var b=new VoyageBook();
+        var p=new CompoundTag();
+        var c=clearRoad(b,A);
+        var pending=save(b);
+        var pick=RoadSpoils.offer(c,p);
+        check(pick!=null&&p.isEmpty()&&RoadSpoils.remaining(TAKE_BLADE)==32&&RoadSpoils.remaining(TAKE_BOW)==64,
+                "offering changed inventory");
+        for(var phase:List.of(Stage.CLEAR,Stage.ARRIVED)){
+            if(phase==Stage.ARRIVED)approach(c);
+            var old=save(b);
+            rows(old).getCompound(0).remove("spoilsFor");
+            var before=read(old);
+            check(!before.locked()&&save(before).equals(old)&&RoadSpoils.offer(before.escorts.live(A),p)==null,
+                    "retroactive award "+phase);
+        }
+        b=again(read(pending));
+        c=b.escorts.live(A);
+        check(pick.equals(RoadSpoils.offer(c,p)),"pending grant lost on reconnect");
+        long rev=c.revision;
+        check(RoadSpoils.take(b,A,p,pick,FIELD,TAKE_BLADE,0,rev,6,true,false)==PACK_FULL,"full pack consumed");
+        check(RoadSpoils.take(b,A,p,pick,FIELD,TAKE_BOW,0,rev,6,false,true)==DISTANT,"remote recovery");
+        check(RoadSpoils.take(b,A,p,pick,SHELTER,TAKE_BOW,0,rev,6,true,true)==CHANGED,"wrong desk");
+        check(RoadSpoils.take(b,A,p,pick,FIELD,TAKE_BOW,1,rev,6,true,true)==CHANGED,"bad index");
+        check(RoadSpoils.take(b,A,p,pick,FIELD,WEAPON,0,rev,6,true,true)==CHANGED,"substitution");
+        check(RoadSpoils.take(b,A,p,pick,FIELD,TAKE_BLADE,0,rev-1,6,true,true)==CHANGED,"stale grant");
+        check(RoadSpoils.take(b,A,p,pick,FIELD,TAKE_BOW,0,rev,8,true,true)==CHANGED,"changed purse");
+        act(b,A,FIELD,TAKE_BLADE,0,CHANGED);
+        check(save(b).equals(pending)&&p.isEmpty(),"rejection changed inventory or company");
+        var cb=clearRoad(b,B);
+        check(RoadSpoils.take(b,B,p,pick,FIELD,TAKE_BLADE,0,cb.revision,6,true,true)==CHANGED,"another party's loot");
+        check(RoadSpoils.take(b,A,p,pick,FIELD,TAKE_BLADE,0,rev,6,true,true)==OK,"blade");
+        var after=save(b);p=playerFile(p);
+        check(!c.spoils&&cb.spoils&&b.coins(A)==6&&c.revision==rev+1,"shared loot");
+        check(RoadSpoils.take(b,A,p,pick,FIELD,TAKE_BOW,0,rev,6,true,true)==CHANGED,"second click");
+        check(RoadSpoils.take(b,A,p,pick,FIELD,TAKE_BLADE,0,c.revision,6,true,true)==CHANGED,"fresh token replay");
+        check(save(b).equals(after)&&RoadSpoils.offer(again(b).escorts.live(A),new CompoundTag())==null,
+                "reopened from older player file");
+        check(RoadSpoils.offer(read(pending).escorts.live(A),p)==null&&RoadSpoils.offer(cb,p)==null,
+                "reopened from older world or foreign owner");
+        var broken=new CompoundTag();
+        broken.putInt(net.minecraft.world.entity.player.Player.PERSISTED_NBT_TAG,1);
+        check(RoadSpoils.offer(cb,broken)==null,"invalid player data");
+        approach(cb);
+        var pb=new CompoundTag();
+        check(RoadSpoils.take(b,B,pb,RoadSpoils.offer(cb,pb),FIELD,TAKE_BOW,0,cb.revision,6,true,true)==OK,
+                "bow at arrival");
+        act(b,B,SHELTER,GIVE,0,OK);
+        check(b.coins(B)==15&&b.coins(A)==6,"wages changed");
+        b.escorts.close(b,c,Result.SLAIN,1);
+        b=again(b);
+        c=clearRoad(b,A);
+        check(RoadSpoils.offer(c,p)!=null&&!pick.equals(RoadSpoils.offer(c,p)),"later road blocked");
+        check(RoadSpoils.take(b,A,p,pick,FIELD,TAKE_BLADE,0,c.revision,6,true,true)==CHANGED,"old run replay");
+        approach(c);
+        ok(b,SHELTER,GIVE,0);
+        check(!again(b).escorts.live(A).spoils&&b.coins(A)==15,"optional choice blocked pay");
+        for(var reason:List.of(Result.SLAIN,Result.FLED,Result.MULE,Result.LOST)){
+            b=read(pending);c=b.escorts.live(A);
+            if(reason==Result.MULE)check(c.drop(M)&&RoadSpoils.offer(c,new CompoundTag())==null,"dead mule");
+            if(reason==Result.FLED)ok(b,FIELD,ABORT,0);else b.escorts.close(b,c,reason,1);
+            b=again(b);c=b.escorts.live(A);
+            check(!c.spoils&&b.coins(A)==6&&RoadSpoils.take(b,A,new CompoundTag(),pick,FIELD,
+                    TAKE_BLADE,0,c.revision,6,true,true)==CHANGED,"award after "+reason);
+        }
+        b=new VoyageBook();ok(b,FARM,START,0);fork(b,A,true);c=b.escorts.live(A);
+        approach(c);
+        check(!c.clearAmbush()&&RoadSpoils.offer(again(b).escorts.live(A),new CompoundTag())==null,"woodland spoof");
+    }
     private static void malformed()throws IOException{
         var b=new VoyageBook();
         ok(b,FARM,HIRE,0);ok(b,FARM,START,0);
@@ -284,6 +368,10 @@ public final class EscortLedgerCheck {
         };
         logger.addFilter(filter);
         try{
+            corrupt(data,t->rows(t).getCompound(0).putUUID("spoilsFor",rows(t).getCompound(0).getUUID("run")));
+            var proof=new VoyageBook();clearRoad(proof,A);
+            corrupt(save(proof),t->rows(t).getCompound(0).putUUID("spoilsFor",B));
+            corrupt(save(proof),t->rows(t).getCompound(0).putInt("spoilsFor",1));
             corrupt(data,t->t.remove(EscortSave.BASE));
             corrupt(data,t->t.remove(EscortSave.KEY));
             corrupt(data,t->t.putInt("version",1));
@@ -303,7 +391,7 @@ public final class EscortLedgerCheck {
         }finally{logger.getContext().getConfiguration().getLoggerConfig(logger.getName()).removeFilter(filter);}
     }
     public static void main(String[] args)throws IOException{
-        routes();losses();shared();mixedLedger();malformed();
+        routes();losses();shared();mixedLedger();spoils();malformed();
         System.out.printf("ESCORT_LEDGER_OK routes=2 pay=9/6 prices=1/2/3 checks=%d binary=%d locked=%d%n",checks,reads,locked);
     }
 }

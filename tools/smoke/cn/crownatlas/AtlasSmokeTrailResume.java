@@ -24,7 +24,7 @@ import net.minecraft.world.phys.Vec3;
 import static cn.crownatlas.AtlasSmoke.*;
 import static cn.crownatlas.EscortLedger.*;
 
-/** Client tick helper for a single fork stop. No route dispatch, placement,
+/** Client tick helper for a single fork or roadside stop. No route dispatch, placement,
  * save editing or retained server/player reference across the title screen. */
 final class AtlasSmokeTrailResume {
     private enum Step { STILL, QUIT, TITLE, LOGIN, PARTY, DONE }
@@ -33,6 +33,7 @@ final class AtlasSmokeTrailResume {
     private final long seed;
     private final UUID owner;
     private final Thread old;
+    private final AtlasSmokeRyeLoot loot;
     private volatile Step step=Step.STILL;
     private int ticks,idle,stable;
     private boolean accepted;
@@ -41,13 +42,17 @@ final class AtlasSmokeTrailResume {
     private Vec3 feet;
 
     AtlasSmokeTrailResume(Minecraft mc,Path save,String scratch,long seed){
+        this(mc,save,scratch,seed,null);
+    }
+    AtlasSmokeTrailResume(Minecraft mc,Path save,String scratch,long seed,AtlasSmokeRyeLoot loot){
+        this.loot=loot;
         this.save=save;this.scratch=scratch;this.seed=seed;
         var s=mc.getSingleplayerServer();
         check(Boolean.getBoolean("atlas.smoke")&&s!=null&&mc.player!=null&&mc.isLocalServer()
                 &&mc.getCurrentServer()==null&&mc.player.isAlive(),"not a local QA trip");
         owner=mc.player.getUUID();
         old=s.getRunningThread();
-        marker=save.resolve(".atlas-trail-fork");
+        marker=save.resolve(loot==null?".atlas-trail-fork":".atlas-trail-loot");
         token=scratch+" "+owner+" "+UUID.randomUUID();
     }
     boolean done(){return step==Step.DONE;}
@@ -69,8 +74,10 @@ final class AtlasSmokeTrailResume {
     private record Snapshot(CompoundTag record,long silver,Set<UUID> party){}
     private Snapshot snapshot(VoyageBook b,ServerPlayer p){
         var c=b.escorts.live(owner);
-        check(!b.locked()&&c!=null&&c.stage==Stage.FORK&&c.run!=null&&c.count()>0&&c.ate&&c.ticks==MEAL
-                &&c.hp[MULE]>0&&c.absent==0,"missing fork or meal");
+        check(!b.locked()&&c!=null&&c.run!=null&&c.ate&&c.ticks==MEAL
+                &&c.hp[MULE]>0&&c.absent==0,"missing caravan or meal");
+        if(loot==null)check(c.stage==Stage.FORK&&c.count()>0,"missing fork");
+        else loot.audit(c,p);
         var root=new CompoundTag();
         EscortSave.write(root,b.escorts);
         var rows=root.getCompound(EscortSave.KEY).getList("records",Tag.TAG_COMPOUND);
@@ -131,6 +138,7 @@ final class AtlasSmokeTrailResume {
         feet=new Vec3(at.getDouble(0),at.getDouble(1),at.getDouble(2));
         var raw=NbtIo.readCompressed(save.resolve("data/crownatlas_voyages_v1.dat").toFile()).getCompound("data");
         disk=snapshot(VoyageBook.read(raw),null);
+        if(loot!=null)loot.disk(player);
         check(before.record.equals(disk.record)&&before.silver==disk.silver,"changed escort on disk "+disk);
         report("DISK",disk);
     }

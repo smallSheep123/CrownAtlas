@@ -57,6 +57,7 @@ function Assert-SurveyRye {
     if ($Name -eq 'rye_rearm') {$required='rye_entry','rye_armoury','rye_hired','rye_fork','rye_action','rye_shield','rye_rearmed','rye_result'}
     if ($Name -eq 'rye_bow') {$required='rye_entry','rye_armoury','rye_hired','rye_fork','rye_action','rye_draw','rye_result'}
     if ($Name -eq 'rye_slain') {$required='rye_entry','rye_hired','rye_fork','rye_action','rye_death','rye_result'}
+    if ($Name -eq 'rye_loot') {$required='rye_entry','rye_hired','rye_fork','rye_action','rye_loot_mule','rye_loot_choice','rye_loot_taken','rye_loot_back','rye_result','rye_loot_closed'}
     if ($Name -eq 'rye_guard') {$required='rye_entry','rye_armoury','rye_hired','rye_fork','rye_action','rye_shield','rye_blade','rye_result'}
     if ($Name -eq 'rye_lane') {$required='rye_entry','rye_lane_draw','rye_lane_walker','rye_lane_ally','rye_lane_wall','rye_lane_blade','rye_result'}
     if ($Name -eq 'rye_mail') {$required+='rye_armoury','rye_mail_worn','rye_mail_back','rye_mail_hit'}
@@ -130,6 +131,7 @@ function Assert-SurveyRye {
         'rye_free'   {'silver=6 survivors=0 .* sword=true combat=false nextDay=true rejoin=false'}
         'rye_safe'   {'silver=\d+ .* combat=false nextDay=true rejoin=false'}
         'rye_battle' {'silver=\d+ .* combat=true nextDay=true rejoin=false'}
+        'rye_loot'   {'silver=10 .* combat=true nextDay=false rejoin=true'}
         'rye_guard'  {'silver=0 survivors=0 dead=0 injured=false hits=0 kit=0 sword=true combat=true nextDay=false rejoin=false'}
         'rye_bow'    {'silver=9 .* combat=true nextDay=false rejoin=false'}
         'rye_mail'   {'silver=3 survivors=0 dead=0 injured=false hits=0 kit=0 sword=false combat=true nextDay=false rejoin=true'}
@@ -157,6 +159,25 @@ function Assert-SurveyRye {
             $fall[1] -cnotmatch "^\[ATLAS\] ESCORT_RESPAWN run=$run owner=$($Matches[1]) at=\(" -or
             $fall[2] -cnotmatch '^\[ATLAS\] ESCORT_HEALTH difficulty=NORMAL least=0\.0 end=[1-9]' -or
             $fall[3] -cne $tail[0]) {throw "Incomplete defeat or respawn $Name"}
+    } elseif ($Name -eq 'rye_loot') {
+        $events=@($Section -cmatch '^\[ATLAS\] (LOOT_|TRAIL_|ESCORT_DAWN )')
+        $orders=@($clicks | ForEach-Object {if ($_ -cmatch ' act=([A-Z_]+) ') {$Matches[1]}})
+        if ($inputs -ne 10 -or ($orders -join ',') -cne 'HIRE,HIRE,HIRE,FOOD,START,DIRECT,STOP,TAKE_BOW,WALK,GIVE' -or
+            $events.Count -ne 7 -or $events[0] -cnotmatch "^\[ATLAS\] LOOT_CLEAR run=$run enemies=2 silver=1 hp=" -or
+            $events[1] -cne "[ATLAS] LOOT_TAKEN run=$run slots=1 durability=64 arrows=0 silver=1" -or
+            $events[2] -cnotmatch "^\[ATLAS\] TRAIL_QUIT (world=AtlasQA-[a-f0-9-]{36} owner=([a-f0-9-]{36}) run=$run .* silver=1 feet=\([^)]+\)) party=\[(.+)\]$") {
+            throw 'Incomplete live road salvage'
+        }
+        $snapshot=$Matches[1]
+        $owner=$Matches[2]
+        $party=($Matches[3] -split ', ' | Sort-Object) -join ', '
+        if ($events[3] -cne "[ATLAS] LOOT_DISK run=$run durability=64 owner=$owner" -or
+            $events[4] -cne "[ATLAS] TRAIL_DISK $snapshot party=[]" -or
+            $events[5] -cnotmatch "^\[ATLAS\] TRAIL_REJOIN $([regex]::Escape($snapshot)) party=\[(.+)\]$" -or
+            (($Matches[1] -split ', ' | Sort-Object) -join ', ') -cne $party -or
+            $events[6] -cne "[ATLAS] LOOT_OK run=$run skipped=true rejoin=true durability=64 arrows=0 deliveries=1 silver=10") {
+            throw 'Salvage, owner, pause, crew or silver changed on reload'
+        }
     } elseif ($Name -eq 'rye_guard') {
         $proof=@($Section -cmatch '^\[ATLAS\] GUARD_OK ')
         $buy=@($Section -cmatch '^\[ATLAS\] GUARD_BUY ')
@@ -459,7 +480,7 @@ try {
     # All rows stay in order. The roadface_short world sets its own 5/5 view and simulation distances.
     $tour='ration_walk','ration_apple','ration_shifts','citizen_market','citizen_tools',
         'helm','helm_posts','helm_bindings','helm_handoff','shoal_salt','shoal_signal'
-    $rye='rye_rearm','rye_safe','rye_battle','rye_flee','rye_loss','rye_free','rye_slain','rye_bow','rye_guard','rye_lane','rye_mail'
+    $rye='rye_rearm','rye_safe','rye_battle','rye_flee','rye_loss','rye_free','rye_slain','rye_bow','rye_guard','rye_lane','rye_mail','rye_loot'
     if ($Then -and ($Then -in $rye -or $Route -in $rye)) {throw 'Use -NextWorld for independent escort worlds'}
     $jobs=@($Route)
     if ($NextWorld) {

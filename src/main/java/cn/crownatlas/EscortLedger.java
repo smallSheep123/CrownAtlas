@@ -17,13 +17,14 @@ final class EscortLedger {
     enum Stage { HOME, ROAD, FORK, DIRECT, WOODS, FIGHT, CLEAR, ARRIVED }
     enum Result { NONE, DELIVERED, FLED, SLAIN, MULE, LOST }
     enum Act { HIRE, KIT, HEAL, FOOD, START, DIRECT, WOODS, STOP, WALK, GUARD, ATTACK, ABORT, GIVE,
-        WEAPON(ARM), SHIELD(2), BOW(4), ARROWS(1), MAIL(9);
+        WEAPON(ARM), SHIELD(2), BOW(4), ARROWS(1), MAIL(9), TAKE_BLADE, TAKE_BOW;
         final int price;
         Act(){this(0);}
         Act(int price){this.price=price;}
         boolean personal(){return price>0;}
+        boolean salvage(){return this==TAKE_BLADE||this==TAKE_BOW;}
     }
-    enum Answer { OK, CHANGED, NEED_COIN, LOCKED, BUSY, DISTANT }
+    enum Answer { OK, CHANGED, NEED_COIN, LOCKED, BUSY, DISTANT, PACK_FULL }
     static final class Company {
         final UUID owner;
         UUID run;
@@ -36,7 +37,7 @@ final class EscortLedger {
         final float[] hp=new float[7];
         final Spot[] feet=new Spot[7];
         int armoured,falling,morale=60,ticks,absent,arrowsSpent;
-        boolean woods,paused,guard,ate;
+        boolean woods,paused,guard,ate,spoils;
         double metres;
         Company(UUID owner){this.owner=owner;}
         boolean active(){return stage!=Stage.HOME;}
@@ -52,6 +53,15 @@ final class EscortLedger {
         int retreatHealth(){return morale<50?9:4;}
         void change(){revision++;}
         void advance(Stage next){stage=next;change();}
+        boolean canRecover(){
+            return run!=null&&!woods&&hp[MULE]>0&&(stage==Stage.CLEAR||stage==Stage.ARRIVED);
+        }
+        boolean clearAmbush(){
+            if(stage!=Stage.FIGHT||woods||run==null||hp[MULE]<=0||hp[3]!=0||hp[4]!=0||hp[5]!=0)return false;
+            spoils=true;
+            advance(Stage.CLEAR);
+            return true;
+        }
         boolean drop(int i){
             if(hp[i]<=0)return false;
             hp[i]=0;feet[i]=null;
@@ -68,7 +78,7 @@ final class EscortLedger {
         void start(){
             run=UUID.randomUUID();
             metres=0;ticks=absent=falling=arrowsSpent=0;
-            paused=woods=ate=guard=false;
+            paused=woods=ate=guard=spoils=false;
             hp[MULE]=FULL;
             advance(Stage.ROAD);
         }
@@ -95,7 +105,7 @@ final class EscortLedger {
                 delivered++;
                 for(int i=0;i<GUARDS;i++)if(hp[i]>0)trips[i]++;
             }else failed++;
-            run=null;paused=woods=ate=guard=false;
+            run=null;paused=woods=ate=guard=spoils=false;
             falling=ticks=absent=arrowsSpent=0;metres=0;
             java.util.Arrays.fill(hp,GUARDS,hp.length,0);
             java.util.Arrays.fill(feet,null);
@@ -151,6 +161,8 @@ final class EscortLedger {
                     c.stage==Stage.CLEAR)&&c.paused==(act==Act.WALK);
             case GUARD,ATTACK->c.stage==Stage.FIGHT&&c.guard==(act==Act.ATTACK);
             case ABORT->c.active();
+            // Never accept a salvage choice through the ordinary trade path.
+            case TAKE_BLADE,TAKE_BOW->false;
             case GIVE->place==Place.SHELTER&&c.stage==Stage.ARRIVED&&c.hp[MULE]>0;
         };
     }

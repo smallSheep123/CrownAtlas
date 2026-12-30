@@ -1740,5 +1740,12 @@
   "journey.crownatlas.grit.drain": "Stop sprinting, lower your guard, or relax your bow to recover stamina.",
   "journey.crownatlas.grit.weak": "Low Stamina, 45% attack",
   "journey.crownatlas.kit.total": "Balance %s silver",
-  "journey.crownatlas.grit.tip": "Swings and shots cost 20 Stamina, blocking costs 8, lower arms to recover"
+  "journey.crownatlas.grit.tip": "Swings and shots cost 20 Stamina, blocking costs 8, lower arms to recover",
+  "journey.crownatlas.kit.salvage": "View Spoils",
+  "journey.crownatlas.kit.spoilHelp": "Take only one item, expires once delivered or contract ends",
+  "journey.crownatlas.kit.spoilBlade": "Damaged Stone Sword, %1$s/%2$s durability",
+  "journey.crownatlas.kit.spoilBow": "Old Bow without arrows, %1$s/%2$s durability",
+  "journey.crownatlas.kit.spoilSkip": "Decide Later",
+  "journey.crownatlas.kit.spoilTaken": "Claimed %1$s",
+  "journey.crownatlas.kit.spoilHint": "Press %1$s near the pack mule to view spoils before delivery"
 }
