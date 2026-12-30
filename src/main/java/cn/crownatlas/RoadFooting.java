@@ -163,7 +163,7 @@ final class RoadFooting extends MoveControl {
         }
         var next=free(level,end,nearby(level));
         if(!flat(next))return false;
-        follow(next,1.05,plant.yaw());
+        follow(next,plant.pace(left,mob.hurtTime),plant.yaw());
         return true;
     }
     void act(Intent intent,float yaw){

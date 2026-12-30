@@ -44,6 +44,11 @@ final class RoadMelee {
             return hurt>0&&until<=LOCK&&until>LOCK-2&&height>=-.001&&height<=.19&&
                     rise>=-.22&&rise<=.05;
         }
+        // A short plant after a checked step. Only the existing grounded
+        // input changes. There is no extra time, steering or forward impulse.
+        double pace(double left,int hurt){
+            return hurt>0&&left>.50?1.20:1.05;
+        }
     }
     RoadMelee(int slot,RoadReserve reserve){
         effort=reserve;

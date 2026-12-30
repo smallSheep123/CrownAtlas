@@ -300,7 +300,25 @@ public final class RoadMeleeCheck {
             check(!RoadMelee.Plant.waitForGround(t,.12,-.32,7),"falling");
             check(!RoadMelee.Plant.waitForGround(t,.12,-.05,0),"no contact");
         }
-        System.out.println("ROAD_PLANT_OK headings=73 lateTicks=2 landingWindow=2");
+        // Reproduce the two remaining grounded inputs in the grey stones
+        // duel. This flat dry-surface projection is a regression bound,
+        // not a replacement for the in-world cut / clipping test.
+        var after=RoadMelee.Plant.plant(0,0,0,0,2.718);
+        check(after.pace(.78,0)==1.05&&after.pace(.40,6)==1.05,"boost without a long recovery step");
+        for(int away=0;away<=1;away++){
+            double velocity=.004,position=0;
+            for(int left=4;left>=1;left--){
+                double room=after.remaining(0,position,left);
+                double pace=room>0?.275*after.pace(room,left+3)*Math.min(1,room*2):0;
+                velocity+=.98*pace*pace;
+                position+=velocity;
+                velocity*=.546;
+            }
+            double distance=2.68-position+away*.65;
+            check((distance<=RoadMelee.REACH+.22)==(away==0),"late plant gap "+distance);
+            check(position<after.length(),"overrun");
+        }
+        System.out.println("ROAD_PLANT_OK headings=73 lateTicks=2 landingWindow=2 latePlant=2");
     }
     public static void main(String... args){
         flurry();
