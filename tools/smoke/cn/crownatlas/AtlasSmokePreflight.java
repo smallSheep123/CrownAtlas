@@ -18,11 +18,12 @@ final class AtlasSmokePreflight {
             "regional_west","regional_load","regional_charter","regional_wild","regional_inn","regional_village",
             "regional_picket","regional_guide","regional_shops","regional_patrol","regional_march","regional_day","regional_hunt","regional_company","regional_stride");
     static boolean rye(String name){return RYE.contains(name);}
-    static boolean fromMain(String name){return rye(name)||REGIONAL.contains(name);}
+    static boolean fromMain(String name){return rye(name)||REGIONAL.contains(name)||name.equals("regional_vault");}
     static boolean survival(String name){
         return switch(name){
             case "regional_saddle","regional_saddlebags","rye_free","rye_mail","rye_loot","rye_use","regional_charter","regional_picket","regional_village",
                     "regional_patrol","regional_march","regional_day","regional_hunt","regional_company","regional_stride"->true;
+            case "regional_vault"->true;
             default->false;
         };
     }
@@ -52,7 +53,9 @@ final class AtlasSmokePreflight {
     // preflight a table. Physical access remains a separate in-game check.
     static void tag(View v){
         String s=v.name();
-        if(s.startsWith("rye_")||s.startsWith("regional_"))
+        if(s.equals("regional_vault"))
+            require(v.equals(new View(s,746.5,70,42.5,AtlasSmokeViews.Height.EXACT,110,0,1500,false,0,32)),s);
+        else if(s.startsWith("rye_")||s.startsWith("regional_"))
             require(fromMain(s)&&v.equals(new View(s,.5,84,64.5,AtlasSmokeViews.Height.EXACT,180,0,1500,false,0,32)),s);
         if(s.equals("berth_block")||s.equals("berth_salt")||s.equals("berth_risk")||s.equals("berth_rejoin")||s.equals("bill_salt"))
             require(v.equals(new View(s,-16394.5,66,11973.5,AtlasSmokeViews.Height.EXACT,-90,0,1500,false,0,32)),s);

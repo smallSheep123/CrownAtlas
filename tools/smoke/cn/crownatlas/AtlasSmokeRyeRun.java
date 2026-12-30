@@ -13,7 +13,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.level.GameType;
 import static cn.crownatlas.AtlasSmoke.*;
 
-/** One new main world per escort. No spawn probe, relocation, injected
+/** One new preset world per journey. No spawn probe, relocation, injected
  * inventory or camera flight. Only the initial facing uses the survey camera. */
 final class AtlasSmokeRyeRun {
     private static final List<String> REQUIRED=List.of("rye_entry","rye_hired","rye_fork","rye_action","rye_result");
@@ -32,20 +32,21 @@ final class AtlasSmokeRyeRun {
 
     private static void checkOrigin(ServerPlayer p,View view){
         var level=p.serverLevel();
-        var pos=FirstStop.MAIN.feet();
-        check(level.getChunkSource().getGenerator() instanceof MapGenerator gen&&gen.start==FirstStop.MAIN&&
+        var start=view.name().equals("regional_vault")?FirstStop.REED:FirstStop.MAIN;
+        var pos=start.feet();
+        check(level.getChunkSource().getGenerator() instanceof MapGenerator gen&&gen.start==start&&
                 level.getSharedSpawnPos().equals(pos)&&p.blockPosition().equals(pos)&&
                 Math.abs(Mth.wrapDegrees(level.getSharedSpawnAngle()-view.yaw()))<.5&&
                 p.position().distanceToSqr(view.x(),view.y(),view.z())<.0001&&p.onGround()&&
                 !p.isPassenger()&&!p.getAbilities().flying&&!p.getAbilities().mayfly&&
                 p.gameMode.getGameModeForPlayer()==(AtlasSmokePreflight.survival(view.name())?
-                        GameType.SURVIVAL:GameType.ADVENTURE),"wrong main spawn "+p.position());
+                        GameType.SURVIVAL:GameType.ADVENTURE),"wrong "+start.id+" spawn "+p.position());
     }
     static Mark origin(ServerPlayer p,View view){
         checkOrigin(p,view);
         var level=p.serverLevel();
         var ground=AtlasSmokeField.ground(level,p.getX(),p.getZ());
-        check(ground.clear()&&!ground.wet()&&Math.abs(ground.y()-view.y())<.001,"unsafe main spawn "+ground);
+        check(ground.clear()&&!ground.wet()&&Math.abs(ground.y()-view.y())<.001,"unsafe spawn "+ground);
         log((AtlasSmokePreflight.rye(view.name())?"ESCORT":"REGIONAL")+"_SPAWN route="+view.name()+" original="+p.position()+" initialYaw="+p.getYRot()+" mode="+p.gameMode.getGameModeForPlayer()+" ground="+ground.block());
         level.setDayTime(view.time());
         return new Mark(view,p.position(),ground,false);
@@ -54,7 +55,7 @@ final class AtlasSmokeRyeRun {
         checkOrigin(p,mark.view());
         check(!p.serverLevel().isRaining()&&!p.serverLevel().isThundering()&&
                 p.serverLevel().getDayTime()==mark.view().time()&&
-                Math.abs(Mth.wrapDegrees(p.getYRot()-mark.view().yaw()))<.5,"expected clear morning facing north");
+                Math.abs(Mth.wrapDegrees(p.getYRot()-mark.view().yaw()))<.5,"expected clear morning and preset yaw");
         player=p.getUUID();
         route=mark.view().name();
         guard=route.equals("rye_rearm")?new AtlasSmokeRoadGuard(p,new AtlasSmokeRearm(p,save,scratch,seed)):
@@ -64,6 +65,7 @@ final class AtlasSmokeRyeRun {
             case "regional_saddle" -> new AtlasSmokeSaddle(p,save,scratch,seed);
             case "regional_saddlebags" -> new AtlasSmokeSaddle(p,save,scratch,seed,new AtlasSmokeSaddlebags());
             case "regional_coach" -> new AtlasSmokeCoach(p);
+            case "regional_vault" -> new AtlasSmokeReedVault(p,save,scratch,seed);
             case "regional_west" -> new AtlasSmokeWest(p);
             case "regional_load" -> new AtlasSmokeLoad(p);
             case "regional_charter" -> new AtlasSmokeCharter(p);
