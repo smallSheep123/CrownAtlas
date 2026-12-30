@@ -22,7 +22,7 @@ final class AtlasSmokeSounding {
         try{var f=cls.getDeclaredField(key);f.setAccessible(true);return f;}
         catch(ReflectiveOperationException error){throw new IllegalStateException(error);}
     }
-    private static SoundingWire.Reply message(){
+    static SoundingWire.Reply message(){
         try{return (SoundingWire.Reply)REPLY.get(null);}
         catch(IllegalAccessException error){throw new IllegalStateException(error);}
     }

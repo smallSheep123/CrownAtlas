@@ -70,6 +70,8 @@ final class SoundingWork {
             if(!ready||stamp!=first||side!=line.side()||!line.ready(now-first))return;
             var answer=reel(line,v.course,new SoundingWater(p.serverLevel()));
             if(answer==null){abort(p,ship,now);return;}
+            int seen=Shoal.measured(ship.frame(),line,answer);
+            if((seen&~v.shoalsSeen)!=0){v.shoalsSeen|=seen;book.setDirty();}
             boolean paid=earn(v);
             clear();next=now+65;
             if(paid){v.revision++;book.setDirty();Voyages.workerUpdate(p,ship,v,book);}

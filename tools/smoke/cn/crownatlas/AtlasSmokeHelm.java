@@ -30,7 +30,11 @@ final class AtlasSmokeHelm {
     private static AtlasSmokeHelm run;
     private static AtlasSmokeQuayRelease quay;
     private static volatile UUID previousShip;
+    private AtlasSmokeShoal shoal;
+    private AtlasSmokeShoalSignal signal;
     static boolean matches(View view){
+        if(view.name().equals("helm_signal"))return true;
+        if(view.name().equals("helm_shoal"))return true;
         return view.name().equals("quay_release")||view.name().equals("helm_salt")||view.name().equals("helm_posts")||view.name().equals("helm_abandon")
                 ||view.name().equals("helm_bindings")||view.name().equals("helm_handoff")||AtlasSmokeTally.matches(view);
     }
@@ -51,6 +55,8 @@ final class AtlasSmokeHelm {
             run=new AtlasSmokeHelm(mc,name.equals("helm_posts")||name.equals("helm_abandon"),name.equals("helm_abandon"));
             if(name.equals("helm_bindings"))run.rebind();
             run.handoff=name.equals("helm_handoff");
+            if(name.equals("helm_shoal"))run.shoal=new AtlasSmokeShoal();
+            if(name.equals("helm_signal"))run.signal=new AtlasSmokeShoalSignal();
         }
         try{return run.tick(mc);}
         catch(RuntimeException failure){
@@ -65,7 +71,7 @@ final class AtlasSmokeHelm {
         run=null;
         return sample.finish(p);
     }
-    private enum Phase { PIER,BOARD,HUD,CHINESE,ENGLISH,SIGNED,LOADED,DEPART,WALK,PILOT,HELM,
+    private enum Phase { PIER,BOARD,HUD,CHINESE,ENGLISH,SIGNED,LOADED,DEPART,WALK,PILOT,HELM,SHOAL,
         PANEL_EN,PANEL_ZH,TURN_RIGHT,CENTER_RIGHT,TURN_LEFT,CENTER_LEFT,HALF_SAIL,FULL_SAIL,
         STEERING,RETURN,END,CARGO_WALK,CARGO_AIM,CARGO_ACK,RIG_WALK,RIG_AIM,RIG_ACK,
         HOLDING,WHEEL_RELEASE,RELEASE_ACK,STILL,CONTINUE,PILOT_MOVES,RETAKE,FURLED,WALK_OFF,
@@ -130,7 +136,7 @@ final class AtlasSmokeHelm {
         KeyMapping.resetMapping();
         log("HELM_BINDINGS "+SailClient.Keys.hint().getString());
     }
-    private void key(Minecraft mc,int key,int action){
+    void key(Minecraft mc,int key,int action){
         int mods=0;
         if(bindings!=null)switch(key){
             case GLFW_KEY_LEFT -> {key=GLFW_KEY_J;mods=GLFW_MOD_CONTROL;}
@@ -157,6 +163,7 @@ final class AtlasSmokeHelm {
     void restore(Minecraft mc){
         mc.options.keyUp.setDown(false);
         mc.options.keyUse.setDown(false);
+        if(shoal!=null)AtlasSmokeSounding.release(mc);
         if(posts)mc.getWindow().setGuiScale(scale);
         mc.options.hideGui=hidden;
         for(int k=GLFW_KEY_RIGHT;k<=GLFW_KEY_UP;k++)key(mc,k,GLFW_RELEASE);
@@ -272,7 +279,7 @@ final class AtlasSmokeHelm {
         int age=++ticks-since;
         var p=mc.player;
         peak=max(peak,p.position().subtract(previous).horizontalDistance());previous=p.position();
-        check(age<(phase==Phase.PILOT?2100:500),"timeout "+phase+" screen="+mc.screen+" server="+reading+" feet="+previous);
+        check(age<(phase==Phase.PILOT||phase==Phase.SHOAL?2100:500),"timeout "+phase+" screen="+mc.screen+" server="+reading+" feet="+previous);
         check(!p.isInWaterOrBubble()&&p.getY()>65.94&&!p.isPassenger()&&peak<1.55,"lost footing "+previous+" step="+peak);
         if(mc.screen!=null)check((mc.screen instanceof SailClientPanel||
                 phase==Phase.NPC_TALK&&mc.screen instanceof TravellerClient.Conversation)&&!mc.isPaused(),"unexpected screen "+mc.screen);
@@ -442,9 +449,24 @@ final class AtlasSmokeHelm {
             case WALK -> {if(mc.screen==null&&walk(mc,vessel,-1.5,-7.5))next(Phase.PILOT);}
             case PILOT -> {
                 face(mc,vessel.getYRot(),-4);
+                if(signal!=null){
+                    if(c.progress()<210)break;
+                    if(purse==0)purse=reading.balance();
+                    if(signal.tick(mc,vessel,c,this)){restore(mc);return true;}
+                    break;
+                }
+                if(shoal!=null){
+                    if(c.progress()>248){language(mc,"zh_cn");purse=reading.balance();next(Phase.SHOAL);}
+                    break;
+                }
                 if(c.progress()>137&&!c.pilotage()){
                     if(posts)next(Phase.NPC_AIM);
                     else {board(mc);next(Phase.HELM);}
+                }
+            }
+            case SHOAL -> {
+                if(shoal.tick(mc,vessel,c,this)){
+                    restore(mc);return true;
                 }
             }
             case NPC_AIM -> {
@@ -620,6 +642,20 @@ final class AtlasSmokeHelm {
     private int finish(ServerPlayer p){
         var book=VoyageBook.get(p.serverLevel());
         var v=book.find(ship);
+        if(signal!=null){
+            check(v!=null&&v.owns(p)&&v.onDuty()&&v.load==1&&v.job==ShipRecord.Job.CAPTAIN&&
+                    v.atWheel==0&&book.coins(player)==purse&&!v.sounding.active()&&v.sounding.pay()==0,
+                    "auto pilot or ownership lost");
+            signal.verify(v);return shots;
+        }
+        if(shoal!=null){
+            check(v!=null&&v.onDuty()&&v.owns(p)&&v.load==1&&v.job==ShipRecord.Job.CAPTAIN&&
+                    v.atWheel>60&&book.coins(player)==purse&&v.sounding.pay()==0&&
+                    !v.sounding.active()&&!v.course.manual()&&!v.course.anchor()&&v.course.speed()>.35,
+                    "lost captaincy or paid during lead trial");
+            shoal.verify(v.course);
+            return shots;
+        }
         if(abandon){
             check(v!=null&&v.free()&&v.revision==revision&&!book.assigned(p)&&book.find(previousShip)==null
                     &&book.coins(player)==purse&&shots==5&&clicks==7&&orders==3&&opened==3,"incomplete abandoned passage");

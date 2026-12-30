@@ -10,6 +10,9 @@ final class Sounding {
     static final int MIN=285,MAX_DEPTH=128,UNKNOWN=-1,SLACK=55;
     private static final int WARN=5;
     enum Advice { DEEP, SHOAL, PORT, STARBOARD }
+    // DEEP means no forward warning on the wire, not that the cursor
+    // column is safe. A blind or truncated turn can still give a real cast.
+    static boolean near(int depth,Advice advice){return depth>0&&depth<=WARN&&advice==Advice.DEEP;}
     record Lead(int side,double x,double z,int depth,int fall){
         boolean clear(ShipFrame f){
             return side*f.u(x,z)>5.35&&abs(f.v(x,z))<37;

@@ -165,14 +165,19 @@ final class DeckHands {
     }
     // A sighting is a crew movement only. The rope still belongs to the
     // passenger and the voyage ledger remains the sole source of rewards.
-    private void lookout(ServerLevel level,ShipRecord trip,ShipFrame f){
+    private void lookout(ServerLevel level,Windship ship,ShipRecord trip,ShipFrame f){
         var c=trip.course;
         var eye=watch.bearing;
-        if(!trip.onDuty()||c.manual()||c.anchor()||c.speed()<.1||trip.training()||
+        if(!trip.onDuty()||c.anchor()||c.speed()<.1||trip.training()||
                 trip.escort.active()||trip.raidState==1||trip.raid.underway()||trip.line.occupied()){
             eye.clear();scan=0;return;
         }
         boolean dim=level.isNight()||level.isRaining();
+        if(c.manual()){
+            scan=0;
+            if(!signal(level,ship,trip,f,dim))eye.clear();
+            return;
+        }
         var target=trip.mooring.sight();
         if(target!=null){
             double u=f.u(target.getX(),target.getZ()),v=f.v(target.getX(),target.getZ());
@@ -207,7 +212,31 @@ final class DeckHands {
                 }
             }
         }
-        eye.clear();
+        if(!signal(level,ship,trip,f,dim))eye.clear();
+    }
+    private final net.minecraft.core.BlockPos.MutableBlockPos probe=new net.minecraft.core.BlockPos.MutableBlockPos();
+    private boolean signal(ServerLevel level,Windship ship,ShipRecord trip,ShipFrame f,boolean dim){
+        var bar=Shoal.near(Mth.floor(f.x()),Mth.floor(f.z()),100);
+        if(bar==null||trip.course.sail()==0||trip.mooring.visible()||trip.sounding.active()||
+                trip.guardingCoast()||trip.assist.assigned()||watch.hand(3).busy||
+                !(level.getEntity(trip.customer) instanceof ServerPlayer p)||!p.isAlive()||p.isSpectator()||
+                !ship.aboard(p)||p.hasEffect(net.minecraft.world.effect.MobEffects.BLINDNESS)||
+                p.hasEffect(net.minecraft.world.effect.MobEffects.DARKNESS)||
+                !bar.visible(f,p.getX(),p.getZ(),level.getServer().getPlayerList().getViewDistance(),dim,level.isThundering()))
+            return false;
+        // The chart alone never justifies a signal. Require an exposed
+        // column with three to five source blocks over a real solid bed.
+        var c=level.getChunkSource().getChunkNow(bar.x>>4,bar.z>>4);
+        var surface=net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE;
+        if(c==null||!c.hasPrimedHeightmap(surface)||c.getHeight(surface,bar.x&15,bar.z&15)!=Relief.SEA)return false;
+        for(int i=0;i<6;i++){
+            var block=c.getBlockState(probe.set(bar.x,Relief.SEA-i,bar.z));
+            if(block.is(net.minecraft.world.level.block.Blocks.WATER)&&block.getFluidState().isSource())continue;
+            if(i<3||!block.canOcclude()||!block.getFluidState().isEmpty()||
+                    !watch.showShoal(bar,trip.shoalsSeen,f,dim))return false;
+            return true;
+        }
+        return false;
     }
     private void plan(ServerLevel level,Windship ship,ShipRecord trip,ShipFrame f){
         if(watch==null)watch=new ShipWatch();
@@ -241,9 +270,12 @@ final class DeckHands {
         watch.alarm.cover=trip.raidState==1&&Wayfarer.underHook(ship.alert());
         previous=f;
         watch.flank(trip.escort.side());
-        lookout(level,trip,f);
+        lookout(level,ship,trip,f);
         watch.tick(trip.onDuty(),c.manual(),c.anchor(),trip.training()||trip.escort.active()||trip.raidState==1,level.isRaining(),
                 level.isThundering(),port,c.sail(),c.progress(),length);
+        // Changing posts can interrupt the initial look. Only a visible
+        // pointing gesture counts. The moving course is already dirty.
+        if(actors[3]!=null&&!actors[3].isRemoved())trip.shoalsSeen|=watch.pointedShoal();
         for(int i=0;i<4;i++){
             x[i]=watch.hand(i).u();z[i]=watch.hand(i).v();
         }

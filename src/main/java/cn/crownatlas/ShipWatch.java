@@ -73,6 +73,23 @@ final class ShipWatch {
         int pitch(Hand h){return (int)round(toDegrees(atan2(drop,hypot(u-h.u(),v-h.v()))));}
     }
     final Bearing bearing=new Bearing();
+    // A negative bearing only reuses the lookout's head and hand pose.
+    // It cannot offer a task, move a deckhand or accept a tow.
+    boolean showShoal(Shoal bar,int seen,ShipFrame f,boolean dim){
+        int id=-100-bar.bit;
+        var hand=crew[WATCH];
+        if(stage!=Stage.OPEN||help!=0||hand.busy||!hand.placed)return false;
+        if(bearing.key==id){
+            if(bearing.age>=88)return false;
+        }else if((bar.bit&seen)!=0||hand.pose==Pose.WORK)return false;
+        bearing.set(id,f.u(bar.x+.5,bar.z+.5),f.v(bar.x+.5,bar.z+.5),StormWake.SURFACE,dim,-1);
+        return true;
+    }
+    int pointedShoal(){
+        var h=crew[WATCH];
+        return bearing.key< -100&&h.pose==Pose.WORK&&h.gear==Gear.GLASS&&bearing.age>=22&&bearing.age<66
+                ?-100-bearing.key:0;
+    }
     private Task job=Task.NONE,offer=Task.NONE;
     private boolean stoodBy,reefed,rigChanged;
     ShipWatch(){for(int i=0;i<crew.length;i++)crew[i]=new Hand(deck.feet(i));}

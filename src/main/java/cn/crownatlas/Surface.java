@@ -13,6 +13,14 @@ final class Surface {
     // flag is for surface selection only. The atlas cell is never changed.
     static Block skin(Atlas.Cell c,int x,int z,boolean reserved){
         int h=c.bed(), r=hash(90,x,z)%32;
+        if(h<=SEA-3&&h>=SEA-8&&!reserved&&!c.span()&&!c.quay()&&!c.spur()&&c.route()<0){
+            var bar=Shoal.near(x,z,30);
+            if(bar!=null&&bar.crest(x,z)){
+                if(bar==Shoal.FROST)return h>=SEA-4?(r<26?CALCITE:DIORITE):r<23?ANDESITE:GRAVEL;
+                if(bar==Shoal.SALT)return h>=SEA-4&&r<7?CALCITE:r<28?SAND:SANDSTONE;
+                return h>=SEA-4?(r<25?SAND:RED_SANDSTONE):r<7?TERRACOTTA:r<18?GRAVEL:SANDSTONE;
+            }
+        }
         if(h<=SEA && !reserved)return c.district()==5?MUD:r<6?CLAY:r<13?GRAVEL:SAND;
         if(c.spur()&&!c.span())return r<13?PACKED_MUD:COARSE_DIRT;
         // A survey square is a construction boundary, not a change of soil.

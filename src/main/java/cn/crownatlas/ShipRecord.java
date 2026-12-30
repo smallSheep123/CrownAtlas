@@ -19,6 +19,7 @@ final class ShipRecord {
     final MooringRun mooring=new MooringRun();
     final FairwayRun fairway=new FairwayRun();
     final SoundingWork sounding=new SoundingWork();
+    int shoalsSeen;
     int salvaged;
     // 0 clear, 1 underway, 2 outran, 3 cut, 4 yielded, 5 defended, 6 broke contact.
     final RaidRun raid=new RaidRun();
@@ -61,6 +62,7 @@ final class ShipRecord {
         job=position;
         customer=player;
         run++;
+        shoalsSeen=0;
         sounding.reset();
         fairway.reset();
         protection=false;coastMotion=null;
@@ -79,6 +81,7 @@ final class ShipRecord {
         lastGuard=-100;guarding=false;
     }
     void release(){
+        shoalsSeen=0;
         sounding.reset();
         fairway.reset();
         protection=false;coastMotion=null;
@@ -216,6 +219,12 @@ final class ShipRecord {
                 throw new IllegalArgumentException("bad pursuit record");
         }
         fairway.passed=t.getBoolean("lighterPassed");
+        // Optional visual cue only. Missing or damaged data must never
+        // refuse a manifest or a player's balance from an older world.
+        if(onDuty()&&t.contains("shoalsSeen",net.minecraft.nbt.Tag.TAG_BYTE)){
+            int mask=t.getByte("shoalsSeen");
+            if((mask&~7)==0)shoalsSeen=mask;
+        }
         if(t.contains("salvaged")){
             salvaged=t.getInt("salvaged");
             if(!t.contains("salvaged",net.minecraft.nbt.Tag.TAG_INT)||stage==Stage.BERTH||stage==Stage.SIGNED||
@@ -257,6 +266,7 @@ final class ShipRecord {
         raid.write(this,t);
         if(salvaged!=0)t.putInt("salvaged",salvaged);
         if(fairway.passed)t.putBoolean("lighterPassed",true);
+        if(onDuty()&&shoalsSeen!=0)t.putByte("shoalsSeen",(byte)shoalsSeen);
         assist.save(t);guard.save(t);
         sounding.save(t);
         crew.guest.save(t,this);

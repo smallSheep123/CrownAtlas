@@ -1510,6 +1510,7 @@
   "journey.crownatlas.ration.delivered": "Rosa paid %s silver. %s silver in purse.",
   "journey.crownatlas.ration.route": "Got %s for Rosa in Twinmast? Follow the road out the south gate, left at the pier. She's usually between crane and gangplank on clear days, under the crane in rain, or under the shore shed at night.",
   "journey.crownatlas.ration.quay": "Twinmast Delivery Quay",
+  "journey.crownatlas.sounding.near": "That's just near the hull, no telling what's ahead. Ease off or get back in the channel.",
   "journey.crownatlas.ration.locate": "%1$s: bag for route",
   "journey.crownatlas.ration.short": "%1$s for Rosa, Twinmast port: out south gate, left at pier. Usually under crane in rain, shore shed at night."
 }

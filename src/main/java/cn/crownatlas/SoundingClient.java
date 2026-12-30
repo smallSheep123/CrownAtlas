@@ -80,6 +80,7 @@ final class SoundingClient {
         if(reply!=null&&reply.step()==RESULT){
             if(reply.advice()!=Sounding.Advice.DEEP)lines.addAll(mc.font.split(text(
                     reply.advice().name().toLowerCase(java.util.Locale.ROOT),reply.ahead()),g.guiWidth()-36));
+            else if(Sounding.near(reply.depth(),reply.advice()))lines.addAll(mc.font.split(text("near"),g.guiWidth()-36));
             if(reply.paid())lines.addAll(mc.font.split(text("pay"),g.guiWidth()-36));
         }
         int w=0;for(var line:lines)w=max(w,mc.font.width(line));

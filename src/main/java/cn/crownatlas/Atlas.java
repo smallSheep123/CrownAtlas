@@ -244,6 +244,10 @@ final class Atlas {
             }
         }
         int y=(int)Math.floor(level);
+        if(y<SEA-3&&!reserved&&!span&&!quay&&!spur&&route<0){
+            int raised=Shoal.bed(x,z,y);
+            if(raised>y){y=raised;level=raised;}
+        }
         int bed=span?Math.min((int)Math.floor(riverbed),y-1):y;
         int district=district(x,z,y,coastD,lakeD);
         return new Cell(y,bed,district,route,distance,along,level-y,reserved,span,quay,spur);
