@@ -24,6 +24,19 @@ final class EscortMarch {
     static Place place(Wayfarer w){
         return switch(w.identity()){case FARM->Place.FARM;case INN->Place.SHELTER;default->Place.FIELD;};
     }
+    // The lead target and the arrival test must use the same stop. A loaded
+    // animal just beyond the trigger walks back instead of waiting ahead.
+    static double legEnd(Stage stage,Path path){
+        return switch(stage){
+            case ROAD->path.fork();
+            case DIRECT->path.fork()+12;
+            case WOODS->path.merge();
+            default->path.length();
+        };
+    }
+    static Point lead(Stage stage,Path path,double metres){
+        return path.at(min(legEnd(stage,path),metres+1.65));
+    }
     private static Vec3 point(Point p){return new Vec3(p.x(),p.y(),p.z());}
     private static Vec3 pos(Spot p){return new Vec3(p.x(),p.y(),p.z());}
     private final Map<UUID,Line> live=new HashMap<>();
@@ -209,8 +222,7 @@ final class EscortMarch {
         }
         private void order(ServerPlayer p,Path path,boolean move){
             var mule=(RoadMule)herd[MULE];
-            double limit=c.stage==Stage.ROAD?path.fork():path.length();
-            mule.order(p,move?point(path.at(min(limit,c.metres+1.65))):null);
+            mule.order(p,move?point(lead(c.stage,path,c.metres)):null);
             for(int i=0;i<MULE&&c.active();i++){
                 if(!(herd[i] instanceof RoadFighter f)||!available(f))continue;
                 boolean battle=c.stage==Stage.FIGHT;
@@ -227,7 +239,7 @@ final class EscortMarch {
                 if(c.stage==Stage.ARRIVED)along=i==2?-5:-2;
                 // Ambushers know the bend in the road. They cannot read the
                 // current position of a mule hidden behind cover.
-                var goal=i>=GUARDS?point(path.at(path.fork()+12)):point(path.at(c.metres+along,side));
+                var goal=i>=GUARDS?point(path.at(legEnd(Stage.DIRECT,path))):point(path.at(c.metres+along,side));
                 // The two front guards must leave the unloading space
                 // open, including the last right-angle turn under the eave.
                 if(i<GUARDS&&path.length()-c.metres<6.6)
@@ -244,12 +256,7 @@ final class EscortMarch {
             var foot=path.project(m.getX(),m.getZ(),c.metres);
             // A detour around a walker must rejoin the same leg. Progress
             // comes exclusively from the mule's actual steps on this route.
-            double cap=switch(c.stage){
-                case ROAD->path.fork();
-                case DIRECT->path.fork()+12;
-                case WOODS->path.merge();
-                default->path.length();
-            };
+            double cap=legEnd(c.stage,path);
             if(c.stage!=Stage.FIGHT&&c.stage!=Stage.FORK&&c.stage!=Stage.ARRIVED)
                 c.metres=max(c.metres,min(cap,min(c.metres+.5,foot)));
             var goal=path.at(cap);
