@@ -96,7 +96,48 @@ public final class CompanionCheck {
         return target;
     }
 
+    // A valid last mark can be close in a straight line but still on the
+    // other side of a solid column. Reaching the old bend comes first.
+    private static void heldTurns() {
+        var rear = new Vec3(-82.8, 113, -791.7);
+        for (boolean twice : new boolean[]{false, true}) {
+            var walk = new Companion();
+            var turn = rear.add(0, 0, 5.6);
+            var east = turn.add(2.3, 0, 0);
+            for (int i = 1; i <= 7; i++) walk.nextStep(rear, rear.add(0, 0, .8 * i));
+            walk.nextStep(rear, east);
+            if (twice) walk.nextStep(rear, east.add(0, 0, 2));
+            else for (int i = 1; i <= 4; i++) walk.nextStep(rear, east.add(0, 0, .65 * i));
+            for (int i = 0; i <= 25; i++) {
+                var feet = rear.add(0, 0, .2 * i);
+                var aim = walk.nextStep(feet, null);
+                check(aim != null && aim.x == rear.x && aim.z > feet.z && aim.z <= turn.z + 1e-8,
+                        "finish the near side of a turn " + i);
+            }
+            check(east.equals(walk.nextStep(turn, null)), "cross only at the turn");
+        }
+        var close = new Companion();
+        var start = new Vec3(-82.5, 113, -788.5);
+        for (double z : new double[]{.75, 1.5, 2.25}) close.nextStep(start, start.add(0, 0, z));
+        for (double x : new double[]{.65, 1.35, 2}) close.nextStep(start, start.add(x, 0, 2.25));
+        var aim = close.nextStep(start, start.add(2, 0, -.75));
+        check(aim != null && aim.x == start.x && aim.z > start.z, "late sample behind brickwork");
+
+        // The new leg folds back close to the bend. Its nearest footprint
+        // is on the far side of the turn, not the start of the new leg.
+        var wrap = new Companion();
+        var bend = new Vec3(0, 0, 4);
+        var across = new Vec3(2, 0, 4);
+        for (int i = 1; i <= 5; i++) wrap.nextStep(Vec3.ZERO, new Vec3(0, 0, i * .8));
+        for (var sample : new Vec3[]{across, new Vec3(2, 0, 5), new Vec3(1, 0, 5),
+                new Vec3(0, 0, 5), new Vec3(0, 0, 6), new Vec3(0, 0, 7), new Vec3(0, 0, 8)})
+            wrap.nextStep(Vec3.ZERO, sample);
+        check(bend.equals(wrap.nextStep(Vec3.ZERO, null)), "finish the straight before the bend");
+        check(across.equals(wrap.nextStep(bend, null)), "rejoin at the first mark, not the nearest");
+    }
+
     private static void walking(CompoundTag active) throws Exception {
+        heldTurns();
         var traveller = roundTrip(active);
         var here = new Vec3(-88.875, 112.5, -789.3125);
         check(traveller.nextStep(here, null) == null, "no dry ground yet");
@@ -120,6 +161,11 @@ public final class CompanionCheck {
         check(lower.equals(shortWalk(loaded, here, lower)), "can reconnect one step below");
         var upper = here.add(2, 1, 0);
         check(upper.equals(shortWalk(loaded, here, upper)), "can reconnect one step above");
+        // Doubling back on the lower path does not erase a pending
+        // approach to the higher one. A reload must forget both legs.
+        check(upper.equals(shortWalk(loaded, here, near)), "keep the pending rise before the return");
+        loaded = roundTrip(loaded.save(new CompoundTag()));
+        check(loaded.nextStep(here, null) == null, "do not persist a held turn");
         check(near.equals(shortWalk(loaded, here, near)), "can reconnect locally");
         Vec3 expired = null;
         for (int i = 6; i <= 100; i++)
@@ -133,17 +179,91 @@ public final class CompanionCheck {
         var clump = new Companion();
         var start = new Vec3(-82.5, 113, -788.5);
         var first = new Vec3(-83.496, 113, -786.334);
+        var second = new Vec3(-83.499, 113, -784.435);
         var third = new Vec3(-83.499, 113, -783.572);
         check(clump.nextStep(start, first) == null, "no route from one point");
-        check(first.equals(clump.nextStep(start, new Vec3(-83.499, 113, -784.435))), "first burst");
+        check(first.equals(clump.nextStep(start, second)), "first burst");
         clump.nextStep(first, third);
         var fourth = new Vec3(-83.499, 113, -781.629);
-        check(third.equals(clump.nextStep(first, fourth)), "second burst");
+        check(second.equals(clump.nextStep(first, fourth)), "keep even a slight change of direction");
+        check(third.equals(clump.nextStep(second, fourth)), "second burst");
         Vec3 stop = null;
         for (double z : new double[]{-780.766, -780.334, -780.118, -779.902, -779.687, -779.471, -779.039, -778.823})
             stop = clump.nextStep(third, new Vec3(-83.499, 113, z));
         check(fourth.equals(stop), "follow the next recorded footprint");
         check(clump.nextStep(third, fourth.add(0, 0, 40)) == null, "no bridge after boarding");
+
+        // Birch station, northbound. The integrated server saw thirteen
+        // small grounded inputs together. Finish the previous real mark.
+        var north = new Companion();
+        var before = new Vec3(-87.58442256, 114, -801.93905377);
+        var after = new Vec3(-87.58307898, 114.25, -804.74522015);
+        var behind = new Vec3(-87.58673, 114, -798.33572);
+        for (int i = 5; i >= 0; i--)
+            north.nextStep(behind, before.add(0, 0, .65 * i));
+        check(before.equals(north.nextStep(behind, after)), "finish the step before a late server sample");
+        for (int i = 1; i <= 5; i++)
+            north.nextStep(behind, after.add(0, 0, -.65 * i));
+        check(before.equals(north.nextStep(behind, null)), "do not invent a step inside the gap");
+        check(after.equals(north.nextStep(before, null)), "rejoin at the next grounded sample");
+        var idle = new Companion();
+        idle.nextStep(behind, before);
+        check(idle.nextStep(behind, after) == null, "no extra reach from an isolated first sample");
+        for (double gap : new double[]{5, Math.nextUp(5d)}) {
+            var boundary = new Companion();
+            var foot = new Vec3(0, 0, -3.25);
+            for (int i = 5; i >= 0; i--)
+                boundary.nextStep(foot, new Vec3(0, 0, i == 0 ? 0 : -.65 * i));
+            Vec3 next = boundary.nextStep(foot, new Vec3(0, 0, gap));
+            check(gap == 5 ? Vec3.ZERO.equals(next) : next == null, "local burst limit " + gap);
+        }
+        var floor = new Companion();
+        shortWalk(floor, Vec3.ZERO, new Vec3(0, 0, .6));
+        check(floor.nextStep(Vec3.ZERO, new Vec3(0, 1.011, 6.6)) == null, "no new floor during a burst");
+
+        // A second batch arrived before the traveller reached the first
+        // gap. The new leg started too far away to replace the active one.
+        var successive = new Companion();
+        Vec3 tail = new Vec3(0, 0, -801.454);
+        for (double z : new double[]{-804.098, -805.393, -806.256, -807.12, -808.199,
+                -808.847, -809.494, -810.358, -811.437})
+            successive.nextStep(tail, new Vec3(0, 0, z));
+        var actualStep = new Vec3(0, 0, -804.098);
+        var nextLeg = new Vec3(0, 0, -812.948);
+        check(actualStep.equals(successive.nextStep(tail, nextLeg)), "retain the active leg during another burst");
+        check(actualStep.equals(successive.nextStep(tail, nextLeg)), "no progress while blocked");
+        for (int i = 1; i <= 5; i++)
+            check(actualStep.equals(successive.nextStep(tail, nextLeg.add(0, 0, -.65 * i))), "no skipped corner");
+        var late = new Vec3(0, 0, -811.437);
+        for (double z = tail.z; z > -806.6; z -= .2) {
+            var feet = new Vec3(0, 0, z);
+            var aim = successive.nextStep(feet, null);
+            check(aim != null && aim.z < z && aim.z >= late.z && aim.distanceToSqr(feet) <= 25,
+                    "walk the held northbound leg " + z);
+        }
+        check(late.equals(successive.nextStep(new Vec3(0, 0, -806.6), null)), "finish before rejoining");
+        check(nextLeg.equals(successive.nextStep(late, null)), "resume the queued leg");
+        check(successive.nextStep(late, late.add(0, 0, -40)) == null, "discard a nonlocal discontinuity");
+
+        // Continually sampling a stopped leader does not fill the short
+        // buffer. It expires on a long detour or a change of floor.
+        for (int mode = 0; mode < 3; mode++) {
+            var blocked = new Companion();
+            for (int i = 0; i <= 10; i++)
+                blocked.nextStep(Vec3.ZERO, new Vec3(0, 0, 1 + .75 * i));
+            var held = new Vec3(0, 0, 10.25);
+            Vec3 mark = null;
+            for (int n = 0; n < 90; n++)
+                mark = blocked.nextStep(Vec3.ZERO, held);
+            check(new Vec3(0, 0, 1).equals(mark), "stationary samples expire no active footstep");
+            if (mode == 0) {
+                for (int n = 1; n <= 64; n++)
+                    mark = blocked.nextStep(Vec3.ZERO, held.add(0, 0, .6 * n));
+            } else {
+                mark = blocked.nextStep(Vec3.ZERO, mode == 1 ? held.add(0, 4, 0) : held.add(0, 0, 40));
+            }
+            check(mark == null && blocked.nextStep(Vec3.ZERO, null) == null, "discard invalid backlog " + mode);
+        }
 
         var stairs = new Companion();
         var tread = new Vec3(0, .5, .41);

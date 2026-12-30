@@ -1,6 +1,7 @@
 package cn.crownatlas;
 
 import java.lang.ref.WeakReference;
+import java.util.ArrayDeque;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
@@ -28,7 +29,8 @@ final class Companion extends SavedData {
     private WeakReference<Wayfarer> body;
     private final StreetLifeGround gait = new StreetLifeGround();
     private final FreeMarchTrail trail = new FreeMarchTrail();
-    private FreeMarchTrail.Mark cursor, landing;
+    private final ArrayDeque<FreeMarchTrail.Mark> pending = new ArrayDeque<>();
+    private FreeMarchTrail.Mark cursor, landing, previous, bridge;
     private Vec3 lastPlayerFoot;
     private int still;
 
@@ -99,7 +101,8 @@ final class Companion extends SavedData {
 
     private void forgetTrail() {
         if (trail.size() > 0) trail.clear();
-        cursor = landing = null;
+        pending.clear();
+        cursor = landing = previous = bridge = null;
         lastPlayerFoot = null;
         still = 0;
     }
@@ -185,26 +188,82 @@ final class Companion extends SavedData {
         return here.distanceToSqr(goal) <= 25 && Math.abs(here.y - goal.y) <= 1.01;
     }
 
-    // Keep the last real footprint when the server samples several steps
-    // at once. Never interpolate a route across a ride or between floors.
-    Vec3 nextStep(Vec3 here, Vec3 print) {
+    // Keep unwalked marks across a local break. The ordinary trail only
+    // contains the newest leg and therefore cannot remember an earlier bend.
+    private void observe(Vec3 here, Vec3 sample) {
+        if (sample == null) return;
         var last = trail.latest();
-        if (print != null && trail.mark(print)) {
-            if (trail.size() == 1) {
-                landing = null;
-                cursor = last != null && last.feet().distanceToSqr(print) <= 2.5 * 2.5
-                        && Math.abs(last.feet().y - print.y) <= 1.01 ? last : null;
-            } else if (Math.abs(here.y - print.y) > 1.01 && nearby(here, last.feet())) {
-                // A close turn can skip two marks. Keep just the actual
-                // predecessor of the first step on the higher/lower floor.
-                landing = last;
+        if (!trail.mark(sample)) {
+            if (trail.size() == 0) forgetTrail();
+            return;
+        }
+        if (pending.size() == 64 || trail.size() == 1 && last != null
+                && (!nearby(last.feet(), sample)
+                || cursor == null && last.feet().distanceToSqr(sample) > 2.5 * 2.5)) {
+            forgetTrail();
+            trail.mark(sample);
+        } else if (trail.size() == 1) {
+            bridge = last;
+            landing = null;
+        } else if (Math.abs(here.y - sample.y) > 1.01 && nearby(here, last.feet())) {
+            // A close turn can skip two marks. Preserve the preceding riser.
+            landing = last;
+        }
+        pending.addLast(trail.latest());
+    }
+
+    private Vec3 aim(FreeMarchTrail.Mark target) {
+        while (!pending.isEmpty() && pending.getFirst().sequence() < target.sequence())
+            previous = pending.removeFirst();
+        cursor = target;
+        return target.feet();
+    }
+
+    // Only a level, forward straight can be aimed as one step. Use the
+    // measured line, allowing for rounding in the world coordinates.
+    private boolean straight(Vec3 here) {
+        var start = previous == null ? here : previous.feet();
+        var end = bridge.feet();
+        if (start.y != end.y) return false;
+        double x = end.x - start.x, z = end.z - start.z;
+        double extent = x * x + z * z;
+        double epsilon = 8 * Math.max(Math.ulp(Math.max(Math.abs(start.x), Math.abs(end.x))),
+                Math.ulp(Math.max(Math.abs(start.z), Math.abs(end.z)))) * Math.sqrt(extent);
+        double along = 0;
+        for (var mark : pending) {
+            if (mark == bridge) return along < extent;
+            var point = mark.feet();
+            double dx = point.x - start.x, dz = point.z - start.z;
+            double projection = x * dx + z * dz;
+            if (point.y != start.y || projection <= along || Math.abs(dx * z - dz * x) > epsilon)
+                return false;
+            along = projection;
+        }
+        return false;
+    }
+
+    Vec3 nextStep(Vec3 here, Vec3 print) {
+        observe(here, print);
+        // The player can pause while the traveller is still in motion.
+        // Retire reached steps even if lead() has no newer goal yet.
+        while (pending.size() > 1 && here.distanceToSqr(pending.getFirst().feet()) < .16) {
+            previous = pending.removeFirst();
+            if (bridge != null) cursor = previous;
+            if (previous == bridge) bridge = null;
+        }
+        if (bridge != null) {
+            var next = pending.getFirst();
+            if (!nearby(here, next.feet())) {
+                forgetTrail();
+                return null;
             }
+            return aim(nearby(here, bridge.feet()) && straight(here) ? bridge : next);
         }
-        var target = trail.lead(0, cursor == null ? -1 : cursor.sequence(), here);
-        if (target != null && nearby(here, target.feet())) {
-            cursor = target;
-            return target.feet();
-        }
+        // Once the bend is reached, start on the first unwalked mark.
+        // A spatial nearest search could skip a hairpin on the new leg.
+        long from = cursor == null ? -1 : Math.max(cursor.sequence(), pending.getFirst().sequence());
+        var target = trail.lead(0, from, here);
+        if (target != null && nearby(here, target.feet())) return aim(target);
         if (target != null && landing != null && landing.sequence() + 1 == target.sequence())
             cursor = landing;
         // On a tight stair, lead can advance before our feet have climbed
