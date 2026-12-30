@@ -1,6 +1,8 @@
-# 山河行记 0.7.0-alpha.46　马背驿运
+# 山河行记 0.7.0-alpha.47　白桦驿铁匠铺
 
-[累计版本手记](docs/playable-versions.md)　[马背驿运](docs/land-trade.md)　[长桥商队与粮价](docs/bridge-road.md)　[买马与驮货](docs/north-stable.md)　[居民作息](docs/village-day.md)　[陆战反击](docs/road-riposte.md)
+[累计版本手记](docs/playable-versions.md)　[白桦驿铁匠铺](docs/birch-forge.md)　[马背驿运](docs/land-trade.md)　[长桥商队与粮价](docs/bridge-road.md)　[买马与驮货](docs/north-stable.md)　[居民作息](docs/village-day.md)　[陆战反击](docs/road-riposte.md)
+
+想把攒下的银币花在一份产业上，白天进白桦驿找铁匠休。三十六银买下铺面和两份铁。出门冒险，过几天回来看看柜上积了多少钱。
 
 想买马后马上赚钱，到北站旁下马，空手潜行右键自己的马。免费领取粮袋，骑到长桥交货。带一份铁回北口，头一趟可以剩下七银。
 
@@ -8,7 +10,7 @@
 
 先不花开局的六枚银币。找马丁独自护送粮队，岔路按 K 走林径，到桦林驿棚交货。拿到另外六枚银币后，回青禾北站旁的马厩。
 
-[**下一段路和验收目标**](docs/next-journey.md)　[完整开发路线](docs/roadmap.md)
+[**当前目标和双机分工**](docs/p3.md)　[早期验收路线](docs/next-journey.md)　[完整开发路线](docs/roadmap.md)
 
 从青禾村招人，走完一次押运，按 K 查看[护卫装备与个人资历](docs/free-company.md)。也可以独行，从青禾北门向北，跟着橙布进林，去[灰石堆](docs/grey-stones.md)找猎人。
 
