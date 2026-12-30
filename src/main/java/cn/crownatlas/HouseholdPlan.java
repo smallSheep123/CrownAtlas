@@ -1,14 +1,17 @@
 package cn.crownatlas;
 
+import cn.crownatlas.SettlementPlan.Use;
 import java.util.List;
 
 import static cn.crownatlas.Routes.DX;
 import static cn.crownatlas.Routes.DZ;
 
-/** A ground-floor circuit in the local frame of HouseInn.taproom.
- * U=0 and both door leaves stay free. Both inns have a second table. */
+/** Ground-floor circuits in the local frames of HouseInn and HouseRooms.
+ * Keep the central aisle and both door leaves clear. */
 final class HouseholdPlan {
-    enum Task { COUNTER, TURN, TABLE, DOOR }
+    static final String BAKER = "household/green/bake";
+    static final String SMITH = "household/birch/forge";
+    enum Task { COUNTER, TURN, TABLE, DOOR, OVEN, MIX, BREAD, STOCK, BENCH, ANVIL }
     record Stop(PilgrimWay.Point feet, float yaw, Task task, int pause) {}
 
     final SettlementPlan.Plot lot;
@@ -16,15 +19,35 @@ final class HouseholdPlan {
     final String id;
     final List<Stop> circuit;
 
-    HouseholdPlan(int town) {
-        id = switch (town) {
-            case 0 -> "household/green/1";
-            case 1 -> "household/birch/3";
-            default -> throw new IllegalArgumentException("no inn shift");
-        };
+    HouseholdPlan(int town) { this(town, Use.LODGE); }
+
+    HouseholdPlan(int town, Use use) {
+        if (town == 0 && use == Use.LODGE) id = "household/green/1";
+        else if (town == 1 && use == Use.LODGE) id = "household/birch/3";
+        else if (town == 0 && use == Use.BAKE) id = BAKER;
+        else if (town == 1 && use == Use.FORGE) id = SMITH;
+        else throw new IllegalArgumentException("no indoor shift");
         lot = SettlementPlan.get(town).plots.stream()
-                .filter(p -> p.use() == SettlementPlan.Use.LODGE).findFirst().orElseThrow();
+                .filter(p -> p.use() == use).findFirst().orElseThrow();
         floor = Atlas.at(lot.doorX(), lot.doorZ()).y() + 1;
+        if (use == Use.BAKE) {
+            // Leave a full tile for the forward foot probe in front of the oven.
+            int aisle = 2 - lot.a();
+            circuit = List.of(stop(aisle, 4 - lot.b(), 0, -1, Task.OVEN, 88),
+                    stop(aisle, -1, -1, 0, Task.MIX, 72),
+                    stop(aisle, 1, -1, 0, Task.BREAD, 64),
+                    stop(aisle, 4, -1, 0, Task.STOCK, 52));
+            return;
+        }
+        if (use == Use.FORGE) {
+            // Turn parallel to the long bench before approaching either tool.
+            int aisle = 2 - lot.a();
+            Stop back = stop(aisle, -4, 0, 0, Task.TURN, 0);
+            Stop across = stop(-3, -4, 0, 0, Task.TURN, 0);
+            circuit = List.of(stop(aisle, -2, -1, 0, Task.BENCH, 84), back, across,
+                    stop(-3, 0, 1, 0, Task.ANVIL, 104), across, back);
+            return;
+        }
         int table = lot.b() - 3;
         Stop turn = stop(2, table, 0, 0, Task.TURN, 0);
         circuit = List.of(
@@ -43,11 +66,28 @@ final class HouseholdPlan {
     }
 
     boolean inside(double x, double y, double z) {
+        if (!(Math.abs(y - floor) < .125)) return false;
+        if (lot.use() == Use.LODGE) return inInn(x, z);
+        for (int i = 0; i < circuit.size(); i++) if (onLeg(x, z, i)) return true;
+        return false;
+    }
+
+    private boolean inInn(double x, double z) {
         double dx = x - lot.x() - .5, dz = z - lot.z() - .5;
         double u = dx * DZ[lot.face()] - dz * DX[lot.face()];
         double v = dx * DX[lot.face()] + dz * DZ[lot.face()];
-        return Math.abs(y - floor) < .125 && u >= 1.5 && u <= lot.a() - 2.5
+        return u >= 1.5 && u <= lot.a() - 2.5
                 && v >= 3.5 - lot.b() && v <= lot.b() - .5;
+    }
+
+    // A restored workshop leg cannot point through the bench from the far aisle.
+    // Keep the original two inn records' wider admissible area.
+    boolean onLeg(double x, double z, int goal) {
+        if (lot.use() == Use.LODGE) return inInn(x, z);
+        var a = circuit.get(goal == 0 ? circuit.size() - 1 : goal - 1).feet();
+        var b = circuit.get(goal).feet();
+        return x >= Math.min(a.x(), b.x()) - .45 && x <= Math.max(a.x(), b.x()) + .45
+                && z >= Math.min(a.z(), b.z()) - .45 && z <= Math.max(a.z(), b.z()) + .45;
     }
 
     static boolean daytime(long clock) {

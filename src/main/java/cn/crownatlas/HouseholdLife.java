@@ -1,37 +1,73 @@
 package cn.crownatlas;
 
+import cn.crownatlas.SettlementPlan.Use;
 import java.lang.ref.WeakReference;
 import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
 
-/** One short-lived Wayfarer per inn. Only the level owns the saved shifts. */
+/** One short-lived Wayfarer per shift, at most two in each town. */
 final class HouseholdLife extends SavedData {
     static final String KEY = "crownatlas_households";
     private static final int VERSION = 1;
-    private final List<Shift> shifts = List.of(new Shift(0), new Shift(1));
+    private final List<Shift> shifts = List.of(new Shift(0), new Shift(1),
+            new Shift(0, Use.BAKE), new Shift(1, Use.FORGE));
     private CompoundTag unsupported;
 
     static void register() {
         MinecraftForge.EVENT_BUS.addListener(HouseholdLife::tick);
+        MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, HouseholdLife::greet);
+    }
+
+    private static boolean active(ServerLevel level) {
+        return level.dimension() == Level.OVERWORLD
+                && level.getChunkSource().getGenerator() instanceof MapGenerator;
+    }
+
+    // Only the two unvoiced workers. The regular client interaction still swings
+    // the hand. A local conversation handler can consume the server event first.
+    private static void greet(PlayerInteractEvent.EntityInteract event) {
+        if (event.isCanceled() || event.getHand() != InteractionHand.MAIN_HAND || !(event.getTarget() instanceof Wayfarer mob)
+                || !(event.getEntity() instanceof ServerPlayer player) || !player.isAlive() || player.isSpectator()
+                || !(HouseholdPlan.BAKER.equals(mob.identity()) || HouseholdPlan.SMITH.equals(mob.identity()))
+                || !mob.isAlive() || mob.busy() || player.distanceToSqr(mob) > 25
+                || !active(player.serverLevel()) || !mob.hasLineOfSight(player)) return;
+        var data = player.serverLevel().getDataStorage().get(HouseholdLife::load, KEY);
+        if (data == null) return;
+        for (var shift : data.shifts) if (shift.body != null && shift.body.get() == mob) {
+            event.setCancellationResult(InteractionResult.CONSUME);
+            event.setCanceled(true);
+            var who = shift.greet(player.getUUID(), mob.level().getGameTime());
+            player.displayClientMessage(who == null || who.equals(player.getUUID()) ? mob.getName()
+                    : Component.translatable("journey.crownatlas.inUse"), true);
+            return;
+        }
     }
 
     private static void tick(TickEvent.LevelTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !(event.level instanceof ServerLevel level)
-                || level.dimension() != Level.OVERWORLD
-                || !(level.getChunkSource().getGenerator() instanceof MapGenerator)) return;
+                || !active(level)) return;
         var data = level.getDataStorage().computeIfAbsent(HouseholdLife::load, HouseholdLife::new, KEY);
         if (data.unsupported != null) return;
         for (var shift : data.shifts) {
@@ -61,12 +97,13 @@ final class HouseholdLife extends SavedData {
         final HouseholdPlan plan;
         private final StreetLifeGround gait = new StreetLifeGround();
         private WeakReference<Wayfarer> body;
-        private UUID uuid;
+        private UUID uuid, visitor;
         private Vec3 saved;
         private int goal, remaining;
-        private long awayUntil;
+        private long awayUntil, greetUntil;
 
-        Shift(int town) { plan = new HouseholdPlan(town); }
+        Shift(int town) { this(town, Use.LODGE); }
+        Shift(int town, Use use) { plan = new HouseholdPlan(town, use); }
 
         CompoundTag write() {
             var tag = new CompoundTag();
@@ -86,7 +123,7 @@ final class HouseholdLife extends SavedData {
                     || !tag.contains("goal", Tag.TAG_INT) || !tag.contains("remaining", Tag.TAG_INT)) return;
             double x = tag.getDouble("x"), z = tag.getDouble("z");
             int next = tag.getInt("goal"), ticks = tag.getInt("remaining");
-            if (!plan.inside(x, plan.floor, z) || next < 0 || next >= plan.circuit.size()
+            if (next < 0 || next >= plan.circuit.size() || !plan.onLeg(x, z, next)
                     || ticks < 0 || ticks > plan.circuit.get(next).pause()) return;
             saved = new Vec3(x, plan.floor, z);
             goal = next;
@@ -101,26 +138,86 @@ final class HouseholdLife extends SavedData {
             return false;
         }
 
+        // HouseRooms places the smithing table on a log, one course above the feet.
+        private boolean station(ServerLevel level, HouseholdPlan.Task task) {
+            int edge = 1 - plan.lot.a();
+            return switch (task) {
+                case COUNTER -> at(level, 2, 0, 3 - plan.lot.b()).is(BlockTags.PLANKS);
+                case OVEN -> at(level, edge + 1, 0, 2 - plan.lot.b()).is(Blocks.SMOKER);
+                case MIX -> at(level, edge, 0, -1).is(Blocks.CRAFTING_TABLE);
+                case BREAD -> at(level, edge, 0, 1).is(Blocks.STRIPPED_OAK_LOG);
+                case STOCK -> at(level, edge, 0, 4).is(Blocks.BARREL);
+                case BENCH -> at(level, edge, 1, -2).is(Blocks.SMITHING_TABLE);
+                case ANVIL -> at(level, -2, 0, 0).is(BlockTags.ANVIL);
+                default -> false;
+            };
+        }
+
+        private BlockState at(ServerLevel level, int u, int up, int v) {
+            var pos = new BlockPos(plan.x(u, v), plan.floor + up, plan.z(u, v));
+            return level.isPositionEntityTicking(pos) ? level.getBlockState(pos) : Blocks.AIR.defaultBlockState();
+        }
+
         private boolean admit(ServerLevel level) {
             if (level.getGameTime() < awayUntil || !near(level, 48)) return false;
             var home = plan.circuit.get(0);
             var at = saved != null ? saved : new Vec3(home.feet().x(), plan.floor, home.feet().z());
-            var counter = new BlockPos(plan.x(2, 3 - plan.lot.b()), plan.floor, plan.z(2, 3 - plan.lot.b()));
-            if (!level.isPositionEntityTicking(BlockPos.containing(at)) ||
-                    !level.isPositionEntityTicking(counter) || !level.getBlockState(counter).is(BlockTags.PLANKS))
-                return false;
+            if (!level.isPositionEntityTicking(BlockPos.containing(at)) || !station(level, home.task())) return false;
             var floor = StreetLifeGround.resume(level, at);
             if (floor == null || !plan.inside(floor.x, floor.y, floor.z)
                     || saved == null && StreetLifeGround.visible(level, floor)) return false;
-            var mob = Wayfarer.create(level, Wayfarer.Role.COURIER, plan.id);
+            var role = switch (plan.lot.use()) {
+                case BAKE -> Wayfarer.Role.TRAVELLER;
+                case FORGE -> Wayfarer.Role.HAND;
+                default -> Wayfarer.Role.COURIER;
+            };
+            var mob = Wayfarer.create(level, role, plan.id);
+            if (plan.lot.use() == Use.BAKE)
+                mob.setCustomName(Component.translatableWithFallback("journey.crownatlas.household.baker.title",
+                        "%s · %s", Component.translatable("entity.minecraft.villager"), Items.BREAD.getDescription()));
+            if (plan.lot.use() == Use.FORGE)
+                mob.setCustomName(Component.translatableWithFallback("journey.crownatlas.household.smith.title",
+                        "%s", Component.translatable("entity.minecraft.villager.toolsmith")));
             mob.moveTo(floor.x, floor.y, floor.z, home.yaw(), 0);
             if (!level.noCollision(mob) || !level.getEntities(mob, mob.getBoundingBox(),
                     e -> e instanceof LivingEntity && e.isAlive() && !e.isSpectator()).isEmpty()
                     || !level.addFreshEntity(mob)) return false;
             body = new WeakReference<>(mob);
+            visitor = null;
             if (saved == null) remaining = home.pause();
             saved = floor;
             return true;
+        }
+
+        // A held use key cannot renew the pause. Leave at least three seconds
+        // of uninterrupted work after the short acknowledgement.
+        UUID greet(UUID player, long now) {
+            if (now >= greetUntil) visitor = null;
+            if (greetUntil == 0 || now - greetUntil >= 60) {
+                visitor = player;
+                greetUntil = now + 30;
+            }
+            return visitor;
+        }
+
+        private boolean greeting(ServerLevel level, Wayfarer mob) {
+            if (visitor == null) return false;
+            var player = level.getPlayerByUUID(visitor);
+            if (player == null || !player.isAlive() || player.isSpectator() || mob.hurtTime > 0
+                    || mob.busy() || level.getGameTime() >= greetUntil || player.distanceToSqr(mob) > 25
+                    || !mob.hasLineOfSight(player)) {
+                visitor = null;
+                return false;
+            }
+            mob.getLookControl().setLookAt(player, 28, 20);
+            return true;
+        }
+
+        private static void face(Wayfarer mob, float angle, float rate) {
+            float yaw = Mth.approachDegrees(mob.getYRot(), angle, rate);
+            mob.setYRot(yaw);
+            mob.setYBodyRot(yaw);
+            mob.setYHeadRot(Mth.approachDegrees(mob.getYHeadRot(), yaw, 10));
         }
 
         boolean update(ServerLevel level) {
@@ -149,18 +246,33 @@ final class HouseholdLife extends SavedData {
                 return true;
             }
             if (!level.isPositionEntityTicking(mob.blockPosition())) return false;
-            if (mob.onGround() && plan.inside(mob.getX(), mob.getY(), mob.getZ())) saved = mob.position();
-            if (mob.busy() || mob.hurtTime > 0 || !HouseholdPlan.daytime(level.getDayTime())) {
+            if (mob.onGround() && Math.abs(mob.getY() - plan.floor) < .125
+                    && plan.onLeg(mob.getX(), mob.getZ(), goal)) saved = mob.position();
+            boolean talking = greeting(level, mob) || mob.busy();
+            if (talking || mob.hurtTime > 0 || !HouseholdPlan.daytime(level.getDayTime())) {
                 gait.stop(mob);
-                mob.setActivity(mob.busy() ? Wayfarer.Activity.TALK :
+                mob.setActivity(talking ? Wayfarer.Activity.TALK :
                         mob.hurtTime > 0 ? Wayfarer.Activity.IDLE : Wayfarer.Activity.REST);
                 return false;
             }
             var target = plan.circuit.get(goal);
             var point = target.feet();
+            boolean workshop = plan.lot.use() != Use.LODGE;
             if (mob.distanceToSqr(point.x(), plan.floor, point.z()) > .05) {
+                if (workshop) {
+                    // Face the next aisle before accelerating alongside a solid bench.
+                    float heading = (float) Math.toDegrees(Math.atan2(mob.getX() - point.x(), point.z() - mob.getZ()));
+                    if (Math.abs(Mth.wrapDegrees(heading - mob.getYRot())) > 25) {
+                        gait.stop(mob);
+                        mob.setActivity(Wayfarer.Activity.IDLE);
+                        face(mob, heading, 24);
+                        return true;
+                    }
+                }
                 // Reuse the narrow passage gait: wait for visitors, never push past a door.
                 if (!gait.onSteps(level, mob, point)) gait.stop(mob);
+                if (workshop && mob.getMainHandItem().is(Items.STICK))
+                    mob.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
                 return true;
             }
             gait.stop(mob);
@@ -169,13 +281,19 @@ final class HouseholdLife extends SavedData {
                 remaining = plan.circuit.get(goal).pause();
                 return true;
             }
-            boolean door = target.task() == HouseholdPlan.Task.DOOR;
-            mob.setActivity(door ? Wayfarer.Activity.IDLE : Wayfarer.Activity.WORK);
-            float yaw = Mth.approachDegrees(mob.getYRot(), target.yaw(), 12);
-            mob.setYRot(yaw);
-            mob.setYBodyRot(yaw);
-            mob.setYHeadRot(Mth.approachDegrees(mob.getYHeadRot(), yaw, 10));
-            if (!door && remaining % 38 == 12) mob.swing(InteractionHand.MAIN_HAND);
+            boolean work = target.task() != HouseholdPlan.Task.DOOR && (!workshop || station(level, target.task()));
+            mob.setActivity(work ? Wayfarer.Activity.WORK : Wayfarer.Activity.IDLE);
+            if (workshop && work) {
+                // Wayfarer disables loot, equipment drops and pickups. No container is touched.
+                var tool = switch (target.task()) {
+                    case BENCH, ANVIL -> Items.IRON_INGOT;
+                    case MIX, STOCK -> Items.WHEAT;
+                    default -> Items.BREAD;
+                };
+                if (!mob.getMainHandItem().is(tool)) mob.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(tool));
+            }
+            face(mob, target.yaw(), 12);
+            if (work && remaining % 38 == 12) mob.swing(InteractionHand.MAIN_HAND);
             remaining--;
             return true;
         }
