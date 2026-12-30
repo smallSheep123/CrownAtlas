@@ -348,7 +348,7 @@ final class VoyageBook extends SavedData {
     int hold(ShipRecord v){return v.customer==null?0:freight.stamp(v.customer);}
     int onFoot(UUID player){return contract(player)==null?freight.stamp(player):0;}
     Freight.Result trade(UUID who,long quote,int port,Freight.Good good,long serial,Freight.Cord cord){
-        if(locked||who==null||mounts.issued(who)||contract(who)!=null)return Freight.Result.AWAY;
+        if(locked||!Freight.carrier(who)||mounts.issued(who)||contract(who)!=null)return Freight.Result.AWAY;
         if(serial==0&&rations.ticket(who)!=null&&!freight.pack(who).isEmpty())return Freight.Result.FULL;
         var deal=freight.trade(who,coins(who),quote,port,good,serial,cord);
         if(deal.after()!=freight){

@@ -41,9 +41,7 @@ final class SaddleBook {
         return true;
     }
     private static boolean valid(UUID rider,UUID horse){
-        return rider!=null&&horse!=null&&!rider.equals(horse)&&
-                (rider.getLeastSignificantBits()|rider.getMostSignificantBits())!=0&&
-                (horse.getLeastSignificantBits()|horse.getMostSignificantBits())!=0;
+        return Freight.carrier(rider)&&Freight.carrier(horse)&&!rider.equals(horse);
     }
     static int unwrap(CompoundTag tag){
         int version=tag.getInt("version");

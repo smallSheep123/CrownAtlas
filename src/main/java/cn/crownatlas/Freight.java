@@ -73,6 +73,9 @@ final class Freight {
         return g.ordinal()*PORTS+port-FIRST;
     }
     Account counter(Good g,int port){return counters[ix(g,port)];}
+    static boolean carrier(UUID id){
+        return id!=null&&(id.getLeastSignificantBits()|id.getMostSignificantBits())!=0;
+    }
     List<Bale> pack(UUID player){return packs.getOrDefault(player,EMPTY);}
     int stamp(UUID player){return stamp(pack(player));}
     // The low ten bits are the visible colours and goods. The rest is
@@ -119,6 +122,8 @@ final class Freight {
                 bins.length!=GOODS.length*PORTS)throw new IllegalArgumentException("bad port records");
         if(!packs.keySet().containsAll(mounted)||mounted.stream().anyMatch(custody::containsKey))
             throw new IllegalArgumentException("invalid pack animal");
+        if(!packs.keySet().stream().allMatch(Freight::carrier)||!custody.keySet().stream().allMatch(Freight::carrier))
+            throw new IllegalArgumentException("unassigned carrier");
         var ids=new HashSet<Long>();
         int[] totals=new int[GOODS.length];
         Map<UUID,List<Bale>> dry=new HashMap<>();
@@ -217,7 +222,7 @@ final class Freight {
     // A hand-off never mints a new serial or opens a sale. Keep enough
     // revisions for every held and loaded bale to be taken back separately.
     Freight shift(UUID rider,UUID horse,long serial,boolean load,int handSlots){
-        if(rider==null||horse==null||rider.equals(horse)||mounted.contains(rider)||custody.containsKey(horse)||
+        if(!carrier(rider)||!carrier(horse)||rider.equals(horse)||mounted.contains(rider)||custody.containsKey(horse)||
                 handSlots<1||handSlots>2||serial<1||load&&revision>LIMIT-reserved-2||
                 !mounted.contains(horse)&&(!load||!pack(horse).isEmpty()))return this;
         UUID from=load?rider:horse,to=load?horse:rider;
@@ -255,7 +260,7 @@ final class Freight {
 
     // Reserve one final transfer for each held bale even at the revision cap.
     Freight transfer(UUID owner,Bale bale,boolean handIn){
-        if(mounted.contains(owner))return this;
+        if(!carrier(owner)||mounted.contains(owner))return this;
         var row=new java.util.ArrayList<>(pack(owner));
         var held=new HashMap<>(custody);
         if(handIn){
@@ -283,7 +288,7 @@ final class Freight {
     }
     private Proposal trade(UUID player,long cash,long expected,int port,Good g,long serial,Cord cord,Bale delegated){
         Objects.requireNonNull(player);Objects.requireNonNull(g);Objects.requireNonNull(cord);
-        if(expected!=revision||revision>=LIMIT-(delegated==null?reserved:0)||serial<0||cash<0||mounted.contains(player))
+        if(!carrier(player)||expected!=revision||revision>=LIMIT-(delegated==null?reserved:0)||serial<0||cash<0||mounted.contains(player))
             return new Proposal(this,cash,Result.STALE);
         boolean buy=serial==0;
         if(!port(port)||buy&&port!=g.home)return new Proposal(this,cash,Result.AWAY);

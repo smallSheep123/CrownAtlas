@@ -133,6 +133,10 @@ public final class SaddleCheck {
     private static void conditions()throws IOException{
         var b=new VoyageBook();
         var before=save(b);
+        var salt=Freight.Good.SALT;
+        check(b.trade(EMPTY,0,salt.home,salt,0,Freight.Cord.RED)==Freight.Result.AWAY&&
+                b.market().trade(EMPTY,50,0,salt.home,salt,0,Freight.Cord.RED).after()==b.market()&&
+                !b.account(EMPTY)&&!b.isDirty()&&before.equals(save(b)),"missing cargo owner");
         check(SaddleBook.PRICE==12&&!b.mounts.buy(b,OWNER,FIRST,6)&&!b.mounts.buy(b,OWNER,FIRST,12)&&
                 save(b).equals(before)&&!b.isDirty(),"insufficient");
         b.credit(OWNER,6);b.credit(OTHER,6);

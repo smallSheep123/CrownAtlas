@@ -119,6 +119,46 @@ public final class SaddleFreightCheck {
                 b.market().counter(g,g.buyer).units()==0&&b.market().orders.isEmpty(),"loss, not a sale");
         check(b.mounts.buy(b,P,X,cash)&&!b.mounts.lost(b,P,H)&&b.market().pack(X).isEmpty(),"replacement is empty");
     }
+    // Choose between identical goods by serial, even when an apple takes
+    // one hand slot. The port sale must free a place without a second ledger.
+    static void sellThenUnload(Freight.Good g,int slots,int sale,int unload)throws IOException{
+        var b=stable();
+        if(slots==1)check(b.rations.commit(b,P,Rations.Kind.APPLE.seller,true,10,Rations.Action.BUY,0,0,b.coins(P))
+                ==Rations.Action.BUY,"apple reserves a hand");
+        for(int i=0;i<2;i++)move(b,buy(b,g),true);
+        for(int i=0;i<slots;i++)buy(b,g);
+        b=reload(b,4);
+        var full=b.market();
+        var sold=full.pack(P).get(sale);
+        var take=full.pack(H).get(unload);
+        var left=full.pack(H).get(1-unload);
+        long cash=b.coins(P);
+        check(b.moveMountCargo(P,H,full.revision,take.serial(),false)==FULL&&
+                b.trade(P,full.revision,g.buyer,g,take.serial(),take.cord())==Freight.Result.STALE&&
+                b.market()==full&&b.coins(P)==cash&&!b.isDirty(),"full hand, no remote sale");
+        check(b.trade(P,full.revision,g.buyer,g,sold.serial(),sold.cord())==Freight.Result.SOLD&&
+                b.market().pack(P).size()==slots-1&&b.coins(P)>cash,"one sale frees one place");
+        long paid=b.coins(P);
+        b=reload(b,4);
+        check(b.moveMountCargo(P,H,full.revision,take.serial(),false)==STALE&&
+                b.trade(P,full.revision,g.buyer,g,sold.serial(),sold.cord())==Freight.Result.STALE&&
+                b.trade(P,b.market().revision,g.buyer,g,sold.serial(),sold.cord())==Freight.Result.STALE&&
+                !b.isDirty(),"spent receipt after reload");
+        move(b,take,false);
+        b=reload(b,4);
+        var hand=b.market().pack(P);
+        check(b.coins(P)==paid&&hand.size()==slots&&hand.contains(take)&&!hand.contains(sold)&&
+                b.market().pack(H).equals(List.of(left)),"unload the requested parcel only");
+        check(!b.mounts.lost(b,Q,H)&&!b.mounts.lost(b,P,X)&&!b.isDirty()&&
+                b.mounts.lost(b,P,H)&&!b.mounts.lost(b,P,H),"one confirmed death");
+        b=reload(b,2);
+        check(b.coins(P)==paid&&b.market().pack(P).equals(hand)&&b.market().pack(H).isEmpty()&&
+                b.mounts.buy(b,P,X,paid)&&b.moveMountCargo(P,X,b.market().revision,take.serial(),true)==MOVED,
+                "hand survives, new horse takes the same receipt");
+        b=reload(b,4);
+        check(!b.mounts.lost(b,P,H)&&!b.isDirty()&&X.equals(b.mounts.owned(P))&&
+                b.market().pack(X).equals(List.of(take)),"old death cannot lose replacement cargo");
+    }
     static void sea()throws IOException{
         var b=stable();var g=Freight.Good.SALT;
         var land=buy(b,g);var sea=buy(b,g);
@@ -221,8 +261,14 @@ public final class SaddleFreightCheck {
     public static void main(String...args)throws IOException{
         check(SaddleFreight.near(25)&&!SaddleFreight.near(25.0001)&&!SaddleFreight.near(-1)&&
                 !SaddleFreight.near(Double.NaN)&&!SaddleFreight.near(Double.POSITIVE_INFINITY),"physical distance");
-        for(var good:Freight.GOODS)voyage(good);
+        int sales=0;
+        for(var good:Freight.GOODS){
+            voyage(good);
+            for(int slots=1;slots<=2;slots++)for(int sale=0;sale<slots;sale++)for(int unload=0;unload<2;unload++){
+                sellThenUnload(good,slots,sale,unload);sales++;
+            }
+        }
         loss();sea();limit();separate();broken();
-        System.out.println("SADDLE_FREIGHT_OK checks="+checks+" compressed="+reads+" rejected="+rejected);
+        System.out.println("SADDLE_FREIGHT_OK checks="+checks+" compressed="+reads+" rejected="+rejected+" sales="+sales);
     }
 }
