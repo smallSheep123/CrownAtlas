@@ -53,6 +53,15 @@ public final class SurveyInputCheck {
         var day=rye.replace("rye_safe","regional_day");
         if(!AtlasSmokePreflight.survival("regional_day")||AtlasSmokePreflight.survival("regional_shops"))
             throw new AssertionError("wrong regional game mode");
+        var hunt=rye.replace("rye_safe","regional_hunt");
+        var wild=rye.replace("rye_safe","regional_wild");
+        if(!AtlasSmokePreflight.survival("regional_hunt")||AtlasSmokePreflight.survival("regional_wild")||
+                !AtlasSmokeViews.read(p.resolve("regional_hunt.tsv").toString()).equals(AtlasSmokeViews.parse(List.of(hunt))))
+            throw new AssertionError("hunt must start in survival at the public spawn, original trail in adventure");
+        reject(()->AtlasSmokeViews.parse(List.of(hunt,wild)),"shared shelter meal");
+        reject(()->AtlasSmokeViews.parse(List.of(day,hunt)),"shared sword and purse");
+        reject(()->AtlasSmokeViews.parse(List.of(hunt.replace(".5 84 64.5","71.5 101 -570.5"))),"starting at the shelter");
+        reject(()->AtlasSmokeViews.parse(List.of(hunt.replace("HUD","F1"))),"hidden hunter dialogue");
         reject(()->AtlasSmokeViews.parse(List.of(day,coach)),"shared adventure purse");
         reject(()->AtlasSmokeViews.parse(List.of(day.replace("64.5","47.5"))),"starting at Martin");
         reject(()->AtlasSmokeViews.parse(List.of(coach,maps)),"shared regional wallet");
@@ -73,6 +82,7 @@ public final class SurveyInputCheck {
                 {"regional_coach","regional_map,rye_safe"},{"regional_map","regional_coach,regional_block"},
                 {"regional_guide","regional_west,regional_inn"},{"regional_load","rye_loot,rye_use"},
                 {"regional_wild","regional_charter,regional_picket"},
+                {"regional_hunt","regional_wild,regional_day"},
                 {"regional_day","regional_shops"},
                 {"regional_patrol","regional_march,regional_shops"},
                 {"rye_safe","rye_battle,rye_flee,rye_loss"},{"rye_loss","rye_safe"},{"rye_free","rye_safe"},{"rye_slain","rye_loss"},{"rye_safe","rye_slain"},

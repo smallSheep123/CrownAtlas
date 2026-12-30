@@ -1944,5 +1944,14 @@
   "journey.crownatlas.party.present": "近身已到 %s / 队伍总数 %s",
   "journey.crownatlas.party.auto": "乘车时民兵自动收队，下车步行后会重新跟上",
   "journey.crownatlas.party.first": "雇佣后按 [%s] 即可召集民兵自由外出，无需接取委托",
-  "journey.crownatlas.camp.forkUnknown": "这里看不清营地情况，可走近查看，或走林间小路绕开。"
+  "journey.crownatlas.camp.forkUnknown": "这里看不清营地情况，可走近查看，或走林间小路绕开。",
+  "journey.crownatlas.hunt.name": "奥斯瓦德",
+  "journey.crownatlas.hunt.job": "林场猎人",
+  "journey.crownatlas.hunt.scout": "猎棚东北偏东约五十步的灰石堆后蹲着个扎红臂带的路匪。解决掉他，回来领十二支箭。",
+  "journey.crownatlas.hunt.ready": "干得利落。这十二支箭归你了，拿好。",
+  "journey.crownatlas.hunt.done": "忙完了就顺着来的路，跟着橙色布标回大路吧。",
+  "journey.crownatlas.hunt.full": "你身上装不下了，腾出一个空位再来拿箭。",
+  "journey.crownatlas.hunt.guard": "红臂带路匪",
+  "journey.crownatlas.hunt.clear": "灰石堆后的路匪已除，可回猎棚领箭。",
+  "journey.crownatlas.hunt.quit": "离开"
 }

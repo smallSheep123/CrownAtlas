@@ -140,10 +140,10 @@ public final class Wayfarer extends PathfinderMob {
         setZza(0);setXxa(0);
     }
     @Override public boolean isPushable(){
-        return !Waystation.is(identity())&&!EscortMarch.named(identity())&&!PackRoad.GUIDE.equals(identity())&&!identity().startsWith("deck/")&&!ShipGuest.street(identity())&&super.isPushable();
+        return !GreyHunter.ID.equals(identity())&&!Waystation.is(identity())&&!EscortMarch.named(identity())&&!PackRoad.GUIDE.equals(identity())&&!identity().startsWith("deck/")&&!ShipGuest.street(identity())&&super.isPushable();
     }
     @Override public void push(net.minecraft.world.entity.Entity other){
-        if(!Waystation.is(identity())&&!EscortMarch.named(identity())&&!PackRoad.GUIDE.equals(identity())&&!identity().startsWith("deck/")&&!ShipGuest.street(identity()))super.push(other);
+        if(!GreyHunter.ID.equals(identity())&&!Waystation.is(identity())&&!EscortMarch.named(identity())&&!PackRoad.GUIDE.equals(identity())&&!identity().startsWith("deck/")&&!ShipGuest.street(identity()))super.push(other);
     }
     @Override public boolean shouldBeSaved(){return false;}
     @Override public boolean canBeLeashed(Player player){return false;}
@@ -192,7 +192,8 @@ public final class Wayfarer extends PathfinderMob {
         var errand=FootTraffic.job(identity());
         var coast=SaltStreet.job(identity());
         var keeper=CounterFolk.member(identity());
-        var item=EscortMarch.named(identity())?(value==Activity.WORK?
+        var item=GreyHunter.ID.equals(identity())?(value==Activity.WORK?Items.BOW:Items.AIR):
+                EscortMarch.named(identity())?(value==Activity.WORK?
                 (EscortMarch.FARM.equals(identity())?Items.WHEAT:Items.WRITABLE_BOOK):Items.AIR):keeper!=null?keeper.hand(value):coast!=null?(coast==SaltStreet.CRANE&&(value==Activity.WALK||value==Activity.WORK)?Items.PAPER:Items.AIR):
                 ShipGuest.is(identity())?Items.AIR:errand!=null?errand.prop(value):city!=null?city.prop(value):switch(role()){
             case NETTER -> value==Activity.WORK?Items.SHEARS:value==Activity.WALK?Items.STRING:Items.AIR;
@@ -236,6 +237,9 @@ public final class Wayfarer extends PathfinderMob {
     }
     Component line(String field){
         String local=identity();
+        if(GreyHunter.ID.equals(local))return Waystation.msg("hunt."+(switch(field){
+            case "title"->"job";case "greet"->"scout";default->field;
+        }));
         if(Waystation.is(local))return Waystation.label(local);
         String resident=resident(local);
         if(resident!=null){

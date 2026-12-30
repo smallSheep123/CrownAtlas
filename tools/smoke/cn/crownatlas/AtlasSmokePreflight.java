@@ -16,13 +16,13 @@ final class AtlasSmokePreflight {
     private static final Set<String> RYE=Set.of("rye_rearm","rye_safe","rye_battle","rye_flee","rye_loss","rye_free","rye_slain","rye_bow","rye_guard","rye_lane","rye_mail","rye_loot","rye_use");
     private static final Set<String> REGIONAL=Set.of("regional_coach","regional_map","regional_block",
             "regional_west","regional_load","regional_charter","regional_wild","regional_inn",
-            "regional_picket","regional_guide","regional_shops","regional_patrol","regional_march","regional_day");
+            "regional_picket","regional_guide","regional_shops","regional_patrol","regional_march","regional_day","regional_hunt");
     static boolean rye(String name){return RYE.contains(name);}
     static boolean fromMain(String name){return rye(name)||REGIONAL.contains(name);}
     static boolean survival(String name){
         return switch(name){
             case "rye_free","rye_mail","rye_loot","rye_use","regional_charter","regional_picket",
-                    "regional_patrol","regional_march","regional_day"->true;
+                    "regional_patrol","regional_march","regional_day","regional_hunt"->true;
             default->false;
         };
     }

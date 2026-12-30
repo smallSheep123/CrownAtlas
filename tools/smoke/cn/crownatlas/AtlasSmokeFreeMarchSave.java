@@ -27,6 +27,7 @@ import static cn.crownatlas.EscortLedger.*;
 /** Reopen only the marked solo QA world. No editing of the ledger or
  * player data. Compare the HOME roster and the camp before and after login. */
 final class AtlasSmokeFreeMarchSave {
+    enum Stop { HOME, OUTSIDE, GREY_POST }
     private enum Step { STILL, TITLE, LOGIN, DONE }
     private final Path save,marker;
     private final String scratch,token;
@@ -35,6 +36,7 @@ final class AtlasSmokeFreeMarchSave {
     private final long seed;
     private final UUID owner;
     private final Thread old;
+    private final int stillTicks;
     private volatile Step step=Step.STILL;
     private int ticks,idle;
     private boolean accepted;
@@ -43,15 +45,21 @@ final class AtlasSmokeFreeMarchSave {
     private CompletableFuture<Boolean> audit;
 
     AtlasSmokeFreeMarchSave(Minecraft mc,Path save,String scratch,long seed,boolean outside){
+        this(mc,save,scratch,seed,outside?Stop.OUTSIDE:Stop.HOME);
+    }
+    AtlasSmokeFreeMarchSave(Minecraft mc,Path save,String scratch,long seed,Stop stop){
         this.save=save;this.scratch=scratch;this.seed=seed;
-        this.outside=outside;
-        label=outside?"FREE_MARCH_OUTSIDE_":"FREE_MARCH_";
+        this.outside=stop==Stop.OUTSIDE;
+        // At the live post, save as soon as we have stopped. Keep both
+        // independent client/server position checks before disconnecting.
+        stillTicks=stop==Stop.GREY_POST?2:8;
+        label=stop==Stop.GREY_POST?"HUNT_POST_":outside?"FREE_MARCH_OUTSIDE_":"FREE_MARCH_";
         var s=mc.getSingleplayerServer();
         check(Boolean.getBoolean("atlas.smoke")&&s!=null&&mc.player!=null&&mc.isLocalServer()
                 &&mc.getCurrentServer()==null&&mc.player.isAlive(),"not a local QA trip");
         owner=mc.player.getUUID();
         old=s.getRunningThread();
-        marker=save.resolve(outside?".atlas-march-outside":".atlas-march-home");
+        marker=save.resolve(stop==Stop.GREY_POST?".atlas-hunt-post":outside?".atlas-march-outside":".atlas-march-home");
         token=scratch+" "+owner+" "+UUID.randomUUID();
     }
 
@@ -173,7 +181,7 @@ final class AtlasSmokeFreeMarchSave {
         if(mc.screen!=null||mc.getOverlay()!=null||!p.onGround()||p.getDeltaMovement().horizontalDistance()>.006){
             idle=0;return false;
         }
-        if(++idle<8)return false;
+        if(++idle<stillTicks)return false;
         identify(mc,false);
         if(feet==null)feet=p.position();
         if(!inspect(s,false))return false;
