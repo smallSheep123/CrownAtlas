@@ -53,6 +53,7 @@ public final class RoadFighter extends PathfinderMob {
     private final RoadFooting feet;
     private final GuardLane lane=new GuardLane();
     private final RoadRiposte riposte=new RoadRiposte();
+    private RoadMelee.Plant plant;
     private long directAt=-1;
     private UUID directBy;
     private double leverage=1;
@@ -346,6 +347,8 @@ public final class RoadFighter extends PathfinderMob {
         if(!(level() instanceof ServerLevel level)||melee==null)return;
         long now=level.getGameTime();
         if(now<=last)return;
+        var carried=last==now-1?plant:null;
+        plant=null;
         if(last!=now-1||retreat||enemy==null||enemy!=player)riposte.clear();
         last=now;
         if(!RoadCompany.present(this,owner,player)){
@@ -389,6 +392,11 @@ public final class RoadFighter extends PathfinderMob {
         if(!act.locked())face(enemy,yaw);
         if(act.swing())cut(enemy);
         feet.act(act.intent(),yaw);
+        if(act.locked()&&melee.pressing()){
+            int left=melee.untilHit(now);
+            if(left==RoadMelee.LOCK)carried=RoadMelee.Plant.plant(getX(),getZ(),getYRot(),dx,dz);
+            if(feet.plant(level,carried,left))plant=carried;
+        }
         makeRoom(level,player,enemy,now,yaw,act);
     }
     @Override public void onRemovedFromWorld(){

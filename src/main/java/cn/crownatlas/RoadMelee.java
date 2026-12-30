@@ -22,6 +22,23 @@ final class RoadMelee {
     private long end,attackAt,motion,observed=-1;
     private UUID quarry;
     record Act(Pose pose,Intent intent,boolean swing,boolean locked){}
+    // A planted closing step. After the lock no part of the step samples
+    // enemy coordinates again. Only the first three ticks can carry weight.
+    record Plant(double x,double z,double u,double v,float yaw,double length) {
+        static Plant plant(double x,double z,float yaw,double dx,double dz){
+            double angle=Math.toRadians(yaw),u=-Math.sin(angle),v=Math.cos(angle);
+            double forward=u*dx+v*dz;
+            if(!(forward>1.70&&Math.hypot(dx,dz)<=STEP+.25&&Math.abs(dx*v-dz*u)<1.0))return null;
+            return new Plant(x,z,u,v,yaw,Math.min(.78,forward-1.5));
+        }
+        double remaining(double atX,double atZ,int until){
+            double dx=atX-x,dz=atZ-z,advance=dx*u+dz*v;
+            // A shove can break form. Don't spend extra steps trying to
+            // return to the point where the attack was originally aimed.
+            if(until>LOCK||until<LOCK-2||!(advance>=-.06&&Math.abs(dx*v-dz*u)<.23))return 0;
+            return Math.max(0,length-Math.max(0,advance));
+        }
+    }
     RoadMelee(int slot,RoadReserve reserve){
         effort=reserve;
         // Different tempos prevent identical squads trading synchronized hits.
