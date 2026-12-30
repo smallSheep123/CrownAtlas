@@ -95,6 +95,7 @@ final class Travellers {
         RoadVigor.register();
     }
     static void open(ServerPlayer player,Wayfarer actor){
+        if(actor.isSleeping())return;
         FreightWire.release(player);
         Waystation.release(player);
         CompanionWire.release(player);

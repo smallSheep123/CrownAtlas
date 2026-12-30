@@ -1,0 +1,2 @@
+# Disposable survival observer. Walk from spawn and change only the QA world's day time to dusk and dawn.
+regional_village 0.5 84 64.5 180 0 morning HUD 0 32

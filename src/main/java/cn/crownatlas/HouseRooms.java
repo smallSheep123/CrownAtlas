@@ -99,6 +99,10 @@ final class HouseRooms {
             }
             default -> {}
         }
+        // These two single-floor workshops have an occupied back room.
+        // Do not stamp a bed over stock or a second stove in other plans.
+        if(!house.upper&&(house.use==BAKE&&f.cx==18&&f.cz==-19||
+                house.use==FORGE&&f.cx==-106&&f.cz==-785))f.bed(a-1,1,3-b,BROWN_BED);
         if(house.upper&&house.use!=LODGE)beds(house,5);
         if(house.use!=SettlementPlan.Use.BELL)lamp(f,0,0,1);
         if(house.upper)lamp(f,0,5,1);

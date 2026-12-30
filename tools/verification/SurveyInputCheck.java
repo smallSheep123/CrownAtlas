@@ -53,6 +53,13 @@ public final class SurveyInputCheck {
         var day=rye.replace("rye_safe","regional_day");
         if(!AtlasSmokePreflight.survival("regional_day")||AtlasSmokePreflight.survival("regional_shops"))
             throw new AssertionError("wrong regional game mode");
+        var village=rye.replace("rye_safe","regional_village");
+        if(!AtlasSmokePreflight.survival("regional_village")||
+                !AtlasSmokeViews.read(p.resolve("regional_village.tsv").toString()).equals(AtlasSmokeViews.parse(List.of(village))))
+            throw new AssertionError("the village observer must walk from the public spawn in survival");
+        reject(()->AtlasSmokeViews.parse(List.of(village,day)),"shared village clock");
+        reject(()->AtlasSmokeViews.parse(List.of(village.replace(".5 84 64.5","18.5 82 -18.5"))),"starting at the bakery");
+        reject(()->AtlasSmokeViews.parse(List.of(village.replace("morning","night"))),"skipping the working day");
         var hunt=rye.replace("rye_safe","regional_hunt");
         var company=rye.replace("rye_safe","regional_company");
         if(!AtlasSmokePreflight.survival("regional_company")||
@@ -87,6 +94,7 @@ public final class SurveyInputCheck {
         String[][] paths={{"ration_walk","ration_apple,ration_shifts,marketlife"},{"helm","helm_posts,helm_bindings,helm_handoff"},
                 {"regional_coach","regional_map,rye_safe"},{"regional_map","regional_coach,regional_block"},
                 {"regional_guide","regional_west,regional_inn"},{"regional_load","rye_loot,rye_use"},
+                {"regional_village","regional_inn,regional_shops"},
                 {"regional_wild","regional_charter,regional_picket"},
                 {"regional_hunt","regional_wild,regional_day"},
                 {"regional_company","regional_march,regional_hunt"},

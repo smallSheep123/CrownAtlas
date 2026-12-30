@@ -97,6 +97,16 @@ function Assert-SurveyRegional {
     } elseif ($Name -eq 'regional_inn') {
         if (($order -join ',') -cne 'regional_inn_entry,regional_inn_work,regional_inn_talk,regional_inn_resume,regional_inn_desk' -or
             @($Section -cmatch '^\[ATLAS\] REGIONAL_INN_OK counter=true walking=true stopped=true answer=true resumed=true desk=true( |$)').Count -ne 1) {throw 'Incomplete inn survey'}
+    } elseif ($Name -eq 'regional_village') {
+        if (($order -join ',') -cne 'regional_village_look,regional_village_walk,regional_village_wheat,regional_village_bake,regional_village_evening,regional_village_bed,regional_village_dawn,regional_village_return' -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_village .* mode=SURVIVAL ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] VILLAGE_CLOCK ').Count -ne 2 -or
+            @($Section -cmatch '^\[ATLAS\] VILLAGE_CLOCK localQA=true time=13200 ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] VILLAGE_CLOCK localQA=true time=25500 ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] VILLAGE_GAZE menu=false ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] VILLAGE_LODGE_OK upstairs=true sleep=true wake=true back=true same=true ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] VILLAGE_SLEEP occupied=true ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_VILLAGE_OK notice=true walk=true wheat=true bed=true wake=true back=true same=true menu=false ').Count -ne 1) {throw 'Incomplete village day and night'}
     } elseif ($Name -eq 'regional_picket') {
         if (($order -join ',') -cne 'regional_picket_armed,regional_picket_watch,regional_picket_fight,regional_picket_far,regional_picket_choice,regional_picket_taken' -or
             @($Section -cmatch '^\[ATLAS\] REGIONAL_PICKET_OK enemies=3 bows=1 silver=0 deliveries=0 replay=true( |$)').Count -ne 1) {throw 'Incomplete picket survey'}
@@ -616,7 +626,7 @@ try {
     $tour='ration_walk','ration_apple','ration_shifts','citizen_market','citizen_tools',
         'helm','helm_posts','helm_bindings','helm_handoff','shoal_salt','shoal_signal'
     $rye='rye_rearm','rye_safe','rye_battle','rye_flee','rye_loss','rye_free','rye_slain','rye_bow','rye_guard','rye_lane','rye_mail','rye_loot','rye_use'
-    $regional='regional_map','regional_coach','regional_block','regional_west','regional_load','regional_charter','regional_wild','regional_inn','regional_picket','regional_guide','regional_shops','regional_day','regional_patrol','regional_march','regional_hunt','regional_company','regional_stride'
+    $regional='regional_map','regional_coach','regional_block','regional_west','regional_load','regional_charter','regional_wild','regional_inn','regional_village','regional_picket','regional_guide','regional_shops','regional_day','regional_patrol','regional_march','regional_hunt','regional_company','regional_stride'
     if ($Then -and ($Then -in $regional -or $Route -in $regional)) {throw 'Use -NextWorld for independent regional journeys'}
     if ($Then -and ($Then -in $rye -or $Route -in $rye)) {throw 'Use -NextWorld for independent escort worlds'}
     $jobs=@($Route)

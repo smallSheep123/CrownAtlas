@@ -77,11 +77,7 @@ final class EscortMarch {
             w.setCustomNameVisible(true);
             if(!l.noCollision(w,w.getBoundingBox())||!l.addFreshEntity(w))return null;
         }
-        if(!w.busy()){
-            w.noticeCustomer(nearest);
-            if(w.distanceToSqr(at.x(),at.y(),at.z())>1)
-                w.getMoveControl().setWantedPosition(at.x(),at.y(),at.z(),.6);
-        }
+        CounterShift.attend(w,nearest,at.x(),at.y(),at.z(),at.yaw(),-1,-1);
         return w;
     }
     void tick(ServerLevel l,VoyageBook book){

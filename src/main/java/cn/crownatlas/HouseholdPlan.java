@@ -2,6 +2,9 @@ package cn.crownatlas;
 
 import cn.crownatlas.SettlementPlan.Use;
 import java.util.List;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.phys.Vec3;
 
 import static cn.crownatlas.Routes.DX;
 import static cn.crownatlas.Routes.DZ;
@@ -58,6 +61,48 @@ final class HouseholdPlan {
 
     int x(int u, int v) { return lot.x() + DZ[lot.face()] * u + DX[lot.face()] * v; }
     int z(int u, int v) { return lot.z() - DX[lot.face()] * u + DZ[lot.face()] * v; }
+
+    record Bedside(int branch, List<Vec3> way, BlockPos head, Direction facing, boolean inn) {
+        Vec3 aisle() { return way.get(way.size() - 1); }
+        BlockPos foot() { return head.relative(facing.getOpposite()); }
+        boolean owns(BlockPos pos) { return head.equals(pos) || foot().equals(pos); }
+
+        // The saved point belongs to this edge, not an arbitrary room.
+        // The stair rises five metres over the middle five blocks, in
+        // half-block treads. Carpets contribute one sixteenth of a block.
+        boolean along(int index, Vec3 at) {
+            if (index < 0 || index >= way.size()) return false;
+            Vec3 a = way.get(index), b = way.get(Math.min(index + 1, way.size() - 1));
+            Vec3 axis = b.subtract(a).multiply(1, 0, 1);
+            double span = axis.horizontalDistance();
+            double d = span == 0 ? 0 : Math.max(0, Math.min(span, at.subtract(a).dot(axis) / span));
+            Vec3 nearest = span == 0 ? a : a.add(axis.scale(d / span));
+            double height = a.y == b.y ? a.y : a.y + Math.min(5, d);
+            return at.subtract(nearest).horizontalDistanceSqr() <= .34 * .34
+                    && Math.abs(at.y - height) <= (a.y == b.y ? .125 : .61);
+        }
+    }
+
+    private Vec3 tile(int u, int v, int up) { return new Vec3(x(u, v) + .5, floor + up, z(u, v) + .5); }
+
+    Bedside bedside() {
+        boolean inn = lot.use() == Use.LODGE;
+        int u = inn ? 1 : lot.a() - 1, v = (inn ? 1 : 3) - lot.b(), up = inn ? 5 : 0;
+        int branch = lot.use() == Use.BAKE ? 0 : 1;
+        var stop = circuit.get(branch).feet();
+        Vec3 start = new Vec3(stop.x(), floor, stop.z()), end = tile(u - 1, v, up);
+        var way = switch (lot.use()) {
+            // Approach the stairs in front of the bench. Cross behind
+            // the upper rail, then go through the open blue-room door.
+            case LODGE -> List.of(start, tile(2, 3, 0), tile(lot.a() - 2, 3, 0),
+                    tile(lot.a() - 2, -3, 5), tile(0, -3, 5), end);
+            case BAKE -> List.of(start, tile(u - 1, v + 1, 0), end);
+            case FORGE -> List.of(start, end);
+            default -> throw new IllegalArgumentException("no bed");
+        };
+        var head = new BlockPos(x(u, v), floor + up, z(u, v));
+        return new Bedside(branch, way, head, Direction.fromDelta(-DX[lot.face()], 0, -DZ[lot.face()]), inn);
+    }
 
     // A saved courier can be touching a bar stool. The 0.31 m foot probe
     // needs a little more clearance than the body. Aim back into the aisle
