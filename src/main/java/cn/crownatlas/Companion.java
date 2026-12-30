@@ -65,7 +65,9 @@ final class Companion extends SavedData {
     }
 
     private static boolean valid(Vec3 at) {
-        return RoadFooting.finite(at) && at.y >= -64 && at.y < 320;
+        // highlands.json and MapGenerator span 576 blocks starting at -64.
+        // Apply the same bounds on load, on each grounded step and on return.
+        return RoadFooting.finite(at) && at.y >= -64 && at.y < 512;
     }
 
     @Override public CompoundTag save(CompoundTag tag) {

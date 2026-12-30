@@ -75,6 +75,11 @@ public final class CompanionCheck {
         check(together.offer(TWO, true, false, false) == BUSY, "already travelling");
         check(together.confirm(TWO, 1, PART, PART) == together, "someone else's choice");
         check(together.offer(ONE, false, false, false) == PART, "can part at night");
+        check(free.partOnly(ONE) == BUSY, "no invitation with an unreadable voyage ledger");
+        check(together.partOnly(ONE) == PART, "owner may still part");
+        check(together.partOnly(TWO) == BUSY && together.partOnly(null) == BUSY, "owner alone may part");
+        check(together.confirm(TWO, 1, PART, together.partOnly(TWO)) == together, "no part by a stranger");
+        check(together.confirm(ONE, 0, PART, together.partOnly(ONE)) == together, "revision still checked");
         var apart = together.confirm(ONE, 1, PART, PART);
         check(apart.owner() == null && apart.revision() == 2, "part");
         check(apart.confirm(ONE, 0, INVITE, INVITE) == apart, "stale invitation after reunion");
@@ -215,6 +220,11 @@ public final class CompanionCheck {
         var loaded = roundTrip(active);
         check(!loaded.locked() && loaded.pact().equals(new CompanionPact(ONE, 1)), "restore");
         check(loaded.save(new CompoundTag()).equals(active), "footing changed on read");
+        var pact = loaded.pact();
+        var endedOnce = pact.confirm(ONE, 1, PART, pact.partOnly(ONE));
+        check(endedOnce.owner() == null && endedOnce.revision() == 2, "owner can part after reload");
+        check(endedOnce.partOnly(ONE) == BUSY, "lock still prevents a new invitation");
+        check(endedOnce.confirm(ONE, 1, PART, endedOnce.partOnly(ONE)) == endedOnce, "part exactly once");
         check(loaded.pact().confirm(ONE, 0, INVITE, INVITE) == loaded.pact(), "old UI after reload");
         check(roundTrip(fresh).pact().equals(CompanionPact.FREE), "world isolation");
         var ended = active.copy();
@@ -238,8 +248,24 @@ public final class CompanionCheck {
             reject(active, tag -> tag.putFloat(axis, 0));
         }
         reject(active, tag -> tag.putDouble("x", -30_000_000));
-        reject(active, tag -> tag.putDouble("y", 320));
-        reject(active, tag -> tag.putDouble("y", -64.01));
+        for (double y : new double[]{-64, Math.nextUp(-64.0), 319.5, Math.nextDown(320.0), 320,
+                Math.nextUp(320.0), 400, 511.5, Math.nextDown(512.0)}) {
+            var high = active.copy();
+            high.putDouble("y", y);
+            var restored = roundTrip(high);
+            check(!restored.locked() && !restored.isDirty(), "valid highlands height " + y);
+            check(restored.pact().equals(new CompanionPact(ONE, 1)), "agreement at " + y);
+            var saved = restored.save(new CompoundTag());
+            check(sameFields(saved, high), "unchanged feet at " + y);
+            check(sameFields(roundTrip(saved).save(new CompoundTag()), high), "second load at " + y);
+        }
+        for (double y : new double[]{-64.01, Math.nextDown(-64.0), 512, Math.nextUp(512.0)})
+            reject(active, tag -> tag.putDouble("y", y));
+        reject(active, tag -> {
+            tag.putDouble("y", 400);
+            tag.putInt("version", 2);
+            tag.putString("future", "retain");
+        });
         System.out.println("Companion checks " + checks + ", compressed reads " + cycles);
     }
 }
