@@ -30,7 +30,7 @@ public final class TravellerClient {
         var mc=Minecraft.getInstance();
         if(mc.level==null||mc.player==null||!(mc.level.getEntity(hello.id()) instanceof Wayfarer actor)||
                 !actor.getUUID().equals(hello.uuid()))return;
-        if(mc.screen==null)mc.setScreen(new Conversation(actor,hello.session(),hello.offer(),hello.pack()));
+        if(mc.screen==null)mc.setScreen(new Conversation(actor,hello.session(),hello.offer(),hello.pack(),hello.ration()));
         else Travellers.close(actor,hello.session());
     }
 
@@ -76,6 +76,7 @@ public final class TravellerClient {
         private final WhiteSailRelay.Offer offer;
         private final Component note,opening;
         private final PackWork.Offer escort;
+        private final Rations.Offer ration;
         private boolean smallPack;
         private FreightClient counter;
         private int askedPrices;
@@ -89,12 +90,13 @@ public final class TravellerClient {
             counter.update(view);reflow=false;
             rebuildWidgets();
         }
-        Conversation(Wayfarer actor,int session,WhiteSailRelay.Offer offer,PackWork.Offer escort){
+        Conversation(Wayfarer actor,int session,WhiteSailRelay.Offer offer,PackWork.Offer escort,Rations.Offer ration){
             super(actor.line("name"));
             this.actor=actor;
             this.session=session;
             this.offer=offer;
             this.escort=escort;
+            this.ration=ration;
             if(escort!=null&&escort.choice()==PackWork.Choice.TAKE){
                 // TAKE carries the full PackWork range from the server. The
                 // spoken price and separate walking instruction stay in sync.
@@ -106,6 +108,9 @@ public final class TravellerClient {
                 boolean settling=escort.choice()==PackWork.Choice.CLAIM;
                 opening=settling?PackWorkWire.text("settling",PackWork.PRICE):PackWorkWire.text("checking");
                 note=settling?null:PackWorkWire.text("progress",escort.remaining());
+            }else if(ration!=null){
+                opening=null;
+                note=RationClient.note(ration);
             }else{
                 opening=null;
                 note=offer==null?null:WhiteSailClient.line(offer.action()==WhiteSailRelay.Action.RETURN
@@ -157,8 +162,8 @@ public final class TravellerClient {
                         ()->reflow=true,this::onClose);
                 return;
             }
-            smallPack=escort!=null&&height<210;
-            w=Math.min(offer==null&&escort==null?402:446,width-(smallPack?10:20));
+            smallPack=escort!=null&&height<210||ration!=null&&height<230;
+            w=Math.min(offer==null&&escort==null&&ration==null?402:446,width-(smallPack?10:20));
             portrait=smallPack?Math.min(72,w/4):w/3;
             int column=w-portrait-26;
             int extra=note==null?0:font.wordWrapHeight(note,column)+35;
@@ -191,6 +196,19 @@ public final class TravellerClient {
             int gap=4,half=(available-gap)/2;
             int bottom=y+h-(smallPack?22:26),questionY=bottom-(smallPack?20:22);
             optionTop=answered?bottom:questionY;
+            boolean market=FreightWire.port(actor)!=0;
+            boolean delivering=market&&ration!=null&&ration.action()==Rations.Action.GIVE;
+            // Reserve the ordinary quote row below the handover. Opening
+            // harbour trade ends the existing delivery offer on the server.
+            int quoteRow=optionTop-22;
+            if(delivering)optionTop=quoteRow;
+            if(ration!=null&&ration.action().enabled()){
+                optionTop-=smallPack?20:22;
+                addRenderableWidget(new Reply(a,optionTop,available,RationClient.button(ration),b->{
+                    b.active=false;
+                    RationWire.choose(actor,session,ration);onClose();
+                }));
+            }
             if(escort!=null){
                 optionTop-=smallPack?20:22;
                 var label=PackWorkWire.text(escort.choice().name().toLowerCase(java.util.Locale.ROOT));
@@ -207,9 +225,9 @@ public final class TravellerClient {
                     onClose();
                 }));
             }
-            if(FreightWire.port(actor)!=0){
-                optionTop-=22;
-                var prices=addRenderableWidget(new Reply(a,optionTop,available,FreightClient.msg("open"),b->{
+            if(market){
+                if(!delivering)optionTop-=22;
+                var prices=addRenderableWidget(new Reply(a,delivering?quoteRow:optionTop,available,FreightClient.msg("open"),b->{
                     if(askedPrices>0)return;
                     b.active=false;askedPrices=60;
                     FreightWire.ask(actor,session);

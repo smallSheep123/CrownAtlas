@@ -24,6 +24,7 @@ final class VoyageBook extends SavedData {
     private final Map<UUID,Long> passages=new HashMap<>();
     long completed(UUID who){return passages.getOrDefault(who,0L);}
     private Freight freight=Freight.open();
+    Rations rations=new Rations();
     HarbourGoods goods=new HarbourGoods();
     private long marketTime;
     private boolean locked;
@@ -45,6 +46,16 @@ final class VoyageBook extends SavedData {
         book.packWork=PackWork.read(t);
         try{
             int version=t.getInt("version");
+            // Version 7 wraps, rather than replacing, voyage versions 1..6.
+            // A build that predates provisions will lock and preserve the ledger.
+            boolean provisioned=version==7;
+            if(provisioned!=t.contains(Rations.KEY)||provisioned!=t.contains("shipping"))
+                throw new IllegalArgumentException("unpaired provisions");
+            if(provisioned){
+                version=t.getInt("shipping");
+                if(!t.contains("shipping",Tag.TAG_INT)||version<1||version>6)
+                    throw new IllegalArgumentException("unrecognised shipping revision");
+            }
             boolean extended=version>=4&&version<=6;
             int base=extended?t.getInt("base"):version;
             if(!t.contains("version",Tag.TAG_INT)||base<1||base>3||
@@ -99,6 +110,7 @@ final class VoyageBook extends SavedData {
                     book.goods=HarbourGoods.read(t.getCompound(HarbourGoods.KEY),manifest);
                 book.freight=manifest;
             }else if(t.contains(FreightSave.KEY))throw new IllegalArgumentException("ambiguous freight");
+            if(provisioned)book.rations=Rations.read(t,book,book.purses);
         }catch(RuntimeException invalid){
             book.ships.clear();book.purses.clear();book.passages.clear();
             book.locked=true;book.unsupported=t.copy();
@@ -146,7 +158,11 @@ final class VoyageBook extends SavedData {
         else t.put(HarbourGoods.KEY,goods.write());
         int base=goods.empty()?(freight.revision>0?2:1):3;
         int version=ledgerVersion(base);
-        t.putInt("version",version);
+        if(rations.revision()>0){
+            rations.write(t);t.putInt("shipping",version);t.putInt("version",7);
+        }else{
+            t.remove(Rations.KEY);t.remove("shipping");t.putInt("version",version);
+        }
         if(version!=base)t.putInt("base",base);else t.remove("base");
         t.put("vessels",vessels);t.put("purses",balances);
         return t;
@@ -191,6 +207,7 @@ final class VoyageBook extends SavedData {
     int onFoot(UUID player){return contract(player)==null?freight.stamp(player):0;}
     Freight.Result trade(UUID who,long quote,int port,Freight.Good good,long serial,Freight.Cord cord){
         if(locked||who==null||contract(who)!=null)return Freight.Result.AWAY;
+        if(serial==0&&rations.ticket(who)!=null&&!freight.pack(who).isEmpty())return Freight.Result.FULL;
         var deal=freight.trade(who,coins(who),quote,port,good,serial,cord);
         if(deal.after()!=freight){
             if(deal.result()==Freight.Result.SOLD&&good.buyer==port){

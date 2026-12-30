@@ -139,6 +139,8 @@ public final class ChartClient {
             if(delivery!=null&&known(delivery.getX(),delivery.getZ()))
                 visible.add(new Symbol(delivery.getX()+.5,delivery.getZ()+.5,
                         Kind.LANDMARK,WhiteSailClient.objective(),0));
+            var provisions=RationClient.destination();
+            if(provisions!=null)visible.add(provisions);
             visible.addAll(landmarks);
             var p=mc.player;
             if(range<=0)return visible;
