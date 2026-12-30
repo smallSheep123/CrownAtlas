@@ -1,10 +1,12 @@
 # 开发阶段与验收
 
-**总纲 2.1　　P2 现已开工。主试 .40.2，下一站是从青禾带队到白桦驿。**
+**总纲 2.1　　P2 路上冒险与 P3 置业已接上。**
+
+当前顺序见[从第一趟货到自己的落脚处](p3.md)。[累计版本手记](playable-versions.md)按可玩包追加，之前的里程碑和阶段分工留作历史。
 
 [游戏设计](game-design.md)　[取舍记录](design-review.md)　[两端交接](parallel.md)　[当前候选实测](milestone-34.md)　[旧版记录](development-log.md)
 
-## P2 接续开发
+## P2 接续开发记录
 
 [双机任务与每轮验收](next-journey.md)　[GitHub 进度与交接](https://github.com/smallSheep123/CrownAtlas/issues/103#issuecomment-8222536253)
 

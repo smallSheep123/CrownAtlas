@@ -1,5 +1,7 @@
 # 山河行记｜从青禾出发的下一段路
 
+下一站见[商路、经营、住宅和地下探索](p3.md)。下文保留当时的路线和前置条件。
+
 2026 年 12 月 30 日晚 · 接续 [20:30 验收记录](https://github.com/smallSheep123/CrownAtlas/issues/103#issuecomment-8220849915) · 依据[设计总纲 2.1](game-design.md)和[双机交接记录](https://github.com/smallSheep123/CrownAtlas/issues/103)
 
 **下一次试玩，先把三个问题放进同一份存档。** 我愿意带谁出门？路边有什么能让我临时改道？回村后，我会把第一笔钱花在哪儿？
