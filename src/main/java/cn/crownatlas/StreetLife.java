@@ -41,6 +41,11 @@ final class StreetLife extends SavedData {
         return people;
     }
     private final Resident[] people=roster();
+    private final CounterDistrict stalls=new CounterDistrict();
+    static CounterDistrict counters(ServerLevel level){
+        var data=level.getDataStorage().get(StreetLife::load,KEY);
+        return data==null?null:data.stalls;
+    }
     private boolean supported=true;
 
     record Calls(int probes,int scans){}
@@ -70,6 +75,7 @@ final class StreetLife extends SavedData {
         boolean empty=level.players().isEmpty();
         var data=level.getDataStorage().computeIfAbsent(StreetLife::load,StreetLife::new,KEY);
         if(!data.supported)return;
+        if(data.stalls.tick(level))data.setDirty();
         long slot=level.getGameTime()%20;
         for(var resident:data.people){
             // An absent ordinary resident can only restore on slot zero.
@@ -82,6 +88,7 @@ final class StreetLife extends SavedData {
     static StreetLife load(CompoundTag tag){
         StreetLife data=new StreetLife();
         data.supported=tag.getInt("version")==VERSION;
+        if(data.supported)data.stalls.read(tag);
         if(data.supported)for(var resident:data.people)
             if(tag.contains(resident.route.id(),Tag.TAG_COMPOUND))resident.read(tag.getCompound(resident.route.id()));
         return data;
@@ -90,10 +97,14 @@ final class StreetLife extends SavedData {
     @Override public CompoundTag save(CompoundTag tag){
         tag.putInt("version",VERSION);
         for(var r:people)tag.put(r.route.id(),r.write());
+        stalls.write(tag);
         return tag;
     }
 
-    private static final class Resident {
+    static final class Resident {
+        final CounterFolk.Member keeper;
+        final RoadApproach approach;
+        long readyAt=-1;
         final FootTraffic.Purpose errand;
         final Route route;
         final int slot;
@@ -114,7 +125,9 @@ final class StreetLife extends SavedData {
             this.route=route;
             duty=MarketLife.job(route.id());
             patrol=PierWatch.round(route.id());
-            slot=patrol!=null?2+3*(patrol.port()-4):duty!=null?duty.slot:errand!=null?errand.slot:0;
+            keeper=CounterFolk.member(route.id());
+            approach=keeper==null?null:new RoadApproach();
+            slot=keeper!=null?keeper.slot():patrol!=null?2+3*(patrol.port()-4):duty!=null?duty.slot:errand!=null?errand.slot:0;
             shore=ShoreHaul.forRoute(route);
             goal=route.outward();
         }
@@ -163,8 +176,9 @@ final class StreetLife extends SavedData {
             long clock=Math.floorMod(level.getDayTime(),24000);
             // Preserve the old ledger's active (DAY) and resting (NIGHT)
             // states. The lamp watch works the opposite hours.
+            if(keeper!=null&&keeper.closed(clock))return Shift.NIGHT;
             if(patrol!=null)return PierWatch.duty(clock,level.isRaining())?Shift.DAY:Shift.NIGHT;
-            if(duty==null?clock>=12500&&clock<23000:duty.closed(clock))return Shift.NIGHT;
+            if(keeper==null&&(duty==null?clock>=12500&&clock<23000:duty.closed(clock)))return Shift.NIGHT;
             return level.isRaining()?Shift.RAIN:Shift.DAY;
         }
 
@@ -173,7 +187,16 @@ final class StreetLife extends SavedData {
             return false;
         }
 
-        boolean tick(ServerLevel level){
+        boolean tick(ServerLevel level){return tick(level,false);}
+        boolean tick(ServerLevel level,boolean opening){
+            // Dormant keepers outside the tracking band have no UUID,
+            // entity, ticket, ground or ray queries on this pass.
+            boolean edge=false;
+            if(keeper!=null&&body==null){
+                var entry=keeperEntry(level);
+                if(entry==RoadApproach.Entry.WAIT)return false;
+                edge=entry==RoadApproach.Entry.OUTSIDE_TRACKING;
+            }
             if(uuid==null)uuid=Wayfarer.stableId(level,route.id());
             long now=level.getGameTime();
             var entity=level.getEntity(uuid);
@@ -184,7 +207,7 @@ final class StreetLife extends SavedData {
                 var retired=body==null?null:body.get();
                 body=null;
                 if(retired!=null&&!retired.isRemoved())retired.discard();
-                return !level.players().isEmpty()&&now>=absentUntil&&(duty!=null||errand!=null||patrol!=null||now%20==0)&&restore(level);
+                return !level.players().isEmpty()&&now>=absentUntil&&(keeper!=null||duty!=null||errand!=null||patrol!=null||now%20==0)&&restore(level,opening,edge);
             }
             if(!(entity instanceof Wayfarer mob)||!route.id().equals(mob.identity()))return false;
             if(!mob.isAlive()){
@@ -225,8 +248,8 @@ final class StreetLife extends SavedData {
                 shift=current;
                 goal=switch(current){
                     case NIGHT -> route.night();
-                    case RAIN -> 0;
-                    case DANGER -> node==0?route.outward():0;
+                    case RAIN -> keeper==null?0:keeper.wet();
+                    case DANGER -> node==0?(keeper==null?route.outward():keeper.far()):0;
                     case DAY -> nextWork();
                 };
                 if(route.next(node,goal)!=leg)leg=node;
@@ -261,7 +284,9 @@ final class StreetLife extends SavedData {
             boolean salt=SaltStreet.SALTER.equals(route.id());
             if(hauler&&shift!=Shift.DAY&&(!salt||shift==Shift.DANGER))mob.setHauling(false);
             Stop target=route.stops()[leg];
-            boolean reached=close(mob,target);
+            // Stop on the aisle centre before turning into a one-block
+            // recess. Advancing every leg as a broad street cuts the corner.
+            boolean reached=keeper==null?close(mob,target):closeToCounter(mob,target);
             // A passer-by may stand on an unmarked turn indefinitely.
             // Cut the corner on foot only after checking the whole detour.
             // Never count an occupied light or a rest stop as inspected.
@@ -326,8 +351,16 @@ final class StreetLife extends SavedData {
             return true;
         }
 
-        private int nextWork(){return patrol==null?route.dayGoal(node):patrol.next(node);}
+        private static boolean closeToCounter(Wayfarer mob,Stop to){
+            double dx=mob.getX()-to.x()-.5,dz=mob.getZ()-to.z()-.5;
+            return dx*dx+dz*dz<.018&&Math.abs(mob.getY()-to.y())<1.1;
+        }
+        private int nextWork(){
+            if(keeper!=null)return keeper.next(node);
+            return patrol==null?route.dayGoal(node):patrol.next(node);
+        }
         private int pause(ServerLevel level){
+            if(keeper!=null)return keeper.pause(node);
             if(patrol!=null)return PierWatch.pause(node,level.isRaining());
             return duty==null?route.pause(node):duty.pause(node);
         }
@@ -339,10 +372,10 @@ final class StreetLife extends SavedData {
         private void rest(ServerLevel level,Wayfarer mob,Stop stop){
             gait.stop(mob);
             mob.setActivity(switch(shift){
-                case RAIN -> SHELTER;
+                case RAIN -> keeper!=null&&!keeper.roof()?WORK:SHELTER;
                 case NIGHT -> duty==MarketLife.Job.WATCH?GUARD:REST;
                 case DANGER -> IDLE;
-                case DAY -> patrol!=null?(node!=0?WORK:level.isRaining()?SHELTER:IDLE):
+                case DAY -> keeper!=null?keeper.at(node):patrol!=null?(node!=0?WORK:level.isRaining()?SHELTER:IDLE):
                         duty==null?route.atWork(node):duty.atWork(node);
             });
             if(duty!=null&&mob.activity()==WORK&&duty.beat()>0&&wait%duty.beat()==12)
@@ -364,32 +397,61 @@ final class StreetLife extends SavedData {
             mob.setYHeadRot(Mth.approachDegrees(mob.getYHeadRot(),look,8));
         }
 
-        private boolean restore(ServerLevel level){
+        private boolean restore(ServerLevel level,boolean opening,boolean edge){
             // A brief chunk unload preserves the exact pause and route leg.
             // After a long absence a changed shift may have brought them
             // indoors. Do not simulate that journey in unloaded chunks.
             var now=shift(level);
-            boolean resume=saved!=null&&(level.getGameTime()-lastPresent<1200||now==shift||
-                    shore!=null&&shore.delivery.active()&&HarbourGoods.pending(level,shore.port)!=null);
+            boolean resume=returning(level,now);
             int origin=resume?node:now==Shift.NIGHT?route.night():0;
-            if(place(level,origin,resume?saved:null))return true;
+            if(place(level,origin,resume?saved:null,opening,edge))return true;
             // A newcomer approaching the stall can already see the counter.
             // On the very first day the worker may also be at the far end,
             // but only if it too is inside ticking range and out of sight.
             Stop home=route.stops()[0];
-            return saved==null&&now==Shift.DAY&&level.isPositionEntityTicking(new BlockPos(home.x(),home.y(),home.z()))
-                    &&place(level,route.outward(),null);
+            if(saved!=null||now!=Shift.DAY||!level.isPositionEntityTicking(new BlockPos(home.x(),home.y(),home.z())))return false;
+            int work=route.outward();
+            if((keeper==null||work!=origin)&&place(level,work,null,false,false))return true;
+            return keeper!=null&&keeper.far()!=work&&place(level,keeper.far(),null,false,false);
         }
 
-        private boolean place(ServerLevel level,int origin,Vec3 resume){
+        private boolean returning(ServerLevel level,Shift now){
+            return saved!=null&&(level.getGameTime()-lastPresent<1200||now==shift||
+                    shore!=null&&shore.delivery.active()&&HarbourGoods.pending(level,shore.port)!=null);
+        }
+
+        // Only sample the primary stop. Switching endpoints in the same
+        // tick would manufacture a closing speed on a stationary street.
+        private RoadApproach.Entry keeperEntry(ServerLevel level){
+            var start=route.stops()[0];
+            boolean keep=saved!=null&&returning(level,shift(level));
+            double x=keep?saved.x:start.x()+.5,z=keep?saved.z:start.z()+.5;
+            double nearest=Double.POSITIVE_INFINITY,spectator=Double.POSITIVE_INFINITY;
+            for(var p:NearbyPlayers.around(level,x,z)){
+                double dx=p.getX()-x,dz=p.getZ()-z,d=dx*dx+dz*dz;
+                if(p.isSpectator())spectator=Math.min(spectator,d);
+                else nearest=Math.min(nearest,d);
+            }
+            int range=level.getServer().getScaledTrackingDistance(Travellers.ACTOR.get().clientTrackingRange()*16);
+            return approach.entry(level.getGameTime()+20-slot,nearest,spectator,Math.max(96,range));
+        }
+
+        private boolean place(ServerLevel level,int origin,Vec3 resume,boolean opening,boolean edge){
             Stop base=route.stops()[origin];
             Vec3 desired=resume==null?new Vec3(base.x()+.5,base.y(),base.z()+.5):resume;
-            if(!near(level,desired,80)||!level.isPositionEntityTicking(BlockPos.containing(desired)))return false;
-            Vec3 at=StreetLifeGround.footing(level,desired.x,desired.y,desired.z);
-            if(at==null||StreetLifeGround.visible(level,at))return false;
+            boolean counter=keeper!=null,continuing=counter&&resume!=null;
+            if(!near(level,desired,edge?100:counter?88:80)||!level.isPositionEntityTicking(BlockPos.containing(desired)))return false;
+            Vec3 at=continuing?StreetLifeGround.resume(level,desired):StreetLifeGround.footing(level,desired.x,desired.y,desired.z);
+            if(at==null||edge&&!near(level,at,100))return false;
+            // No onlooker may see a fresh admission. Only restore the
+            // original feet during initial load, never another endpoint.
+            boolean rejoin=opening&&continuing&&at.distanceToSqr(resume)<1e-6&&!near(level,at,1);
+            if(!rejoin&&StreetLifeGround.visible(level,at))return false;
             var mob=Wayfarer.create(level,route.role(),route.id());
             mob.setPersistenceRequired();
             mob.moveTo(at.x,at.y,at.z,base.facing(),0);
+            if(counter&&!level.getEntities(mob,mob.getBoundingBox(),e->
+                    e instanceof net.minecraft.world.entity.LivingEntity&&e.isAlive()&&!e.isSpectator()).isEmpty())return false;
             if(!level.noCollision(mob)||!level.addFreshEntity(mob))return false;
             body=new WeakReference<>(mob);
             gait.stop(mob);
@@ -399,7 +461,11 @@ final class StreetLife extends SavedData {
                 shift=shift(level);
                 goal=shift==Shift.DAY&&origin==0?route.outward():origin;
                 wait=origin==0?0:route.pause(origin);
-                if(patrol!=null&&shift==Shift.DAY){
+                if(keeper!=null){
+                    // An unloaded, dry shop does not silently claim a covered stop.
+                    goal=shift==Shift.RAIN?keeper.wet():shift==Shift.NIGHT?0:origin;
+                    wait=shift==Shift.DAY?keeper.pause(origin)/2+keeper.number()%43:0;
+                }else if(patrol!=null&&shift==Shift.DAY){
                     goal=origin==0?nextWork():origin;
                     wait=origin==0?0:pause(level);
                 }else if(duty!=null&&shift==Shift.DAY){

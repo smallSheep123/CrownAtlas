@@ -69,10 +69,10 @@ final class RainWrap {
         var h=root.getChild("head");
         var b=root.getChild("body");
         // Keep the brow, eyes and cheeks clear even for actors with braids.
-        bind(h,"cowl",cloth(0,32).addBox(-4,-8,-4,8,2,8,new CubeDeformation(.79f))
-                .texOffs(0,32).addBox(-4.74f,-6.8f,2.82f,9.48f,6.73f,2.1f)
-                .texOffs(0,32).addBox(-4.79f,-6.4f,-2.98f,1.13f,5.96f,6.1f)
-                .texOffs(0,32).addBox(3.66f,-6.4f,-2.98f,1.13f,5.96f,6.1f));
+        bind(h,"cowl",cloth(0,32).addBox(-4,-8,-4,8,2,8,new CubeDeformation(.52f))
+                .texOffs(0,32).addBox(-4.5f,-6.8f,2.82f,9,6.73f,1.79f)
+                .texOffs(0,32).addBox(-4.52f,-6.4f,-2.31f,.88f,5.96f,5.76f)
+                .texOffs(0,32).addBox(3.64f,-6.4f,-2.31f,.88f,5.96f,5.76f));
         bind(h,"stormhat",cloth(42,32).addBox(-4,-8.97f,-4,8,2,8,new CubeDeformation(.49f))
                 .texOffs(0,32).addBox(-4,-7.47f,-4,8,.55f,8,new CubeDeformation(1.62f,.11f,1.76f))
                 .texOffs(0,32).addBox(-4,-8.38f,-4,8,.58f,8,new CubeDeformation(.55f,0,.55f)));
@@ -100,7 +100,7 @@ final class RainWrap {
         collar.visible=sleeveL.visible=sleeveR.visible=coat;
         bag.visible=coat&&hasBag;
         blanket.visible=flap.visible=coat&&!hasBag;
-        if(flap.visible)flap.xRot=.085f+Math.min(.29f,speed*.32f)+Mth.sin(time*.17f)*.036f;
+        if(flap.visible)flap.xRot=.04f+Math.min(.17f,speed*.24f)+Mth.sin(time*.17f)*.021f;
         return head;
     }
 }

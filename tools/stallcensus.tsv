@@ -1,0 +1,25 @@
+# One first visit per town. Look away from all start positions while loading.
+sky_counter_2_1_census -45.5 ground -1528.5 90 0 5700 F1 0 12
+sky_counter_19_1_census -16373.5 ground 11651.5 90 0 5700 F1 0 12
+sky_counter_37_1_census -11500.5 ground 8200.5 0 0 5700 F1 0 12
+sky_counter_39_1_census -12309.5 ground 11655.5 90 0 5700 F1 0 12
+sky_counter_40_0_census -8866.5 ground -13932.5 -90 0 5700 F1 0 12
+sky_counter_50_0_census -9685.5 ground 13001.5 90 0 5700 F1 0 12
+sky_counter_53_0_census -6809.5 ground -8450.5 90 0 5700 F1 0 12
+sky_counter_76_1_census -3952.5 ground -5301.5 90 0 5700 F1 0 12
+sky_counter_77_0_census -2054.5 ground -2365.5 -90 0 5700 F1 0 12
+sky_counter_86_1_census -799.5 ground -6017.5 -90 0 5700 F1 0 12
+sky_counter_94_1_census 3649.5 ground -11418.5 -90 0 5700 F1 0 12
+sky_counter_104_0_census 3557.5 ground -6789.5 -90 0 5700 F1 0 12
+sky_counter_105_1_census 4459.5 ground -4701.5 -90 0 5700 F1 0 12
+sky_counter_107_1_census 4583.5 ground 8052.5 -90 0 5700 F1 0 12
+sky_counter_115_0_census 7562.5 ground 8840.5 90 0 5700 F1 0 12
+sky_counter_129_0_census 12921.5 ground -5686.5 180 0 5700 F1 0 12
+sky_counter_130_0_census 13008.5 ground -3120.5 90 0 5700 F1 0 12
+sky_counter_135_0_census 12037.5 ground 10816.5 0 0 5700 F1 0 12
+sky_counter_139_0_census 14168.5 ground -7476.5 90 0 5700 F1 0 12
+sky_counter_142_0_census 16241.5 ground -932.5 180 0 5700 F1 0 12
+sky_counter_144_1_census 14230.5 ground 3557.5 0 0 5700 F1 0 12
+sky_counter_153_0_census 17175.5 ground 1900.5 0 0 5700 F1 0 12
+sky_counter_163_1_census 9485.5 ground -2849.5 -90 0 5700 F1 0 12
+sky_counter_164_1_census 8995.5 ground 2278.5 -90 0 5700 F1 0 12

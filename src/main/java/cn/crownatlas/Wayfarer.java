@@ -181,7 +181,8 @@ public final class Wayfarer extends PathfinderMob {
         var city=MarketLife.job(identity());
         var errand=FootTraffic.job(identity());
         var coast=SaltStreet.job(identity());
-        var item=coast!=null?(coast==SaltStreet.CRANE&&(value==Activity.WALK||value==Activity.WORK)?Items.PAPER:Items.AIR):
+        var keeper=CounterFolk.member(identity());
+        var item=keeper!=null?keeper.hand(value):coast!=null?(coast==SaltStreet.CRANE&&(value==Activity.WALK||value==Activity.WORK)?Items.PAPER:Items.AIR):
                 ShipGuest.is(identity())?Items.AIR:errand!=null?errand.prop(value):city!=null?city.prop(value):switch(role()){
             case NETTER -> value==Activity.WORK?Items.SHEARS:value==Activity.WALK?Items.STRING:Items.AIR;
             case PORTER -> harbour()==0&&!identity().equals(GreenWay.GREEN)&&!identity().equals(PackRoad.GUIDE)
@@ -214,6 +215,8 @@ public final class Wayfarer extends PathfinderMob {
     String portJob(){return role()==Role.NETTER?"netshop":"quayload";}
     Component line(String field){
         String local=identity();
+        var keeper=CounterFolk.member(local);
+        if(keeper!=null)return Component.translatable("journey.crownatlas."+keeper.stem()+"."+field);
         int lamp=PierWatch.port(local);
         if(lamp!=0)return Component.translatable("journey.crownatlas.pierlamp."+lamp+"."+field);
         if(local.startsWith("deck/raid/"))return Component.translatable("journey.crownatlas.pursuit.pirate");

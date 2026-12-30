@@ -111,17 +111,23 @@ public final class TravellerClient {
                 note=offer==null?null:WhiteSailClient.line(offer.action()==WhiteSailRelay.Action.RETURN
                         ?"carrying":actor.role()==Wayfarer.Role.PORTER?"porter":"offer",offer.kind());
             }
+            // ClientLevel does not refresh the integer skyDarken cache
+            // as time advances. Use the same clock as the street lamps.
             var city=MarketLife.job(actor.identity());
             if(city!=null)saying=MarketLife.opening(city,actor);
+            if(CounterFolk.member(actor.identity())!=null){
+                String localWeather=weather();
+                if(localWeather!=null)saying=localWeather;
+            }
             if(actor.harbour()!=0||FootTraffic.job(actor.identity())!=null||ShipGuest.is(actor.identity())||
                     SaltStreet.job(actor.identity())!=null||PierWatch.port(actor.identity())!=0){
                 if(actor.level().isRaining())saying="rain";
-                else if(actor.level().isNight())saying="night";
+                else if(LanternRoad.dark(actor.level().getDayTime()))saying="night";
             }
             if(actor.role()==Wayfarer.Role.PILOT){
                 var nearby=actor.level().getEntitiesOfClass(Windship.class,actor.getBoundingBox().inflate(14));
                 for(var ship:nearby)if(ship.aboard(actor)){
-                    saying=actor.level().isRaining()?"storm":actor.level().isNight()?"dusk":ship.mooring()?"board":"sea";
+                    saying=actor.level().isRaining()?"storm":LanternRoad.dark(actor.level().getDayTime())?"dusk":ship.mooring()?"board":"sea";
                     break;
                 }
             }
@@ -168,6 +174,8 @@ public final class TravellerClient {
             if(coast!=null)local=coast.stem()+".question";
             int lamp=PierWatch.port(actor.identity());
             if(lamp!=0)local="pierlamp."+lamp+".question";
+            var keeper=CounterFolk.member(actor.identity());
+            if(keeper!=null)local=keeper.stem()+".question";
             String ask=local!=null?local:actor.harbour()!=0?actor.portJob()+".question":switch(actor.role()){
                 case NETTER -> "askPort";
                 case PORTER -> "askReed";
@@ -178,8 +186,7 @@ public final class TravellerClient {
                 default -> "askSea";
             };
             int a=x+portrait+13,available=w-portrait-26;
-            var level=actor.level();
-            String third=level.isRaining()?"rain":level.isNight()?"night":null;
+            String third=weather();
             int gap=4,half=(available-gap)/2;
             int bottom=y+h-(smallPack?22:26),questionY=bottom-(smallPack?20:22);
             optionTop=answered?bottom:questionY;
@@ -210,10 +217,23 @@ public final class TravellerClient {
             }
             if(!answered)choice(ask,"talk",a,questionY,available);
             if(third!=null&&!smallTalk){
-                if(saying.equals(third))smallTalk=true;
+                if(saying.equals(third)||third.equals("snow"))smallTalk=true;
                 else choice(third.equals("rain")?"weatherTalk":"nightTalk",third,a,bottom,half);
             }
             choice("stop",null,a+available-half,bottom,half);
+        }
+        // The global rain flag also covers snow at altitude. Sample
+        // the street, so a sheltered keeper still knows what is outside.
+        private String weather(){
+            var level=actor.level();
+            if(level.isRaining()){
+                if(CounterFolk.member(actor.identity())==null)return "rain";
+                var at=actor.blockPosition().above();
+                var local=level.getBiome(at).value().getPrecipitationAt(at);
+                if(local==net.minecraft.world.level.biome.Biome.Precipitation.SNOW)return "snow";
+                if(local==net.minecraft.world.level.biome.Biome.Precipitation.RAIN)return "rain";
+            }
+            return LanternRoad.dark(level.getDayTime())?"night":null;
         }
         private void choice(String key,String action,int x,int y,int w){
             addRenderableWidget(new Reply(x,y,w,text(key),b->{

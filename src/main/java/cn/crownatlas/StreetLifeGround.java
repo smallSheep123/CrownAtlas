@@ -310,6 +310,8 @@ final class StreetLifeGround {
         // Long errands share the highway's pedestrian yield. Keep the
         // final approach local so a sidestep never overshoots a shop door.
         double x=stop.x()+.5,z=stop.z()+.5;
+        if(CounterFolk.member(mob.identity())!=null)
+            return advance(level,mob,x,z,urgent,false,false,true);
         boolean through=(FootTraffic.job(mob.identity())!=null||SaltStreet.job(mob.identity())!=null||
                 PierWatch.port(mob.identity())!=0||
                 ShipGuest.street(mob.identity())&&!ChandlerWay.ramp(stop))&&
@@ -375,7 +377,11 @@ final class StreetLifeGround {
             if(level.getEntity(peer) instanceof Wayfarer other&&other.isAlive()&&mob.distanceToSqr(other)<16)
                 mob.getLookControl().setLookAt(other,10,5);
         }
-        Vec3 forward=here.add(v.scale(.5));
+        // On a narrow route a short last step can end just before a
+        // tabletop. Probe the footfall, not the collision beyond the goal.
+        double reach=narrow&&CounterFolk.member(mob.identity())!=null?
+                Math.min(.5,diff.horizontalDistance()):.5;
+        Vec3 forward=here.add(v.scale(reach));
         // The mob remains on its last support when the next chunk is not
         // ticking or the route has lost its footing. No snapping to a node.
         boolean wait=retry==0||yieldTicks>0||!level.isPositionEntityTicking(BlockPos.containing(forward));

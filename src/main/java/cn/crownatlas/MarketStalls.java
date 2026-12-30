@@ -41,6 +41,128 @@ final class MarketStalls {
             case GRAIN -> grain(s);
             case PRODUCE -> produce(s);
         }
+        // The bay belongs to a real trade and is painted only in its own
+        // 7 x 3 island. Match the surveyed side even in a rotated city.
+        for(var m:CounterFolk.ALL)if(m.town()==s.variant&&m.trade()==stall){
+            if(m.rain()!=m.work())counter(s,style,m);
+            break;
+        }
+    }
+    // The standing figure is one cell beyond the stand. Its feet span
+    // all four paving quadrants; the highest corner supports both boots.
+    // Use the same bank cuts on either side of a generation seam.
+    private static int rise(RelicSite s,int u,int v){
+        int cuts=s.pavingCut(u,v*2),drop=2;
+        for(int i=0;i<4;i++,cuts/=3)drop=Math.min(drop,cuts%3);
+        return 2*s.pavedHalf(u,v*2)-drop;
+    }
+    private static void top(RelicSite s,int u,int v,Block foot,Block slab,Block board){
+        int q=rise(s,u,v);
+        // Flat quarter courses use the existing four equal corner cuts.
+        // The plate is directly supported, even on the uphill flank.
+        if(q>=0)s.put(u,1,v,foot==ANVIL?s.face(ANVIL,NORTH):foot.defaultBlockState());
+        if(q==0)return;
+        int y=q<0?1:2;
+        s.put(u,y,v,(q&1)==0?slab.defaultBlockState():
+                SlopingStreet.apron(board,(q&3)==1?1:0,40,s.turn()));
+    }
+    private static void counter(RelicSite s,Tradition style,CounterFolk.Member m){
+        int u=m.work(),v=Integer.signum(m.side());
+        switch(m.trade()){
+            case TOOLS -> {
+                // Set the anvil on the paving by the worker. Leave the
+                // old block as a stump and put a dark striking plate on
+                // the horn only where the street climbs above the base.
+                s.put(u,2,0,AIR);
+                top(s,u,v,ANVIL,POLISHED_BLACKSTONE_SLAB,COBBLED_DEEPSLATE);
+            }
+            case BALANCE -> {
+                // One copper pan hangs from a full chain, the other is
+                // the loading pan on a fixed brass foot. The beam stays
+                // high enough for the operator to see the far weight.
+                s.put(u,1,-v,cap(WAXED_CUT_COPPER_SLAB));
+                s.put(u,2,-v,CHAIN);
+                if(rise(s,u,v)==0){
+                    s.put(u,1,v,cap(WAXED_CUT_COPPER_SLAB));
+                    s.put(u,2,v,CHAIN);
+                }else{
+                    s.put(u,2,v,AIR);s.put(u,3,v,AIR);
+                    top(s,u,v,WAXED_CUT_COPPER,WAXED_CUT_COPPER_SLAB,POLISHED_ANDESITE);
+                }
+            }
+            case ORE -> top(s,u,v,COAL_BLOCK,POLISHED_BLACKSTONE_SLAB,COBBLED_DEEPSLATE);
+            case FLETCHER -> top(s,u,v,FLETCHING_TABLE,BIRCH_SLAB,OAK_PLANKS);
+            case BOOKS -> {
+                s.put(1,1,v,s.face(LECTERN,EAST));
+                top(s,u,v,BOOKSHELF,DARK_OAK_SLAB,DARK_OAK_PLANKS);
+            }
+            case NAVIGATOR -> top(s,u,v,CARTOGRAPHY_TABLE,WAXED_CUT_COPPER_SLAB,DARK_OAK_PLANKS);
+            case DYER -> {
+                if(v<0)s.put(-1,1,1,CAULDRON);
+                top(s,u,v,style==Tradition.MAPLE?MAGENTA_WOOL:CYAN_WOOL,MANGROVE_SLAB,SPRUCE_PLANKS);
+            }
+            case LOOM -> top(s,u,v,style==Tradition.BAY?BLUE_WOOL:WHITE_WOOL,BIRCH_SLAB,OAK_PLANKS);
+            case FLAGS -> top(s,u,v,RED_WOOL,OAK_SLAB,OAK_PLANKS);
+            case FELT -> top(s,u,v,style==Tradition.FROST?GRAY_WOOL:RED_WOOL,SPRUCE_SLAB,SPRUCE_PLANKS);
+            case FISH -> top(s,u,v,BARREL,POLISHED_DIORITE_SLAB,POLISHED_DIORITE);
+            case ICE -> {
+                s.put(-1,1,v,s.face(STONECUTTER,SOUTH));
+                top(s,u,v,PACKED_ICE,POLISHED_DIORITE_SLAB,POLISHED_DIORITE);
+            }
+            case SALT -> top(s,u,v,QUARTZ_BRICKS,QUARTZ_SLAB,POLISHED_DIORITE);
+            case TIMBER -> {
+                s.put(u,2,v,AIR);s.put(u,1,0,s.face(STONECUTTER,EAST));
+                top(s,u,v,SPRUCE_LOG,SPRUCE_SLAB,SPRUCE_PLANKS);
+            }
+            case HERBS -> {
+                s.put(0,1,0,MOSS_BLOCK);s.put(0,2,0,POTTED_FERN);
+                s.cut(u,v,2,3);
+                top(s,u,v,SPRUCE_PLANKS,SPRUCE_SLAB,SPRUCE_PLANKS);
+                // Extend the drying beam over the herb rack. Green
+                // copper only on the drip edge of the fir kingdom roof.
+                s.column(2,1,1,3,SPRUCE_FENCE);
+                s.box(2,4,-1,2,4,1,s.aligned(STRIPPED_SPRUCE_LOG,false));
+                s.box(-1,4,0,1,4,0,SPRUCE_PLANKS);
+                for(int i=-1;i<=1;i++){
+                    s.put(i,4,-1,WAXED_OXIDIZED_CUT_COPPER_SLAB);
+                    s.put(i,4,1,SPRUCE_SLAB);
+                }
+            }
+            case CANDLES -> {
+                s.put(u,2,v,AIR);
+                s.put(2,1,v,STRIPPED_OAK_WOOD);s.put(2,2,v,lights(WHITE_CANDLE,2));
+                top(s,u,v,HONEYCOMB_BLOCK,OAK_SLAB,OAK_PLANKS);
+            }
+            case HONEY -> top(s,u,v,HONEYCOMB_BLOCK,OAK_SLAB,OAK_PLANKS);
+            case AMBER -> {
+                top(s,u,v,STRIPPED_DARK_OAK_WOOD,CUT_SANDSTONE_SLAB,DARK_OAK_PLANKS);
+                if(style==Tradition.SAND){
+                    // Alternating ochre fabric hangs from a raised ridge.
+                    for(int i:new int[]{-1,1})s.column(i,-1,1,3,ACACIA_FENCE);
+                    s.box(-1,4,-1,1,4,-1,s.aligned(STRIPPED_ACACIA_LOG,true));
+                    s.box(-1,4,0,1,4,0,WHITE_WOOL);
+                    s.box(-1,4,1,1,4,1,ORANGE_WOOL);
+                    s.box(-1,5,0,1,5,0,CUT_SANDSTONE_SLAB);
+                }
+            }
+            case SPICES -> {
+                s.put(-1,1,1,RED_CARPET);
+                top(s,u,v,STRIPPED_ACACIA_WOOD,ACACIA_SLAB,SMOOTH_SANDSTONE);
+            }
+            case PRODUCE -> {
+                top(s,u,v,PUMPKIN,OAK_SLAB,OAK_PLANKS);
+                // A half shade leaves the melons and compost basket open.
+                s.column(-3,0,1,3,OAK_FENCE);s.column(0,-1,1,3,OAK_FENCE);
+                s.box(-3,4,-1,0,4,-1,s.aligned(STRIPPED_OAK_LOG,true));
+                for(int i=-3;i<=0;i++){
+                    s.put(i,4,0,(i&1)==0?YELLOW_WOOL:WHITE_WOOL);
+                    s.put(i,4,1,OAK_SLAB);
+                }
+            }
+            // Clerks keep a ledger in hand so the recess stays open.
+            // The grain cart already has a loading plank at hand height.
+            case SCRIBE, GRAIN -> {}
+        }
     }
     private static BlockState cap(Block slab){
         return slab.defaultBlockState().setValue(SLAB_TYPE,SlabType.TOP);

@@ -162,6 +162,7 @@ final class AtlasSmokeField {
         AtlasSmokePierWatch.visit(p,v);
         AtlasSmokeGreen.visit(p,v);
         AtlasSmokeLamps.visit(p,v);
+        AtlasSmokeCounters.visit(p,v);
         AtlasSmokeMarketLife.visit(p,v);
         AtlasSmokeFootTraffic.visit(p,v);
         AtlasSmokeRoadBudget.visit(p,v);
