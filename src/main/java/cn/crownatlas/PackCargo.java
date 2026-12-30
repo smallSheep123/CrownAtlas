@@ -5,6 +5,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.zip.CRC32;
 
@@ -35,11 +36,15 @@ final class PackCargo {
 
     private final UUID world;
     private final TreeMap<Long, Holding> lots = new TreeMap<>();
+    private final TreeSet<Long> released = new TreeSet<>();
     private long revision;
 
     PackCargo(UUID world) {
-        this.world = Objects.requireNonNull(world);
+        if (!valid(world)) throw new IllegalArgumentException("Missing world identity");
+        this.world = world;
     }
+
+    private static boolean valid(UUID id) { return id != null && !ZERO.equals(id); }
 
     Stamp stamp() { return new Stamp(world, revision); }
     Holding holding(long serial) { return lots.get(serial); }
@@ -50,9 +55,20 @@ final class PackCargo {
     }
 
     boolean register(Stamp expected, UUID owner, long serial) {
-        if (!stamp().equals(expected) || owner == null || serial <= 0 || lots.containsKey(serial)
+        if (!stamp().equals(expected) || !valid(owner) || serial <= 0 || lots.containsKey(serial)
+                || released.contains(serial)
                 || revision >= Long.MAX_VALUE - carried()) return false;
         lots.put(serial, new Holding(owner, null, false));
+        revision++;
+        return true;
+    }
+
+    /** Final exit of a real hand lot in the same transaction as its sale or
+     * permanent handover. Keep only the spent serial, never a hand slot. */
+    boolean release(Stamp expected, UUID owner, long serial) {
+        if (!stamp().equals(expected) || !inHand(owner, serial) || revision >= Long.MAX_VALUE - carried()) return false;
+        lots.remove(serial);
+        released.add(serial);
         revision++;
         return true;
     }
@@ -67,7 +83,7 @@ final class PackCargo {
         if (place == null || place.slots() < 0) return false;
         if (place instanceof Hand) return true;
         var m = (Mount) place;
-        return world.equals(m.world) && m.horse != null && !actor.equals(m.horse) && actor.equals(m.owner)
+        return world.equals(m.world) && valid(m.horse) && !actor.equals(m.horse) && actor.equals(m.owner)
                 && m.loaded && m.alive && m.sameDimension && m.visible
                 && m.distanceSquared >= 0 && m.distanceSquared <= 25;
     }
@@ -102,7 +118,7 @@ final class PackCargo {
     /** Only a confirmed permanent loss from the mount owner. Never call on chunk unload.
      * A delayed callback must carry the stamp observed at loss, not a newly issued one. */
     boolean lost(Stamp expected, UUID owner, UUID horse) {
-        if (!stamp().equals(expected) || owner == null || horse == null) return false;
+        if (!stamp().equals(expected) || !valid(owner) || !valid(horse)) return false;
         boolean found = false;
         for (var item : lots.values()) {
             if (!horse.equals(item.horse)) continue;
@@ -116,13 +132,15 @@ final class PackCargo {
     }
 
     // Big endian. Header: version, world UUID, revision, count. Rows in serial
-    // order: serial, owner, location byte, horse UUID (zero for hand). CRC32 tail.
-    private static final int VERSION = 1, HEADER = 32, ROW = 41, CHECK = 4;
+    // order: serial, owner, location byte, horse UUID (zero for hand). After the
+    // first release v2 adds a count and the sorted spent serials before the CRC32.
+    private static final int V1 = 1, V2 = 2, HEADER = 32, ROW = 41, CHECK = 4;
     private static final UUID ZERO = new UUID(0, 0);
 
     byte[] snapshot() {
-        var out = ByteBuffer.allocate(Math.toIntExact(HEADER + (long) ROW * lots.size() + CHECK));
-        out.putInt(VERSION);
+        long tail = released.isEmpty() ? 0 : Integer.BYTES + (long) Long.BYTES * released.size();
+        var out = ByteBuffer.allocate(Math.toIntExact(HEADER + (long) ROW * lots.size() + tail + CHECK));
+        out.putInt(released.isEmpty() ? V1 : V2);
         writeId(out, world);
         out.putLong(revision).putInt(lots.size());
         lots.forEach((serial, item) -> {
@@ -131,20 +149,26 @@ final class PackCargo {
             out.put((byte) (item.horse == null ? 0 : item.lost ? 2 : 1));
             writeId(out, item.horse == null ? ZERO : item.horse);
         });
+        if (!released.isEmpty()) {
+            out.putInt(released.size());
+            released.forEach(out::putLong);
+        }
         out.putInt(check(out.array()));
         return out.array();
     }
 
     /** Reject a foreign or damaged index. Its caller must preserve the original bytes. */
     static PackCargo restore(UUID world, byte[] bytes) {
-        if (world == null || bytes == null || bytes.length < HEADER + CHECK) throw bad();
+        if (!valid(world) || bytes == null || bytes.length < HEADER + CHECK) throw bad();
         var in = ByteBuffer.wrap(bytes);
-        if (in.getInt(bytes.length - CHECK) != check(bytes) || in.getInt() != VERSION
+        int version = in.getInt();
+        if (in.getInt(bytes.length - CHECK) != check(bytes) || (version != V1 && version != V2)
                 || !world.equals(readId(in))) throw bad();
         var result = new PackCargo(world);
         long revision = in.getLong();
         int count = in.getInt();
-        if (count < 0 || in.remaining() != (long) ROW * count + CHECK || count == 0 && revision != 0) throw bad();
+        long tail = in.remaining() - (long) ROW * count - CHECK;
+        if (count < 0 || (version == V1 ? tail != 0 : tail < Integer.BYTES)) throw bad();
         long previous = 0, minimum = count;
         Map<UUID, Holding> horses = new HashMap<>();
         for (int i = 0; i < count; i++) {
@@ -152,18 +176,30 @@ final class PackCargo {
             UUID owner = readId(in);
             int state = in.get();
             UUID horse = readId(in);
-            if (serial <= previous || state < 0 || state > 2 || state == 0 && !ZERO.equals(horse)) throw bad();
+            if (serial <= previous || !valid(owner) || state < 0 || state > 2 || state == 0 && !ZERO.equals(horse)) throw bad();
             previous = serial;
             var item = new Holding(owner, state == 0 ? null : horse, state == 2);
             if (state != 0) {
                 var prior = horses.putIfAbsent(horse, item);
-                if (horse.equals(owner) || prior != null && !prior.equals(item)) throw bad();
+                if (!valid(horse) || horse.equals(owner) || prior != null && !prior.equals(item)) throw bad();
                 minimum++; // The item must have left the hand at least once.
                 if (item.lost && prior == null) minimum++;
             }
             result.lots.put(serial, item);
         }
-        if (revision < minimum || revision > Long.MAX_VALUE - result.carried()) throw bad();
+        if (version == V2) {
+            int n = in.getInt();
+            if (n < 1 || in.remaining() != (long) Long.BYTES * n + CHECK) throw bad();
+            previous = 0;
+            for (int i = 0; i < n; i++) {
+                long serial = in.getLong();
+                if (serial <= previous || result.lots.containsKey(serial)) throw bad();
+                result.released.add(serial);
+                previous = serial;
+            }
+            minimum += 2L * n; // Register, then release each spent serial.
+        }
+        if (minimum == 0 && revision != 0 || revision < minimum || revision > Long.MAX_VALUE - result.carried()) throw bad();
         result.revision = revision;
         return result;
     }

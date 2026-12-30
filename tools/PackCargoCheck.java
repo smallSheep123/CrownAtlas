@@ -78,6 +78,74 @@ public final class PackCargoCheck {
                 && market.custody.isEmpty() && next.holding(id).owner().equals(ALICE), "one unchanged original");
     }
 
+    private static void sale() {
+        // One hand slot. B goes onto the horse, then A is bought and sold at port.
+        var hand = new Hand(1);
+        var c = new PackCargo(WORLD);
+        var first = Freight.open().trade(ALICE, 6, 0, 6, Freight.Good.SALT, 0, Freight.Cord.BLUE);
+        var market = first.after();
+        long b = market.pack(ALICE).get(0).serial();
+        expect(c.register(c.stamp(), ALICE, b) && c.move(c.stamp(), ALICE, b, hand, A), "pack B");
+        var second = market.trade(ALICE, first.cash(), market.revision, 6, Freight.Good.SALT, 0, Freight.Cord.RED);
+        var pair = second.after();
+        long a = pair.pack(ALICE).get(1).serial();
+        expect(c.register(c.stamp(), ALICE, a), "hold A");
+        // Captured from commit 393f3d3 before support for final hand exits.
+        byte[] legacy = java.util.HexFormat.of().parseHex(
+                "00000001000000000000000100000000000000010000000000000003000000020000000000000001"
+                + "00000000000000020000000000000001010000000000000003000000000000000100000000000000"
+                + "020000000000000002000000000000000100000000000000000000000000000000003a7b1d59");
+        expect(Arrays.equals(c.snapshot(), legacy), "changed v1 encoding");
+        var active = restore(WORLD, legacy);
+        var sale = active.stamp();
+        reject(active, () -> active.move(sale, ALICE, b, A, hand), "hand occupied before sale");
+        reject(active, () -> active.release(sale, ALICE, b), "remote sale from horse");
+        reject(active, () -> active.release(sale, BOB, a), "foreign sale");
+        reject(active, () -> active.release(new Stamp(ELSEWHERE, sale.revision()), ALICE, a), "wrong world sale");
+        var sold = pair.trade(ALICE, second.cash(), pair.revision, 7, Freight.Good.SALT, a, Freight.Cord.RED);
+        expect(sold.result() == Freight.Result.SOLD && sold.after().pack(ALICE).size() == 1
+                && sold.after().pack(ALICE).get(0).serial() == b, "sale fixture");
+        expect(active.release(sale, ALICE, a) && !active.inHand(ALICE, a) && active.holding(a) == null, "release A");
+        var next = replay(active);
+        reject(next, () -> next.release(sale, ALICE, a), "delayed sale");
+        reject(next, () -> next.release(next.stamp(), ALICE, a), "repeated sale");
+        reject(next, () -> next.register(next.stamp(), BOB, a), "assign sold serial again");
+        reject(next, () -> next.move(next.stamp(), ALICE, a, hand, B), "load sold serial");
+        byte[] mixed = next.snapshot();
+        bad(WORLD, seal(ByteBuffer.wrap(mixed.clone()).putInt(0, 1))); // v1 cannot have spent rows
+        bad(WORLD, seal(ByteBuffer.wrap(mixed.clone()).putLong(77, b))); // both live and spent
+        bad(WORLD, seal(ByteBuffer.wrap(mixed.clone()).putInt(73, Integer.MAX_VALUE)));
+        bad(WORLD, seal(ByteBuffer.wrap(mixed.clone()).putLong(77, 0)));
+        bad(WORLD, seal(ByteBuffer.wrap(mixed.clone()).putLong(20, 3)));
+        expect(next.move(next.stamp(), ALICE, b, A, hand) && next.inHand(ALICE, b), "hand freed for B");
+        reject(next, () -> next.release(sale, ALICE, b), "stale request after B changed hands");
+        expect(next.release(next.stamp(), ALICE, b), "final handover");
+        var empty = replay(next);
+        reject(empty, () -> empty.register(empty.stamp(), ALICE, a), "recreate hand after reload");
+        reject(empty, () -> empty.register(empty.stamp(), ALICE, b), "recreate handover after reload");
+        bad(WORLD, seal(ByteBuffer.wrap(empty.snapshot()).putLong(44, b))); // duplicate spent serial
+        bad(WORLD, seal(ByteBuffer.wrap(empty.snapshot()).putInt(32, 0)));
+    }
+
+    private static void identities() {
+        UUID nil = new UUID(0, 0);
+        try {
+            new PackCargo(nil);
+            throw new AssertionError("zero world");
+        } catch (IllegalArgumentException expected) {
+            checks++;
+        }
+        var c = new PackCargo(WORLD);
+        reject(c, () -> c.register(c.stamp(), nil, 1), "zero owner");
+        expect(c.register(c.stamp(), ALICE, 1), "real identity");
+        reject(c, () -> c.move(c.stamp(), ALICE, 1, HAND, mount(nil, 1, 1)), "zero mount");
+        expect(c.move(c.stamp(), ALICE, 1, HAND, A), "real horse");
+        for (int at : new int[]{4, 40, 57}) {
+            var invalid = seal(ByteBuffer.wrap(c.snapshot()).putLong(at, 0).putLong(at + 8, 0));
+            bad(at == 4 ? nil : WORLD, invalid);
+        }
+    }
+
     private static void reach() {
         var c = new PackCargo(WORLD);
         expect(c.register(c.stamp(), ALICE, 10), "reach fixture");
@@ -137,6 +205,7 @@ public final class PackCargoCheck {
         reject(after, () -> after.lost(after.stamp(), ALICE, BAY), "duplicate loss");
         for (long id : new long[]{11, 12}) {
             expect(after.holding(id).equals(new Holding(ALICE, BAY, true)), "exact loss record");
+            reject(after, () -> after.release(after.stamp(), ALICE, id), "release lost item");
             reject(after, () -> after.register(after.stamp(), ALICE, id), "lost serial recycled");
             reject(after, () -> after.move(after.stamp(), ALICE, id, A, HAND), "recover without original");
         }
@@ -184,7 +253,8 @@ public final class PackCargoCheck {
             bad(WORLD, copy);
         }
         bad(WORLD, seal(ByteBuffer.wrap(Arrays.copyOf(raw, raw.length + 1))));
-        bad(WORLD, seal(ByteBuffer.wrap(raw.clone()).putInt(0, 2))); // version
+        bad(WORLD, seal(ByteBuffer.wrap(raw.clone()).putInt(0, 2))); // missing v2 tail
+        bad(WORLD, seal(ByteBuffer.wrap(raw.clone()).putInt(0, 3))); // unknown version
         bad(WORLD, seal(ByteBuffer.wrap(raw.clone()).putLong(20, 3))); // two loads require four actions
         bad(WORLD, seal(ByteBuffer.wrap(raw.clone()).putLong(20, Long.MAX_VALUE)));
         bad(WORLD, seal(ByteBuffer.wrap(raw.clone()).putInt(28, Integer.MAX_VALUE)));
@@ -204,6 +274,8 @@ public final class PackCargoCheck {
 
     public static void main(String[] args) {
         goods();
+        sale();
+        identities();
         reach();
         transfers();
         archive();
