@@ -350,6 +350,14 @@ final class WindshipRendererMesh {
         }
         return b.freeze();
     }
+    private static Face[] weight(){
+        var b=new WindshipRendererMesh();
+        b.box(STEEL,-.08,-.23,-.08,.08,-.03,.08);
+        b.box(IRON,-.105,-.29,-.105,.105,-.21,.105);
+        b.box(BRASS,-.049,-.04,-.049,.049,.04,.049);
+        return b.freeze();
+    }
+    static final Face[] LEAD=weight();
     static final Face[] PADDED_HOOK=mooring(true),TRAINING_LINE=mooring(false);
     static final Face[] NEAR=ship(false),FAR=ship(true),WHEEL=wheel(),LEFT_GATE=ropeGate(-1),RIGHT_GATE=ropeGate(1);
     static final Face[][] CARGO={load(0),load(1),load(2),load(3),load(4),load(5)};
