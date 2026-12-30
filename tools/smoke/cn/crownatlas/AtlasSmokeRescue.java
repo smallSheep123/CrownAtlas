@@ -33,9 +33,10 @@ import static org.lwjgl.glfw.GLFW.*;
 public final class AtlasSmokeRescue {
     private static volatile AtlasSmokeRescue active;
     static boolean matches(View view){return view.name().equals("rescue_salt")||view.name().equals("rescue_sailing")||
-            view.name().equals("rescue_rail");}
+            view.name().equals("rescue_rail")||view.name().equals("rescue_fairway");}
     static boolean drive(Minecraft mc,Mark mark){
-        if(mark.view().name().equals("rescue_sailing")||mark.view().name().equals("rescue_rail"))
+        if(mark.view().name().equals("rescue_sailing")||mark.view().name().equals("rescue_rail")||
+                mark.view().name().equals("rescue_fairway"))
             return AtlasSmokeSeaRescue.drive(mc,mark);
         if(active==null){
             if(!mc.player.onGround()||mc.player.position().distanceToSqr(mark.position())>.04)return false;

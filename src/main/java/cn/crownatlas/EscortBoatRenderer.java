@@ -21,15 +21,16 @@ final class EscortBoatRenderer extends EntityRenderer<EscortBoat> {
         stack.mulPose(Axis.YP.rotationDegrees(-Mth.rotLerp(partial,boat.yRotO,boat.getYRot())));
         var out=buffers.getBuffer(WindshipRenderer.SHEET);
         boolean raid=boat.company()!=0,near=entityRenderDispatcher.distanceToSqr(boat)<40*40;
-        draw(out,stack,light,raid?(near?BlacktideMesh.CLOSE:BlacktideMesh.FAR):WOODWORK);
+        boolean lighter=boat.lighter();
+        draw(out,stack,light,lighter?LIGHTER:raid?(near?BlacktideMesh.CLOSE:BlacktideMesh.FAR):WOODWORK);
         float phase=boat.tickCount+partial,spread=boat.trim(partial);
         stack.pushPose();
         stack.translate(0,4.51,0);
         stack.scale(1+.047f*Mth.sin(phase*.119f),.41f+.59f*spread,1);
         stack.translate(0,-4.51,0);
-        draw(out,stack,light,raid?(near?BlacktideMesh.RAKED:BlacktideMesh.DISTANT):LATEEN);
+        draw(out,stack,light,lighter?REEFED:raid?(near?BlacktideMesh.RAKED:BlacktideMesh.DISTANT):LATEEN);
         stack.popPose();
-        if(!raid){
+        if(!raid&&!lighter){
             stack.pushPose();
             stack.translate(0,EscortLines.FLAG,EscortLines.MAST);
             stack.mulPose(Axis.YP.rotationDegrees(12+6*Mth.sin(phase*.17f)));

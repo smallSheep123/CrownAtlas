@@ -76,6 +76,12 @@ final class EscortBoat extends Entity {
     @Override public boolean isPickable(){return false;}
     @Override public boolean shouldRiderSit(){return false;}
     @Override protected boolean canAddPassenger(Entity e){
+        if(lighter()){
+            if(!(e instanceof Wayfarer w)||!w.identity().startsWith("deck/lighter/")||
+                    w.role()!=Wayfarer.Role.PILOT&&w.role()!=Wayfarer.Role.HAND)return false;
+            for(var aboard:getPassengers())if(aboard instanceof Wayfarer a&&a.role()==w.role())return false;
+            return true;
+        }
         if(!(e instanceof Wayfarer w)||w.role()!=Wayfarer.Role.RAIDER)return false;
         if(company()==0)return !isVehicle()&&w.identity().startsWith("deck/escort/");
         if(RaidSeats.company(w.identity())!=company())return false;
@@ -93,7 +99,10 @@ final class EscortBoat extends Entity {
     }
     @Override public AABB getBoundingBoxForCulling(){return new AABB(getX()-5,62,getZ()-5,getX()+5,72,getZ()+5);}
     @Override public boolean shouldRenderAtSqrDistance(double d){return d<128*128;}
-    int side(){return entityData.get(SIDE);}
+    // Values +/-1 are the unchanged exercise and raider stations. The
+    // sign also tells which side of the lighter faces the merchantman.
+    boolean lighter(){return abs(entityData.get(SIDE))==2;}
+    int side(){return Integer.signum(entityData.get(SIDE));}
     int company(){return entityData.get(COMPANY);}
     void company(int value){
         if(value<0||value>3)throw new IllegalArgumentException("cutter company");
@@ -117,7 +126,7 @@ final class EscortBoat extends Entity {
         positionRider(value);
     }
     @Override public Vec3 getDismountLocationForPassenger(LivingEntity passenger){
-        if(company()!=0&&passenger instanceof Wayfarer)return passenger.position();
+        if((lighter()||company()!=0)&&passenger instanceof Wayfarer)return passenger.position();
         return super.getDismountLocationForPassenger(passenger);
     }
     ShipFrame frame(){return frame!=null?frame:ShipFrame.of(getX(),getZ(),getYRot());}
@@ -125,6 +134,13 @@ final class EscortBoat extends Entity {
     double stationZ(){return frame().wz(RaidSeats.u(side(),0),RaidSeats.v(0));}
     @Override protected void positionRider(Entity passenger,MoveFunction move){
         if(!hasPassenger(passenger))return;
+        if(lighter()&&passenger instanceof Wayfarer actor){
+            boolean aft=actor.role()==Wayfarer.Role.PILOT;
+            double u=Fairway.seatU(aft),v=Fairway.seatV(aft);
+            move.accept(actor,frame().wx(u,v),EscortCourse.DECK,frame().wz(u,v));
+            if(level().isClientSide)actor.yBodyRot=actor.getYRot();
+            return;
+        }
         if(company()!=0&&passenger instanceof Wayfarer actor){
             int row=RaidSeats.row(actor.identity());
             if(row!=0){
@@ -140,6 +156,10 @@ final class EscortBoat extends Entity {
     void begin(EscortCourse.Pose pose,int side){
         entityData.set(SIDE,(byte)side);
         follow(pose);
+    }
+    void heaveTo(){
+        lastTick=level().getGameTime();
+        entityData.set(TRIM,(byte)12);
     }
     void follow(EscortCourse.Pose pose){
         lastTick=level().getGameTime();
@@ -193,8 +213,11 @@ final class EscortBoat extends Entity {
                 if(abs(angle)>2.4)rate=min(rate,2.4/abs(angle));
             }
             place(x+dx*rate,z+dz*rate,(float)(yaw+angle*rate));
-        }else if(level().getGameTime()-lastTick>4||company()==0&&(rider==null||rider.getVehicle()!=this)){
-            if(company()==0){
+        }else if(level().getGameTime()-lastTick>4||company()==0&&!lighter()&&(rider==null||rider.getVehicle()!=this)){
+            if(lighter()){
+                for(var actor:getPassengers())if(actor instanceof Wayfarer w&&
+                        w.identity().startsWith("deck/lighter/"))w.discard();
+            }else if(company()==0){
                 if(rider!=null&&!rider.isRemoved())rider.discard();
             }else{
                 // Only still-seated raiders belong to a stale cutter. A

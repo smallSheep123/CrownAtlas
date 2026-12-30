@@ -36,7 +36,7 @@ public final class AtlasSmokeVoyage {
              "rain_voyage_edge","rain_voyage_wash","sky_voyage_wash","rain_voyage_scope","sky_voyage_scope",
              "voyage_passage","voyage_watch","rain_voyage_salt","storm_voyage_watch","voyage_north",
              "voyage_frost","voyage_amber","voyage_escort","voyage_recall","voyage_hooks","voyage_rails" -> true;
-        default -> false;
+        default -> AtlasSmokeFairway.matches(view.name());
     };}
 
     // On the title screen after a normal disconnect. The session handler
@@ -72,6 +72,10 @@ public final class AtlasSmokeVoyage {
         if(run!=null&&run.escort!=null&&event.isUseItem()&&
                 event.getHand()==net.minecraft.world.InteractionHand.MAIN_HAND)run.escort.used();
     }
+    @SubscribeEvent public static void fairwayLens(net.minecraftforge.client.event.ViewportEvent.ComputeFov event){
+        var run=active;
+        if(run!=null&&run.fairway!=null)run.fairway.zoom(event);
+    }
     @SubscribeEvent(priority=EventPriority.LOWEST)
     public static void sample(TickEvent.ServerTickEvent event){
         var run=active;
@@ -83,7 +87,7 @@ public final class AtlasSmokeVoyage {
     }
 
     private enum Leg { PIER, BOARD, DECK, DESTINATION, SIGN, FREIGHT, LAUNCH, CREW, TO_ESCORT, ESCORT_VIEW,
-        AFTER_ESCORT, LEGACY, DRILL_CLEARED, WALK, PILOT, TAKE, TURN, CENTRE,
+        AFTER_ESCORT, LEGACY, DRILL_CLEARED, WALK, PILOT, RAIL, FAIRWAY, TAKE, TURN, CENTRE,
         HANDOVER, BRAKE, STOP, CONTINUE, RETAKE, RETURN, TRAVEL, SEA,
         TO_RIG, PATCH, TO_BOW, WATCH, TO_DRILL, EXERCISE, SPAR, CROSSING, STORE, DELIVER,
         CLAIM, AGAIN, DISCHARGE, LAND, REFUND, RESELECT, REBOOK, REFUND_AGAIN, ENLIST, CAST_LIGHT,
@@ -137,10 +141,12 @@ public final class AtlasSmokeVoyage {
     private CompletableFuture<Boolean> saved;
 
     private final String photoPrefix;
+    private final AtlasSmokeFairway fairway;
     private AtlasSmokeVoyage(Minecraft mc,String mode){
         // A series shares one screenshot directory. Each voyage owns a
         // distinct prefix even for common frames such as pier and deck.
         photoPrefix=System.getProperty("atlas.nextWorld","").isEmpty()?"":"series_"+mode+"_";
+        fairway=AtlasSmokeFairway.matches(mode)?new AtlasSmokeFairway(mode):null;
         passengerProbe=mode.equals("voyage_guest")?new GuestProbe():null;
         conversation=passengerProbe==null?null:new AtlasSmokeGuestTalk();
         scope=mode.endsWith("_voyage_scope");
@@ -223,6 +229,7 @@ public final class AtlasSmokeVoyage {
         if(haul!=null)haul.sample(p,ship,v);
         if(extra!=null)extra.sample(p,ship,v,VoyageBook.get(level),false);
         if(escort!=null&&v.onDuty())escort.sample(p,ship,v,pocket,crew);
+        if(fairway!=null&&v.onDuty())fairway.sample(p,ship,v);
         if(crew==4){
             var posts=java.util.EnumSet.noneOf(Wayfarer.Role.class);
             for(var npc:people)if(v.crew.owns(npc))posts.add(npc.role());
@@ -320,7 +327,8 @@ public final class AtlasSmokeVoyage {
         return false;
     }
     private boolean photo(Minecraft mc,String name){
-        if(haul!=null)name="haul_"+name;
+        if(fairway!=null)name=fairway.name+"_"+name;
+        else if(haul!=null)name="haul_"+name;
         else if(escort!=null)name=escort.prefix()+name;
         else if(amber)name="amber_"+name;
         else if(frost)name="frost_"+name;
@@ -455,7 +463,7 @@ public final class AtlasSmokeVoyage {
         var p=mc.player;
         peak=max(peak,p.position().subtract(clientLast).horizontalDistance());clientLast=p.position();
         int age=++ticks-started;
-        check(age<(leg==Leg.CROSSING?76000:leg==Leg.ESCORT_VIEW?3500:1800),"timeout "+leg+" at "+clientLast+" crew="+crew+" course="+course);
+        check(age<(leg==Leg.CROSSING?76000:leg==Leg.FAIRWAY?4750:leg==Leg.ESCORT_VIEW?3500:1800),"timeout "+leg+" at "+clientLast+" crew="+crew+" course="+course);
         check(p.getY()>65.94&&!p.isPassenger()&&!p.isInWaterOrBubble(),"client lost deck "+clientLast);
         Windship ship=null;
         for(var e:mc.level.entitiesForRendering())if(e instanceof Windship vessel&&vessel.distanceToSqr(p)<40*40){
@@ -548,8 +556,10 @@ public final class AtlasSmokeVoyage {
             case WALK -> {
                 var body=ship;
                 if(conversation!=null&&!conversation.meet(mc,ship,c.progress(),(u,z)->walk(mc,body,u,z),this::photo))break;
-                if(age>=18&&walk(mc,ship,-1.5,-7.5))next(Leg.PILOT);
+                if(age>=18&&walk(mc,ship,-1.5,fairway!=null?-6.30:-7.5))next(fairway!=null?Leg.RAIL:Leg.PILOT);
             }
+            case RAIL -> {if(age>=12&&walk(mc,ship,-2.35,-6.87))next(Leg.FAIRWAY);}
+            case FAIRWAY -> {if(fairway.drive(mc,ship,c,order->request=order,this::photo))return true;}
             case PILOT -> {
                 face(mc,ship.getYRot(),-2);
                 if(c.progress()>137&&!c.pilotage())next(Leg.TAKE);
@@ -671,6 +681,8 @@ public final class AtlasSmokeVoyage {
         boolean pass=p.getUUID().equals(player)&&gangway&&dry>aboard*.95&&blocked==0&&peak<1.55&&crew==4&&v!=null;
         if(rain)pass&=p.serverLevel().isRaining();
         if(boardOnly)pass&=aboard>15&&captures==2&&orders==0&&v!=null&&v.free();
+        else if(fairway!=null)pass&=fairway.verify(v,orders,captures)&&v.load==1&&v.job==ShipRecord.Job.CAPTAIN&&
+                VoyageBook.get(p.serverLevel()).coins(player)==pocket;
         else if(haul!=null)pass&=haul.verify(v)&&orders==2&&captures==4&&firstCargo==1&&
                 VoyageBook.get(p.serverLevel()).coins(player)==pocket;
         else if(escort!=null)pass&=escort.verify(p,v)&&orders==4&&retired&&steering==0&&!drilled&&v.onDuty()&&

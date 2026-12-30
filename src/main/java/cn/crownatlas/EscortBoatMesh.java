@@ -55,7 +55,7 @@ final class EscortBoatMesh {
         double y=DEPTH[depth]*(1-.42*pow(abs(v)/4,4));
         return p(side*w*FORM[depth],y,v*(1+.032*y));
     }
-    private void hull(){
+    private void hull(boolean lighter){
         int end=EscortLines.V.length-1;
         for(int i=0;i<end;i++){
             double lo=(EscortLines.V[i]+4)/8,hi=(EscortLines.V[i+1]+4)/8;
@@ -88,7 +88,13 @@ final class EscortBoatMesh {
         beam(GOLD,p(0,.74,3.9),p(0,.98,3.96),.081,.09);
         beam(DARK,p(0,-1.24,-3.84),p(0,.8,-3.91),.073,.066);
         box(TAR,0,-.75,-3.95,.089,.66,.1);
-        beam(OAK,p(0,.73,-3.91),p(-.28,.62,-2.5),.046,.047);
+        if(lighter){
+            // The right-hand steering post is forward of the sternpost.
+            // Bring the cross handle to the helmsman's outstretched hands.
+            beam(OAK,p(0,.73,-3.91),p(-.12,1.10,-2.28),.046,.047);
+            beam(OAK,p(-.12,1.10,-2.28),p(.95,1.10,-2.06),.050,.046);
+            for(double u:new double[]{.25,.68})box(ROPE,u,1.10,-2.255+u*.205,.073,.055,.055);
+        }else beam(OAK,p(0,.73,-3.91),p(-.28,.62,-2.5),.046,.047);
         for(double v:new double[]{-2.6,-.58,2.48}){
             double w=v<-.9?.98:v<0?1.25:1;
             box(PINE,0,.22,v,w,.064,.16);
@@ -99,14 +105,22 @@ final class EscortBoatMesh {
             box(OAK,s*1.045,.33,-.13,.035,.043,1.87);
             box(PINE,s*1.045,.329,-1.77,.105,.052,.48);
             for(double v:new double[]{-.62,1.45})box(ROPE,s*1.045,.32,v,.053,.06,.046);
-            shield(s,-1.88);shield(s,-.64);shield(s,.6);
+            if(lighter){
+                // A pair of unequal crates lashed under the foot of the sail.
+                double x=s*.50,h=s>0?.40:.30;
+                box(s>0?OAK:PINE,x,h,.20,.40,h,.49);
+                for(double y:new double[]{.05,h*2-.05})box(DARK,x,y,.20,.42,.04,.51);
+                for(double d:new double[]{-.24,.24})box(ROPE,x+d,h,.20,.028,h+.025,.52);
+            }else{
+                shield(s,-1.88);shield(s,-.64);shield(s,.6);
+            }
         }
         box(DARK,0,2.57,EscortLines.MAST,.091,2.64,.091);
         for(double h:new double[]{.17,1.7,4.37,5.14})box(ROPE,0,h,EscortLines.MAST,.108,.065,.108);
         box(GOLD,0,5.23,EscortLines.MAST,.113,.053,.113);
         for(int side:new int[]{-1,1}){
             beam(ROPE,p(side*.04,4.32,EscortLines.MAST),p(side*1.18,.28,-2),.016,.016);
-            beam(ROPE,p(side*.035,3.9,EscortLines.MAST),p(side*.4,.55,3.53),.012,.012);
+            beam(ROPE,p(side*.035,3.9,EscortLines.MAST),lighter?p(side*.93,.28,2.53):p(side*.4,.55,3.53),.012,.012);
         }
         // Lantern sheltered at the stern, with solid bands and louvers.
         box(DARK,.48,.64,-3.45,.066,.64,.064);
@@ -129,8 +143,8 @@ final class EscortBoatMesh {
         }
         box(GOLD,x+side*.041,-.116,z,.038,.08,.08);
     }
-    private static P cloth(double t,double h){
-        double yTop=4.57-2.45*t,yLow=.89+.95*t;
+    private P cloth(double t,double h){
+        double yTop=4.57-2.45*t,yLow=lighter?2.02:.89+.95*t;
         double fullness=.32*sin(PI*t)*sin(PI*h);
         return p(-.47+1.21*t+.84*fullness,yTop+(yLow-yTop)*h,-3.29+3.35*t+.12*fullness);
     }
@@ -142,7 +156,7 @@ final class EscortBoatMesh {
         beam(ROPE,p(0,4.46,EscortLines.MAST),cloth(.41,0),.015,.015);
         for(int i=0;i<10;i++)for(int j=0;j<8;j++){
             double t=i/10.,r=(i+1)/10.,a=j/8.,b=(j+1)/8.;
-            Skin s=i==0||j==7||j==0?RED:i==1?GOLD:SAIL.part(t,a,.1,.125);
+            Skin s=i==0||j==7||j==0?(lighter?TEAL:RED):i==1?GOLD:SAIL.part(t,a,.1,.125);
             quad(s,cloth(t,a),cloth(r,a),cloth(r,b),cloth(t,b));
         }
         for(int i=0;i<=10;i+=2){
@@ -150,10 +164,13 @@ final class EscortBoatMesh {
             beam(ROPE,cloth(t,.015),cloth(t,0).plus(p(0,.06,0)),.027,.025);
         }
     }
-    private static Face[] build(boolean canvas){
+    private boolean lighter;
+    private static Face[] build(boolean canvas,boolean lighter){
         var mesh=new EscortBoatMesh();
-        if(canvas)mesh.sail();else mesh.hull();
+        mesh.lighter=lighter;
+        if(canvas)mesh.sail();else mesh.hull(lighter);
         return mesh.finish();
     }
-    static final Face[] WOODWORK=build(false),LATEEN=build(true),COLOURS=BlacktideMesh.CHECKS;
+    static final Face[] WOODWORK=build(false,false),LATEEN=build(true,false),COLOURS=BlacktideMesh.CHECKS;
+    static final Face[] LIGHTER=build(false,true),REEFED=build(true,true);
 }

@@ -17,6 +17,7 @@ final class ShipRecord {
     final Escort escort=new Escort();
     final EscortWork guard=new EscortWork();
     final MooringRun mooring=new MooringRun();
+    final FairwayRun fairway=new FairwayRun();
     int salvaged;
     // 0 clear, 1 underway, 2 outran, 3 cut, 4 yielded, 5 defended, 6 broke contact.
     final RaidRun raid=new RaidRun();
@@ -59,6 +60,7 @@ final class ShipRecord {
         job=position;
         customer=player;
         run++;
+        fairway.reset();
         protection=false;coastMotion=null;
         raid.clear();raidState=0;
         mooring.dismiss();salvaged=0;
@@ -75,6 +77,7 @@ final class ShipRecord {
         lastGuard=-100;guarding=false;
     }
     void release(){
+        fairway.reset();
         protection=false;coastMotion=null;
         raid.clear();raidState=0;
         mooring.dismiss();salvaged=0;
@@ -209,6 +212,7 @@ final class ShipRecord {
                     sailingTicks<OffingCourse.station(course.from(),course.to(),protection))
                 throw new IllegalArgumentException("bad pursuit record");
         }
+        fairway.passed=t.getBoolean("lighterPassed");
         if(t.contains("salvaged")){
             salvaged=t.getInt("salvaged");
             if(!t.contains("salvaged",net.minecraft.nbt.Tag.TAG_INT)||stage==Stage.BERTH||stage==Stage.SIGNED||
@@ -248,6 +252,7 @@ final class ShipRecord {
         if(raidState!=0)t.putInt("pursuit",raidState);
         raid.write(this,t);
         if(salvaged!=0)t.putInt("salvaged",salvaged);
+        if(fairway.passed)t.putBoolean("lighterPassed",true);
         assist.save(t);guard.save(t);
         crew.guest.save(t,this);
         return t;

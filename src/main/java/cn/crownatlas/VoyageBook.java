@@ -411,7 +411,7 @@ final class VoyageBook extends SavedData {
         return true;
     }
     private static void remove(ServerLevel level,ShipRecord v,Entity entity){
-        v.raid.suspend(v);v.mooring.dismiss();
+        v.raid.suspend(v);v.mooring.dismiss();v.fairway.dismiss();
         v.escort.dismiss();v.guard.stop(entity instanceof Windship hull?hull:null);
         v.line.release();
         v.assist.clear(v.crew);
@@ -447,7 +447,7 @@ final class VoyageBook extends SavedData {
                 c=v.course;
             }
             if(!near(level,c.x(),c.z(),104)||!level.isPositionEntityTicking(BlockPos.containing(c.x(),67,c.z()))){
-                if(actor!=null||v.crew.present()||v.line.occupied()||v.mooring.visible()||v.raid.course()!=null){
+                if(actor!=null||v.crew.present()||v.line.occupied()||v.mooring.visible()||v.raid.course()!=null||v.fairway.active()){
                     remove(level,v,actor);
                     if(v.docked())gate(level,v.port(),false);
                 }
@@ -474,6 +474,7 @@ final class VoyageBook extends SavedData {
             v.assist.tick(level,this,ship,v);
             v.mooring.tick(level,ship,v,this);
             v.raid.tick(level,ship,v,this);
+            v.fairway.tick(level,ship,v,this);
             Voyages.presence(this,ship,v);
             if(v.docked()&&v.port()==7)ferry=v;
             if(v.docked()&&v.port()==5)north=v;

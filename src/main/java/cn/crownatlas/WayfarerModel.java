@@ -481,7 +481,14 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
             case REST -> {head.xRot+=.21f;head.zRot+=.09f;rightArm.xRot=-.24f;}
             case GUARD -> {
                 head.yRot+=.17f*breath;
-                if(glass){
+                if(job==HAND&&npc.getVehicle() instanceof EscortBoat boat&&boat.lighter()){
+                    float t0=npc.actingFor(age)-3;
+                    float lift=RoadSalute.motion(RoadSalute.WAVE,t0);
+                    boolean lit=npc.getMainHandItem().is(net.minecraft.world.item.Items.LANTERN);
+                    rightArm.setRotation(-.38f-(lit?1.32f:2.26f)*lift,-.24f*lift,
+                            lift*(lit?.12f:.48f+.29f*Mth.sin(t0*.52f)));
+                    leftArm.setRotation(-.32f,.18f,-.12f);
+                }else if(glass){
                     rightArm.setRotation(-1.93f+head.xRot,head.yRot-.32f,.09f);
                     leftArm.setRotation(-1.39f+head.xRot*.5f,head.yRot+.42f,-.16f);
                 }else if(job==MATE&&npc.getMainHandItem().is(net.minecraft.world.item.Items.LANTERN)){

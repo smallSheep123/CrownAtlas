@@ -29,7 +29,10 @@ final class EscortWater {
             for(int x=max(x0,cx*16);x<=min(x1,cx*16+15);x++)
                 for(int z=max(z0,cz*16);z<=min(z1,cz*16+15);z++){
                     if(!area.overlaps(x+.5,z+.5,.5,.5,.56))continue;
-                    if(chunk==null)chunk=level.getChunkSource().getChunkNow(cx,cz);
+                    if(chunk==null){
+                        if(boat!=null&&boat.lighter()&&!level.isPositionEntityTicking(at.set(x,63,z)))return false;
+                        chunk=level.getChunkSource().getChunkNow(cx,cz);
+                    }
                     if(chunk==null)return false;
                     for(int y=62;y<=63;y++){
                         var b=chunk.getBlockState(at.set(x,y,z));
