@@ -13,12 +13,12 @@ import net.minecraft.world.phys.Vec3;
 import static cn.crownatlas.Wayfarer.Activity.*;
 import static java.lang.Math.*;
 
-/** Through travellers from the village to Reed Bay and White Sail. Outside simulation
+/** Through travellers to White Sail and Redridge. Outside simulation
  * distance a person is a clock and a distance along a real road. No chunk
  * tickets or entities are retained merely to simulate distant footsteps. */
 final class RoadFolk extends SavedData {
     private static final String KEY="crownatlas_road_folk_v1";
-    private final Walker[] people=new Walker[ThroughWay.NUMBER+1];
+    private final Walker[] people=new Walker[NorthWay.FIRST+NorthWay.COUNT];
     private CompoundTag unsupported;
     private final BridgeWalk bridge=new BridgeWalk();
     private int live,peak,created,retired,maxProbes,maxScans;
@@ -46,7 +46,7 @@ final class RoadFolk extends SavedData {
         int probes=0,scans=0;
         group.live=0;
         // Already known western walkers only. Never query a chunk for traffic.
-        for(int i=PilgrimWay.COUNT;i<group.people.length;i++){
+        for(int i=PilgrimWay.COUNT;i<NorthWay.FIRST;i++){
             var body=group.people[i].body;
             group.bridge.track(i,body==null?null:body.get(),group.people[i].east);
         }
@@ -106,6 +106,15 @@ final class RoadFolk extends SavedData {
         boolean east;
         Walker(int i){
             number=i;
+            if(i>=NorthWay.FIRST){
+                int lane=i-NorthWay.FIRST;
+                role=lane==0?Wayfarer.Role.COURIER:Wayfarer.Role.TRAVELLER;
+                id=NorthWay.id(lane);
+                road=NorthWay.road(lane);
+                rate=NorthWay.rate(lane);
+                phase=NorthWay.start(lane);
+                return;
+            }
             if(i==ThroughWay.NUMBER){
                 role=Wayfarer.Role.COURIER;
                 id=ThroughWay.ID;
@@ -201,7 +210,12 @@ final class RoadFolk extends SavedData {
                 boolean late=LanternRoad.dark(level.getDayTime());
                 boolean dry=level.isRaining()&&!level.canSeeSky(npc.blockPosition().above());
                 boolean reading=here.next()==road.sign();
-                if(number==ThroughWay.NUMBER){
+                if(number>=NorthWay.FIRST){
+                    int lane=number-NorthWay.FIRST;
+                    float target=NorthWay.facing(lane,reading,here.east(),here.pause()/rate);
+                    float yaw=Mth.approachDegrees(npc.getYRot(),target,6);
+                    npc.setYRot(yaw);npc.setYHeadRot(yaw);npc.setYBodyRot(yaw);
+                }else if(number==ThroughWay.NUMBER){
                     // At the forge, face the anvil first. Read in daylight
                     // from the open porch or glance at the lantern at dusk.
                     double spent=ThroughWay.CHECK*rate-here.pause();
@@ -254,13 +268,14 @@ final class RoadFolk extends SavedData {
                 }
                 next+=east?1:-1;
             }
-            boolean guided=number>=PilgrimWay.COUNT&&bridge.advance(level,number,npc,gait,east,road.point(next));
+            boolean western=number>=PilgrimWay.COUNT&&number<NorthWay.FIRST;
+            boolean guided=western&&bridge.advance(level,number,npc,gait,east,road.point(next));
             if(!guided&&!gait.travel(level,npc,road.point(next))){
                 gait.stop(npc);
                 blocked=20+number*3;
                 return true;
             }
-            if(number>=PilgrimWay.COUNT)PackVerge.passing(level,npc);
+            if(western)PackVerge.passing(level,npc);
             double measured=road.project(next,east,npc.getX(),npc.getZ());
             // Never pass an end stop through a clipped segment projection.
             phase=road.moving(next,east,measured);

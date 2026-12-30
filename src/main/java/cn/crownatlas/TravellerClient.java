@@ -119,7 +119,8 @@ public final class TravellerClient {
                 String localWeather=weather();
                 if(localWeather!=null)saying=localWeather;
             }
-            if(actor.harbour()!=0||FootTraffic.job(actor.identity())!=null||ShipGuest.is(actor.identity())||
+            if(NorthWay.POST.equals(actor.identity())||NorthWay.PACK.equals(actor.identity())||
+                    actor.harbour()!=0||FootTraffic.job(actor.identity())!=null||ShipGuest.is(actor.identity())||
                     SaltStreet.job(actor.identity())!=null||PierWatch.port(actor.identity())!=0){
                 if(actor.level().isRaining())saying="rain";
                 else if(LanternRoad.dark(actor.level().getDayTime()))saying="night";

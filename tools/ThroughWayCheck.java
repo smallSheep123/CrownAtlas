@@ -28,7 +28,8 @@ public final class ThroughWayCheck {
         root.putInt("version",1);
         root=roundTrip(load,root);
         var id=ThroughWay.ID;
-        require(root.getAllKeys().size()==ThroughWay.NUMBER+2&&root.contains(id),"wrong roster");
+        require(root.getAllKeys().size()==NorthWay.FIRST+NorthWay.COUNT+1&&root.contains(id)&&
+                root.contains(NorthWay.POST)&&root.contains(NorthWay.PACK),"wrong roster");
         var old=root.copy();
         old.remove(id);
         require(roundTrip(load,old).equals(root),"old clocks changed");

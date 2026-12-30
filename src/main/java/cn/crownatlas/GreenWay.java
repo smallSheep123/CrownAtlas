@@ -89,6 +89,7 @@ final class GreenWay {
             case "greenroad/0","greenroad/1","greenroad/2" -> "askGreenWay";
             case PackRoad.GUIDE -> "askMuleWay";
             case ThroughWay.ID -> "askThroughWay";
+            case NorthWay.POST,NorthWay.PACK -> "askNorthWay";
             case GREEN -> "askGreenMarket";
             case REED -> "askReedMarket";
             default -> null;

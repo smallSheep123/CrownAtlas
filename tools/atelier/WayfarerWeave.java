@@ -324,6 +324,31 @@ public final class WayfarerWeave {
         weave(208,224,48,32,d.trim);
         stripe(168,233,32,shift(d.trim,-13));
     }
+    // Sealed blue dispatch case and a merchant's oilskin bed roll.
+    private static final Person[] NORTH={
+        new Person(new Dyes("north",0xca8e64,0x412922,0x455c5f,0xe4cea0,0x314d6e,0xd5a557,0x213750,1),Brow.LOW,"8754312122233457",2,false),
+        new Person(new Dyes("north",0xb46d4b,0x61351f,0x685233,0xd0ba88,0x566a46,0xab7d41,0x535e37,3),Brow.ARCH,"8654445533433457",1,true)
+    };
+    private static void writeNorth()throws Exception{
+        for(int i=0;i<NORTH.length;i++){
+            var w=new WayfarerWeave(18839+6113*i);
+            var d=NORTH[i].dyes;
+            w.face(d,i);w.suit(d,i);
+            boolean seal=i==0;
+            // A diagonal strap across the chest. Keep the lid atlas clear.
+            for(int row=0;row<18;row++){
+                int x=seal?41+row*2/3:53-row*2/3;
+                w.bar(x,41+row,3,1,seal?0x553227:0x715134);
+                if(row==6||row==9)w.bar(x,41+row,3,1,BRASS);
+            }
+            for(int x:new int[]{109,117})w.bar(x,234,2,14,shift(d.hat,-18));
+            w.bar(110,238,7,6,seal?0xdfc586:0x8e6844);
+            w.bar(112,239,3,4,seal?0xa43724:0x523423);
+            w.bar(113,240,1,2,BRASS);
+            if(!ImageIO.write(w.img,"png",DIR.resolve(seal?"northpost.png":"northpack.png").toFile()))
+                throw new IllegalStateException("Missing PNG writer");
+        }
+    }
     private static void writeStalls()throws Exception{
         for(int i=0;i<STALLS.length;i++){
             var chart=new WayfarerWeave(10171+1597*i);
@@ -334,6 +359,7 @@ public final class WayfarerWeave {
         }
     }
     private static Person person(String role,int index){
+        if(role.equals("north"))return NORTH[index];
         if(role.equals("stall"))return STALLS[index];
         if(role.equals("pierlamp"))return WATCHERS[index];
         if(role.equals("sailmaker"))return SAILMAKER;
@@ -990,6 +1016,9 @@ public final class WayfarerWeave {
 
     public static void main(String[] args)throws Exception{
         Files.createDirectories(DIR);
+        boolean northOnly=args.length==1&&args[0].equals("--north");
+        if(args.length==0||northOnly)writeNorth();
+        if(northOnly)return;
         boolean stallOnly=args.length==1&&args[0].equals("--stalls");
         if(args.length==0||stallOnly)writeStalls();
         if(stallOnly)return;
