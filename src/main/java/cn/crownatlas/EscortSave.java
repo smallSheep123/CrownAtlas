@@ -63,21 +63,25 @@ final class EscortSave {
         var r=t.getCompound(KEY);
         e.day=r.getLong("day");e.revision=r.getLong("revision");
         e.today=r.getInt("today");e.pending=r.getInt("pending");
-        if(e.revision<=0||e.revision>Long.MAX_VALUE/2||e.day<0||e.day>Long.MAX_VALUE/24000||
+        if(e.revision<=0||e.revision>MAX_REVISION||e.day<0||e.day>Long.MAX_VALUE/24000||
                 !r.contains("today",Tag.TAG_INT)||!r.contains("pending",Tag.TAG_INT)||
                 !r.contains("day",Tag.TAG_LONG)||!r.contains("revision",Tag.TAG_LONG)||r.size()!=5)throw bad();
         var runIds=new HashSet<UUID>();
         var rows=r.getList("records",Tag.TAG_COMPOUND);
-        long receipts=0;
+        long delivered=0,failed=0;
         if(rows.isEmpty()||rows.size()>purses.size())throw bad();
         for(Tag entry:rows){
             var data=(CompoundTag)entry;
             var c=restore(data);
             if(!purses.containsKey(c.owner)||e.people.put(c.owner,c)!=null||
                     c.active()&&(!runIds.add(c.run)||book.contract(c.owner)!=null||c.owner.equals(book.packWork.helper())))throw bad();
-            receipts+=(long)c.delivered+c.failed;
+            delivered+=c.delivered;failed+=c.failed;
         }
-        if(Math.abs((long)e.pending)+Math.abs((long)e.today)>receipts||receipts>e.revision)throw bad();
+        // Surpluses must come from deliveries and shortages from failures.
+        // The two days cannot both spend the same outcome. Widen before negating MIN_VALUE.
+        if(Math.max(0,-(long)e.today)+Math.max(0,-(long)e.pending)>delivered||
+                Math.max(0,(long)e.today)+Math.max(0,(long)e.pending)>failed||
+                delivered+failed>e.revision||!EscortCapacity.saved(e))throw bad();
         return e;
     }
     private static boolean travel(Company c){
@@ -114,7 +118,7 @@ final class EscortSave {
             if(!Float.isFinite(h)||h<0||h>FULL)throw bad();
             if(i<GUARDS){
                 if(h>0)living|=1<<i;
-                if(c.issue[i]<0||c.issue[i]>100000000||h>0&&c.issue[i]==0||c.trips[i]<0||
+                if(c.issue[i]<0||c.issue[i]>MAX_ISSUE||h>0&&c.issue[i]==0||c.trips[i]<0||
                         c.trips[i]>c.delivered||c.trips[i]>0&&c.issue[i]==0)throw bad();
                 drafted+=c.issue[i];
             }else if(i<MULE&&h>0&&c.stage!=Stage.FIGHT)throw bad();
@@ -129,7 +133,7 @@ final class EscortSave {
             }
         }
         if(c.arrowsSpent<0||c.arrowsSpent>QUIVER||c.arrowsSpent>0&&(c.stage!=Stage.FIGHT||c.hp[BOWMAN]<=0)||
-                c.revision<1||c.revision>Long.MAX_VALUE/2||drafted-c.count()!=c.dead||c.food<0||c.food>CAP||
+                c.revision<1||c.revision>MAX_REVISION||drafted-c.count()!=c.dead||c.food<0||c.food>CAP||
                 c.delivered<0||c.failed<0||c.morale<0||c.morale>100||((c.falling|c.armoured)&~living)!=0||
                 (c.delivered==0&&c.failed==0)!=(c.last==Result.NONE)||
                 c.last==Result.DELIVERED&&c.delivered==0||

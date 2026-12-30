@@ -12,6 +12,8 @@ import static java.lang.Math.*;
 final class EscortLedger {
     static final int GUARDS=3, MULE=6, FULL=20, PROVISIONS=3, CAP=6, MEAL=360;
     static final int BOWMAN=4, QUIVER=8;
+    static final int MAX_ISSUE=100_000_000;
+    static final long MAX_REVISION=Long.MAX_VALUE/2;
     static final int HIRE=1, ARM=4, HEAL=1, HIGH=9, LOW=6;
     enum Place { FIELD, FARM, SHELTER }
     enum Stage { HOME, ROAD, FORK, DIRECT, WOODS, FIGHT, CLEAR, ARRIVED }
@@ -140,7 +142,7 @@ final class EscortLedger {
     static boolean permitted(Company c,Place place,Act act,int i){
         if(i<0||i>=GUARDS||act.ordinal()>=Act.FOOD.ordinal()&&i!=0)return false;
         return switch(act){
-            case HIRE->place==Place.FARM&&!c.active()&&c.hp[i]==0;
+            case HIRE->place==Place.FARM&&!c.active()&&c.hp[i]==0&&c.issue[i]>=0&&c.issue[i]<MAX_ISSUE;
             case KIT->near(place)&&!c.active()&&c.hp[i]>0&&!c.kit(i);
             case HEAL->near(place)&&!c.active()&&c.hp[i]>0&&c.hp[i]<FULL;
             case WEAPON,SHIELD,BOW,ARROWS,MAIL->near(place)&&!c.active();
@@ -160,6 +162,7 @@ final class EscortLedger {
         var c=view(who);
         if(expected!=c.revision||book.coins(who)!=cash||!permitted(c,place,a,i)||
                 a==Act.FOOD&&quote(clock)!=quotedPrice)return Answer.CHANGED;
+        if(!EscortCapacity.order(this,c,a,clock))return Answer.CHANGED;
         if(a!=Act.ABORT&&c.active()&&!inReach)return Answer.DISTANT;
         if(a==Act.START&&(book.contract(who)!=null||who.equals(book.packWork.helper())))
             return Answer.BUSY;
@@ -201,6 +204,7 @@ final class EscortLedger {
     }
     void close(VoyageBook book,Company c,Result why,long clock){
         if(!c.active()||book.escorts!=this||c!=people.get(c.owner)||book.locked())return;
+        if(!EscortCapacity.finish(this,c,why==Result.DELIVERED,day(clock)==day?pending:0))return;
         // Cancelling at the gate must not inflate tomorrow's prices.
         if(why==Result.DELIVERED)receipt(clock,-1);
         else if(c.stage!=Stage.ROAD)receipt(clock,1);

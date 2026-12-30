@@ -4,10 +4,12 @@ param(
     [switch]$Salt,
     [Parameter(Mandatory=$true)][ValidatePattern('^[A-Za-z0-9_.-]+$')][string]$VersionFolder,
     [string]$LibraryRoot='../../.minecraft',
-    [switch]$Redridge
+    [switch]$Redridge,
+    [switch]$Farm
 )
 $ErrorActionPreference='Stop'
 $project=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).ProviderPath
+if ($Farm -and ($Salt -or $Redridge -or $Reel -ne 0)) {throw 'Farm requires its own main-preset world'}
 if ($Redridge -and ($Salt -or $Reel -ne 0)) {throw 'Redridge requires its own fresh world'}
 if ($Salt -and $Reel -ne 0) {throw 'A harbour probe needs a dedicated world'}
 if ($VersionFolder -in @('.','..')) {throw 'Expected a version directory name'}
@@ -57,9 +59,10 @@ if ($hash.Hash -ne (Get-FileHash -LiteralPath $jar).Hash) {throw 'Package copy m
 'Production jar '+$hash.Hash
 $modulePath=@($entries|Where-Object {(Split-Path $_ -Leaf) -match '^(bootstraplauncher-|securejarhandler-|asm-|JarJarFileSystems-)'})
 if ($modulePath.Count -ne 8){throw ('bad module path '+$modulePath.Count)}
-$heap=if ($Salt) {'-Xmx2160m'} else {'-Xmx4G'}
+$heap=if ($Salt -or $Farm) {'-Xmx2160m'} else {'-Xmx4G'}
 $vm=@('-Xms384m',$heap,'-XX:ActiveProcessorCount=5','-Dfile.encoding=UTF-8','-Datlas.proof=true',('-Datlas.expectedVersion='+$expected),('-Datlas.salt='+[bool]$Salt),('-Datlas.redridge='+[bool]$Redridge),('-Datlas.postcards='+$Reel),'-Djava.net.preferIPv4Stack=true',
      ('-DignoreList=bootstraplauncher,securejarhandler,asm-commons,asm-util,asm-analysis,asm-tree,asm,JarJarFileSystems,client-extra,fmlcore,javafmllanguage,lowcodelanguage,mclanguage,forge-,'+$flavor+'.jar'),
+     ('-Datlas.farm='+[bool]$Farm),
      '-DmergeModules=jna-5.12.1.jar,jna-platform-5.12.1.jar',('-DlibraryDirectory='+$libs),
      '-p',($modulePath -join ';'),'--add-modules','ALL-MODULE-PATH',
      '--add-opens','java.base/java.util.jar=cpw.mods.securejarhandler','--add-opens','java.base/java.lang.invoke=cpw.mods.securejarhandler',
@@ -81,7 +84,28 @@ try{
        Get-Content -LiteralPath $record -Tail 10
        throw 'Client probe failed'
     }
-    if ($Salt) {
+    if ($Farm) {
+        $events=@((Select-String -LiteralPath $record -Pattern 'ATLAS_PROOF (FARM |PASS )').Line)
+        $proofs=@(
+            'FARM spawn=gravel north=true mode=SURVIVAL difficulty=NORMAL',
+            'FARM stationaryMap=true',
+            'FARM merchant=Martin',
+            'FARM balance=2 militia=0 bows=1 arrows=12',
+            'FARM balance=1 militia=1 bows=1 arrows=12',
+            'PASS farm=true stationaryMap=true walk=true merchant=Martin heldBow=true arrows=12 militia=1 silver=1 party=true shots=6'
+        )
+        if ($events.Count -ne $proofs.Count) {throw 'Missing or duplicate farm proof'}
+        for ($i=0;$i -lt $events.Count;$i++) {
+            if (!$events[$i].Contains('ATLAS_PROOF '+$proofs[$i])) {throw "Unexpected farm result $($events[$i])"}
+        }
+        foreach ($shot in 'spawn','map','martin','gear','hire','party') {
+            $file=Get-Item -LiteralPath "$profile/screenshots/farm_$shot.png"
+            if ($file.PSIsContainer -or $file.Length -lt 23000 -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                throw "Missing farm screenshot $shot"
+            }
+        }
+        $events[0..4]
+    } elseif ($Salt) {
         if (!(Select-String -LiteralPath $record -SimpleMatch 'salt=true gates=3 hull=1 crew=4 ticket=true refund=true stationaryMap=true' -Quiet)) { throw 'Incomplete harbour checks' }
     } elseif ($Redridge) {
         if (!(Select-String -LiteralPath $record -SimpleMatch 'redridge=true spawn=andesite north=true stationaryMap=true patrol=true gate=true shots=2' -Quiet)) {throw 'Incomplete Redridge checks'}
