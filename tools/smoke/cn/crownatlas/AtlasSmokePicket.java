@@ -14,18 +14,27 @@ import net.minecraft.stats.Stats;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.event.entity.living.LivingDamageEvent;
+import net.minecraftforge.event.entity.living.ShieldBlockEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
 import static cn.crownatlas.AtlasSmoke.*;
 import static cn.crownatlas.EscortLedger.*;
 import static java.lang.Math.*;
 
 /** No contract, mule, allies or injected kit. Walk up the east road, fight
  * the same three sentries seen at the fork and choose one field recovery. */
-final class AtlasSmokePicket implements AtlasSmokeRegional {
+@Mod.EventBusSubscriber(modid="crownatlas",value=Dist.CLIENT)
+public final class AtlasSmokePicket implements AtlasSmokeRegional {
+    private static volatile AtlasSmokePicket active;
     private static final List<String> PHOTOS=List.of("regional_picket_armed","regional_picket_watch",
             "regional_picket_fight","regional_picket_far","regional_picket_choice","regional_picket_taken");
     private static final AABB CAMP=new AABB(48,65,-32,138,107,44);
@@ -39,6 +48,10 @@ final class AtlasSmokePicket implements AtlasSmokeRegional {
     private UUID recovery;
     private int ticks,paid,wear,defending;
     private int arrows,drawTicks,overlap;
+    private final int oldDamage,oldBlocks;
+    private int cuts,shafts,blockedCuts,blockedArrows,landed,openings,wide;
+    private float steel,archery;
+    private final java.util.Set<UUID> winding=new java.util.HashSet<>();
     private double spread;
     private volatile int seller=-1,remaining=3;
     private volatile Map<Integer,UUID> sentries;
@@ -49,10 +62,42 @@ final class AtlasSmokePicket implements AtlasSmokeRegional {
     AtlasSmokePicket(ServerPlayer p,int purse){
         this.purse=purse;
         owner=p.getUUID();last=p.position();
+        oldDamage=p.getStats().getValue(Stats.CUSTOM.get(Stats.DAMAGE_TAKEN));
+        oldBlocks=p.getStats().getValue(Stats.CUSTOM.get(Stats.DAMAGE_BLOCKED_BY_SHIELD));
         var book=VoyageBook.get(p.serverLevel());
         check(p.gameMode.getGameModeForPlayer()==GameType.SURVIVAL&&p.serverLevel().getDifficulty()==Difficulty.NORMAL&&
                 (purse==4||purse==6)&&p.getInventory().isEmpty()&&!book.locked()&&book.coins(owner)==purse&&book.escorts.live(owner)==null&&
                 RoadCamp.state(p.serverLevel())==3,"need a fresh solo survival world");
+        active=this;
+    }
+    private boolean accounts(ServerPlayer p,RoadFighter f){
+        return owner.equals(p.getUUID())&&owner.equals(f.owner())&&p.level()==f.level()&&
+                sentries!=null&&f.getUUID().equals(sentries.get(f.getId()));
+    }
+    @SubscribeEvent(priority=EventPriority.LOWEST)
+    public static void damage(LivingDamageEvent e){
+        var run=active;
+        if(run==null||e.isCanceled()||e.getEntity().level().isClientSide||e.getAmount()<=0)return;
+        var source=e.getSource();
+        if(e.getEntity() instanceof RoadFighter f&&source.getDirectEntity() instanceof ServerPlayer p&&run.accounts(p,f)){
+            run.landed++;return;
+        }
+        if(!(e.getEntity() instanceof ServerPlayer p)||!(source.getEntity() instanceof RoadFighter f)||!run.accounts(p,f))return;
+        if(source.getDirectEntity()==f){run.cuts++;run.steel+=e.getAmount();}
+        else if(source.getDirectEntity() instanceof Arrow){run.shafts++;run.archery+=e.getAmount();}
+        else return;
+        log("SOLO_CONTACT slot="+f.slot()+" range="+p.distanceTo(f)+" amount="+e.getAmount()+" shield="+p.isBlocking());
+    }
+    @SubscribeEvent(priority=EventPriority.LOWEST)
+    public static void block(ShieldBlockEvent e){
+        var run=active;
+        var source=e.getDamageSource();
+        if(run==null||e.isCanceled()||e.getBlockedDamage()<=0||!(e.getEntity() instanceof ServerPlayer p)||
+                !(source.getEntity() instanceof RoadFighter f)||!run.accounts(p,f))return;
+        if(source.getDirectEntity()==f)run.blockedCuts++;
+        else if(source.getDirectEntity() instanceof Arrow)run.blockedArrows++;
+        else return;
+        log("SOLO_BLOCK slot="+f.slot()+" amount="+e.getBlockedDamage()+" shield="+p.isBlocking());
     }
     private boolean kit(Player p){
         return p.getInventory().countItem(Items.IRON_SWORD)==1&&
@@ -94,6 +139,12 @@ final class AtlasSmokePicket implements AtlasSmokeRegional {
             if(entity instanceof RoadFighter f&&f.isAlive()){
                 check(f.getId()==body.getKey()&&f.onWatch()&&owner.equals(f.owner())&&
                         f.getHealth()==RoadCamp.get(level).hp(f.slot()),"replacement or mismatched defender");
+                if(f.pose()!=cn.crownatlas.combat.Duelist.Pose.WINDUP)winding.remove(f.getUUID());
+                else if(winding.add(f.getUUID())){
+                    openings++;
+                    if(f.distanceTo(p)>RoadMelee.REACH)wide++;
+                    log("SOLO_WINDUP slot="+f.slot()+" range="+f.distanceTo(p)+" shield="+p.isBlocking());
+                }
                 if(f.slot()==BOWMAN){
                     arrows=max(arrows,f.arrowsSpent());
                     if(f.isUsingItem()&&f.getUseItem().is(Items.BOW))drawTicks++;
@@ -122,8 +173,11 @@ final class AtlasSmokePicket implements AtlasSmokeRegional {
     private void tactics(ServerPlayer p){
         var data=p.getStats();
         log("SOLO_TACTICS overlap6="+overlap+" widestDegrees="+round(spread)+" arrows="+arrows+
-                " drawTicks="+drawTicks+" damage="+data.getValue(Stats.CUSTOM.get(Stats.DAMAGE_TAKEN))/10.0+
-                " shield="+data.getValue(Stats.CUSTOM.get(Stats.DAMAGE_BLOCKED_BY_SHIELD))/10.0+
+                " drawTicks="+drawTicks+" damage="+(data.getValue(Stats.CUSTOM.get(Stats.DAMAGE_TAKEN))-oldDamage)/10.0+
+                " shield="+(data.getValue(Stats.CUSTOM.get(Stats.DAMAGE_BLOCKED_BY_SHIELD))-oldBlocks)/10.0+
+                " windups="+openings+" advancing="+wide+" meleeHits="+cuts+" meleeDamage="+steel+
+                " arrowHits="+shafts+" arrowDamage="+archery+" blockedCuts="+blockedCuts+
+                " blockedArrows="+blockedArrows+" playerHits="+landed+
                 " lowest="+lowest+" wear="+wear+" ticks="+ticks);
     }
     @Override public void sample(ServerPlayer p){
@@ -165,6 +219,7 @@ final class AtlasSmokePicket implements AtlasSmokeRegional {
     }
     @Override public void verify(ServerPlayer p){
         tactics(p);
+        if(active==this)active=null;
         var level=p.serverLevel();
         var book=VoyageBook.read(VoyageBook.get(level).save(new CompoundTag()));
         var roster=book.escorts.live(owner);
@@ -177,7 +232,7 @@ final class AtlasSmokePicket implements AtlasSmokeRegional {
         var tag=p.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG).getCompound("crownatlas:picket_spoils");
         check(owner.equals(tag.getUUID("owner"))&&recovery.equals(tag.getUUID("run"))&&
                 tag.getLong("attempt")==relief,"wrong personal recovery receipt");
-        check(paid==2&&walked>(purse==6?150:120)&&watched&&fightPhoto&&hits>=3&&p.isAlive(),"missing fight evidence");
+        check(paid==2&&walked>(purse==6?150:120)&&watched&&fightPhoto&&hits>=3&&landed>=3&&p.isAlive(),"missing fight evidence");
         log("REGIONAL_PICKET_OK enemies=3 bows=1 silver=0 deliveries=0 replay=true walked="+walked+
                 " attacks="+hits+" lowest="+lowest+" shieldTicks="+defending+" wear="+wear+
                 " startingSilver="+purse+" ticks="+ticks);

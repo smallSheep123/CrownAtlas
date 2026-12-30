@@ -196,7 +196,7 @@ final class AtlasSmokeRye {
             if(l.getEntity(Wayfarer.stableId(l,EscortMarch.INN)) instanceof Wayfarer a)keeper=a.getId();
         }
         var b=VoyageBook.get(l);var c=b.escorts.live(owner);
-        if(camp!=null)camp.sample(p,c);
+        if(camp!=null)camp.sample(p,c,route.equals("rye_safe"));
         check(!b.locked(),"grain account locked");
         silver=(int)b.coins(owner);
         if(loot!=null){
@@ -627,7 +627,7 @@ final class AtlasSmokeRye {
     }
     void verify(ServerPlayer p){
         if(gaze!=null)gaze.verify();
-        if(camp!=null)camp.verify(p,safe,order);
+        if(camp!=null)camp.verify(p,safe,order,route.equals("rye_safe"));
         if(flee)AtlasSmokeCamp.survivors(p,order);
         if(singleSession()){
             measure(p.position(),p.tickCount);

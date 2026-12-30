@@ -50,6 +50,11 @@ public final class SurveyInputCheck {
         reject(()->AtlasSmokeViews.parse(List.of(v,rye)),"overlapping escort");
         var coach=rye.replace("rye_safe","regional_coach");
         var maps=rye.replace("rye_safe","regional_map");
+        var day=rye.replace("rye_safe","regional_day");
+        if(!AtlasSmokePreflight.survival("regional_day")||AtlasSmokePreflight.survival("regional_shops"))
+            throw new AssertionError("wrong regional game mode");
+        reject(()->AtlasSmokeViews.parse(List.of(day,coach)),"shared adventure purse");
+        reject(()->AtlasSmokeViews.parse(List.of(day.replace("64.5","47.5"))),"starting at Martin");
         reject(()->AtlasSmokeViews.parse(List.of(coach,maps)),"shared regional wallet");
         reject(()->AtlasSmokeViews.parse(List.of(coach.replace("regional_coach","regional_block"),maps)),"shared obstruction");
         reject(()->AtlasSmokeViews.parse(List.of(v,coach)),"overlapping coach");
@@ -68,6 +73,8 @@ public final class SurveyInputCheck {
                 {"regional_coach","regional_map,rye_safe"},{"regional_map","regional_coach,regional_block"},
                 {"regional_guide","regional_west,regional_inn"},{"regional_load","rye_loot,rye_use"},
                 {"regional_wild","regional_charter,regional_picket"},
+                {"regional_day","regional_shops"},
+                {"regional_patrol","regional_march,regional_shops"},
                 {"rye_safe","rye_battle,rye_flee,rye_loss"},{"rye_loss","rye_safe"},{"rye_free","rye_safe"},{"rye_slain","rye_loss"},{"rye_safe","rye_slain"},
                 {"rye_safe","rye_battle,rye_flee"},{"rye_flee","ration_walk,rye_safe"},{"helm","rye_battle,rye_safe,marketlife"},
                 {"streetfaces","shoal_salt,shoal_signal"},{"port_workday","bridge_home,greenrain"},{"voyage_escort","guest,voyage_hooks"}};

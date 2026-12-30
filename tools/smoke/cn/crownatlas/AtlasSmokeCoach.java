@@ -35,7 +35,7 @@ final class AtlasSmokeCoach implements AtlasSmokeRegional {
     private double walked,total,peak;
     private float progress;
     private volatile int finished;
-    private volatile boolean shift;
+    private volatile boolean shift,guided;
     AtlasSmokeCoach(ServerPlayer p){
         previous=p.position();
         check(VoyageBook.get(p.serverLevel()).coins(p.getUUID())==6,"wrong starting purse");
@@ -102,13 +102,15 @@ final class AtlasSmokeCoach implements AtlasSmokeRegional {
             }
             if(++retireAge==5)for(var gone:retired)check(gone.isRemoved(),"abandoned coach");
         }
-        long purse=VoyageBook.get(p.serverLevel()).coins(p.getUUID());
+        var book=VoyageBook.get(p.serverLevel());
+        long purse=book.coins(p.getUUID());
         long expected=rides==0?6:TRIP.get(rides-1).cash-TRIP.get(rides-1).fare;
-        check(purse==expected,"fare changed outside boarding "+purse+" expected="+expected);
+        check(purse==expected&&!book.charts(p.getUUID()).any()&&SurveyMap.pin(p)==null,
+                "unexpected chart, pin or fare "+purse+" expected="+expected);
         previous=p.position();
     }
     @Override public void verify(ServerPlayer p){
-        check(retired.size()==3&&rides==3&&finished==3&&shift&&!p.isPassenger()&&p.onGround()&&
+        check(retired.size()==3&&rides==3&&finished==3&&guided&&shift&&!p.isPassenger()&&p.onGround()&&
                 !p.isInWall()&&!p.isInWater()&&walked>410&&total>1210&&seated>=2400&&
                 VoyageBook.get(p.serverLevel()).coins(p.getUUID())==2,"incomplete coach journey");
         for(var gone:retired)check(gone.isRemoved()&&p.serverLevel().getEntity(gone.getUUID())==null,"ghost coach");
@@ -141,6 +143,8 @@ final class AtlasSmokeCoach implements AtlasSmokeRegional {
         var offer=desk.offer;
         check(offer.actor()==driver&&offer.from()==ticket.from&&offer.to()==ticket.to&&
                 offer.cash()==ticket.cash&&offer.fare()==ticket.fare&&!offer.busy(),"unexpected fare "+offer);
+        if(leg==1)check(guided&&ChartClient.guide()==null&&desk.board.here().to()==2&&
+                desk.board.here().dir()==Routes.N&&desk.board.transfer().to()==0,"missed north stand");
         var button=desk.ride();
         check(button!=null&&button.visible&&button.active,"no coach ticket");
         int x=button.getX()+button.getWidth()/2,y=button.getY()+button.getHeight()/2;
@@ -151,6 +155,40 @@ final class AtlasSmokeCoach implements AtlasSmokeRegional {
         desk.mouseReleased(x,y,0);
         log("COACH_TICKET from="+ticket.from+" to="+ticket.to+" price="+ticket.fare+" purse="+ticket.cash);
         return true;
+    }
+    // Both journeys begin in Greenfields. At the interchange actually ask
+    // the return coachman, then use the other stop's row without buying.
+    static void markChange(Minecraft mc,WaystationClient.Desk desk,int driver,int hub,int gate,int next){
+        var offer=desk.offer;
+        var local=desk.guideRow(0);
+        var row=desk.guideRow(next);
+        var route=desk.board.transfer();
+        var reverse=Waystation.msg("coach.uiStop",Waystation.msg("roads."+RegionalRoads.direction(gate)));
+        var serving=Waystation.msg("roads.stand",Waystation.town(0));
+        var advice=hub==1?Waystation.msg("coach.nextNorth"):Waystation.msg("coach.crossWest",Waystation.town(next));
+        check(offer.actor()==driver&&offer.from()==hub&&offer.to()==0&&offer.cash()==4&&offer.fare()==2&&
+                !offer.owned()&&!offer.busy()&&desk.actor.identity().equals(Waystation.id(hub,0))&&
+                desk.ride()!=null&&desk.ride().active&&desk.ride().getMessage().equals(
+                Waystation.msg("coach.board",Waystation.town(0),2)),"return ticket mismatch "+offer);
+        check(desk.getTitle().getString().contains(reverse.getString())&&desk.board.here().dir()==gate&&
+                desk.board.here().to()==0&&CoachGuide.distance(desk.board.here())<7&&
+                local!=null&&local.visible&&!local.active&&local.getMessage().getString().contains(serving.getString())&&
+                advice.equals(desk.transfer),"wrong return stand or transfer text");
+        check(route!=null&&route.from()==hub&&route.to()==next&&route.dir()==(gate+2)%4&&
+                row!=null&&row.active&&row.visible&&local.getY()<row.getY()&&ChartClient.guide()==null&&
+                ChartClient.pin()==null&&!ChartClient.roads().any(),"wrong transfer row");
+        int gap=CoachGuide.distance(route);
+        check(abs(gap-(hub==1?240:229))<=2&&row.getMessage().getString().contains(
+                Waystation.msg("coach.setRow",Waystation.town(next),Waystation.fare(hub,next),gap).getString()),
+                "wrong transfer direction or range "+gap);
+        int x=row.getX()+row.getWidth()/2,y=row.getY()+row.getHeight()/2;
+        check(desk.getChildAt(x,y).orElse(null)==row&&desk.mouseClicked(x,y,0),"transfer row covered");
+        desk.mouseReleased(x,y,0);
+        check(mc.screen==null&&ChartClient.guide()==route&&ChartClient.pin()==null&&!ChartClient.roads().any()&&
+                !mc.player.isPassenger(),"guide did not close return desk or altered map");
+        log("COACH_CHANGE from="+hub+" here=0 next="+next+" gap="+gap+" silver=4 guide=true"+
+                " title="+desk.getTitle().getString()+" row="+local.getMessage().getString()+
+                " onward="+row.getMessage().getString()+" advice="+desk.transfer.getString());
     }
     private static void view(Minecraft mc,float yaw,float pitch){
         var p=mc.player;
@@ -215,8 +253,15 @@ final class AtlasSmokeCoach implements AtlasSmokeRegional {
                 };
                 if(age>18&&photo.test(mc,label)){
                     if(leg==2)return true;
-                    leg++;step=0;age=0;
+                    if(leg==0)next();
+                    else{leg++;step=0;age=0;}
                 }
+            }
+            case 7->{if(talk(mc,new Ticket(1,0,2,4)))next();}
+            case 8->{
+                if(age<8||!(mc.screen instanceof WaystationClient.Desk desk))break;
+                markChange(mc,desk,driver,1,Routes.S,2);
+                guided=true;leg=1;step=age=0;
             }
         }
         return false;

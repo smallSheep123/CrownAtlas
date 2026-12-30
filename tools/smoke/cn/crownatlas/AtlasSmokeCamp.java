@@ -21,6 +21,8 @@ import static cn.crownatlas.EscortLedger.*;
 final class AtlasSmokeCamp {
     private record Seen(int id,UUID uuid){}
     private volatile List<Seen> early;
+    private Set<Seen> distant;
+    private boolean partial,near;
     private volatile boolean contact,quiet,photographed;
     private int views,afterViews;
     private boolean cold;
@@ -47,9 +49,50 @@ final class AtlasSmokeCamp {
         check(bodies.size()==ids.size()&&bodies.stream().allMatch(f->ids.contains(f.getUUID())),"duplicate raiders");
         return Set.copyOf(ids);
     }
-    void sample(ServerPlayer p,Company c){
+    // On the unmodified safe walk the same sentries enter a 64 m daytime
+    // view one at a time. Compare the server's report with an independent
+    // count of real bodies, without sending a synthetic inspection packet.
+    private void sampleSight(ServerPlayer p,Company c){
+        double x=p.getX();
+        boolean far=c.stage==Stage.ROAD&&distant==null&&x>=20.5&&x<25.5;
+        boolean middle=c.stage==Stage.ROAD&&!partial&&x>=36&&x<39;
+        boolean close=c.stage==Stage.FORK&&!near&&x>=68.3;
+        if(!far&&!middle&&!close)return;
+        var ids=picket(p,c);
+        if(ids==null)return;
+        check(SurveyWalk.actorRadius(p)==64,"expected clear daytime sight");
+        var level=p.serverLevel();
+        var bodies=new HashSet<Seen>();
+        int inRange=0,seen=0;
+        for(var id:ids){
+            var f=(RoadFighter)level.getEntity(id);
+            bodies.add(new Seen(f.getId(),id));
+            if(p.distanceToSqr(f)>64*64)continue;
+            inRange++;
+            check(RoadFooting.loaded(level,p.position(),f.position(),0),"incomplete witness ray");
+            if(!f.isInvisibleTo(p)&&SurveyMap.known(p,f.getBlockX(),f.getBlockZ())&&p.hasLineOfSight(f))seen++;
+        }
+        int actual=VoyageBook.get(level).march.scout(p,c.run);
+        check(actual==(seen==0?-3:seen),"picket leaked or hid bodies: expected "+seen+" got "+actual+" at "+p.position());
+        if(far){
+            if(inRange!=0)return;
+            distant=Set.copyOf(bodies);
+        }else{
+            check(bodies.equals(distant),"picket replaced between observations");
+            if(middle){
+                if(seen==0||inRange==3)return;
+                partial=true;
+            }else{
+                if(seen!=3)return;
+                near=true;
+            }
+        }
+        log("PICKET_SIGHT feet="+p.position()+" live="+ids.size()+" inRange="+inRange+" visible="+seen+" reported="+actual);
+    }
+    void sample(ServerPlayer p,Company c,boolean probeSight){
         if(c==null||!c.active())return;
         var l=p.serverLevel();
+        if(probeSight)sampleSight(p,c);
         if(early==null){
             if(c.stage!=Stage.ROAD||p.getX()<36)return;
             var ids=picket(p,c);
@@ -102,8 +145,9 @@ final class AtlasSmokeCamp {
         cold=photo.test(mc,"rye_quiet");
         return cold;
     }
-    void verify(ServerPlayer p,boolean woods,UUID order){
+    void verify(ServerPlayer p,boolean woods,UUID order,boolean probeSight){
         var l=p.serverLevel();
+        if(probeSight)check(distant!=null&&partial&&near,"missing far, partial or near observation");
         check(photographed&&contact==!woods&&quiet==!woods&&RoadCamp.state(l)==(woods?3:0),
                 "wrong picket result");
         for(var s:early){

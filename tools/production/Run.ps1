@@ -5,10 +5,12 @@ param(
     [Parameter(Mandatory=$true)][ValidatePattern('^[A-Za-z0-9_.-]+$')][string]$VersionFolder,
     [string]$LibraryRoot='../../.minecraft',
     [switch]$Redridge,
-    [switch]$Farm
+    [switch]$Farm,
+    [switch]$Upgrade
 )
 $ErrorActionPreference='Stop'
 $project=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).ProviderPath
+if ($Upgrade -and ($Farm -or $Salt -or $Redridge -or $Reel -ne 0)) {throw 'Upgrade requires its own Day39a copy'}
 if ($Farm -and ($Salt -or $Redridge -or $Reel -ne 0)) {throw 'Farm requires its own main-preset world'}
 if ($Redridge -and ($Salt -or $Reel -ne 0)) {throw 'Redridge requires its own fresh world'}
 if ($Salt -and $Reel -ne 0) {throw 'A harbour probe needs a dedicated world'}
@@ -36,6 +38,7 @@ $entries+=Join-Path $vroot ($flavor+'.jar')
 $build=[IO.File]::ReadAllText((Join-Path $project 'build.gradle'))
 if($build -notmatch "(?m)^version = '([0-9A-Za-z.-]+)'\s*$"){throw 'Cannot determine map version'}
 $expected=$Matches[1]
+if ($Upgrade -and $expected -notmatch '^0\.7\.0-alpha\.40(\.\d+)?$') {throw 'Expected an alpha.40 build'}
 $proof=Get-Item -LiteralPath (Join-Path $project '.localbuild/production-build/libs/atlasproof-1.0.jar')
 $inputs=@(Get-ChildItem -File -Recurse -LiteralPath (Join-Path $PSScriptRoot 'src'))
 $inputs+=Get-Item -LiteralPath (Join-Path $PSScriptRoot 'build.gradle')
@@ -45,7 +48,15 @@ if (Test-Path -LiteralPath $profile) { throw 'A new probe profile is required' }
 [void](New-Item -Path $profile -ItemType Directory)
 [void](New-Item -Path ($profile+'/mods') -ItemType Directory)
 'isolated world for the published jar'| Set-Content -Encoding ascii -Path ($profile+'/proof-only.txt')
-@('version:3465','resourcePacks:["crownatlas:wayfarer"]','incompatibleResourcePacks:[]','renderDistance:12','simulationDistance:6','lang:en_us','skipMultiplayerWarning:true','tutorialStep:none','onboardAccessibility:false')|Set-Content -Encoding ascii -Path ($profile+'/options.txt')
+$proofUser='AtlasLocal';$proofId='2a18759013c248d4a4a05aa987128cf1';$view=12
+$upgradeName=''
+if ($Upgrade) {
+    . (Join-Path $PSScriptRoot 'UpgradeCopy.ps1')
+    $copy=New-AtlasUpgradeCopy $project $profile
+    $upgradeName=$copy.World;$proofUser='Dev';$proofId=$copy.Owner;$view=6
+    "Verified $($copy.Files.Count) files in the isolated Day39a copy"
+}
+@('version:3465','resourcePacks:["crownatlas:wayfarer"]','incompatibleResourcePacks:[]',('renderDistance:'+$view),'simulationDistance:6','lang:en_us','skipMultiplayerWarning:true','tutorialStep:none','onboardAccessibility:false')|Set-Content -Encoding ascii -Path ($profile+'/options.txt')
 $jar=Join-Path $project ("build/libs/crownatlas-$expected.jar")
 if($Reel -eq 5){
   $expected='0.5.0'
@@ -59,17 +70,17 @@ if ($hash.Hash -ne (Get-FileHash -LiteralPath $jar).Hash) {throw 'Package copy m
 'Production jar '+$hash.Hash
 $modulePath=@($entries|Where-Object {(Split-Path $_ -Leaf) -match '^(bootstraplauncher-|securejarhandler-|asm-|JarJarFileSystems-)'})
 if ($modulePath.Count -ne 8){throw ('bad module path '+$modulePath.Count)}
-$heap=if ($Salt -or $Farm) {'-Xmx2160m'} else {'-Xmx4G'}
+$heap=if ($Salt -or $Farm -or $Upgrade) {'-Xmx2160m'} else {'-Xmx4G'}
 $vm=@('-Xms384m',$heap,'-XX:ActiveProcessorCount=5','-Dfile.encoding=UTF-8','-Datlas.proof=true',('-Datlas.expectedVersion='+$expected),('-Datlas.salt='+[bool]$Salt),('-Datlas.redridge='+[bool]$Redridge),('-Datlas.postcards='+$Reel),'-Djava.net.preferIPv4Stack=true',
      ('-DignoreList=bootstraplauncher,securejarhandler,asm-commons,asm-util,asm-analysis,asm-tree,asm,JarJarFileSystems,client-extra,fmlcore,javafmllanguage,lowcodelanguage,mclanguage,forge-,'+$flavor+'.jar'),
-     ('-Datlas.farm='+[bool]$Farm),
+     ('-Datlas.farm='+[bool]$Farm),('-Datlas.upgrade='+$upgradeName),
      '-DmergeModules=jna-5.12.1.jar,jna-platform-5.12.1.jar',('-DlibraryDirectory='+$libs),
      '-p',($modulePath -join ';'),'--add-modules','ALL-MODULE-PATH',
      '--add-opens','java.base/java.util.jar=cpw.mods.securejarhandler','--add-opens','java.base/java.lang.invoke=cpw.mods.securejarhandler',
      '--add-exports','java.base/sun.security.util=cpw.mods.securejarhandler','--add-exports','jdk.naming.dns/com.sun.jndi.dns=java.naming',
      '-cp',($entries -join ';'),'cpw.mods.bootstraplauncher.BootstrapLauncher',
-     '--username','AtlasLocal','--version',$flavor,'--gameDir','.','--assetsDir',(Join-Path $mc 'assets'),'--assetIndex','5',
-     '--uuid','2a18759013c248d4a4a05aa987128cf1','--accessToken','0','--userType','legacy','--versionType','release','--width','1600','--height','900',
+     '--username',$proofUser,'--version',$flavor,'--gameDir','.','--assetsDir',(Join-Path $mc 'assets'),'--assetIndex','5',
+     '--uuid',$proofId,'--accessToken','0','--userType','legacy','--versionType','release','--width','1600','--height','900',
      '--launchTarget','forgeclient','--fml.forgeVersion','47.4.10','--fml.mcVersion','1.20.1','--fml.forgeGroup','net.minecraftforge','--fml.mcpVersion','20230612.114412')
 $cmdline=$vm|ForEach-Object {'"'+$_.Replace('\','/')+'"'}
 [IO.File]::WriteAllLines(($profile+'/forge.args'),[string[]]$cmdline,[Text.UTF8Encoding]::new($false))
@@ -84,7 +95,30 @@ try{
        Get-Content -LiteralPath $record -Tail 10
        throw 'Client probe failed'
     }
-    if ($Farm) {
+    if ($Upgrade) {
+        $proofs=@(
+            'UPGRADE disk=0.7.0-alpha.39',
+            'UPGRADE login=1 silver=1 wear=12',
+            'UPGRADE map=true stationary=true',
+            'UPGRADE cleared=3 claim=false followers=0',
+            'UPGRADE merchant=Martin resale=false',
+            "UPGRADE disk=$expected",
+            'UPGRADE login=2 silver=1 wear=12',
+            'PASS upgrade=true silver=1 wear=12 bows=0 fighters=0 claim=false resale=false rejoin=true shots=5'
+        )
+        $events=@((Select-String -LiteralPath $record -Pattern 'ATLAS_PROOF (UPGRADE |PASS )').Line)
+        if ($events.Count -ne $proofs.Count) {throw 'Missing or duplicate upgrade proof'}
+        for ($i=0;$i -lt $events.Count;$i++) {
+            if (!$events[$i].Contains('ATLAS_PROOF '+$proofs[$i])) {throw "Unexpected upgrade result $($events[$i])"}
+        }
+        foreach ($shot in 'start','map','camp','merchant','rejoin') {
+            $file=Get-Item -LiteralPath "$profile/screenshots/upgrade_$shot.png"
+            if ($file.PSIsContainer -or $file.Length -lt 23000 -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                throw "Missing upgrade screenshot $shot"
+            }
+        }
+        $events[0..6]
+    } elseif ($Farm) {
         $events=@((Select-String -LiteralPath $record -Pattern 'ATLAS_PROOF (FARM |PASS )').Line)
         $proofs=@(
             'FARM spawn=gravel north=true mode=SURVIVAL difficulty=NORMAL',
@@ -120,4 +154,10 @@ try{
     }
     if ($Reel -ne 0 -and !(Select-String -LiteralPath $record -Pattern ('ATLAS_PROOF PASS POSTCARDS '+$Reel) -Quiet)){throw 'Incomplete camera sweep'}
     (Select-String -LiteralPath $record -Pattern 'ATLAS_PROOF PASS').Line
-} finally { Pop-Location }
+} finally {
+    Pop-Location
+    if ($Upgrade) {
+        Assert-AtlasUpgradeFiles $copy.Source $copy.Files
+        "Verified original Day39a files unchanged ($($copy.Files.Count) files, excluding session.lock)"
+    }
+}

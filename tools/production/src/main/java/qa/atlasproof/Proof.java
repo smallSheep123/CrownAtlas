@@ -26,6 +26,7 @@ public class Proof {
     private static final boolean SALT=Boolean.getBoolean("atlas.salt");
     private static final boolean REDRIDGE=Boolean.getBoolean("atlas.redridge");
     private static final boolean FARM=Boolean.getBoolean("atlas.farm");
+    private static final String UPGRADE=System.getProperty("atlas.upgrade","");
     private static String world;
     private static CompletableFuture<String> result;
     private static void verify(boolean v,String message){
@@ -171,6 +172,14 @@ public class Proof {
                 var root=mc.gameDirectory.toPath().toRealPath();
                 verify(Files.isRegularFile(root.resolve("proof-only.txt")),"not a QA folder");
                 verify(root.getFileName().toString().startsWith("forge-proof-"),"wrong root");
+                if(!UPGRADE.isEmpty()){
+                    verify(!FARM&&!SALT&&!REDRIDGE&&reel==0,"upgrade needs a dedicated copy");
+                    world=UPGRADE;
+                    mc.options.pauseOnLostFocus=false;
+                    stage=8;
+                    UpgradeProof.open(mc,root,world);
+                    return;
+                }
                 world="JarQA-"+UUID.randomUUID();
                 verify(!Files.exists(root.resolve("saves").resolve(world)),"unexpected world");
                 verify(!FARM||!SALT&&!REDRIDGE&&reel==0,"farm proof needs an independent main world");
@@ -210,6 +219,12 @@ public class Proof {
                         return summary;
                     },host);
                 }
+            }else if(stage==8){
+                String evidence=UpgradeProof.tick(mc);
+                if(evidence==null)return;
+                System.out.println("ATLAS_PROOF PASS "+evidence);
+                stage=3;
+                mc.stop();
             }else if(stage==7){
                 String evidence=FARM?FarmProof.tick(mc):REDRIDGE?RedridgeProof.tick(mc):SaltProof.tick(mc);
                 if(evidence==null)return;

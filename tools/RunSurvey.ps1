@@ -78,10 +78,12 @@ function Assert-SurveyRegional {
     if ($Name -eq 'regional_coach') {
         if (($order -join ',') -cne 'regional_coach_desk,regional_coach_road,regional_coach_birch,regional_coach_north,regional_coach_city,regional_coach_left' -or
             @($Section -cmatch '^\[ATLAS\] REGIONAL_COACH_OK rides=3 arrivals=2 shift=1 silver=2 ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] COACH_CHANGE from=1 here=0 next=2 gap=240').Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] COACH_TICKET ').Count -ne 3) {throw 'Incomplete coach journey'}
     } elseif ($Name -eq 'regional_west') {
         if (($order -join ',') -cne 'regional_west_desk,regional_west_road,regional_west_stone,regional_west_transfer,regional_west_highland,regional_west_wharf' -or
             @($Section -cmatch '^\[ATLAS\] REGIONAL_WEST_OK rides=2 arrivals=2 silver=0 ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] COACH_CHANGE from=5 here=0 next=78 gap=229').Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] COACH_WEST_TICKET ').Count -ne 2) {throw 'Incomplete western journey'}
     } elseif ($Name -eq 'regional_load') {
         if (($order -join ',') -cne 'regional_load_light,regional_load_heavy,regional_load_clear' -or
@@ -104,6 +106,31 @@ function Assert-SurveyRegional {
     } elseif ($Name -eq 'regional_shops') {
         if (($order -join ',') -cne 'regional_shops_bake,regional_shops_baker,regional_shops_oven,regional_shops_ticket,regional_shops_ride,regional_shops_forge,regional_shops_smith,regional_shops_anvil' -or
             @($Section -cmatch '^\[ATLAS\] REGIONAL_SHOPS_OK( |$)').Count -ne 1) {throw 'Incomplete working households'}
+    } elseif ($Name -eq 'regional_day') {
+        if (($order -join ',') -cne 'regional_day_desk,regional_day_guide,regional_day_ticket,regional_day_ride,regional_day_exit,regional_day_armed,regional_day_watch,regional_day_fight,regional_day_far,regional_day_choice,regional_day_taken,regional_day_resale,regional_day_paid,regional_day_rejoin,regional_day_cold' -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_day .* mode=SURVIVAL ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_PICKET_OK enemies=3 bows=1 silver=0 .* startingSilver=4 ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] ROAD_DAY_DISK silver=1 ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] ROAD_DAY_REJOIN silver=1 ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_DAY_OK guide=true fare=2 voluntaryExit=true start=6 sword=4 shields=0 camp=3 bow=1 sold=1 silver=1 disk=true rejoin=true ').Count -ne 1) {throw 'Incomplete survival road day'}
+    } elseif ($Name -in 'regional_patrol','regional_march') {
+        $short=$Name -eq 'regional_patrol'
+        $expected=if ($short) {'hires,line,contact,stop,back,escort'} else {'hires,line,woods,contact,stop,back,delivery'}
+        $result=if ($short) {'mode=patrol rejoin=true hires=1 dead=0 injured=true counter=true convoy=true deliveries=0 silver=1'} else {'mode=march rejoin=true hires=3 dead=0 injured=true counter=true convoy=true deliveries=1 silver=7'}
+        if (($order -join ',') -cne ('regional_march_'+$expected.Replace(',',',regional_march_')) -or
+            @($Section -cmatch "^\[ATLAS\] FREE_MARCH_OK $result( |$)").Count -ne 1) {throw 'Incomplete free party trip'}
+        foreach ($proof in 'STAND','DISK','LOGIN','CONVOY') {
+            if (@($Section -cmatch "^\[ATLAS\] FREE_MARCH_$proof ").Count -ne 1) {throw "Missing party proof $proof"}
+        }
+        if (@($Section -cmatch '^\[ATLAS\] FREE_MARCH_SWING target=').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] FREE_MARCH_SIGHT hires=(1|3) .* friendlyHits=0( |$)').Count -ne 1) {
+            throw 'Missing or unsafe melee visibility probe'
+        }
+        if ($short) {
+            foreach ($proof in 'REFUSED fighting=true hires=1 retained=1 contract=false','OUTSIDE_DISK world=','OUTSIDE_LOGIN world=') {
+                if (@($Section -cmatch "^\[ATLAS\] FREE_MARCH_$proof").Count -ne 1) {throw "Missing patrol proof $proof"}
+            }
+        }
     } elseif ($Name -eq 'regional_block') {
         if (($order -join ',') -cne 'regional_block_start,regional_block_refused,regional_block_wait,regional_block_refund' -or
             @($Section -cmatch '^\[ATLAS\] REGIONAL_BLOCK_OK refused=1 receipts=1 refunds=1 silver=6 restored=true ').Count -ne 1 -or
@@ -567,7 +594,7 @@ try {
     $tour='ration_walk','ration_apple','ration_shifts','citizen_market','citizen_tools',
         'helm','helm_posts','helm_bindings','helm_handoff','shoal_salt','shoal_signal'
     $rye='rye_rearm','rye_safe','rye_battle','rye_flee','rye_loss','rye_free','rye_slain','rye_bow','rye_guard','rye_lane','rye_mail','rye_loot','rye_use'
-    $regional='regional_map','regional_coach','regional_block','regional_west','regional_load','regional_charter','regional_wild','regional_inn','regional_picket','regional_guide','regional_shops'
+    $regional='regional_map','regional_coach','regional_block','regional_west','regional_load','regional_charter','regional_wild','regional_inn','regional_picket','regional_guide','regional_shops','regional_day','regional_patrol','regional_march'
     if ($Then -and ($Then -in $regional -or $Route -in $regional)) {throw 'Use -NextWorld for independent regional journeys'}
     if ($Then -and ($Then -in $rye -or $Route -in $rye)) {throw 'Use -NextWorld for independent escort worlds'}
     $jobs=@($Route)

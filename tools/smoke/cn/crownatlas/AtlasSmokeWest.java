@@ -30,6 +30,7 @@ final class AtlasSmokeWest implements AtlasSmokeRegional {
     private Vec3 previous;
     private int ticks,rides,seated;
     private volatile int arrivals;
+    private volatile boolean guided;
     private double progress,driven,walked,peak,summit;
     AtlasSmokeWest(ServerPlayer p){
         previous=p.position();
@@ -79,11 +80,13 @@ final class AtlasSmokeWest implements AtlasSmokeRegional {
             }
         }
         int balance=rides==0?6:rides==1?4:0;
-        check(VoyageBook.get(p.serverLevel()).coins(p.getUUID())==balance,"unexpected fare "+balance);
+        var book=VoyageBook.get(p.serverLevel());
+        check(book.coins(p.getUUID())==balance&&!book.charts(p.getUUID()).any()&&SurveyMap.pin(p)==null,
+                "unexpected chart, pin or fare "+balance);
         previous=p.position();
     }
     @Override public void verify(ServerPlayer p){
-        check(rides==2&&arrivals==2&&retired.size()==2&&walked>415&&driven>2653&&seated>=5300&&summit>160&&
+        check(rides==2&&arrivals==2&&guided&&retired.size()==2&&walked>415&&driven>2653&&seated>=5300&&summit>160&&
                 !p.isPassenger()&&p.onGround()&&VoyageBook.get(p.serverLevel()).coins(p.getUUID())==0,"incomplete west route");
         for(var car:retired)check(car.isRemoved()&&p.serverLevel().getEntity(car.getUUID())==null,"abandoned coach");
         log("REGIONAL_WEST_OK rides=2 arrivals=2 silver=0 walked="+walked+" driven="+driven+
@@ -126,6 +129,8 @@ final class AtlasSmokeWest implements AtlasSmokeRegional {
         var o=desk.offer;
         check(o.actor()==actor&&o.from()==t.from&&o.to()==t.to&&o.fare()==t.cost&&o.cash()==t.purse&&!o.busy(),
                 "wrong westbound offer "+o);
+        if(leg==1)check(guided&&ChartClient.guide()==null&&desk.board.here().to()==78&&
+                desk.board.here().dir()==Routes.W&&desk.board.transfer().to()==0,"missed west stand");
         var b=desk.ride();
         check(b!=null&&b.active&&b.visible,"disabled ticket");
         int x=b.getX()+b.getWidth()/2,y=b.getY()+b.getHeight()/2;
@@ -183,8 +188,14 @@ final class AtlasSmokeWest implements AtlasSmokeRegional {
                 face(mc,t.arrival().yaw()+180,2);
                 if(age>20&&photo.test(mc,PHOTOS.get(leg*3+2))){
                     if(leg==1)return true;
-                    leg=1;step=age=waypoint=0;
+                    next();
                 }
+            }
+            case 7->{if(talk(mc,new Ticket(5,0,2,4)))next();}
+            case 8->{
+                if(age<8||!(mc.screen instanceof WaystationClient.Desk desk))break;
+                AtlasSmokeCoach.markChange(mc,desk,actor,5,Routes.E,78);
+                guided=true;leg=1;step=age=waypoint=0;
             }
         }
         return false;
