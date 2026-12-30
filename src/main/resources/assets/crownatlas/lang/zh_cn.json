@@ -1852,10 +1852,10 @@
   "journey.crownatlas.saddle.expired": "这笔卖马单已失效，请当面重看",
   "journey.crownatlas.saddle.blocked": "眼下不便交易，请先忙完差事或下车再来",
   "journey.crownatlas.saddle.hint": "青禾村北口马车站旁有马出售，%s 银含鞍",
-  "journey.crownatlas.roads.hintTown": "粮商对面的绘图师可问路，村北口与西口皆有马车",
+  "journey.crownatlas.roads.hintTown": "找车站可去卖粮人对面问绘图人，也能先找马丁接趟送粮活。",
   "journey.crownatlas.roads.hint": "按%s打开地图。按%s调整小地图。点击王冠插旗标记。",
   "journey.crownatlas.roads.cartographer": "去找粮商对面的绘图师",
-  "journey.crownatlas.roads.first": "北上赤脊城需在白桦驿换车，往西另有车马路线",
+  "journey.crownatlas.roads.first": "青禾北车转赤脊，西往石松，东去苇湾。",
   "journey.crownatlas.roads.outlet": "向%s经%s通往%s",
   "journey.crownatlas.roads.stationNorth": "向北出村口可乘车前往白桦驿",
   "journey.crownatlas.roads.byRoad": "两镇心沿路%s格",
@@ -2173,5 +2173,8 @@
   "journey.crownatlas.works.saleAgain": "日后若要买回，需另付%s银",
   "journey.crownatlas.works.sold": "铺面已转让，实收%s银。",
   "journey.crownatlas.works.saleBlocked": "钱袋暂时装不下这笔银两",
-  "journey.crownatlas.land.handoff": "到站下马，空手潜行右键马，点驿运"
+  "journey.crownatlas.land.handoff": "到站下马，空手潜行右键马，点驿运",
+  "journey.crownatlas.coach.changeReed": "在苇湾穿过街道，换乘去%s的车。",
+  "journey.crownatlas.coach.eastChange": "苇湾有去青禾村和白帆港的车，换车另买票。",
+  "journey.crownatlas.coach.eastBack": "从白帆港先到苇湾，再换车回青禾村。"
 }

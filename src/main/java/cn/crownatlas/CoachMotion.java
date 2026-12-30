@@ -28,7 +28,11 @@ final class CoachMotion {
                 // The east approach to Stonepine slopes downward under the
                 // horse. Park on the surveyed tread, not the one below it.
                 survey(0,Routes.W,5,Routes.CART,16,14),
-                survey(5,Routes.W,78,Routes.KING,15,17)
+                survey(5,Routes.W,78,Routes.KING,15,17),
+                // Board below the steep bank at the Old Bridge. The west
+                // gate at Reed Bay is the last dry stand before the marsh.
+                survey(0,Routes.E,3,Routes.CART,85,0),
+                survey(3,Routes.E,158,Routes.KING,46,20)
         ).filter(Objects::nonNull).toList();
         static final List<Service> SERVICES=LINES.stream().flatMap(line->
                 Stream.of(line.service(line.road.from()),line.service(line.road.to()))).toList();
@@ -81,7 +85,7 @@ final class CoachMotion {
         private final RegionalRoads.Exit road;
         private final List<Routes.Point> path;
         private final double[] stations;
-        private final double start,length;
+        private final double start,length,lookAhead;
         private final Stop origin,destination;
 
         Line(RegionalRoads.Exit road,double leave,double enter){
@@ -95,6 +99,9 @@ final class CoachMotion {
                 if(!Double.isFinite(step)||step<1e-6)throw new IllegalArgumentException("coach segment");
                 stations[i]=stations[i-1]+step;
             }
+            // Aim the complete front overhang into the timber-deck bends
+            // before it reaches a parapet. Keep both directions reciprocal.
+            lookAhead=road.from()==0&&road.to()==3?3.6:1.5;
             start=leave;
             length=stations[stations.length-1]-leave-enter;
             if(!(length>=32&&length<=4096))throw new IllegalArgumentException("coach length");
@@ -125,7 +132,7 @@ final class CoachMotion {
             if(!Double.isFinite(metres)||from!=road.from()&&from!=road.to())throw new IllegalArgumentException("coach position");
             double d=max(0,min(length,metres));
             boolean outbound=from==road.from();
-            double s=start+(outbound?d:length-d),look=outbound?1.5:-1.5;
+            double s=start+(outbound?d:length-d),look=outbound?lookAhead:-lookAhead;
             var pos=sample(s);
             var a=sample(s-look);
             var b=sample(s+look);

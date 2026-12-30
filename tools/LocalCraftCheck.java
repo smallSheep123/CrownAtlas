@@ -40,8 +40,41 @@ public final class LocalCraftCheck {
         for(var m:Atlas.graph.markers)check(distance(s,m.x(),m.z())>28,m);
         for(var p:Atlas.graph.places)
             check(distance(s,p.x(),p.z())>40&&distance(s,p.footX(),p.footZ())>37,p);
-        for(var stop:CoachStand.ALL)check(distance(s,stop.x(),stop.z())>16,stop);
+        for(var stop:CoachStand.ALL){
+            if(s==DERRICK&&stop.from()==3&&stop.to()==0)reedApproach(stop);
+            else check(distance(s,stop.x(),stop.z())>16,stop);
+        }
         check(distance(s,72,-568)>24&&distance(s,96,12)>24,"hunting lodge or camp "+s);
+    }
+    // The west coach and the lifting yard share a street, not an entrance.
+    // Reserve the full shed rectangle, including the projecting boom, plus
+    // six clear metres before the sign, driver and boarding area.
+    private static void reedApproach(CoachStand sign){
+        var stop=CoachMotion.station(sign.from(),sign.to());
+        check(stop!=null&&stop.yaw()==90,sign);
+        int x=(int)floor(stop.x()),z=(int)floor(stop.z());
+        check(sign.z()==z+4&&abs(sign.x()-x)<=1,sign);
+        for(int u=-DERRICK.width;u<=DERRICK.width;u++)for(int v=-DERRICK.depth;v<=DERRICK.depth;v++){
+            int dx=DERRICK.x(u,v),dz=DERRICK.z(u,v);
+            check(max(abs(dx-sign.x()),abs(dz-sign.z()))>6,sign);
+            // Allow for the driver shifting about, and a dismount on either wheel.
+            for(int i=x-2;i<=x+2;i++)for(int j=z-1;j<=z+3;j++)
+                check(max(abs(dx-i),abs(dz-j))>6,sign);
+        }
+        // Keep the yard's public path to the main street three abreast.
+        int entry=DERRICK.z(0,DERRICK.depth);
+        check(DERRICK.face==Routes.N&&entry>z,sign);
+        for(int i=DERRICK.x-1;i<=DERRICK.x+1;i++){
+            double last=DERRICK.y+1;
+            for(int j=entry-1;j>=z;j--){
+                var cell=Atlas.at(i,j);
+                double top=cell.y()+(cell.step()?1.5:1);
+                check(!cell.water()&&!cell.span()&&!cell.spur()&&abs(top-last)<=.501,cell);
+                check(abs(i-x)>5&&abs(i-sign.x())>5,sign);
+                last=top;
+            }
+            check(Atlas.at(i,z).road(),sign);
+        }
     }
     private static int model(LocalCraftPlan s){
         var cells=s.build();

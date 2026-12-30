@@ -80,7 +80,7 @@ public final class CounterShiftCheck {
             }
             check(breaks>=8&&breaks<48,id);
         }
-        check(starts.size()>=3&&desks==840&&coach==8&&marks==3360,"incomplete coverage");
+        check(starts.size()>=3&&desks==840&&coach==12&&coach==CoachStand.ALL.size()&&marks==3360,"incomplete coverage");
         System.out.printf("COUNTER_SHIFT_OK grain=true ledger=true maps=%d marks=%d coach=%d stagger=%d checks=%d%n",
                 desks,marks,coach,starts.size(),checks);
     }

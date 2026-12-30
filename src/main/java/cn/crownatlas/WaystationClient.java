@@ -50,10 +50,12 @@ public final class WaystationClient {
         Component guidance;
         if(desk!=null&&desk.transfer!=null)guidance=desk.transfer;
         else if(id==0&&desk!=null&&desk.offer.to()>0){
-            int via=desk.offer.to(),end=via==5?78:2;
+            int via=desk.offer.to(),end=via==5?78:via==3?158:2;
             guidance=msg("coach.via",fare(0,via)+fare(via,end),town(via),town(end));
         }else if(id==0)guidance=msg("roads.first");
         else if(id==1)guidance=msg("roads.transfer");
+        else if(id==3)guidance=msg("coach.eastChange");
+        else if(id==158)guidance=msg("coach.eastBack");
         else if(id==5)guidance=msg("roads.westRoad",town(5),town(78));
         else if(course!=null&&course.city()!=id)
             guidance=msg("roads.nearest",msg("roads."+RegionalRoads.direction(course.dir())),town(course.city()),course.metres());

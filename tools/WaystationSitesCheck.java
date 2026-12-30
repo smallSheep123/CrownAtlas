@@ -116,13 +116,17 @@ public final class WaystationSitesCheck {
         station(1,0,Routes.S,2,"coach.nextNorth");station(1,2,Routes.N,0,"coach.nextSouth");
         station(5,0,Routes.E,78,"coach.crossWest");station(5,78,Routes.W,0,"coach.crossEast");
         station(0,1,Routes.N,-1,null);station(0,5,Routes.W,-1,null);
+        station(0,3,Routes.E,-1,null);station(158,3,Routes.W,-1,null);
+        station(3,0,Routes.W,158,"coach.changeReed");station(3,158,Routes.E,0,"coach.changeReed");
+        check(Waystation.fare(0,3)==1&&Waystation.fare(3,0)==1&&Waystation.fare(3,158)==2&&
+                Waystation.fare(158,3)==2&&Waystation.fare(0,158)==0,"east fare and no direct shortcut");
         station(2,1,Routes.S,-1,null);station(78,5,Routes.E,-1,null);
         for(var t:Atlas.graph.towns){
             var seller=Waystation.Board.at(t.id(),-1);
             check(seller.here()==null&&seller.transfer()==null&&seller.advice()==null&&
                     seller.rows().equals(CoachMotion.services(t.id())),"map seller claimed a stand "+t);
         }
-        for(int id:new int[]{1,5})check(Waystation.Board.at(id,77).here()==null&&
+        for(int id:new int[]{1,3,5})check(Waystation.Board.at(id,77).here()==null&&
                 Waystation.Board.at(id,77).transfer()==null,"unknown coach filled in");
     }
     public static void main(String... args){
