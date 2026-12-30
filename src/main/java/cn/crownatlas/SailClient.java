@@ -51,6 +51,7 @@ public final class SailClient {
         @SubscribeEvent public static void register(RegisterKeyMappingsEvent e){
             e.register(BOARD);
             e.register(CrewClient.ASSIST);
+            e.register(MooringClient.CAST);
             for(var k:HELM)e.register(k);
         }
         static Component cap(KeyMapping k){
@@ -295,6 +296,7 @@ public final class SailClient {
         clock++;
         var mc=Minecraft.getInstance();
         CrewClient.tick(mc,state);
+        MooringClient.tick(mc,vessel,state);
         var p=mc.player;
         if(p==null||mc.level==null||!p.isAlive()||p.isSpectator()){
             track(null);
@@ -344,6 +346,7 @@ public final class SailClient {
         }
         SailClientPosts.draw(g,mc);
         HookRenderer.prompt(g,mc,vessel,state);
+        MooringClient.hud(g,mc,vessel,state);
         var font=mc.font;
         var key=Keys.BOARD.getTranslatedKeyMessage();
         var prompt=get(canRescue()?"rescue":"openChart");

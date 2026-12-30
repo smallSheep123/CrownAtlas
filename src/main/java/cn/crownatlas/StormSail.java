@@ -94,7 +94,7 @@ public final class StormSail {
         quality=next;
         var eye=camera.getPosition();
         double time=level.getGameTime();
-        double angle=.87+.57*Math.sin(time*.00056)+.14*Math.sin(time*.00385);
+        double angle=StormWake.bearing(time);
         int count=0;
         for(var entry:vessels.entrySet()){
             var ship=entry.getKey();var wake=entry.getValue();

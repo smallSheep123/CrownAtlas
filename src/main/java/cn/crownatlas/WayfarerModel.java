@@ -308,6 +308,14 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
                 }else if(job==PILOT||job==MATE||job==FOREMAN||job==COURIER){
                     rightArm.setRotation(-1.24f-.072f*tug,-.31f,.08f);
                     leftArm.setRotation(-.78f+.11f*tug,.37f,-.09f);
+                }else if(job==HERB){
+                    // Hold the stems steady and gently pick through the
+                    // leaves with the free hand, then lift them for a look.
+                    float inspect=.5f+.5f*Mth.sin(t*.094f);
+                    rightArm.setRotation(-1.09f-.23f*inspect,-.24f,.045f);
+                    leftArm.setRotation(-1.03f-.16f*inspect+.09f*pull,.42f+.11f*tug,-.09f);
+                    head.xRot+=.12f-.11f*inspect;
+                    head.yRot-=.13f;
                 }else{
                     rightArm.xRot=-1.09f-.55f*tug;leftArm.xRot=-.71f-.1f*pull;
                     leftArm.yRot=.3f;

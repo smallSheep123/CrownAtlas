@@ -22,6 +22,7 @@ public final class TravellerClient {
     @SubscribeEvent public static void renderers(EntityRenderersEvent.RegisterRenderers event){
         event.registerEntityRenderer(Travellers.ACTOR.get(),WayfarerRenderer::new);
         event.registerEntityRenderer(Voyages.SHIP.get(),WindshipRenderer::new);
+        event.registerEntityRenderer(Voyages.MARK.get(),MooringTargetRenderer::new);
         event.registerEntityRenderer(EscortBoat.TYPE.get(),EscortBoatRenderer::new);
     }
     static void open(Travellers.Hello hello){

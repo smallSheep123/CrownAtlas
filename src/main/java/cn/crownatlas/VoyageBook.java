@@ -36,7 +36,11 @@ final class VoyageBook extends SavedData {
         var book=new VoyageBook();
         book.whiteSail=QuayRelay.read(t);
         try{
-            if(!t.contains("version",Tag.TAG_INT)||(t.getInt("version")<1||t.getInt("version")>3)||!t.contains("purses",Tag.TAG_LIST)||!t.contains("vessels",Tag.TAG_LIST))
+            boolean recovered=t.getInt("version")==4;
+            int base=recovered?t.getInt("base"):t.getInt("version");
+            if(!t.contains("version",Tag.TAG_INT)||base<1||base>3||
+                    recovered!=t.contains("base")||recovered&&!t.contains("base",Tag.TAG_INT)||
+                    !t.contains("purses",Tag.TAG_LIST)||!t.contains("vessels",Tag.TAG_LIST))
                 throw new IllegalArgumentException("unknown shipping ledger");
             var coins=(ListTag)t.get("purses");
             var vessels=(ListTag)t.get("vessels");
@@ -60,9 +64,12 @@ final class VoyageBook extends SavedData {
                     throw new IllegalArgumentException("duplicate itinerary");
                 book.ships.add(v);
             }
-            if(t.getInt("version")<3&&t.contains(HarbourGoods.KEY))
+            if(recovered!=book.ships.stream().anyMatch(v->v.salvaged!=0)||
+                    book.ships.stream().anyMatch(v->v.salvaged!=0&&!book.purses.containsKey(v.customer)))
+                throw new IllegalArgumentException("inconsistent line receipts");
+            if(base<3&&t.contains(HarbourGoods.KEY))
                 throw new IllegalArgumentException("unexpected dock jobs");
-            if(t.getInt("version")>=2){
+            if(base>=2){
                 var manifest=FreightSave.read(t.getCompound(FreightSave.KEY));
                 if(manifest.revision==0)throw new IllegalArgumentException("uncommitted ship market");
                 for(var row:manifest.packs.entrySet()){
@@ -70,7 +77,7 @@ final class VoyageBook extends SavedData {
                     if(!book.purses.containsKey(row.getKey())||vessel!=null&&
                             row.getValue().size()>allowance(vessel.job))throw new IllegalArgumentException("unclaimed goods");
                 }
-                if(t.getInt("version")==3)
+                if(base==3)
                     book.goods=HarbourGoods.read(t.getCompound(HarbourGoods.KEY),manifest);
                 book.freight=manifest;
             }else if(t.contains(FreightSave.KEY))throw new IllegalArgumentException("ambiguous freight");
@@ -103,7 +110,12 @@ final class VoyageBook extends SavedData {
         else t.remove(FreightSave.KEY);
         if(goods.empty())t.remove(HarbourGoods.KEY);
         else t.put(HarbourGoods.KEY,goods.write());
-        t.putInt("version",goods.empty()?(freight.revision>0?2:1):3);
+        int base=goods.empty()?(freight.revision>0?2:1):3;
+        if(ships.stream().anyMatch(v->v.salvaged!=0)){
+            t.putInt("version",4);t.putInt("base",base);
+        }else{
+            t.putInt("version",base);t.remove("base");
+        }
         t.put("vessels",vessels);t.put("purses",balances);
         return t;
     }
@@ -128,6 +140,20 @@ final class VoyageBook extends SavedData {
         var next=freight.advance(gameTime,goods::held);
         if(next!=freight){freight=next;setDirty();}
         return freight;
+    }
+    enum LinePay { REJECTED, FULL, PAID }
+    LinePay recover(ShipRecord v,UUID actor,SeaEncounterRoute.Site mark){
+        if(locked||v==null||actor==null||mark==null||!v.onDuty()||find(v.id)!=v||
+                !actor.equals(v.customer)||mark!=MooringPass.at(v.course))return LinePay.REJECTED;
+        int flag=1<<mark.index();
+        if((v.salvaged&flag)!=0)return LinePay.REJECTED;
+        // Keep headroom for all wages, earned independently at the pier.
+        boolean full=coins(actor)>Long.MAX_VALUE-1024;
+        if(!full)credit(actor,1);
+        v.salvaged|=flag;
+        v.revision++;
+        setDirty();
+        return full?LinePay.FULL:LinePay.PAID;
     }
     int hold(ShipRecord v){return v.customer==null?0:freight.stamp(v.customer);}
     int onFoot(UUID player){return contract(player)==null?freight.stamp(player):0;}
@@ -295,6 +321,7 @@ final class VoyageBook extends SavedData {
         return true;
     }
     private static void remove(ServerLevel level,ShipRecord v,Entity entity){
+        v.mooring.dismiss();
         v.escort.dismiss();v.guard.stop(entity instanceof Windship hull?hull:null);
         v.line.release();
         v.assist.clear(v.crew);
@@ -329,7 +356,7 @@ final class VoyageBook extends SavedData {
                 c=v.course;
             }
             if(!near(level,c.x(),c.z(),104)||!level.isPositionEntityTicking(BlockPos.containing(c.x(),67,c.z()))){
-                if(actor!=null||v.crew.present()||v.line.occupied()){
+                if(actor!=null||v.crew.present()||v.line.occupied()||v.mooring.visible()){
                     remove(level,v,actor);
                     if(v.docked())gate(level,v.port(),false);
                 }
@@ -354,6 +381,7 @@ final class VoyageBook extends SavedData {
             v.escort.tick(level,ship,v);
             v.guard.tick(level,ship,v,this);
             v.assist.tick(level,this,ship,v);
+            v.mooring.tick(level,ship,v,this);
             Voyages.presence(this,ship,v);
             if(v.docked()&&v.port()==7)ferry=v;
         }
@@ -399,6 +427,12 @@ final class VoyageBook extends SavedData {
             v.wait=10;
             if(clear!=PassageClearance.Status.UNLOADED)v.course=c.halt();
             setDirty();
+            return;
+        }
+        // A skiff may have no loaded water into which it can yield. Wait
+        // without overriding the helm, then accelerate normally once clear.
+        if(!v.mooring.clear(next)){
+            if(c.speed()!=0){v.course=c.halt().order(c.manual(),c.sail(),c.rudder(),c.anchor());setDirty();}
             return;
         }
         v.course=next;

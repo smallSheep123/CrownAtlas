@@ -30,6 +30,24 @@ final class StormWake {
     private final double phase;
     private int head,samples,age,sign=1,still;
     private double oldDrive,drive,oldPath,path,oldRain,rain,storm,wet,cross,wind,turn,heading;
+    private Wind air;
+    static double bearing(double time){
+        return .87+.57*sin(time*.00056)+.14*sin(time*.00385);
+    }
+    static double squall(double rain,double thunder){return unit(.57*rain+.43*thunder);}
+    // One world breeze. Convert to metres per tick relative to the deck;
+    // the ensign and rain lean with this, not with steering commands.
+    record Wind(double port,double bow,double u,double v){
+        static Wind at(double angle,double yaw,double speed,double storm){
+            double relative=angle-toRadians(yaw),side=cos(relative),ahead=sin(relative);
+            double strength=.14+.19*storm;
+            return new Wind(side,ahead,strength*side,strength*ahead-speed);
+        }
+        float flag(float previous){
+            // The mesh extends along -Z. Keep its bearing in a dead calm.
+            return u*u+v*v<.001?previous:(float)toDegrees(atan2(-u,-v));
+        }
+    }
     private static double unit(double d){return max(0,min(1,d));}
     private static double ease(double d){d=unit(d);return d*d*(3-2*d);}
     private static double blend(double x,double y,double t){return x+(y-x)*t;}
@@ -78,13 +96,13 @@ final class StormWake {
         drive+=max(-.064,min(.067,target-drive));
         oldRain=rain;rain=unit(showers);
         wet=max(rain,wet-1./240);
-        storm=unit(.57*rain+.43*thunder);
+        storm=squall(rain,thunder);
         // Vanilla has no wind vector. One slow harbour-wide gust direction
         // drives visual leeway only. Never change the authoritative course.
-        double port=current.c*cos(skyAngle)+current.s*sin(skyAngle);
-        double headwind=sign*(current.s*cos(skyAngle)-current.c*sin(skyAngle));
+        air=Wind.at(skyAngle,yaw,speed,storm);
+        double headwind=-sign*air.bow();
         turn=blend(turn,max(-1,min(1,rotation/1.8)),.18);
-        cross=blend(cross,port*(.25+.66*storm)+turn*.31,.2);
+        cross=blend(cross,air.port()*(.25+.66*storm)+turn*.31,.2);
         wind=unit(.42*breeze+.36*storm+.18*headwind);
     }
     private void interpolate(Pose p,int delay,double t){
@@ -258,15 +276,16 @@ final class StormWake {
                 double cycle=clock+i*5.65+side*7.51;
                 double period=22+i%3*4,beat=floor(cycle/period),t=cycle/period-beat;
                 if(t>.235)continue;
-                double x=u+side*.27,z=v+.15+.22*sin(beat*1.43+i);
+                double x=u+side*.27,z=v+.20+.20*sin(beat*1.43+i);
                 double strength=alpha*rain*sin(t*PI/.235);
                 for(int j=-1;j<=1;j+=2){
                     double raised=.034+4*t*(.235-t)*1.23;
                     double r=x+j*t*.4;
                     dot(ink,now,r-.025,67.004,z,RAIN,strength*.21);
                     dot(ink,now,r+.025,67.004,z,RAIN,strength*.21);
-                    dot(ink,now,r+.023+j*.026,67+raised,z-.024,RAIN,strength*.37);
-                    dot(ink,now,r-.023+j*.026,67+raised,z-.024,RAIN,strength*.37);
+                    double top=r+j*.026+.11*air.u(),tip=z+.11*air.v();
+                    dot(ink,now,top+.023,67+raised,tip,RAIN,strength*.37);
+                    dot(ink,now,top-.023,67+raised,tip,RAIN,strength*.37);
                 }
             }
         }

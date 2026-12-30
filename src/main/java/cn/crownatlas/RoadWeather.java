@@ -29,7 +29,7 @@ public final class RoadWeather {
     private RoadWeather(){}
     private static final int[] DX={0,12,-12,0,0},DZ={0,0,0,12,-12};
     private static ClientLevel world;
-    private static float marsh,sea,snow,open,damp;
+    private static float marsh,sea,snow,open,damp,aboard;
     private static int age;
     private static BlockPos last;
     private static RoadAir air;
@@ -83,6 +83,10 @@ public final class RoadWeather {
         }
         if(age++%5==0)sample(level,eye,fresh);
         last=eye.immutable();
+        // Cached vessel, once per client tick. A gradual transition keeps
+        // mist from snapping at the gangway or during a short hop.
+        float deck=camera.getEntity()==mc.player&&SailClient.onDeck()?1:0;
+        aboard=fresh?deck:Mth.approach(aboard,deck,.05f);
         float sky=Mth.clamp((level.getBrightness(LightLayer.SKY,eye)-5)/10f,0,1);
         open=fresh?sky:Mth.lerp(.096f,open,sky);
         // After a shower the low ground holds moisture for about a minute.
@@ -100,7 +104,7 @@ public final class RoadWeather {
                 !allowed(event.getCamera()))return;
         float far=event.getFarPlaneDistance(),near=event.getNearPlaneDistance();
         if(!Float.isFinite(far)||!Float.isFinite(near)||far<50||near<=0||near>=far)return;
-        float start=air.start(near,far),end=air.end(far);
+        float start=air.start(near,far,aboard),end=air.end(far,aboard);
         if(start>=near&&end>=far)return;
         event.setNearPlaneDistance(start);
         event.setFarPlaneDistance(end);
