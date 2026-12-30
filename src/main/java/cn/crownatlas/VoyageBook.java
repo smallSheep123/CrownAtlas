@@ -24,6 +24,7 @@ final class VoyageBook extends SavedData {
     private final Map<UUID,RoadCharts> roadCharts=new HashMap<>();
     final SaddleBook mounts=new SaddleBook();
     final BridgeRoad bridge=new BridgeRoad();
+    final LandLedger land=new LandLedger();
     private final Map<UUID,Long> passages=new HashMap<>();
     long completed(UUID who){return passages.getOrDefault(who,0L);}
     private Freight freight=Freight.open();
@@ -54,7 +55,8 @@ final class VoyageBook extends SavedData {
         book.whiteSail=QuayRelay.read(t);
         book.packWork=PackWork.read(t);
         try{
-            int stable=book.bridge.journey.unwrap(t);
+            int bridge=book.land.unwrap(t,t.getInt("version"));
+            int stable=book.bridge.journey.unwrap(t,bridge);
             int outer=SaddleBook.unwrap(t,stable);
             if((outer==10)!=t.contains("beforeRoadSheets")||outer==10&&
                     (!t.contains("beforeRoadSheets",Tag.TAG_INT)||t.getInt("beforeRoadSheets")<1||
@@ -142,10 +144,12 @@ final class VoyageBook extends SavedData {
             book.escorts=EscortSave.read(t,book,book.purses);
             book.consignment=ConsignmentSave.read(t,book.freight,book.goods,book.purses);
             TravelTime.verify(t,book.consignment);
+            book.land.verify(book);
             if(t.contains(ConsignmentSave.KEY)!=book.consignment.used())
                 throw new IllegalArgumentException("invalid carrier receipts");
         }catch(RuntimeException invalid){
             book.ships.clear();book.purses.clear();book.passages.clear();book.roadCharts.clear();book.mounts.clear();
+            book.land.clear();
             book.locked=true;book.unsupported=t.copy();
             com.mojang.logging.LogUtils.getLogger().error("Cannot safely resume shipping. Leaving the original ledger untouched.",invalid);
         }
@@ -207,6 +211,7 @@ final class VoyageBook extends SavedData {
         }else t.remove("beforeRoadSheets");
         mounts.wrap(t);
         bridge.journey.wrap(t);
+        land.wrap(t);
         return t;
     }
     RoadCharts charts(UUID who){
@@ -236,6 +241,12 @@ final class VoyageBook extends SavedData {
     }
     static int allowance(ShipRecord.Job job){return job==ShipRecord.Job.PASSAGE?2:1;}
     Freight market(){return freight;}
+    int grainPrice(long clock){
+        return land.quote(clock,bridge.journey.quote(clock,escorts.quote(clock)));
+    }
+    int tomorrowGrain(long clock){
+        return land.tomorrow(clock,bridge.journey.tomorrow(clock,escorts.tomorrow(clock)));
+    }
     // Called only after the server has checked the actual horse and customer.
     // Recheck the deed, live manifest and both slot counts before committing.
     SaddleFreight.Result moveMountCargo(UUID rider,UUID horse,long expected,long serial,boolean load){
@@ -245,7 +256,7 @@ final class VoyageBook extends SavedData {
         if(freight.revision!=expected||serial<1||freight.pack(from).stream().noneMatch(b->b.serial()==serial))
             return SaddleFreight.Result.STALE;
         int slots=SaddleFreight.handSlots(this,rider);
-        if(freight.pack(to).size()>=(load?2:slots))return SaddleFreight.Result.FULL;
+        if(freight.pack(to).size()>=(load?2-land.count(horse):slots))return SaddleFreight.Result.FULL;
         var after=freight.shift(rider,horse,serial,load,slots);
         if(after==freight)return SaddleFreight.Result.LOCKED;
         freight=after;
@@ -254,7 +265,10 @@ final class VoyageBook extends SavedData {
     }
     // SaddleBook.lost confirms permanent death and clears the matching deed
     // in this same SavedData commit. Unloading or dismounting never calls it.
-    void loseMountCargo(UUID horse){freight=freight.loseHorse(horse);}
+    void loseMountCargo(UUID horse){
+        land.lost(horse);
+        freight=freight.loseHorse(horse);
+    }
     long travelTime(long real){return TravelTime.effective(real,elapsed);}
     /** One commit point for the unplayed part of a verified one-player journey.
      * The raw server tick never moves and is never supplied by a network packet. */

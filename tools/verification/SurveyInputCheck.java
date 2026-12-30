@@ -54,6 +54,14 @@ public final class SurveyInputCheck {
             throw new AssertionError("wrong saddle start");
         reject(()->AtlasSmokeViews.parse(List.of(saddle,rye)),"funded from a shared save");
         reject(()->AtlasSmokeViews.parse(List.of(saddle.replace("64.5","-115.5"))),"starting on the sale pitch");
+        for(var name:List.of("regional_land","regional_iron")){
+            var journey=rye.replace("rye_safe",name);
+            if(!AtlasSmokePreflight.survival(name)||
+                    !AtlasSmokeViews.read(p.resolve(name+".tsv").toString()).equals(AtlasSmokeViews.parse(List.of(journey))))
+                throw new AssertionError("wrong land trade start");
+            reject(()->AtlasSmokeViews.parse(List.of(journey,rye)),"shared earnings");
+            reject(()->AtlasSmokeViews.parse(List.of(journey.replace("64.5","-115.5"))),"skipped first job");
+        }
         var coach=rye.replace("rye_safe","regional_coach");
         var maps=rye.replace("rye_safe","regional_map");
         var day=rye.replace("rye_safe","regional_day");

@@ -80,19 +80,45 @@ function Assert-SurveyRegional {
             @($Section -cmatch '^\[ATLAS\] REGIONAL_COACH_OK rides=3 arrivals=2 shift=1 silver=2 ').Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] COACH_CHANGE from=1 here=0 next=2 gap=240').Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] COACH_TICKET ').Count -ne 3) {throw 'Incomplete coach journey'}
-    } elseif ($Name -in 'regional_saddle','regional_saddlebags') {
+    } elseif ($Name -in 'regional_saddle','regional_saddlebags','regional_land','regional_iron') {
         $bags=$Name -eq 'regional_saddlebags'
-        $expected=if ($bags) {
+        $iron=$Name -eq 'regional_iron'
+        $land=$iron -or $Name -eq 'regional_land'
+        $expected=if ($land) {
+            'regional_saddle_paid,regional_saddle_quote,regional_saddle_bought,regional_land_accept,regional_saddle_ride,regional_saddle_park,regional_saddle_rejoin,regional_land_road,regional_land_deliver,regional_land_iron'
+        } elseif ($bags) {
             'regional_saddle_paid,regional_saddle_quote,regional_saddle_bought,regional_bags_hand,regional_bags_loaded,regional_saddle_ride,regional_saddle_park,regional_saddle_rejoin,regional_bags_restored,regional_bags_taken'
         } else {'regional_saddle_paid,regional_saddle_quote,regional_saddle_bought,regional_saddle_ride,regional_saddle_park,regional_saddle_rejoin'}
+        if ($iron) {$expected+=',regional_iron_road,regional_iron_north,regional_iron_sold'}
         $outcome=$Name.ToUpperInvariant()+'_OK'
+        $proof=if ($iron) {
+            'deliveries=1 cost=12 advance=0 wage=4 sold=1 silver=7 supplied=1 next=5 woods=true same=true rejoin=true '
+        } elseif ($land) {
+            'deliveries=1 cost=12 advance=0 wage=4 iron=1 silver=1 woods=true same=true rejoin=true '
+        } else {'deliveries=1 cost=12 silver=0 riding=true dismounted=true same=true rejoin=true '}
+        if ($land) {
+            $legs=@($Section -cmatch '^\[ATLAS\] LAND_(ACCEPT|REJOIN|DELIVER|IRON) ')
+            if ($legs.Count -ne 4 -or $legs[0] -cnotmatch '^\[ATLAS\] LAND_ACCEPT silver=0 feed=1 iron=0 revision=1 horse=([a-f0-9-]{36})$') {
+                throw 'Incomplete zero-capital freight departure'
+            }
+            $deed=$Matches[1]
+            $sale=@($Section -cmatch '^\[ATLAS\] LAND_SELL ')
+            if ($iron -and ($sale.Count -ne 1 -or
+                $sale[0] -cne "[ATLAS] LAND_SELL silver=7 feed=0 iron=0 revision=4 horse=$deed") -or
+                !$iron -and $sale.Count) {throw 'Iron took the wrong route or settled twice'}
+            if ($legs[1] -cne "[ATLAS] LAND_REJOIN silver=0 feed=1 iron=0 revision=1 horse=$deed" -or
+                $legs[2] -cne "[ATLAS] LAND_DELIVER silver=4 feed=0 iron=0 revision=2 horse=$deed" -or
+                $legs[3] -cne "[ATLAS] LAND_IRON silver=1 feed=0 iron=1 revision=3 horse=$deed") {
+                throw 'Changed packhorse, lost cargo or incorrect real payment'
+            }
+        }
         if (($order -join ',') -cne $expected -or
             @($Section -cmatch "^\[ATLAS\] REGIONAL_SPAWN route=$Name .* mode=SURVIVAL ").Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] SADDLE_EARN start=6 pay=6 silver=12 ').Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] SADDLE_CANCEL silver=12 ').Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] SADDLE_DISK world=.* silver=0 ').Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] SADDLE_LOGIN world=.* silver=0 ').Count -ne 1 -or
-            @($Section -cmatch "^\[ATLAS\] $outcome deliveries=1 cost=12 silver=0 riding=true dismounted=true same=true rejoin=true ").Count -ne 1) {throw 'Incomplete horse purchase and ride'}
+            @($Section -cmatch "^\[ATLAS\] $outcome $proof").Count -ne 1) {throw 'Incomplete horse purchase and ride'}
         $cargo=@($Section -cmatch '^\[ATLAS\] BAGS_')
         if ($bags) {
             if ($cargo.Count -ne 5 -or $cargo[0] -cnotmatch '^\[ATLAS\] BAGS_FIXTURE source=portLedger visitedPort=false credit=4 spent=4 silver=0 grams=22000 red=([1-9]\d*) blue=([1-9]\d*)$' -or
@@ -672,7 +698,7 @@ try {
         'helm','helm_posts','helm_bindings','helm_handoff','shoal_salt','shoal_signal'
     $rye='rye_rearm','rye_safe','rye_battle','rye_flee','rye_loss','rye_free','rye_slain','rye_bow','rye_guard','rye_lane','rye_mail','rye_loot','rye_use'
     $regional='regional_map','regional_coach','regional_block','regional_west','regional_load','regional_charter','regional_wild','regional_inn','regional_village','regional_picket','regional_guide','regional_shops','regional_day','regional_patrol','regional_march','regional_hunt','regional_company','regional_stride'
-    $regional+='regional_saddle','regional_saddlebags','regional_bridge','regional_home','regional_grain'
+    $regional+='regional_saddle','regional_saddlebags','regional_land','regional_iron','regional_bridge','regional_home','regional_grain'
     if ($Then -and ($Then -in $regional -or $Route -in $regional)) {throw 'Use -NextWorld for independent regional journeys'}
     if ($Then -and ($Then -in $rye -or $Route -in $rye)) {throw 'Use -NextWorld for independent escort worlds'}
     $jobs=@($Route)

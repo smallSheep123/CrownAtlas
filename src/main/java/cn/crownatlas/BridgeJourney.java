@@ -167,8 +167,8 @@ final class BridgeJourney {
             default->false;
         };
     }
-    int unwrap(CompoundTag t){
-        int v=t.getInt("version");
+    int unwrap(CompoundTag t){return unwrap(t,t.getInt("version"));}
+    int unwrap(CompoundTag t,int v){
         if(v!=VERSION){
             if(t.contains(KEY)||t.contains(PREVIOUS))throw new IllegalArgumentException("orphan bridge manifest");
             return v;
