@@ -2011,5 +2011,8 @@
   "journey.crownatlas.companion.s": "S",
   "journey.crownatlas.companion.sw": "SW",
   "journey.crownatlas.companion.w": "W",
-  "journey.crownatlas.companion.nw": "NW"
+  "journey.crownatlas.companion.nw": "NW",
+  "journey.crownatlas.saddle.foot": "Finish or end the grain escort before mounting.",
+  "journey.crownatlas.saddle.underAttack": "Allies are in combat. Leave the fight before riding.",
+  "journey.crownatlas.saddle.unverified": "Horse deed does not match this horse. Riding and trading are disabled. No silver was charged. Please check your save backup."
 }
