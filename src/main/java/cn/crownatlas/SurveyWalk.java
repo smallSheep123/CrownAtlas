@@ -48,6 +48,8 @@ final class SurveyWalk {
                 !(l.getChunkSource().getGenerator() instanceof MapGenerator))return;
         long tick=l.getGameTime();
         if((tick&31)==0)active.keySet().removeIf(p->p.isRemoved()||p.hasDisconnected());
+        // At most one additional historical page for this whole dimension.
+        boolean spare=l.getServer().getAverageTickTime()<40;
         for(ServerPlayer p:l.players()){
             if(p.isRemoved()||p.hasDisconnected()||!p.isAlive())continue;
             var s=active.get(p);
@@ -55,7 +57,7 @@ final class SurveyWalk {
                 s=new SurveyWalk(p);
                 active.put(p,s);
             }
-            if(!s.map.locked())s.update(p,tick);
+            if(!s.map.locked()&&s.update(p,tick,spare))spare=false;
         }
     }
     static void edit(ServerPlayer p,SurveyChannel.Mark m){
@@ -80,7 +82,7 @@ final class SurveyWalk {
         world=p.serverLevel();map=SurveyMap.get(p);
         int x=p.getBlockX()>>7,z=p.getBlockZ()>>7;
         // Stream the local chart first, including the pin, then distant pages
-        // at most one per tick. No terrain read is needed for old pages.
+        // one at a time. A quiet tick can send one extra after login.
         var sorted=new ArrayList<>(map.sheet.pages.keySet());
         sorted.sort(Comparator.comparingInt(k->Math.abs(SurveySheet.x(k)-x)+Math.abs(SurveySheet.z(k)-z)));
         if(map.pin()!=null){
@@ -103,7 +105,10 @@ final class SurveyWalk {
                 >p.getY()+16&&!world.canSeeSky(p.blockPosition()))return 12;
         return Math.max(24,range);
     }
-    private void update(ServerPlayer p,long tick){
+    static boolean extraPage(boolean spare,boolean first,boolean changed,int cells,int wake){
+        return spare&&!first&&!changed&&cells==0&&wake==0;
+    }
+    private boolean update(ServerPlayer p,long tick,boolean spare){
         int x=p.getBlockX()&~3,z=p.getBlockZ()&~3;
         boolean sampleNow=start||tick%3==0;
         boolean moved=x!=bx||z!=bz;
@@ -131,11 +136,18 @@ final class SurveyWalk {
         }
         if(start)wake=map.wake.snapshot();
         Integer k=oldPages.poll();
-        if(!start&&!changed&&!dirtyPin&&n==0&&newSites.isEmpty()&&k==null&&wake.length==0)return;
+        if(!start&&!changed&&!dirtyPin&&n==0&&newSites.isEmpty()&&k==null&&wake.length==0)return false;
         SurveyChannel.send(p,new SurveyChannel.Frame(token,p.getUUID(),world.dimension().location(),start,range,
                 map.pin(),n==0?EMPTY:Arrays.copyOf(changes,n),k==null?0:k,
                 k==null?EMPTY:map.sheet.pages.get(k).cells.clone(),wake,List.copyOf(newSites)));
+        boolean extra=!oldPages.isEmpty()&&extraPage(spare,start,changed||dirtyPin||!newSites.isEmpty(),n,wake.length);
         start=false;dirtyPin=false;newSites.clear();
+        if(extra){
+            int next=oldPages.remove();
+            SurveyChannel.send(p,new SurveyChannel.Frame(token,p.getUUID(),world.dimension().location(),false,range,
+                    map.pin(),EMPTY,next,map.sheet.pages.get(next).cells.clone(),EMPTY,List.of()));
+        }
+        return extra;
     }
     private int survey(){
         int n=0,tries=0;

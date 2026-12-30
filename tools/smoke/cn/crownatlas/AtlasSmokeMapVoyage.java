@@ -21,6 +21,32 @@ final class AtlasSmokeMapVoyage {
     private Stage stage=Stage.WAIT;
     private int frames,since;
     private double x,z,u,v,peak,openAt,travel;
+    private int observed,masked;
+    private void observe(Minecraft mc,Windship ship){
+        if(!(mc.screen instanceof ChartScreen ui)||ui.view()==null)return;
+        var p=mc.player;
+        var list=ui.source.symbols();
+        boolean own=false;
+        for(var s:list){
+            if(s.kind()!=ChartScreen.Kind.SHIP&&s.kind()!=ChartScreen.Kind.NPC)continue;
+            check(ChartClient.known((int)floor(s.x()),(int)floor(s.z())),"unknown actor fix");
+            check(hypot(s.x()-p.getX(),s.z()-p.getZ())<64.01,"remote actor fix");
+            if(s.aboard()){
+                check(s.kind()==ChartScreen.Kind.SHIP&&!own&&hypot(s.x()-ship.getX(),s.z()-ship.getZ())<.01,
+                        "chart points to wrong ship");
+                own=true;
+            }
+        }
+        if(!own)return;
+        observed++;
+        if(ui.view().scale()!=2)return;
+        for(var w:mc.level.getEntitiesOfClass(Wayfarer.class,p.getBoundingBox().inflate(15))){
+            if(!w.onWindship()||!w.isAlive()||w.distanceToSqr(p)>=225)continue;
+            check(list.stream().noneMatch(s->s.kind()==ChartScreen.Kind.NPC&&
+                    hypot(s.x()-w.getX(),s.z()-w.getZ())<.01),"hidden deckhand still marked");
+            masked++;
+        }
+    }
     private long clock;
     private volatile BlockPos mark;
     private final java.util.Map<Integer,Long> feet=new java.util.HashMap<>();
@@ -119,6 +145,7 @@ final class AtlasSmokeMapVoyage {
         Windship ship=null;
         for(var e:mc.level.entitiesForRendering())if(e instanceof Windship w&&w.getUUID().equals(id))ship=w;
         check(ship!=null,"missing ship with chart open");
+        observe(mc,ship);
         var r=snapshot;
         if(stage!=Stage.WAIT&&stage!=Stage.READY)track(mc,ship);
         switch(stage){
@@ -161,7 +188,10 @@ final class AtlasSmokeMapVoyage {
                 var ui=chart(mc);
                 check(mark.equals(r.pin)&&mark.equals(ChartClient.pin())&&r.known&&
                         ChartClient.known(mark.getX(),mark.getZ()),"lost original chart discoveries");
+                for(int dot:savedWake)
+                    if(!ChartClient.known(SurveySheet.x(dot),SurveySheet.z(dot)))return false;
                 if(!photo.test(mc,"map_reloaded"))return false;
+                log("MAP_RESTORE clientKnown="+savedWake.length+" framesAfterReopen="+age);
                 restored=true;
                 AtlasSmokeMap.click(ui,mc.player.blockPosition(),1);
                 next(Stage.CLEAR);
@@ -189,6 +219,8 @@ final class AtlasSmokeMapVoyage {
                 "sailing history changed or stopped after rejoining");
         check(stage==Stage.FINISHED&&restored&&mark!=null&&SurveyMap.pin(p)==null&&
                 SurveyMap.known(p,mark.getX(),mark.getZ()),"incomplete chart rejoin");
+        check(observed>8&&masked>0,"lack of charted ship/crew observations");
+        log("MAP_SIGHT own="+observed+" hiddenCrewSamples="+masked);
         log("MAP_SEA_END pass=true restored="+mark+" wake="+savedWake.length+"->"+resumed.length+
                 " cleared=true distanceWhileOpen="+travel+
                 " maxDeckOffset="+peak);

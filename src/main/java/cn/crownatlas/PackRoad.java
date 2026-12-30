@@ -88,6 +88,7 @@ final class PackRoad {
         private final byte[] trail=new byte[LAG+1];
         private int tip;
         int side(){return trail[tip];}
+        boolean centred(){for(byte p:trail)if(p!=0)return false;return true;}
         int tail(){return trail[(tip+1)%trail.length];}
         Step now(){return at(phase,side(),tail());}
         Step tryStep(int desired){

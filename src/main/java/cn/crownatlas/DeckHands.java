@@ -212,6 +212,7 @@ final class DeckHands {
             watch.alarm.set(raid.side(),frame.u(boat.getX(),boat.getZ()),frame.v(boat.getX(),boat.getZ()),
                     aboard,aboard?frame.u(actor.getX(),actor.getZ()):0,aboard?frame.v(actor.getX(),actor.getZ()):0);
         }else watch.alarm.set(0,0,0,false,0,0);
+        watch.alarm.cover=trip.raidState==1&&Wayfarer.underHook(ship.alert());
         previous=f;
         watch.flank(trip.escort.side());
         lookout(level,trip,f);

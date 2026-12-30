@@ -7,6 +7,17 @@ final class DeckFoot {
     private static final double SCALE=2048;
     private int hull;
     private double u,v;
+    private int last,raised;
+
+    // Only a presentation blend. A short alert can reverse part way up.
+    void guard(boolean danger){
+        last=raised;
+        raised=danger?Math.min(8,raised+1):Math.max(0,raised-1);
+    }
+    float brace(float partial){
+        float t=(last+(raised-last)*Math.max(0,Math.min(1,partial)))/8;
+        return t*t*(3-2*t);
+    }
 
     static long pack(int ship,double u,double v){
         return (long)ship<<32 | (Math.round(u*SCALE)&0xffffL)<<16 | Math.round(v*SCALE)&0xffffL;
@@ -18,6 +29,7 @@ final class DeckFoot {
         double a=(short)(sample>>>16)/SCALE,b=(short)sample/SCALE;
         int id=vessel(sample);
         if(hull!=id){
+            last=raised=0;
             hull=id;u=a;v=b;
             return;
         }

@@ -26,6 +26,7 @@ final class PackTrain extends SavedData {
     private long anchor,retry,laps;
     private final PackRoad.Passing passing=new PackRoad.Passing();
     private final PassingThanks thanks=new PassingThanks();
+    private final PackHalt halt=new PackHalt();
     private int shoulder,scan;
     private boolean fresh,turningBack;
     private int visits,probes,queries,retired;
@@ -34,7 +35,7 @@ final class PackTrain extends SavedData {
     private PackTrain(CompoundTag tag){
         clock=PackRoad.Clock.read(tag);
         laps=tag.getLong("laps");
-        if(clock==null)unsupported=tag.copy();
+        if(clock==null||!halt.restore(tag,clock))unsupported=tag.copy();
         else{
             anchor=tag.getLong("time");fresh=true;
             if(tag.contains("laps")&&(!tag.contains("laps",net.minecraft.nbt.Tag.TAG_LONG)||
@@ -44,6 +45,7 @@ final class PackTrain extends SavedData {
     @Override public CompoundTag save(CompoundTag t){
         if(unsupported!=null)return unsupported.copy();
         t.merge(clock.write(anchor));
+        halt.write(t);
         if(laps>0)t.putLong("laps",laps);
         return t;
     }
@@ -55,7 +57,9 @@ final class PackTrain extends SavedData {
     int phase(){return clock.phase;}
     long leg(){return laps*2+(clock.phase<PackRoad.back()?1:2);}
     int marker(){return (int)Math.round(guide.getX()*100);}
-    boolean moving(){return clock.now().moving();}
+    boolean moving(){return clock.now().moving()&&!halt.stopped();}
+    boolean atShelter(){return halt.stopped();}
+    boolean offRoad(){return halt.active();}
     boolean near(net.minecraft.server.level.ServerPlayer p){
         return guide.distanceToSqr(p)<=100||mule.distanceToSqr(p)<=100;
     }
@@ -102,7 +106,7 @@ final class PackTrain extends SavedData {
         long elapsed=max(0,time-anchor);
         boolean reload=fresh&&elapsed<=44;
         boolean resume=reload||retry!=0&&elapsed<=100;
-        var at=resume?clock.now():PackRoad.at(PackRoad.cycle(clock.phase+elapsed%PackRoad.period()),0,0);
+        var at=resume?halt.feet(clock.now()):PackRoad.at(PackRoad.cycle(clock.phase+elapsed%PackRoad.period()),0,0);
         var a=at.guide();var b=at.mule();
         double nearest=Double.POSITIVE_INFINITY,spectator=Double.POSITIVE_INFINITY;
         for(var p:NearbyPlayers.around(level,a.x(),a.z())){
@@ -136,6 +140,7 @@ final class PackTrain extends SavedData {
             int period=PackRoad.period();
             laps+=elapsed/period+(elapsed%period+clock.phase>=period?1:0);
             clock.dormant(elapsed);
+            halt.forget();
         }
         shoulder=clock.side();
         anchor=time;retry=0;setDirty();
@@ -156,7 +161,7 @@ final class PackTrain extends SavedData {
         walkers=level.getEntitiesOfClass(Mob.class,box,e->e!=guide&&e!=mule&&e.isAlive());
         var a=step.guide();
         thanks.observe(level,guide,a,walkers);
-        if(PackRoad.width(a.x())==0){passing.clear();shoulder=0;return;}
+        if(halt.active()||PackRoad.width(a.x())==0){passing.clear();shoulder=0;return;}
         passing.begin(clock.side());
         for(var p:NearbyPlayers.around(level,guide.getX(),guide.getZ())){
             if(p.isSpectator()||!p.isAlive()||abs(p.getY()-guide.getY())>3)continue;
@@ -195,9 +200,14 @@ final class PackTrain extends SavedData {
                 !level.isPositionEntityTicking(guide.blockPosition())||!level.isPositionEntityTicking(mule.blockPosition()))return false;
         thanks.follow(level,guide);
         if(guide.busy()){turningBack=true;waitHere(TALK);return true;}
-        var current=clock.now();
+        var raw=clock.now();
+        if(!halt.active()&&PackHalt.entry(raw)&&clock.centred()&&PackVerge.ready(level,guide,mule)){
+            halt.enter();
+            scan=shoulder=0;passing.clear();
+        }
+        var current=halt.feet(raw);
         int age=current.stop();
-        boolean handling=age>=18&&age<PackRoad.REST-30;
+        boolean handling=age>=18&&age<PackRoad.REST-30||halt.working();
         float heading=handling?(float)toDegrees(atan2(guide.getX()-mule.getX(),mule.getZ()-guide.getZ())):
                 current.guide().yaw();
         if(turningBack){
@@ -217,8 +227,29 @@ final class PackTrain extends SavedData {
             mule.grain(current.grain());
             clock.advance(0);return true;
         }
+        int before=halt.age();
+        if(halt.active()&&halt.pause(raw,level.isRaining(),level.isThundering())){
+            var step=halt.feet(raw);
+            float look=halt.age()<PackHalt.LAST-19?
+                    (float)toDegrees(atan2(guide.getX()-mule.getX(),mule.getZ()-guide.getZ())):current.guide().yaw();
+            if(step.guide().distance(current.guide())>.00001){
+                observe(level,current);
+                var g=step.guide();
+                var foot=ticking(level,g)?ground(level,g,guide.getY(),false):null;
+                if(foot==null||abs(foot.y-guide.getY())>.1||occupied(level,foot,mule.position())){
+                    halt.waitForSpace(before);waitHere();return true;
+                }
+                stride(guide,foot,new PackRoad.Mark(g.x(),g.z(),-sin(toRadians(look)),cos(toRadians(look))));
+                guide.setActivity(WALK);
+            }else{
+                waitHere(halt.working()?WORK:IDLE);
+                facing(guide,look);
+            }
+            mule.setEating(halt.eating());
+            return true;
+        }
         observe(level,current);
-        var next=clock.tryStep(shoulder);
+        var next=halt.feet(clock.tryStep(shoulder));
         var front=next.guide();var back=next.mule();
         if(!ticking(level,front)||!ticking(level,back)){waitHere();return true;}
         var a=ground(level,front,guide.getY(),false);var b=ground(level,back,mule.getY(),true);

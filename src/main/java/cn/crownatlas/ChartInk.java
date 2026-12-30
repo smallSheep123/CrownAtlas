@@ -87,7 +87,7 @@ final class ChartInk {
         Symbol ship=null;
         double nearest=14*14;
         for(var s:visible){
-            if(s.kind()!=Kind.SHIP||!source.known((int)floor(s.x()),(int)floor(s.z())))continue;
+            if(s.kind()!=Kind.SHIP||!s.aboard()||!source.known((int)floor(s.x()),(int)floor(s.z())))continue;
             double dx=s.x()-x,dz=s.z()-z,d=dx*dx+dz*dz;
             if(d<nearest&&max(abs(dx),abs(dz))<9*v.scale()){ship=s;nearest=d;}
         }

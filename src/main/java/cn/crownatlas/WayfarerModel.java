@@ -177,6 +177,46 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         }
         if(RoadLanternLayer.carried(npc))RoadLanternLayer.pose(this,npc,stride,speed,age);
         else if(npc.greeting()!=0&&attackTime<=0)acknowledge(npc,age);
+        if(npc.onWindship()&&attackTime<=0&&!npc.isSwimming()&&npc.isAlive())cover(npc,age);
+    }
+    private void cover(Wayfarer npc,float age){
+        float lift=npc.brace(age);
+        if(lift<=0)return;
+        float breath=Mth.sin(age*.13f)*.04f;
+        if(npc.activity()==Wayfarer.Activity.GUARD){
+            if(npc.role()==WATCH){
+                // Hold the practice blade close. The open palm behind it
+                // keeps passengers back; there is no wind-up or strike.
+                rightArm.xRot-=lift*(.68f+breath);
+                rightArm.yRot-=lift*.32f;
+                leftArm.xRot-=lift*(.94f-breath);
+                leftArm.yRot+=lift*.45f;
+                leftArm.zRot-=lift*.18f;
+                body.yRot+=lift*.12f;
+            }else if(npc.role()==MATE&&npc.getMainHandItem().isEmpty()){
+                leftArm.xRot-=lift*(.53f+breath);
+                leftArm.yRot-=lift*.35f;
+                head.xRot+=lift*.08f;
+            }
+        }else if(npc.activity()==Wayfarer.Activity.SHELTER){
+            if(npc.role()==HAND){
+                // Shield the eyes with one sleeve and hold the other in.
+                rightArm.xRot-=lift*(1.32f+breath);
+                rightArm.yRot+=lift*.12f;
+                leftArm.xRot-=lift*.17f;
+                head.xRot+=lift*.18f;
+                head.zRot-=lift*.12f;
+            }else if(ShipGuest.is(npc.identity())){
+                // Both passengers retain their grip on their own baggage.
+                body.yRot+=lift*.15f;
+                head.zRot+=lift*.18f;
+                head.xRot+=lift*(.16f+breath);
+                if(GuestRoute.SAILMAKER.knows(npc.identity())){
+                    rightArm.xRot-=lift*1.14f;
+                    rightArm.yRot-=lift*.22f;
+                }
+            }
+        }
     }
     private void acknowledge(Wayfarer npc,float age){
         byte code=npc.greeting();

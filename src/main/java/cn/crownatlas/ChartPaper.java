@@ -19,7 +19,7 @@ final class ChartPaper implements AutoCloseable {
     private static final int PAPER=ChartFrame.PAPER&0xffffff;
     private final Map<Integer,Summary> summaries=new HashMap<>();
     private int width,height,lastX,lastZ,step;
-    private long revision=-1;
+    private boolean dirty=true;
     private int[] pixels;
     private DynamicTexture texture;
     private NativeImage image;
@@ -71,7 +71,17 @@ final class ChartPaper implements AutoCloseable {
         texture=new DynamicTexture(image);
         Minecraft.getInstance().getTextureManager().register(ID,texture);
         width=w;height=h;pixels=new int[w*h];
-        revision=-1;
+        dirty=true;
+    }
+    // A sample may affect an entire mip cell at distant zooms, including
+    // a cell straddling the viewport edge. Unseen pages wait for a pan.
+    static boolean affected(int x,int z,int left,int top,int width,int height,int unit){
+        int span=max(4,min(128,Integer.highestOneBit(unit)));
+        int sx=x&-span,sz=z&-span;
+        return sx+span>left&&sz+span>top&&sx<left+width*unit&&sz<top+height*unit;
+    }
+    void changed(int x,int z){
+        if(!dirty&&affected(x,z,lastX,lastZ,width,height,step))dirty=true;
     }
     void draw(GuiGraphics g,ChartView v,SurveySheet sheet){
         int shrink=max(1,max((v.width()+2047)/2048,(v.height()+1535)/1536));
@@ -79,8 +89,8 @@ final class ChartPaper implements AutoCloseable {
         int unit=v.scale()*shrink;
         int ox=(int)round(v.worldX(v.left())/unit)*unit;
         int oz=(int)round(v.worldZ(v.top())/unit)*unit;
-        if(step!=unit||lastX!=ox||lastZ!=oz||revision!=sheet.revision){
-            step=unit;lastX=ox;lastZ=oz;revision=sheet.revision;
+        if(dirty||step!=unit||lastX!=ox||lastZ!=oz){
+            step=unit;lastX=ox;lastZ=oz;dirty=false;
             redraw(sheet);
             texture.upload();
         }

@@ -31,6 +31,9 @@ final class AtlasSmokeOffing {
     private UUID earlyBoat;
     private volatile int side,age,status,clean;
     private volatile boolean escaped,climbing,landed,served;
+    private UUID sentry;
+    private int lastSignal,drawn,stoodDown;
+    private int raising,raised,lowered,guestSeen,focus;
     private int ticks,seen,hanging,manual,turned,atSpeed;
     private long balance;
     private boolean above,crossed,hadHook;
@@ -65,6 +68,29 @@ final class AtlasSmokeOffing {
         duel=expected==5||test.equals("offing_defeat")?new AtlasSmokeParry(expected==5):null;
     }
     private boolean crewCut(){return sign==HAND||sign==WATCH;}
+    private boolean cover(){return name.equals("offing_passage");}
+    private void watchPost(ServerPlayer p,Windship ship,ShipRecord v){
+        var level=p.serverLevel();
+        int signal=abs(ship.alert());
+        if(sentry==null)sentry=Wayfarer.stableId(level,"deck/"+v.id+"/3");
+        // The ship publishes the next phase after the crew have moved.
+        if(signal==lastSignal&&signal>=RaidRun.CAST&&signal<=RaidRun.LEAVING){
+            var w=(Wayfarer)level.getEntity(sentry);
+            check(w!=null&&w.isAlive()&&w.onWindship()&&w.role()==Wayfarer.Role.WATCH,"missing sentry");
+            check(w.activity()==Wayfarer.Activity.GUARD&&!w.swinging,"watch post abandoned");
+            var f=ship.frame();
+            double u=f.u(w.getX(),w.getZ()),z=f.v(w.getX(),w.getZ());
+            check(hypot(u+1.5*side,z-6.5)<1.05,"wrong rail station "+u+","+z);
+            if(signal==RaidRun.LEAVING){
+                check(w.getMainHandItem().isEmpty(),"watch still armed");
+                stoodDown++;
+            }else{
+                check(w.getMainHandItem().is(net.minecraft.world.item.Items.WOODEN_SWORD),"watch unarmed");
+                drawn++;
+            }
+        }
+        lastSignal=signal;
+    }
     void watch(UUID id){
         check(sign==WATCH&&!prepared&&mark==600,"unexpected coastal route");
         prepared=true;hull=id;
@@ -145,6 +171,7 @@ final class AtlasSmokeOffing {
             }
             check(boat.equals(b.getUUID())&&side==o.side&&clean==0,"replacement boat");
             age=o.elapsed();seen++;escaped|=o.result()==OffingCourse.Result.OUTSAILED;
+            if(cover())watchPost(p,ship,v);
             if(o.hanging()){
                 check(sign!=CAPTAIN&&ship.hook()!=0&&HookCast.target(ship.hook())==o.zone(),"bad hook");
                 if(abs(ship.alert())!=RaidRun.REJOIN)check(ship.ladder()==0&&ship.lineTime()==o.lineTime()&&
@@ -242,15 +269,35 @@ final class AtlasSmokeOffing {
     boolean client(Minecraft mc,UUID id,boolean running,BiPredicate<Minecraft,String> photo){
         if(interrupted()&&resume.replacement()==null)return false;
         client++;
-        Windship ship=null;EscortBoat rival=null;Wayfarer enemy=null;
+        Windship ship=null;EscortBoat rival=null;Wayfarer enemy=null,guard=null,hand=null,guest=null;
         for(var e:mc.level.entitiesForRendering()){
             if(e instanceof Windship h&&id.equals(h.getUUID()))ship=h;
             if(e instanceof EscortBoat b){
                 check(rival==null,"duplicate pursuer");rival=b;
             }
             if(e instanceof Wayfarer w&&w.getUUID().equals(rider))enemy=w;
+            if(cover()&&e instanceof Wayfarer w&&w.onWindship()){
+                if(w.role()==Wayfarer.Role.WATCH)guard=w;
+                else if(w.role()==Wayfarer.Role.HAND)hand=w;
+                else if(ShipGuest.is(w.identity()))guest=w;
+            }
         }
         check(ship!=null&&ship.aboard(mc.player),"no deck");
+        if(cover()&&guard!=null&&hand!=null){
+            int signal=abs(ship.alert());
+            float lift=guard.brace(guard.tickCount+mc.getFrameTime());
+            if(signal==RaidRun.CAST||signal==RaidRun.CLIMB){
+                if(lift>0&&lift<1)raising++;
+                if(lift>.99f&&guard.activity()==Wayfarer.Activity.GUARD&&
+                        guard.getMainHandItem().is(net.minecraft.world.item.Items.WOODEN_SWORD)&&
+                        hand.brace(hand.tickCount+mc.getFrameTime())>.99f&&hand.activity()==Wayfarer.Activity.SHELTER){
+                    raised++;
+                    if(guest!=null&&guest.activity()==Wayfarer.Activity.SHELTER&&
+                            guest.brace(guest.tickCount+mc.getFrameTime())>.99f)guestSeen++;
+                }
+            }
+            if(signal==RaidRun.LEAVING&&lift==0&&guard.getMainHandItem().isEmpty())lowered++;
+        }
         // An entity spawn can reach the render thread before the observer
         // at ServerTick.END. Keep that exact UUID until the server publishes it.
         UUID known=interrupted()?resume.replacement():boat;
@@ -277,6 +324,14 @@ final class AtlasSmokeOffing {
         if(photos<2){
             if(sign==CAPTAIN&&walk(mc,f,-1.55,-6.30))return false;
             if(rival==null)return false;
+            if(cover()&&photos==1&&age>=150){
+                // Look ahead along the sheltered rail. Keep the ladder and
+                // surrender shots at their original event-driven points.
+                face(mc,f.wx(-side*2.08,5.5),68.05,f.wz(-side*2.08,5.5));
+                check(!climbing,"missed guard before ladder");
+                if(raised>=4&&++focus>=3)shot(mc,"guardrail",photo);
+                return false;
+            }
             if(photos==1&&sign!=CAPTAIN&&crate==null&&walk(mc,f,side*(crewCut()?3.05:-2.40),crewCut()?.60:1.30))return false;
             face(mc,rival.getX(),66.5,rival.getZ());
             if(++travel>=5&&photos==0){
@@ -370,6 +425,11 @@ final class AtlasSmokeOffing {
         if(sign==PASSAGE)check(yielded==(duel==null)&&above&&crossed&&landed&&sawClimb&&sawLanding&&
                 hanging==60&&balance==(expected==4?1:3),"boarding");
         if(duel!=null)duel.verify();
+        if(cover()){
+            log("OFFING_COVER armed="+drawn+" released="+stoodDown+" rise="+raising+
+                    " raised="+raised+" lower="+lowered+" guest="+guestSeen);
+            check(drawn>=60&&stoodDown>=12&&raising>0&&raised>=20&&lowered>=5,"missing deck response");
+        }
         if(resume!=null)resume.verify(clean);
         log("OFFING_OK "+name+" code="+expected+" seen="+seen+" warning="+far+" aboard="+climbing+
                 " turn="+turned+" hanging="+hanging+" silver="+money+"->"+balance+" clean="+clean);

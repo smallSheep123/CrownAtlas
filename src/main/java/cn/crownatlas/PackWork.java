@@ -76,6 +76,9 @@ final class PackWork {
     }
     int seconds(long now){return max(0,(int)((GRACE-(now-seen)+19)/20));}
     Notice observe(long now,long journey,boolean near,int guide,int player,int centimetres){
+        return observe(now,journey,near,guide,player,centimetres,false,false);
+    }
+    Notice observe(long now,long journey,boolean near,int guide,int player,int centimetres,boolean siding,boolean parked){
         if(owner==null)return Notice.NONE;
         if(now<seen||now-seen>=GRACE||journey!=0&&journey!=leg){
             clear();return Notice.LOST;
@@ -87,12 +90,16 @@ final class PackWork {
         }
         boolean back=warned;
         seen=now;warned=false;
+        if(parked)return back?Notice.PROGRESS:Notice.NONE;
+        // Count only the common forward distance. Sideways steps to the
+        // feed bay, circling the bags and waiting cannot earn a checkpoint.
+        int advance=(guide-start)*sign(leg),away=(player-start)*sign(leg);
+        if(siding)centimetres=min(centimetres,min(advance,away)-walked);
         walked=min(RANGE*100,walked+max(0,min(centimetres,260)));
         int next=(sections+1)*STEP*100;
         // A handler walks in front and the mule reaches the same mark
         // 36 ticks later. Allow the helper to follow several steps behind.
-        int away=(player-start)*sign(leg);
-        if((guide-start)*sign(leg)>=next&&away>=next-340&&away-front>=600&&walked>=next){
+        if(advance>=next&&away>=next-340&&away-front>=600&&walked>=next){
             front=away;sections++;
             if(left()==0){finish();return Notice.READY;}
             return Notice.PROGRESS;
