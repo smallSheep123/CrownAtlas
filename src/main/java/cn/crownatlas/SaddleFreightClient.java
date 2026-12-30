@@ -18,6 +18,7 @@ final class SaddleFreightClient extends Screen {
             GREEN=0xffa4d6b1,ERR=0xfff0aa89,HEIGHT=166;
     private final Horse horse;
     private final Button[] buttons=new Button[4];
+    private Button road;
     private Page page;
     private int x,y,w,column,age,wait;
     private Freight.Bale selected;
@@ -29,12 +30,22 @@ final class SaddleFreightClient extends Screen {
     SaddleFreight.View snapshot(){return page.view();}
     boolean waiting(){return wait>0;}
     Button action(boolean load,int slot){return buttons[(load?0:2)+slot];}
+    Button roadButton(){return road;}
+    boolean openingRoad(long previous){return page.token()==previous&&waiting()&&selected==null;}
+    private void openRoad(){
+        if(waiting())return;
+        wait=80;
+        road.active=false;
+        for(var b:buttons)if(b!=null)b.active=false;
+        LandTradeWire.open(page.token());
+    }
 
     static void receive(Page next){
         var mc=Minecraft.getInstance();
         if(mc.player==null||mc.level==null)return;
         if(next.previous()!=0){
-            if(mc.screen instanceof SaddleFreightClient screen&&screen.page.token()==next.previous()&&screen.waiting()){
+            if(mc.screen instanceof SaddleFreightClient screen&&screen.page.token()==next.previous()&&
+                    screen.waiting()&&screen.selected!=null){
                 screen.update(next);return;
             }
         }else if(mc.screen==null&&mc.player.getUUID().equals(next.view().owner())&&
@@ -62,11 +73,12 @@ final class SaddleFreightClient extends Screen {
     private void send(Freight.Bale lot,boolean load){
         if(waiting()||full(load))return;
         wait=80;selected=lot;loading=load;notice=null;
+        road.active=false;
         for(var button:buttons)if(button!=null)button.active=false;
         SaddleFreightWire.choose(page,lot.serial(),load);
     }
     private boolean full(boolean load){
-        return load?snapshot().cargo().size()>=2:snapshot().hand().size()>=snapshot().handSlots();
+        return load?snapshot().used()>=2:snapshot().hand().size()>=snapshot().handSlots();
     }
     private int left(boolean hand){return hand?x+8:x+12+column;}
     private int top(int slot){return y+42+44*slot;}
@@ -74,6 +86,8 @@ final class SaddleFreightClient extends Screen {
     @Override protected void init(){
         w=Math.min(width-12,348);
         x=(width-w)/2;y=Math.max(3,height-HEIGHT-14);column=(w-20)/2;
+        road=addRenderableWidget(new TravellerClient.Reply(x+w-167,y+5,85,LandTradeWire.msg("button"),b->openRoad()));
+        road.active=!waiting();
         addRenderableWidget(new TravellerClient.Reply(x+w-78,y+5,70,FreightClient.msg("close"),b->onClose()));
         Arrays.fill(buttons,null);
         for(int i=0;i<4;i++){
@@ -106,11 +120,15 @@ final class SaddleFreightClient extends Screen {
     private void column(GuiGraphics g,boolean hand){
         int l=left(hand);
         var rows=lots(hand);int slots=hand?snapshot().handSlots():2;
-        text(g,msg(hand?"hand":"horse",rows.size(),slots),l+4,y+30,column-6,hand?INK:GREEN);
+        text(g,msg(hand?"hand":"horse",hand?rows.size():snapshot().used(),slots),l+4,y+30,column-6,hand?INK:GREEN);
         for(int i=0;i<2;i++){
             int t=top(i);var button=action(hand,i);
             g.fill(l,t,l+column,t+42,button!=null&&button.isHoveredOrFocused()?0xff3d4035:0xff2b2b25);
             if(i>=rows.size()){
+                if(!hand&&i<snapshot().used()){
+                    LandTradeClient.cargo(g,font,l,t+13,column,i-rows.size()<snapshot().feed()?"feed":"iron");
+                    continue;
+                }
                 text(g,msg(i<slots?"empty":"ration"),l+10,t+17,column-16,FADED);continue;
             }
             var lot=rows.get(i);
@@ -144,7 +162,7 @@ final class SaddleFreightClient extends Screen {
         g.fill(x,y,x+w,y+HEIGHT,0xffbd995f);
         g.fill(x+2,y+2,x+w-2,y+HEIGHT-2,0xff211f19);
         g.fill(x+6,y+25,x+w-6,y+26,0xff615945);
-        text(g,getTitle(),x+10,y+10,w-98,GOLD);
+        text(g,getTitle(),x+10,y+10,w-183,GOLD);
         column(g,true);column(g,false);
         models(g);
         var status=notice;

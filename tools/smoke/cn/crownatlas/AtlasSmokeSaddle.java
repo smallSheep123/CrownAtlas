@@ -22,17 +22,18 @@ import static cn.crownatlas.EscortLedger.*;
 
 /** Fresh survival world. The rider earns the missing six silver, declines
  * once and buys the actual animal. Only regional_saddlebags adds two test
- * parcels after purchase. Neither route grants a horse or movement. */
+ * parcels after purchase. The land route uses the public station contract. */
 final class AtlasSmokeSaddle implements AtlasSmokeRegional {
     private static final List<String> SHOTS=List.of("regional_saddle_paid","regional_saddle_quote",
             "regional_saddle_bought","regional_saddle_ride","regional_saddle_park","regional_saddle_rejoin");
     private enum Step { START,ASK,SIGN,ROAD,FORK,WOODS,ARRIVE,TALK,GIVE,PAID,RETURN,CROSS,NORTH,
-        PREVIEW,QUOTE,CANCEL,CONFIRM,SOLD,LOAD,MOUNT,ROAD_OUT,RIDE,STOP,DOWN,PARK,SAVE,REJOIN,UNLOAD }
+        PREVIEW,QUOTE,CANCEL,CONFIRM,SOLD,LOAD,MOUNT,ROAD_OUT,RIDE,STOP,DOWN,PARK,SAVE,REJOIN,UNLOAD,LAND }
     private final UUID owner;
     private final Path save;
     private final String scratch;
     private final long seed;
     private final AtlasSmokeSaddlebags bags;
+    private final AtlasSmokeLandTrade land;
     private final AtlasSmokeTrailWalk walk=new AtlasSmokeTrailWalk(true);
     private volatile AtlasSmokeFreeMarchSave reload;
     private volatile Step step=Step.START;
@@ -48,10 +49,16 @@ final class AtlasSmokeSaddle implements AtlasSmokeRegional {
     private CameraType camera;
 
     AtlasSmokeSaddle(ServerPlayer p,Path save,String scratch,long seed){
-        this(p,save,scratch,seed,null);
+        this(p,save,scratch,seed,null,null);
     }
     AtlasSmokeSaddle(ServerPlayer p,Path save,String scratch,long seed,AtlasSmokeSaddlebags bags){
-        this.bags=bags;
+        this(p,save,scratch,seed,bags,null);
+    }
+    AtlasSmokeSaddle(ServerPlayer p,Path save,String scratch,long seed,AtlasSmokeLandTrade land){
+        this(p,save,scratch,seed,null,land);
+    }
+    private AtlasSmokeSaddle(ServerPlayer p,Path save,String scratch,long seed,AtlasSmokeSaddlebags bags,AtlasSmokeLandTrade land){
+        this.bags=bags;this.land=land;
         owner=p.getUUID();this.save=save;this.scratch=scratch;this.seed=seed;
         previous=p.position();
         var book=VoyageBook.get(p.serverLevel());
@@ -59,7 +66,7 @@ final class AtlasSmokeSaddle implements AtlasSmokeRegional {
                 !book.locked()&&book.coins(owner)==6&&book.escorts.live(owner)==null&&
                 book.mounts.owned(owner)==null&&p.getInventory().isEmpty()&&SaddleBook.PRICE==12,"wrong saddle start");
     }
-    @Override public List<String> frames(){return bags==null?SHOTS:bags.frames(SHOTS);}
+    @Override public List<String> frames(){return land!=null?land.frames(SHOTS):bags==null?SHOTS:bags.frames(SHOTS);}
 
     @Override public void sample(ServerPlayer p){
         var gate=reload;
@@ -104,7 +111,7 @@ final class AtlasSmokeSaddle implements AtlasSmokeRegional {
             }
             return;
         }
-        check(owned.equals(horse)&&b.coins(owner)==0&&sale==null&&delivered&&cancelled,
+        check(owned.equals(horse)&&(step==Step.LAND||b.coins(owner)==0)&&sale==null&&delivered&&cancelled,
                 "wrong deed, duplicate sale or incorrect payment");
         if(!(l.getEntity(owned) instanceof Horse h)){
             check(gate!=null&&!resumed,"purchased animal vanished");return;
@@ -118,6 +125,10 @@ final class AtlasSmokeSaddle implements AtlasSmokeRegional {
             bought=true;
         }
         if(bags!=null)bags.sample(p,b,h,gate!=null);
+        if(land!=null){
+            land.sample(p,b,h,gate!=null);
+            if(step==Step.LAND)return;
+        }
         if(gate!=null){
             check(parked!=null&&!p.isPassenger()&&!h.isVehicle()&&parked.distanceToSqr(h.position())<.25,
                     "horse moved or remounted on login");
@@ -136,9 +147,11 @@ final class AtlasSmokeSaddle implements AtlasSmokeRegional {
 
     private void next(){
         age=0;
-        step=step==Step.SOLD&&bags==null?Step.MOUNT:Step.values()[step.ordinal()+1];
+        if(step==Step.SOLD&&bags==null&&land==null)step=Step.MOUNT;
+        else if(step==Step.REJOIN&&land!=null)step=Step.LAND;
+        else step=Step.values()[step.ordinal()+1];
     }
-    private boolean talk(Minecraft mc,int id){
+    boolean talk(Minecraft mc,int id){
         Entity who=mc.level.getEntity(id);
         if(!(who instanceof Wayfarer||who instanceof Horse)||!who.isAlive()||
                 !walk.face(mc,who.getX(),who.getY()+1.17,who.getZ())||
@@ -165,6 +178,7 @@ final class AtlasSmokeSaddle implements AtlasSmokeRegional {
         if(mc.level==null||mc.player==null||mc.getOverlay()!=null)return false;
         var p=mc.player;
         walk.stop(mc);mc.options.keyShift.setDown(false);
+        if(step==Step.LAND)return land.ride(this,mc,horse,actor,capture);
         check(++age<2350,"saddle phase="+step+" stage="+stage+" at="+p.position()+" screen="+mc.screen);
         if(age%300==0)log("SADDLE_WAIT phase="+step+" stage="+stage+" at="+p.position()+" mounted="+p.isPassenger());
         var panel=mc.screen instanceof EscortClient.Panel ui?ui:null;
@@ -231,7 +245,9 @@ final class AtlasSmokeSaddle implements AtlasSmokeRegional {
             case CONFIRM->{if(bill!=null&&age>10){next();press(bill,bill.buy());}}
             case SOLD->{if(bought&&age>10&&frame(mc,capture,2))next();}
             case LOAD,UNLOAD->{
-                if(mc.screen==null){
+                if(land!=null){
+                    if(land.accept(this,mc,horse,actor,capture))next();
+                }else if(mc.screen==null){
                     mc.options.keyShift.setDown(true);
                     if(age%20==8&&p.isShiftKeyDown()&&p.getMainHandItem().isEmpty())talk(mc,actor);
                 }else if(bags.exchange(this,mc,horse,actor,step==Step.LOAD,capture)){
@@ -261,7 +277,7 @@ final class AtlasSmokeSaddle implements AtlasSmokeRegional {
             case SAVE->throw new IllegalStateException("unexpected save tick");
             case REJOIN->{
                 if(resumed&&age>22&&frame(mc,capture,5)){
-                    if(bags==null)return true;
+                    if(bags==null&&land==null)return true;
                     next();
                 }
             }
@@ -274,12 +290,13 @@ final class AtlasSmokeSaddle implements AtlasSmokeRegional {
         var c=b.escorts.live(owner);
         var owned=l.getEntitiesOfClass(Horse.class,p.getBoundingBox().inflate(55),
                 h->h.isAlive()&&owner.equals(h.getOwnerUUID()));
-        check(step==(bags==null?Step.REJOIN:Step.UNLOAD)&&resumed&&reload.done()&&job!=null&&c!=null&&c.count()==0&&
+        check(step==(land!=null?Step.LAND:bags==null?Step.REJOIN:Step.UNLOAD)&&resumed&&reload.done()&&job!=null&&c!=null&&c.count()==0&&
                 c.delivered==1&&c.last==Result.DELIVERED&&c.failed==0&&c.run==null&&
                 walked>395&&cancelled&&bought&&riding&&down&&ridden>=30&&mountedTicks>35&&
                 owned.size()==1&&horse.equals(owned.get(0).getUUID())&&horse.equals(b.mounts.owned(owner))&&
-                SaddleYard.stock(l)==null&&b.coins(owner)==0&&!p.isPassenger()&&p.onGround()&&
+                SaddleYard.stock(l)==null&&b.coins(owner)==(land==null?0:land.finalSilver())&&!p.isPassenger()&&p.onGround()&&
                 p.getInventory().isEmpty(),"incomplete saddle journey walked="+walked+" ridden="+ridden);
+        if(land!=null){land.verify(p,b,owned.get(0));return;}
         if(bags!=null)bags.verify(p,b,horse);
         log((bags==null?"REGIONAL_SADDLE_OK":"REGIONAL_SADDLEBAGS_OK")+
                 " deliveries=1 cost=12 silver=0 riding=true dismounted=true same=true rejoin=true "+

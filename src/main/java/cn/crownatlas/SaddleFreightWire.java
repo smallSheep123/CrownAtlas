@@ -39,7 +39,7 @@ final class SaddleFreightWire {
             if(previous!=0)b.writeEnum(result);
             if(token==0)return;
             b.writeUUID(view.owner()).writeUUID(view.horse()).writeVarInt(view.actor())
-                    .writeVarLong(view.revision()).writeByte(view.handSlots());
+                    .writeVarLong(view.revision()).writeByte(view.handSlots()).writeByte(view.feed()).writeByte(view.iron());
             lots(b,view.hand());lots(b,view.cargo());
         }
         static Page read(FriendlyByteBuf b){
@@ -51,9 +51,10 @@ final class SaddleFreightWire {
             long revision=b.readVarLong();int slots=b.readUnsignedByte();
             if(owner.equals(horse)||revision<0||revision>Freight.LIMIT||slots<1||slots>2)
                 throw new IllegalArgumentException("invalid carrier");
-            var hand=lots(b,slots,revision);var cargo=lots(b,2,revision);
+            int feed=b.readUnsignedByte(),iron=b.readUnsignedByte();
+            var hand=lots(b,slots,revision);var cargo=lots(b,2-feed-iron,revision);
             for(var lot:hand)if(find(cargo,lot.serial())!=null)throw new IllegalArgumentException("duplicate cargo");
-            return new Page(token,previous,result,new View(owner,horse,actor,revision,slots,hand,cargo));
+            return new Page(token,previous,result,new View(owner,horse,actor,revision,slots,hand,cargo,feed,iron));
         }
     }
     private static void lots(FriendlyByteBuf b,List<Freight.Bale> lots){
@@ -105,17 +106,27 @@ final class SaddleFreightWire {
         var bus=MinecraftForge.EVENT_BUS;
         bus.addListener(SaddleFreightWire::interact);
         bus.addListener((PlayerEvent.PlayerLoggedOutEvent e)->{
-            if(e.getEntity() instanceof ServerPlayer p)pending.remove(p);
+            if(e.getEntity() instanceof ServerPlayer p)clear(p);
         });
         bus.addListener((PlayerEvent.PlayerChangedDimensionEvent e)->{
-            if(e.getEntity() instanceof ServerPlayer p)pending.remove(p);
+            if(e.getEntity() instanceof ServerPlayer p)clear(p);
         });
     }
     static void choose(Page page,long serial,boolean load){
         var v=page.view;
         wire.sendToServer(new Choice(page.token,v.actor(),v.horse(),v.revision(),serial,load));
     }
-    private static boolean ready(ServerPlayer p){
+    private static void clear(ServerPlayer p){
+        pending.remove(p);
+        LandTradeWire.clear(p);
+    }
+    // Opening a road quote consumes this manifest. Its old port-lot
+    // buttons must not remain usable while another screen owns the horse.
+    static Pending takeForRoad(ServerPlayer p,long token){
+        var q=pending.get(p);
+        return q!=null&&q.page.token==token?pending.remove(p):null;
+    }
+    static boolean ready(ServerPlayer p){
         return p.containerMenu==p.inventoryMenu&&p.getMainHandItem().isEmpty()&&!p.isUsingItem();
     }
     private static void interact(PlayerInteractEvent.EntityInteract e){
@@ -125,7 +136,7 @@ final class SaddleFreightWire {
         // Only intercept this server-side gesture on a deeded horse. Riding,
         // held items, other horses and the vanilla saddle menu stay vanilla.
         e.setCanceled(true);e.setCancellationResult(InteractionResult.SUCCESS);
-        pending.remove(p);
+        clear(p);
         var view=SaddleFreight.inspect(p,h);
         if(view==null){p.displayClientMessage(msg("locked"),true);return;}
         respond(p,0,null,view);
