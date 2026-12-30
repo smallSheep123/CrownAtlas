@@ -80,17 +80,53 @@ function Assert-SurveyRegional {
             @($Section -cmatch '^\[ATLAS\] REGIONAL_COACH_OK rides=3 arrivals=2 shift=1 silver=2 ').Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] COACH_CHANGE from=1 here=0 next=2 gap=240').Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] COACH_TICKET ').Count -ne 3) {throw 'Incomplete coach journey'}
-    } elseif ($Name -eq 'regional_house') {
+    } elseif ($Name -in 'regional_house','regional_house_earned') {
         $labels='regional_house_poor,regional_house_offer,regional_house_owned,regional_house_inside,regional_house_stored,regional_house_return,regional_house_reopen'
+        $earned=$Name -ceq 'regional_house_earned'
+        $funding='HOUSE_CREDIT'
+        if ($earned) {
+            $funding='HOUSE_EARN_HOME'
+            $labels=$labels.Replace('regional_house_offer','regional_house_earn_1,regional_house_earn_2,regional_house_earn_3,regional_house_earn_4,regional_house_offer')
+            $history=@($Section -cmatch '^\[ATLAS\] HOUSE_EARN_STAGE ')
+            $receipts=@($Section -cmatch '^\[ATLAS\] HOUSE_EARN_RECEIPT ')
+            if ($history.Count -ne 24 -or $receipts.Count -ne 8 -or
+                @($Section -cmatch '^\[ATLAS\] HOUSE_CREDIT ').Count -or
+                @($Section -cmatch '^\[ATLAS\] HOUSE_EARN_BEGIN balance=6 ').Count -ne 1 -or
+                @($Section -cmatch '^\[ATLAS\] HOUSE_EARN_HOME silver=30 jobs=4 elapsed=[1-9]\d* ').Count -ne 1 -or
+                @($Section -cmatch '^\[ATLAS\] REGIONAL_HOUSE_OK owner=true balance=0 stored=1 same=true price=30 localQA=0 earned=24 jobs=4 ').Count -ne 1) {
+                throw 'Missing actual house earnings'
+            }
+            $stages='ROAD','FORK','WOODS','CLEAR','ARRIVED','HOME'
+            $orders=@{}
+            for ($n=0;$n -lt 4;$n++) {
+                for ($j=0;$j -lt 6;$j++) {
+                    $paid=$n+[int]($j -eq 5)
+                    $expect="^\[ATLAS\] HOUSE_EARN_STAGE tick=\d+ order=([a-f0-9-]{36}) stage=$($stages[$j]) paid=$paid silver=$(6+6*$paid) "
+                    if ($history[$n*6+$j] -cnotmatch $expect) {throw 'Invalid escort or unexpected credit'}
+                    $key=$Matches[1]
+                    if ($j -eq 0) {
+                        if ($orders.ContainsKey($key)) {throw 'Repeated delivery'}
+                        $orders[$key]=$n
+                    } elseif ($orders[$key] -ne $n) {throw 'Different escort'}
+                }
+                for ($k=0;$k -lt 2;$k++) {
+                    $again=if ($k) {'true'} else {'false'}
+                    if ($receipts[$n*2+$k] -cne "[ATLAS] HOUSE_EARN_RECEIPT n=$($n+1) reopened=$again silver=$(12+6*$n) give=false") {
+                        throw 'Unexpected second payment or wrong receipt'
+                    }
+                }
+            }
+        } elseif (@($Section -cmatch '^\[ATLAS\] HOUSE_CREDIT localQA=true from=6 delta=24 to=30( |$)').Count -ne 1) {
+            throw 'Missing local balance fixture'
+        }
         if (($order -join ',') -cne $labels -or
-            @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_house .* mode=SURVIVAL ').Count -ne 1 -or
-            @($Section -cmatch '^\[ATLAS\] HOUSE_CREDIT localQA=true from=6 delta=24 to=30( |$)').Count -ne 1 -or
+            @($Section -cmatch "^\[ATLAS\] REGIONAL_SPAWN route=$Name .* mode=SURVIVAL ").Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] REGIONAL_HOUSE_OK owner=true balance=0 stored=1 same=true( |$)').Count -ne 1) {
             throw 'Incomplete house purchase, storage or rejoin'
         }
-        $steps=@($Section -cmatch '^\[ATLAS\] HOUSE_(POOR|CREDIT|CANCEL|PAID|LIFT|DECOR|STORED|DISK|REJOIN) ')
+        $steps=@($Section -cmatch '^\[ATLAS\] HOUSE_(POOR|CREDIT|EARN_HOME|CANCEL|PAID|LIFT|DECOR|STORED|DISK|REJOIN) ')
         $names=foreach($line in $steps){($line -split ' ')[1]}
-        if (($names -join ',') -cne 'HOUSE_POOR,HOUSE_CREDIT,HOUSE_CANCEL,HOUSE_PAID,HOUSE_LIFT,HOUSE_DECOR,HOUSE_STORED,HOUSE_DISK,HOUSE_REJOIN' -or
+        if (($names -join ',') -cne "HOUSE_POOR,$funding,HOUSE_CANCEL,HOUSE_PAID,HOUSE_LIFT,HOUSE_DECOR,HOUSE_STORED,HOUSE_DISK,HOUSE_REJOIN" -or
             $steps[0] -cne '[ATLAS] HOUSE_POOR balance=6 price=30 active=false' -or
             $steps[2] -cnotmatch ' HOUSE_CANCEL balance=30 sold=false ' -or
             $steps[3] -cnotmatch ' HOUSE_PAID price=30 balance=0 owner=' -or
@@ -668,7 +704,7 @@ try {
         'helm','helm_posts','helm_bindings','helm_handoff','shoal_salt','shoal_signal'
     $rye='rye_rearm','rye_safe','rye_battle','rye_flee','rye_loss','rye_free','rye_slain','rye_bow','rye_guard','rye_lane','rye_mail','rye_loot','rye_use'
     $regional='regional_map','regional_coach','regional_block','regional_west','regional_load','regional_charter','regional_wild','regional_inn','regional_village','regional_picket','regional_guide','regional_shops','regional_day','regional_patrol','regional_march','regional_hunt','regional_company','regional_stride'
-    $regional+='regional_house','regional_saddle','regional_saddlebags'
+    $regional+='regional_house','regional_house_earned','regional_saddle','regional_saddlebags'
     if ($Then -and ($Then -in $regional -or $Route -in $regional)) {throw 'Use -NextWorld for independent regional journeys'}
     if ($Then -and ($Then -in $rye -or $Route -in $rye)) {throw 'Use -NextWorld for independent escort worlds'}
     $jobs=@($Route)
