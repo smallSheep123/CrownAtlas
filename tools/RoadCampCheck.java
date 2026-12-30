@@ -72,6 +72,7 @@ public final class RoadCampCheck {
         loaded.escorts.close(loaded,c,Result.MULE,100);
         c=departed(loaded);
         check(!camp.deploy(c,true)&&c.stage==Stage.CLEAR&&!c.woods&&c.hp[3]+c.hp[4]+c.hp[5]==0,"empty fight");
+        check(!c.spoils&&!c.clearAmbush()&&RoadSpoils.offer(c,new CompoundTag())==null,"second loot from empty road");
         check(!VoyageBook.read(loaded.save(new CompoundTag())).locked(),"quiet road invalidated shared ledger");
         c.metres=EscortTrail.route(false).length();c.advance(Stage.ARRIVED);
         long revision=c.revision;
@@ -106,6 +107,7 @@ public final class RoadCampCheck {
         check(untouched.count()==3&&!untouched.isDirty(),"detour cleared the post");
         c.woods=false;c.stage=Stage.DIRECT;
         check(!untouched.deploy(c,false)&&c.stage==Stage.CLEAR,"blocked post created combatants");
+        check(!c.spoils&&!c.clearAmbush()&&RoadSpoils.offer(c,new CompoundTag())==null,"loot from blocked post");
         untouched=again(untouched);untouched.resume(c,75);
         check(untouched.count()==3,"blocked post counted as a kill");
         // A different contract was cleared, but only its main ledger reached
@@ -113,7 +115,7 @@ public final class RoadCampCheck {
         var later=departed(new VoyageBook());
         check(new RoadCamp().deploy(later,true),"missing later fight");
         for(int i=GUARDS;i<MULE;i++)later.drop(i);
-        later.advance(Stage.CLEAR);
+        check(later.clearAmbush()&&later.spoils&&RoadSpoils.offer(later,new CompoundTag())!=null,"victory lost its loot");
         untouched.resume(later,99);
         check(again(untouched).count()==0,"split save reused a bypass");
         var stale=new RoadCamp();
@@ -175,8 +177,19 @@ public final class RoadCampCheck {
             check(Math.hypot(post.x()-fork.x(),post.z()-fork.z())>15&&post.z()>2,"picket too near fork");
         }
     }
+    private static void riposte(){
+        for(int slot=0;slot<MULE;slot++){
+            boolean blade=slot==3||slot==5;
+            check(EscortMarch.defends(slot,0,1,225)==blade,"wrong defender or minimum distance "+slot);
+            check(EscortMarch.defends(slot,40,2.6*2.6,900)==blade,"wrong last counter tick "+slot);
+            check(!EscortMarch.defends(slot,-1,1,226)&&!EscortMarch.defends(slot,41,1,226),"old injury "+slot);
+            check(!EscortMarch.defends(slot,1,Math.nextUp(2.6*2.6),226)&&
+                    !EscortMarch.defends(slot,1,1,Math.nextUp(900d))&&
+                    !EscortMarch.defends(slot,1,1,Math.nextDown(225d)),"pursuit outside self-defence limits "+slot);
+        }
+    }
     public static void main(String[] args)throws Exception{
-        trail();encounters();oldJobs();casualties();
+        trail();encounters();oldJobs();casualties();riposte();
         damaged(t->t.putInt("format",2));damaged(t->t.putBoolean("extra",false));
         damaged(t->t.remove("guard0"));damaged(t->t.putFloat("guard2",21));
         damaged(t->t.putDouble("guard2",20));damaged(t->t.putLong("relief",12));

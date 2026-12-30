@@ -340,6 +340,13 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         dress(job,npc.variant(),npc.getItemBySlot(EquipmentSlot.HEAD).isEmpty(),
                 npc.getItemBySlot(EquipmentSlot.CHEST).isEmpty(),
                 npc.getItemBySlot(EquipmentSlot.FEET).isEmpty());
+        if(npc.identity().startsWith("coach/")){
+            pack.visible=false;mantle.visible=false;
+            cord.visible=npc.getItemBySlot(EquipmentSlot.CHEST).isEmpty();
+        }else if(npc.identity().startsWith("roads/")){
+            pack.visible=false;
+            bonnet.visible=npc.getItemBySlot(EquipmentSlot.HEAD).isEmpty();cap.visible=false;
+        }
         if(raid){
             tailor.select(job,npc.variant(),false,false);
             scarf.visible=locks.visible=rightShoulder.visible=belt.visible=false;

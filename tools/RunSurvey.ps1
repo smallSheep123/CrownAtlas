@@ -79,6 +79,31 @@ function Assert-SurveyRegional {
         if (($order -join ',') -cne 'regional_coach_desk,regional_coach_road,regional_coach_birch,regional_coach_north,regional_coach_city,regional_coach_left' -or
             @($Section -cmatch '^\[ATLAS\] REGIONAL_COACH_OK rides=3 arrivals=2 shift=1 silver=2 ').Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] COACH_TICKET ').Count -ne 3) {throw 'Incomplete coach journey'}
+    } elseif ($Name -eq 'regional_west') {
+        if (($order -join ',') -cne 'regional_west_desk,regional_west_road,regional_west_stone,regional_west_transfer,regional_west_highland,regional_west_wharf' -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_WEST_OK rides=2 arrivals=2 silver=0 ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] COACH_WEST_TICKET ').Count -ne 2) {throw 'Incomplete western journey'}
+    } elseif ($Name -eq 'regional_load') {
+        if (($order -join ',') -cne 'regional_load_light,regional_load_heavy,regional_load_clear' -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_LOAD_OK light=26100 heavy=58100 slow=24 restored=true ').Count -ne 1) {throw 'Incomplete load measurement'}
+    } elseif ($Name -eq 'regional_charter') {
+        if (($order -join ',') -cne 'regional_charter_off,regional_charter_break,regional_charter_place,regional_charter_clear' -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_CHARTER_OK defaultOff=true toggles=2 guestDenied=2 saved=2 denied=2 restored=true ').Count -ne 1) {throw 'Incomplete charter proof'}
+    } elseif ($Name -eq 'regional_wild') {
+        if (($order -join ',') -cne 'regional_wild_turn,regional_wild_trail,regional_wild_shelter,regional_wild_bench,regional_wild_meal' -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_WILD_OK marks=8 lamps=3 bed=1 bench=1 bites=1( |$)').Count -ne 1) {throw 'Incomplete wild survey'}
+    } elseif ($Name -eq 'regional_inn') {
+        if (($order -join ',') -cne 'regional_inn_entry,regional_inn_work,regional_inn_talk,regional_inn_resume,regional_inn_desk' -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_INN_OK counter=true walking=true stopped=true answer=true resumed=true desk=true( |$)').Count -ne 1) {throw 'Incomplete inn survey'}
+    } elseif ($Name -eq 'regional_picket') {
+        if (($order -join ',') -cne 'regional_picket_armed,regional_picket_watch,regional_picket_fight,regional_picket_far,regional_picket_choice,regional_picket_taken' -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_PICKET_OK enemies=3 bows=1 silver=0 deliveries=0 replay=true( |$)').Count -ne 1) {throw 'Incomplete picket survey'}
+    } elseif ($Name -eq 'regional_guide') {
+        if (($order -join ',') -cne 'regional_guide_pin,regional_guide_desk,regional_guide_marked,regional_guide_road,regional_guide_clear,regional_guide_fare' -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_GUIDE_OK( |$)').Count -ne 1) {throw 'Incomplete guide survey'}
+    } elseif ($Name -eq 'regional_shops') {
+        if (($order -join ',') -cne 'regional_shops_bake,regional_shops_baker,regional_shops_oven,regional_shops_ticket,regional_shops_ride,regional_shops_forge,regional_shops_smith,regional_shops_anvil' -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_SHOPS_OK( |$)').Count -ne 1) {throw 'Incomplete working households'}
     } elseif ($Name -eq 'regional_block') {
         if (($order -join ',') -cne 'regional_block_start,regional_block_refused,regional_block_wait,regional_block_refund' -or
             @($Section -cmatch '^\[ATLAS\] REGIONAL_BLOCK_OK refused=1 receipts=1 refunds=1 silver=6 restored=true ').Count -ne 1 -or
@@ -95,6 +120,9 @@ function Assert-SurveyRye {
     if ($Name -eq 'rye_rearm') {$required='rye_entry','rye_armoury','rye_hired','rye_fork','rye_action','rye_shield','rye_rearmed','rye_result'}
     if ($Name -eq 'rye_bow') {$required='rye_entry','rye_armoury','rye_hired','rye_fork','rye_action','rye_draw','rye_result'}
     if ($Name -eq 'rye_slain') {$required='rye_entry','rye_hired','rye_fork','rye_action','rye_death','rye_result'}
+    if ($Name -in 'rye_loot','rye_use') {$required='rye_entry','rye_hired','rye_fork','rye_action','rye_loot_mule','rye_loot_choice','rye_loot_taken','rye_loot_back','rye_result','rye_loot_closed'}
+    if ($Name -eq 'rye_loot') {$required+='rye_sale_offer','rye_sale_done'}
+    if ($Name -eq 'rye_use') {$required+='rye_use_bundle','rye_use_draw','rye_use_spent'}
     if ($Name -eq 'rye_guard') {$required='rye_entry','rye_armoury','rye_hired','rye_fork','rye_action','rye_shield','rye_blade','rye_result'}
     if ($Name -eq 'rye_lane') {$required='rye_entry','rye_lane_draw','rye_lane_walker','rye_lane_ally','rye_lane_wall','rye_lane_blade','rye_result'}
     if ($Name -eq 'rye_mail') {$required+='rye_armoury','rye_mail_worn','rye_mail_back','rye_mail_hit'}
@@ -168,6 +196,8 @@ function Assert-SurveyRye {
         'rye_free'   {'silver=6 survivors=0 .* sword=true combat=false nextDay=true rejoin=false'}
         'rye_safe'   {'silver=\d+ .* combat=false nextDay=true rejoin=false'}
         'rye_battle' {'silver=\d+ .* combat=true nextDay=true rejoin=false'}
+        'rye_use'    {'silver=9 .* combat=true nextDay=false rejoin=true'}
+        'rye_loot'   {'silver=11 .* combat=true nextDay=false rejoin=true'}
         'rye_guard'  {'silver=0 survivors=0 dead=0 injured=false hits=0 kit=0 sword=true combat=true nextDay=false rejoin=false'}
         'rye_bow'    {'silver=9 .* combat=true nextDay=false rejoin=false'}
         'rye_mail'   {'silver=3 survivors=0 dead=0 injured=false hits=0 kit=0 sword=false combat=true nextDay=false rejoin=true'}
@@ -195,6 +225,45 @@ function Assert-SurveyRye {
             $fall[1] -cnotmatch "^\[ATLAS\] ESCORT_RESPAWN run=$run owner=$($Matches[1]) at=\(" -or
             $fall[2] -cnotmatch '^\[ATLAS\] ESCORT_HEALTH difficulty=NORMAL least=0\.0 end=[1-9]' -or
             $fall[3] -cne $tail[0]) {throw "Incomplete defeat or respawn $Name"}
+    } elseif ($Name -in 'rye_loot','rye_use') {
+        $events=@($Section -cmatch '^\[ATLAS\] (LOOT_|TRAIL_|ESCORT_DAWN )')
+        $orders=@($clicks | ForEach-Object {if ($_ -cmatch ' act=([A-Z_]+) ') {$Matches[1]}})
+        $expected='HIRE,HIRE,HIRE,FOOD,START,DIRECT,STOP,TAKE_BOW,WALK,GIVE'
+        $wear=64
+        if ($Name -eq 'rye_use') {$expected+=',ARROWS'} else {
+            $wear=32
+            $expected=$expected.Replace('TAKE_BOW','TAKE_BLADE')+',SELL_SPOIL'
+            if (@($Section -ceq "[ATLAS] RYE_SALE_REPLAY run=$run silver=11 blades=0").Count -ne 1 -or
+                @($Section -ceq "[ATLAS] RYE_SALE_OK run=$run silver=11 blades=0 deliveries=1 replay=true").Count -ne 1) {
+                throw 'Incomplete or duplicate resale'
+            }
+        }
+        if (@($Section -ceq "[ATLAS] PICKET_COLD run=$run saved=0 returned=0 boundary=48000 rejoin=true").Count -ne 1) {throw 'Camp changed on reload'}
+        if ($inputs -ne ($expected -split ',').Count -or ($orders -join ',') -cne $expected -or
+            $events.Count -ne 7 -or $events[0] -cnotmatch "^\[ATLAS\] LOOT_CLEAR run=$run enemies=3 silver=1 hp=" -or
+            $events[1] -cne "[ATLAS] LOOT_TAKEN run=$run slots=1 durability=$wear arrows=0 silver=1" -or
+            $events[2] -cnotmatch "^\[ATLAS\] TRAIL_QUIT (world=AtlasQA-[a-f0-9-]{36} owner=([a-f0-9-]{36}) run=$run .* silver=1 feet=\([^)]+\)) party=\[(.+)\]$") {
+            throw 'Incomplete live road salvage'
+        }
+        $snapshot=$Matches[1]
+        $owner=$Matches[2]
+        $party=($Matches[3] -split ', ' | Sort-Object) -join ', '
+        if ($events[3] -cne "[ATLAS] LOOT_DISK run=$run durability=$wear owner=$owner" -or
+            $events[4] -cne "[ATLAS] TRAIL_DISK $snapshot party=[]" -or
+            $events[5] -cnotmatch "^\[ATLAS\] TRAIL_REJOIN $([regex]::Escape($snapshot)) party=\[(.+)\]$" -or
+            (($Matches[1] -split ', ' | Sort-Object) -join ', ') -cne $party -or
+            $events[6] -cne "[ATLAS] LOOT_OK run=$run skipped=true rejoin=true durability=$wear arrows=0 deliveries=1 silver=10") {
+            throw 'Salvage, owner, pause, crew or silver changed on reload'
+        }
+        if ($Name -eq 'rye_use') {
+            $use=@($Section -cmatch '^\[ATLAS\] (LOOT_OK |ESCORT_CLICK act=ARROWS |RYE_USE_|ESCORT_RESULT )')
+            if ($use.Count -ne 6 -or $use[0] -cne $events[6] -or $use[1] -cne $clicks[10] -or
+                $use[2] -cne "[ATLAS] RYE_USE_BOUGHT run=$run silver=9 arrows=12 durability=64" -or
+                $use[3] -cnotmatch "^\[ATLAS\] RYE_USE_RELEASE run=$run owner=$owner arrow=([a-f0-9-]{36}) draw=(\d+) sky=true$" -or
+                [int]$Matches[2] -lt 20 -or
+                $use[4] -cne "[ATLAS] RYE_USE_OK run=$run arrow=$($Matches[1]) silver=9 arrows=11 durability=63 shots=1" -or
+                $use[5] -cne $tail[0]) {throw 'Missing released salvage arrow or inconsistent payment and wear'}
+        }
     } elseif ($Name -eq 'rye_guard') {
         $proof=@($Section -cmatch '^\[ATLAS\] GUARD_OK ')
         $buy=@($Section -cmatch '^\[ATLAS\] GUARD_BUY ')
@@ -497,8 +566,8 @@ try {
     # All rows stay in order. The roadface_short world sets its own 5/5 view and simulation distances.
     $tour='ration_walk','ration_apple','ration_shifts','citizen_market','citizen_tools',
         'helm','helm_posts','helm_bindings','helm_handoff','shoal_salt','shoal_signal'
-    $rye='rye_rearm','rye_safe','rye_battle','rye_flee','rye_loss','rye_free','rye_slain','rye_bow','rye_guard','rye_lane','rye_mail'
-    $regional='regional_map','regional_coach','regional_block'
+    $rye='rye_rearm','rye_safe','rye_battle','rye_flee','rye_loss','rye_free','rye_slain','rye_bow','rye_guard','rye_lane','rye_mail','rye_loot','rye_use'
+    $regional='regional_map','regional_coach','regional_block','regional_west','regional_load','regional_charter','regional_wild','regional_inn','regional_picket','regional_guide','regional_shops'
     if ($Then -and ($Then -in $regional -or $Route -in $regional)) {throw 'Use -NextWorld for independent regional journeys'}
     if ($Then -and ($Then -in $rye -or $Route -in $rye)) {throw 'Use -NextWorld for independent escort worlds'}
     $jobs=@($Route)

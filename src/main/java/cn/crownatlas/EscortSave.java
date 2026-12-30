@@ -36,6 +36,16 @@ final class EscortSave {
         var t=new CompoundTag();
         t.putUUID("owner",c.owner);
         if(c.active())t.putUUID("run",c.run);
+        if(c.spoils)t.putUUID("spoilsFor",c.run);
+        if(c.finds>0){t.putLong("lastField",c.lastField);t.putLong("finds",c.finds);}
+        if(!c.recovered.isEmpty()){
+            var items=new ListTag();
+            c.recovered.forEach((run,kind)->{
+                var item=new CompoundTag();
+                item.putUUID("run",run);item.putByte("kind",kind.byteValue());items.add(item);
+            });
+            t.put("recovered",items);
+        }
         if(c.arrowsSpent!=0)t.putInt("arrowsSpent",c.arrowsSpent);
         t.putString("stage",c.stage.name());t.putString("result",c.last.name());
         t.putLong("revision",c.revision);
@@ -131,6 +141,28 @@ final class EscortSave {
                 var p=t.getCompound("at"+i);
                 c.feet[i]=new Spot(p.getDouble("x"),p.getDouble("y"),p.getDouble("z"),p.getFloat("yaw"));
             }
+        }
+        // Old CLEAR/ARRIVED records never imply an award. Only a real new
+        // victory writes the owning run, and the canonical row omits spent grants.
+        if(t.contains("spoilsFor")){
+            if(!c.canRecover()||!t.hasUUID("spoilsFor")||!c.run.equals(t.getUUID("spoilsFor")))throw bad();
+            c.spoils=true;
+        }
+        if(t.contains("lastField")||t.contains("finds")){
+            c.lastField=t.getLong("lastField");c.finds=t.getLong("finds");
+            if(c.lastField<RoadCamp.PEACE||c.finds<1||c.finds>c.revision||c.finds>c.lastField/RoadCamp.PEACE)throw bad();
+        }
+        if(t.contains("recovered")){
+            var items=t.getList("recovered",Tag.TAG_COMPOUND);
+            if(items.isEmpty()||items.size()>RoadSpoils.RECEIPTS)throw bad();
+            for(Tag one:items){
+                var item=(CompoundTag)one;
+                UUID run=item.getUUID("run");int kind=item.getByte("kind");
+                if(kind<1||kind>2||c.recovered.put(run,kind)!=null)throw bad();
+            }
+            boolean current=c.active()&&c.recovered.containsKey(c.run);
+            if(current&&(!c.canRecover()||c.spoils)||
+                    items.size()>(long)c.delivered+c.failed+c.finds+(current?1:0))throw bad();
         }
         if(c.arrowsSpent<0||c.arrowsSpent>QUIVER||c.arrowsSpent>0&&(c.stage!=Stage.FIGHT||c.hp[BOWMAN]<=0)||
                 c.revision<1||c.revision>MAX_REVISION||drafted-c.count()!=c.dead||c.food<0||c.food>CAP||

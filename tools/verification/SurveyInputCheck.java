@@ -66,6 +66,8 @@ public final class SurveyInputCheck {
         // without the preview buyer scripts must still run the full matrix.
         String[][] paths={{"ration_walk","ration_apple,ration_shifts,marketlife"},{"helm","helm_posts,helm_bindings,helm_handoff"},
                 {"regional_coach","regional_map,rye_safe"},{"regional_map","regional_coach,regional_block"},
+                {"regional_guide","regional_west,regional_inn"},{"regional_load","rye_loot,rye_use"},
+                {"regional_wild","regional_charter,regional_picket"},
                 {"rye_safe","rye_battle,rye_flee,rye_loss"},{"rye_loss","rye_safe"},{"rye_free","rye_safe"},{"rye_slain","rye_loss"},{"rye_safe","rye_slain"},
                 {"rye_safe","rye_battle,rye_flee"},{"rye_flee","ration_walk,rye_safe"},{"helm","rye_battle,rye_safe,marketlife"},
                 {"streetfaces","shoal_salt,shoal_signal"},{"port_workday","bridge_home,greenrain"},{"voyage_escort","guest,voyage_hooks"}};

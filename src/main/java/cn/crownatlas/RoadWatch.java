@@ -17,6 +17,7 @@ final class RoadWatch {
     private static final int NEAR=76,AWAY=96;
     private final RoadFighter[] watch=new RoadFighter[MULE-GUARDS];
     private final Vec3[] home=new Vec3[watch.length];
+    private final RoadFlankOrders flank=new RoadFlankOrders();
     private RoadCamp camp;
     private UUID run,owner,engaged;
     private long alarm,retry;
@@ -30,6 +31,7 @@ final class RoadWatch {
         return x>=84&&x<=113&&z>=(x>102.5?3:-1.5)&&z<=21;
     }
     private void retire(){
+        flank.reset();
         for(int j=0;j<watch.length;j++){
             var body=watch[j];watch[j]=null;home[j]=null;
             if(body!=null&&!body.isRemoved())body.discard();
@@ -71,6 +73,7 @@ final class RoadWatch {
             owner=p.getUUID();run=active?c.run:UUID.randomUUID();
         }
         boolean tryPosts=now>=retry;
+        int visible=0;
         for(int j=0;j<watch.length;j++){
             int i=GUARDS+j;
             var f=watch[j];
@@ -88,7 +91,9 @@ final class RoadWatch {
                     RoadFooting.loaded(l,f.position(),p.position(),1)&&f.hasLineOfSight(p);
             if(hostile)alarm=now+80;
             f.order(p,home[j],hostile?p:null,false);
+            if(hostile&&!active)visible|=1<<j;
         }
+        flank.tick(now,p,watch,visible);
         if(tryPosts)retry=now+10;
     }
     private RoadFighter materialise(ServerPlayer p,int slot){
@@ -164,7 +169,14 @@ final class RoadWatch {
         if(camp==null||!f.raider())return;
         if(!posted(f)&&!f.run().equals(engaged))return;
         long now=f.level().getGameTime();
+        boolean clearing=posted(f)&&engaged==null&&camp.count()==1&&camp.hp(f.slot())>0&&f.isDeadOrDying();
         camp.report(f.slot(),f.getHealth(),f.arrowsSpent(),now);
+        if(clearing&&camp.count()==0&&f.level() instanceof ServerLevel level&&RoadCamp.single(level)){
+            var p=level.players().get(0);
+            if(p.isAlive()&&!p.isSpectator()&&RoadResale.trading(p)&&p.getUUID().equals(f.owner())&&
+                    !VoyageBook.get(level).escorts.active(p.getUUID())&&camp.leaveFind(p.getUUID(),f.run()))
+                p.displayClientMessage(Waystation.msg("picket.found",EscortWire.key()),false);
+        }
         alarm=now+80;
     }
 }

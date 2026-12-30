@@ -144,9 +144,23 @@ final class EscortMarch {
         if(animal==null||!animal.isAlive()||p.distanceToSqr(animal)>16*16)return false;
         return !delivery||line.c.stage==Stage.ARRIVED&&animal.distanceToSqr(END.x(),END.y(),END.z())<=9;
     }
+    boolean besideMule(ServerPlayer p){
+        var line=live.get(p.getUUID());
+        if(line==null||!line.run.equals(line.c.run)||!(line.herd[MULE] instanceof RoadMule mule))return false;
+        var level=p.serverLevel();
+        return mule.owner().equals(p.getUUID())&&line.run.equals(mule.run())&&RoadCompany.present(mule,mule.owner(),p)&&
+                mule.distanceToSqr(p)<=36&&level.isPositionEntityTicking(mule.blockPosition())&&
+                RoadFooting.loaded(level,p.position(),mule.position(),1)&&p.hasLineOfSight(mule);
+    }
     void retire(UUID owner){
         var line=live.remove(owner);
         if(line!=null)line.retire();
+    }
+    // Outside the convoy, a swordsman may answer the player who just hit
+    // him at arm's length. Do not extend normal pursuit or archer range.
+    static boolean defends(int slot,int age,double playerGapSq,double fromMuleSq){
+        return (slot==GUARDS||slot==MULE-1)&&age>=0&&age<=40&&playerGapSq<=2.6*2.6&&
+                fromMuleSq>=15*15&&fromMuleSq<=30*30;
     }
     private static final class Line {
         final Company c;
@@ -219,8 +233,13 @@ final class EscortMarch {
             LivingEntity best=null;
             double score=19*19;
             if(f.raider()){
-                if(!p.isCreative()&&p.distanceToSqr(f)<score&&p.distanceToSqr(mule)<15*15&&f.hasLineOfSight(p)){
-                    best=p;score=f.distanceToSqr(p);
+                double gap=p.distanceToSqr(f),fromMule=p.distanceToSqr(mule);
+                if(!p.isCreative()&&gap<score){
+                    if(fromMule<15*15&&f.hasLineOfSight(p)){
+                        best=p;score=gap;
+                    }else if(f.getLastHurtByMob()==p&&
+                            defends(f.slot(),f.tickCount-f.getLastHurtByMobTimestamp(),gap,fromMule)&&
+                            f.hasLineOfSight(p))return p;
                 }
                 if(f.distanceToSqr(mule)+9<score&&f.hasLineOfSight(mule)){
                     best=mule;score=f.distanceToSqr(mule)+9;
@@ -316,8 +335,8 @@ final class EscortMarch {
                 if(now%15==0)status(p,c,true);
                 return true;
             }
-            if(c.stage==Stage.FIGHT&&c.hp[3]==0&&c.hp[4]==0&&c.hp[5]==0){
-                c.advance(Stage.CLEAR);tell(p,"clear");
+            if(c.clearAmbush()){
+                p.displayClientMessage(msg("clear").copy().append("  ").append(RoadKit.msg("spoilHint",key())),false);
             }
             if(behind&&!lagging&&c.stage!=Stage.FIGHT)tell(p,"slow");
             lagging=behind;

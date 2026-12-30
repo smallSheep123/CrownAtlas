@@ -66,6 +66,7 @@ final class TravellerMap implements AutoCloseable {
                     ChartInk.glyph(g,s,x,y);
                 }
                 if(marked)waypoint(g,view,pin);
+                CoachGuide.draw(g,view,source,true);
                 bearing(g,l+span/2,t+span/2,p.getViewYRot(partial));
             });
         }finally{g.disableScissor();}
@@ -75,7 +76,13 @@ final class TravellerMap implements AutoCloseable {
         g.fill(mid-nw-3,t-3,mid+nw+4,t+9,WOOD);
         g.drawCenteredString(mc.font,north,mid,t-1,PALE);
         Component info;
-        if(marked){
+        var guide=ChartClient.guide();
+        if(guide!=null){
+            var metres=Waystation.msg("coach.stopNumber",CoachGuide.distance(guide));
+            var name=Waystation.town(guide.to());
+            info=mc.font.width(name)+mc.font.width(metres)+8<=span?
+                    name.copy().append(" ").append(metres):metres;
+        }else if(marked){
             int dx=pin.getX(),dz=pin.getZ(),id=RoadCharts.centre(dx,dz);
             var range=Waystation.msg("roads.metres",(int)round(hypot(dx+.5-pos.x,dz+.5-pos.z)));
             if(id>=0){

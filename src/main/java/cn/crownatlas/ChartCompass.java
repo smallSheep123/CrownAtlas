@@ -30,13 +30,14 @@ final class ChartCompass {
         if(row+31>height/2)return;
         int x=width-21,y=row+13;
         double yaw=toRadians(p.getViewYRot(partialTick)),sn=sin(yaw),cs=cos(yaw);
-        var pin=source.pin();
-        boolean marked=pin!=null&&source.canPin(pin.getX(),pin.getZ());
+        var guide=ChartClient.guide();
+        var pin=guide==null?source.pin():CoachGuide.location(guide);
+        boolean marked=guide!=null||pin!=null&&source.canPin(pin.getX(),pin.getZ());
         var pos=marked?p.getPosition(partialTick):null;
         double dx=marked?pin.getX()+.5-pos.x:0,dz=marked?pin.getZ()+.5-pos.z:0;
         double distance=marked?hypot(dx,dz):0;
         int metres=(int)round(distance);
-        Component label=marked?ChartScreen.text("distance",metres):null;
+        Component label=guide!=null?Waystation.msg("coach.stopNumber",metres):marked?ChartScreen.text("distance",metres):null;
         int w=marked?mc.font.width(label):0;
         boolean showDistance=marked&&x-20-w>(sailing?(row==7?width/2:274):width/2);
         // North uses the inner needle. The waypoint needle rides the rim,

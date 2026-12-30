@@ -93,6 +93,7 @@ final class ChartInk {
                         names.add(new Name(ix,iy,half,s));
                 }
             }
+            if(routes)CoachGuide.draw(g,v,source,false);
             if(v.contains(x,y))needle(g,x,y,yaw,false);
             // Even if a shipmate and the pin occupy the very same block, only
             // this one point is drawn over the player's bearing.

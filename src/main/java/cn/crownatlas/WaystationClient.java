@@ -29,12 +29,28 @@ public final class WaystationClient {
         g.drawString(f,ChartFrame.shorten(f,text,room),x,y,color,false);
     }
     static void directions(GuiGraphics g,Font f,int id,int x,int top,int width,int bottom){
+        directions(g,f,id,x,top,width,bottom,null);
+    }
+    private static int spacing(int id,int top,int bottom){
+        return max(11,min(20,(bottom-top)/(6+CoachMotion.services(id).size())));
+    }
+    private static int stationY(int id,int top,int step){
+        int exits=0;
+        for(int i=0;i<4;i++)if(RegionalRoads.at(id,i)!=null)exits++;
+        return top+step*(1+max(1,exits));
+    }
+    private static void directions(GuiGraphics g,Font f,int id,int x,int top,int width,int bottom,Desk desk){
         var course=RegionalRoads.city(id);
-        int step=Math.max(12,Math.min(20,(bottom-top)/7));
+        var lines=CoachMotion.services(id);
+        int step=spacing(id,top,bottom);
         int y=top;
         Component guidance;
-        if(id==0)guidance=msg("roads.first");
+        if(id==0&&desk!=null&&desk.offer.to()>0){
+            int via=desk.offer.to(),end=via==5?78:2;
+            guidance=msg("coach.via",fare(0,via)+fare(via,end),town(via),town(end));
+        }else if(id==0)guidance=msg("roads.first");
         else if(id==1)guidance=msg("roads.transfer");
+        else if(id==5)guidance=msg("roads.westRoad",town(5),town(78));
         else if(course!=null&&course.city()!=id)
             guidance=msg("roads.nearest",msg("roads."+RegionalRoads.direction(course.dir())),town(course.city()),course.metres());
         else guidance=msg("roads.where",town(id));
@@ -62,16 +78,23 @@ public final class WaystationClient {
             y+=step;
         }
         if(count==0){line(g,f,msg("roads.noRoad"),x,y,width,INK);y+=step;}
-        if(id==0||id==1||id==2){
-            var mc=Minecraft.getInstance();
-            int to=id==2?1:id+1;
-            var s=CoachMotion.station(id,to);
-            if(s!=null&&mc.player!=null){
-                var d=msg(id==2?"roads.s":"roads.n");
-                int gap=(int)round(hypot(mc.player.getX()-s.x(),mc.player.getZ()-s.z()));
-                line(g,f,gap<8?msg("coach.here"):msg("roads.visit",d,gap),x,y+1,width,GREEN);
-                y+=step;
+        if(desk!=null){
+            y+=step*lines.size();
+            if(y+10<=bottom){
+                var tip=!lines.isEmpty()?msg("coach.locate"):ChartClient.roads().bought(id)?msg("roads.pick"):msg("roads.learn");
+                line(g,f,tip,x,y+1,width,INK);
             }
+            return;
+        }
+        var player=Minecraft.getInstance().player;
+        for(var route:lines){
+            if(player==null||y+10>bottom)break;
+            var s=route.stop();
+            var d=msg("roads."+RegionalRoads.direction(route.dir()));
+            int gap=(int)round(hypot(player.getX()-s.x(),player.getZ()-s.z()));
+            var name=town(route.to());
+            line(g,f,gap<8?msg("roads.stand",name):msg("roads.station",d,name,gap),x,y+1,width,GREEN);
+            y+=step;
         }
         if(y+10<=bottom)line(g,f,ChartClient.roads().bought(id)?msg("roads.pick"):msg("roads.atPost"),x,y+1,width,INK);
     }
@@ -81,6 +104,36 @@ public final class WaystationClient {
         private Button ticket,chart;
         private int left,top,w,h,age;
         private boolean sent;
+        private final java.util.Map<Integer,Button> guides=new java.util.HashMap<>();
+        Button guideRow(int to){return guides.get(to);}
+        private void point(CoachMotion.Service route){
+            if(sent||actor.isRemoved()||!actor.isAlive())return;
+            ChartClient.guide(route);
+            onClose();
+        }
+        private final class StopRow extends Button {
+            final CoachMotion.Service route;
+            StopRow(int x,int y,int w,int h,CoachMotion.Service s){
+                super(x,y,w,h,stopName(s),b->Desk.this.point(s),DEFAULT_NARRATION);
+                route=s;
+                setTooltip(Tooltip.create(msg(ChartClient.guide()==s?"coach.remove":"coach.advice")));
+            }
+            @Override protected void renderWidget(GuiGraphics g,int mx,int my,float dt){
+                int x=getX(),y=getY(),w=getWidth(),h=getHeight();
+                boolean hot=isHoveredOrFocused()||ChartClient.guide()==route;
+                g.fill(x,y,x+w,y+h,hot?0xff345747:0x2e244f3e);
+                g.fill(x,y,x+2,y+h,hot?0xffffd17b:0xff45755a);
+                CoachGuide.carriage(g,x+11,y+h/2,false);
+                line(g,Desk.this.font,getMessage(),x+21,y+(h-8)/2,w-25,hot?0xffffe3a3:GREEN);
+            }
+        }
+        private static Component stopName(CoachMotion.Service route){
+            var direction=msg("roads."+RegionalRoads.direction(route.dir()));
+            var label=msg("coach.uiStop",direction).copy().append("   ");
+            int gap=CoachGuide.distance(route);
+            return label.append(gap<7?msg("roads.stand",town(route.to())):
+                    msg("coach.setRow",town(route.to()),fare(route.from(),route.to()),gap));
+        }
         Desk(Wayfarer actor,Offer offer){
             super(msg("roads.where",town(offer.from())));this.actor=actor;this.offer=offer;
         }
@@ -93,6 +146,15 @@ public final class WaystationClient {
         }
         @Override protected void init(){
             w=min(386,width-10);h=min(212,height-10);left=(width-w)/2;top=(height-h)/2;
+            guides.clear();
+            int step=spacing(offer.from(),top+29,top+h-52);
+            int row=stationY(offer.from(),top+29,step);
+            for(var service:CoachMotion.services(offer.from())){
+                if(row+10>top+h-52)break;
+                var button=new StopRow(left+13,row-1,w-26,step-1,service);
+                guides.put(service.to(),addRenderableWidget(button));
+                row+=step;
+            }
             int y=top+h-24,unit=(w-14)/(offer.to()<0?2:3);
             chart=addRenderableWidget(new TravellerClient.Reply(left+8,y,unit-3,msg(offer.owned()?"roads.owned":
                     offer.cash()<RoadCharts.PRICE?"roads.broke":"roads.map"),b->buy(false)));
@@ -125,7 +187,7 @@ public final class WaystationClient {
             int right=left+w-11-font.width(balance);
             line(g,font,getTitle(),left+11,top+8,right-left-16,GOLD);
             g.drawString(font,balance,right,top+8,GOLD,false);
-            directions(g,font,offer.from(),left+13,top+29,w-26,top+h-52);
+            directions(g,font,offer.from(),left+13,top+29,w-26,top+h-52,this);
             var detail=offer.to()<0?msg("roads.learn"):offer.busy()?msg("coach.busy"):
                     offer.cash()<offer.fare()?msg("coach.funds"):msg("coach.destination",town(offer.to())).copy().append("    ")
                             .append(msg("coach.section",CoachMotion.metres(offer.from(),offer.to()),offer.fare()));

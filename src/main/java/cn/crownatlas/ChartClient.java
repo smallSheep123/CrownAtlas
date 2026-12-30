@@ -49,6 +49,8 @@ public final class ChartClient {
     static boolean matchesMouse(int button){return Keys.MAP.matchesMouse(button)&&modifiers();}
     static int scale(){return mc.screen instanceof ChartScreen c&&c.view()!=null?c.view().scale():0;}
     static BlockPos pin(){return chart!=null&&chart.valid()?chart.pin:null;}
+    static CoachMotion.Service guide(){return chart!=null&&chart.valid()?chart.guide.current():null;}
+    static void guide(CoachMotion.Service target){if(chart!=null&&chart.valid())chart.guide.choose(target);}
     static boolean known(int x,int z){return chart!=null&&chart.valid()&&chart.known(x,z);}
     private static void clear(){
         if(chart!=null){chart.paper.close();chart.mini.close();}
@@ -66,6 +68,7 @@ public final class ChartClient {
     @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event){
         if(event.phase!=TickEvent.Phase.END)return;
         if(chart!=null&&!chart.valid())clear();
+        if(chart!=null)chart.guide.tick(chart.sailing());
         while(Keys.MINI.consumeClick())if(chart!=null&&mc.screen==null)chart.mini.cycle();
         boolean open=false;
         while(Keys.MAP.consumeClick())open=true;
@@ -97,6 +100,7 @@ public final class ChartClient {
         final SurveySheet sheet=new SurveySheet();
         final ChartPaper paper=new ChartPaper();
         final TravellerMap mini=new TravellerMap();
+        final CoachGuide guide=new CoachGuide();
         RoadCharts roads=RoadCharts.empty();
         final SurveyWake wake=new SurveyWake();
         int[] course=new int[0];
@@ -119,6 +123,7 @@ public final class ChartClient {
         @Override public BlockPos pin(){return pin;}
         @Override public void pin(BlockPos value){
             if(!valid()||value!=null&&!canPin(value.getX(),value.getZ()))return;
+            guide.clear();
             SurveyChannel.mark(token,value);
         }
         @Override @SuppressWarnings("deprecation") public void paint(GuiGraphics g,ChartView v){

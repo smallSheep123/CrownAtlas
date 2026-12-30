@@ -38,7 +38,8 @@ final class AtlasSmokeRyeRun {
                 Math.abs(Mth.wrapDegrees(level.getSharedSpawnAngle()-view.yaw()))<.5&&
                 p.position().distanceToSqr(view.x(),view.y(),view.z())<.0001&&p.onGround()&&
                 !p.isPassenger()&&!p.getAbilities().flying&&!p.getAbilities().mayfly&&
-                p.gameMode.getGameModeForPlayer()==((view.name().equals("rye_free")||view.name().equals("rye_mail"))?GameType.SURVIVAL:GameType.ADVENTURE),"wrong main spawn "+p.position());
+                p.gameMode.getGameModeForPlayer()==(AtlasSmokePreflight.survival(view.name())?
+                        GameType.SURVIVAL:GameType.ADVENTURE),"wrong main spawn "+p.position());
     }
     static Mark origin(ServerPlayer p,View view){
         checkOrigin(p,view);
@@ -61,6 +62,14 @@ final class AtlasSmokeRyeRun {
         lane=route.equals("rye_lane")?new AtlasSmokeRoadLane(p,save,scratch):null;
         regional=switch(route){
             case "regional_coach" -> new AtlasSmokeCoach(p);
+            case "regional_west" -> new AtlasSmokeWest(p);
+            case "regional_load" -> new AtlasSmokeLoad(p);
+            case "regional_charter" -> new AtlasSmokeCharter(p);
+            case "regional_wild" -> new AtlasSmokeWild(p);
+            case "regional_inn" -> new AtlasSmokeInn(p);
+            case "regional_picket" -> new AtlasSmokePicket(p);
+            case "regional_guide" -> new AtlasSmokeGuide(p);
+            case "regional_shops" -> new AtlasSmokeWorkshops(p);
             case "regional_map" -> new AtlasSmokeRegionalMap(p);
             case "regional_block" -> new AtlasSmokeRegionalBlock(p,save,scratch);
             default -> null;

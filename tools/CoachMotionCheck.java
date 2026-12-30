@@ -11,7 +11,7 @@ public final class CoachMotionCheck {
         checks++;
     }
     private static void rejected(List<Routes.Point> line){
-        try{new CoachMotion.Line(0,line,120,120);}
+        try{new CoachMotion.Line(new RegionalRoads.Exit(0,1,Routes.N,Routes.S,Routes.KING,0,0,line),120,120);}
         catch(IllegalArgumentException invalid){checks++;return;}
         throw new AssertionError("accepted invalid coach survey");
     }
@@ -74,9 +74,22 @@ public final class CoachMotionCheck {
                 " ticks="+ticks+" maxRise="+maxRise+" maxYaw="+maxTurn+" maxHorseLift="+maxLift);
     }
     public static void main(String[] args){
-        inspect(0,1);inspect(1,0);inspect(1,2);inspect(2,1);
-        for(int[] pair:new int[][]{{0,0},{1,1},{0,2},{2,0},{-1,0},{2,3},{3,2},{Integer.MAX_VALUE,0}})
-            require(CoachMotion.station(pair[0],pair[1])==null&&CoachMotion.metres(pair[0],pair[1])==0,"unsupported line");
+        require(CoachMotion.services().size()==8&&CoachMotion.services(0).size()==2&&
+                CoachMotion.services(1).size()==2&&CoachMotion.services(5).size()==2&&
+                CoachMotion.services(78).size()==1&&CoachMotion.services(-1).isEmpty(),"route directory");
+        for(int[] pair:new int[][]{{0,1,Routes.N,606},{1,2,Routes.N,560},{0,5,Routes.W,644},{5,78,Routes.W,2009}}){
+            int a=pair[0],b=pair[1],dir=pair[2];
+            var road=RegionalRoads.at(a,dir);
+            require(road!=null&&road.to()==b&&CoachMotion.direction(a,b)==dir&&
+                    CoachMotion.direction(b,a)==road.back()&&CoachMotion.metres(a,b)==pair[3],"departure gate");
+            require(CoachMotion.services(a).contains(new CoachMotion.Service(a,b,dir,
+                    CoachMotion.station(a,b),pair[3]))&&CoachMotion.services(b).contains(new CoachMotion.Service(b,a,
+                    road.back(),CoachMotion.station(b,a),pair[3])),"missing return");
+            inspect(a,b);inspect(b,a);
+        }
+        for(int[] pair:new int[][]{{0,0},{1,1},{0,2},{2,0},{-1,0},{2,3},{3,2},{0,78},{78,0},{5,6},{5,4},{77,78},{Integer.MAX_VALUE,0}})
+            require(CoachMotion.station(pair[0],pair[1])==null&&CoachMotion.metres(pair[0],pair[1])==0&&
+                    CoachMotion.direction(pair[0],pair[1])==-1,"unsupported line");
         var a=new Routes.Point(0,0);
         rejected(List.of());rejected(List.of(a));rejected(List.of(a,a));rejected(List.of(a,new Routes.Point(0,22)));
         rejected(List.of(a,new Routes.Point(Double.NaN,0)));

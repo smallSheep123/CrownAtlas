@@ -8,7 +8,8 @@ import static cn.crownatlas.EscortLedger.*;
 
 /** One Greenfield picket per dimension, independent of contracts and purses.
  * A camp can lose men and arrows without anybody signing a freight receipt.
- * Its contents never create money, battle credit, drops or inventory items. */
+ * A wild victory may leave one authenticated find at the fire. The camp
+ * cannot create money, battle credit, entity drops or delivery receipts. */
 final class RoadCamp extends SavedData {
     private static final String KEY="crownatlas_green_picket";
     static final long PEACE=48_000;
@@ -18,6 +19,7 @@ final class RoadCamp extends SavedData {
     private long relief;
     private CompoundTag damaged;
     private UUID bypass;
+    private RoadSpoils find;
 
     static RoadCamp get(ServerLevel level){
         return level.getDataStorage().computeIfAbsent(RoadCamp::read,RoadCamp::new,KEY);
@@ -38,6 +40,14 @@ final class RoadCamp extends SavedData {
     }
     float hp(int slot){return life[slot-GUARDS];}
     int arrows(){return spent;}
+    RoadSpoils find(){return damaged==null?find:null;}
+    boolean leaveFind(UUID owner,UUID run){
+        if(count()!=0||relief<PEACE||find!=null||owner==null||run==null)return false;
+        find=new RoadSpoils(owner,run,relief);setDirty();return true;
+    }
+    void collect(){
+        find=null;setDirty();
+    }
     void report(int slot,float health,int used,long now){
         if(damaged!=null||slot<GUARDS||slot>=MULE||!Float.isFinite(health)||health<0||health>FULL||
                 used<0||used>QUIVER||slot!=BOWMAN&&used!=0)return;
@@ -57,7 +67,7 @@ final class RoadCamp extends SavedData {
     boolean returnIfAway(long now,boolean away,boolean active){
         if(count()!=0||!away||active||now<relief||relief==Long.MAX_VALUE)return false;
         java.util.Arrays.fill(life,FULL);
-        relief=0;spent=0;setDirty();
+        relief=0;spent=0;find=null;setDirty();
         return true;
     }
     boolean deploy(Company c,boolean ready){
@@ -95,6 +105,9 @@ final class RoadCamp extends SavedData {
         for(int i=0;i<life.length;i++)out.putFloat("guard"+i,life[i]);
         out.putInt("spent",spent);out.putLong("relief",relief);
         if(bypass!=null)out.putUUID("bypass",bypass);
+        if(find!=null){
+            out.putUUID("scout",find.owner());out.putUUID("cleared",find.run());
+        }
         return out;
     }
     static RoadCamp read(CompoundTag in){
@@ -106,6 +119,10 @@ final class RoadCamp extends SavedData {
             if(!Float.isFinite(h)||h<0||h>FULL)valid=false;
         }
         data.spent=in.getInt("spent");data.relief=in.getLong("relief");
+        if(in.hasUUID("scout")&&in.hasUUID("cleared")){
+            if(data.count()!=0)valid=false;
+            data.find=new RoadSpoils(in.getUUID("scout"),in.getUUID("cleared"),data.relief);
+        }
         if(!valid||data.spent<0||data.spent>QUIVER||data.spent>0&&data.hp(BOWMAN)==0||
                 (data.count()==0?data.relief<PEACE||data.bypass!=null:data.relief!=0)||
                 !data.save(new CompoundTag()).equals(in))

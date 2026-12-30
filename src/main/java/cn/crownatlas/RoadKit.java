@@ -19,6 +19,11 @@ final class RoadKit {
     }
     static ItemStack[] pieces(Act order){
         return switch(order){
+            case TAKE_BLADE,TAKE_BOW -> {
+                var piece=new ItemStack(order==Act.TAKE_BLADE?Items.STONE_SWORD:Items.BOW);
+                piece.setDamageValue(piece.getMaxDamage()-RoadSpoils.remaining(order));
+                yield new ItemStack[]{piece};
+            }
             case WEAPON -> new ItemStack[]{new ItemStack(Items.IRON_SWORD)};
             case SHIELD -> new ItemStack[]{new ItemStack(Items.SHIELD)};
             case BOW -> new ItemStack[]{new ItemStack(Items.BOW),new ItemStack(Items.ARROW,12)};

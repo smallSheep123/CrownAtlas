@@ -45,7 +45,7 @@ final class Waystation {
         return new Post(t.id(),-1,p.x(),p.y(),p.z(),p.yaw());
     }
     private static final class Stops {
-        static final List<Post> coaches=java.util.stream.Stream.of(coach(0,1),coach(1,0),coach(1,2),coach(2,1))
+        static final List<Post> coaches=CoachMotion.services().stream().map(s->coach(s.from(),s.to()))
                 .filter(Objects::nonNull).toList();
         static final Map<String,Post> catalog=directory();
         static Map<String,Post> directory(){
@@ -183,6 +183,7 @@ final class Waystation {
                     case ARRIVED->{
                         tell(r,"coach.arrived",town(a.to));
                         if(a.to==1)tell(r,a.from==0?"coach.nextNorth":"coach.nextSouth");
+                        if(a.to==5)tell(r,a.from==0?"coach.crossWest":"coach.crossEast",town(a.from==0?78:0));
                     }
                     case LEFT->tell(r,"coach.leave");
                     case BLOCKED->{

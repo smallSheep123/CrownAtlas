@@ -112,7 +112,10 @@ public final class EscortCapacityCheck {
 
         b=board(1,0,0,0);c=member(b,A,true);
         c.revision=LIMIT-2;invalid(b);
-        c.revision=LIMIT-3;b=again(b);
+        c.revision=LIMIT-3;c.spoils=true;b=again(b);c=b.escorts.live(A);
+        var player=new CompoundTag();var claim=RoadSpoils.offer(c,player);
+        check(claim!=null&&RoadSpoils.take(b,A,player,claim,FIELD,TAKE_BOW,0,c.revision,6,true,true)==CHANGED&&
+                c.spoils&&player.isEmpty(),"loot consumed the final reserve");
         act(b,A,GIVE,1,OK);check(again(b).coins(A)==15,"delivery reserved");
     }
     public static void main(String[] args){

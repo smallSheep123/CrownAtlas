@@ -138,16 +138,18 @@ public final class RegionalChartCheck {
             var s=CoachMotion.station(post.from(),post.to());
             check(s!=null&&seen.add(COUNT*post.from()+post.to()),post);
             var c=Atlas.at(post.x(),post.z());
-            check(!c.road()&&!c.water()&&!c.reserved()&&!c.spur()&&!c.span()&&
-                  c.route()==Routes.KING&&c.y()+1==post.y()&&
-                  RoadWear.edge(c,post.x(),post.z())==RoadWear.COBBLESTONE,post);
+            check(!c.road()&&!c.water()&&!c.reserved()&&!c.spur()&&!c.span()&&c.y()+1==post.y(),post);
+            boolean cart=post.from()==0&&post.to()==5||post.from()==5&&post.to()==0;
+            check(post.turf()==cart&&c.route()==(cart?Routes.CART:Routes.KING)&&
+                  RoadWear.edge(c,post.x(),post.z())==(cart?null:RoadWear.COBBLESTONE),post);
             double a=Math.toRadians(s.yaw()),x=post.x()+.5-s.x(),z=post.z()+.5-s.z();
             double side=x*Math.cos(a)+z*Math.sin(a);
             double along=z*Math.cos(a)-x*Math.sin(a);
             check(side>=4&&side<5&&Math.abs(along)<1.5&&Math.abs(post.y()-s.y())<=.5,post);
-            check((post.to()>post.from())==(Math.cos(a)<0),"post faces away from the road");
+            int d=CoachMotion.direction(post.from(),post.to());
+            check(d>=0&&Math.cos(a)*Routes.DZ[d]-Math.sin(a)*Routes.DX[d]>.7,"post faces away from the road");
         }
-        check(seen.size()==4,"both directions at both stops");
+        check(seen.size()==8&&seen.size()==CoachMotion.services().size(),"one sign for each departure");
     }
     private static void survey()throws IOException{
         var m=new SurveyMap(OWNER,WORLD);

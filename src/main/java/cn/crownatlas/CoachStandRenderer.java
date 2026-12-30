@@ -22,11 +22,20 @@ import net.minecraftforge.fml.common.Mod;
 @Mod.EventBusSubscriber(modid="crownatlas",value=Dist.CLIENT)
 public final class CoachStandRenderer {
     private CoachStandRenderer(){}
-    private record Post(String id,BlockPos foot,AABB bounds,AABB search,boolean north){
+    private record Post(String id,BlockPos foot,AABB bounds,AABB search,CoachStand stand){
         static Post of(CoachStand s){
             BlockPos p=new BlockPos(s.x(),s.y(),s.z());
             AABB box=new AABB(p).expandTowards(0,2,0);
-            return new Post(Waystation.id(s.from(),s.to()),p,box,box.inflate(7,3,7),s.to()>s.from());
+            return new Post(Waystation.id(s.from(),s.to()),p,box,box.inflate(7,3,7),s);
+        }
+        float rotation(){
+            // The original north-road signs follow the gate. The west
+            // road bends as it leaves the village, so use its local tangent.
+            return switch(CoachMotion.direction(stand.from(),stand.to())){
+                case Routes.N -> 180;
+                case Routes.W,Routes.E -> -CoachMotion.station(stand.from(),stand.to()).yaw();
+                default -> 0;
+            };
         }
         boolean keeper(Wayfarer w){
             return w.isAlive()&&!w.isRemoved()&&!w.isInvisible()&&id.equals(w.identity())&&
@@ -34,7 +43,7 @@ public final class CoachStandRenderer {
         }
         boolean clear(ClientLevel world){
             var chunk=WetRoadClient.loaded(world,foot.getX(),foot.getZ());
-            if(chunk==null||!chunk.getBlockState(foot.below()).is(Blocks.COBBLESTONE))return false;
+            if(chunk==null||!chunk.getBlockState(foot.below()).is(stand.turf()?Blocks.GRASS_BLOCK:Blocks.COBBLESTONE))return false;
             return chunk.getBlockState(foot).isAir()&&chunk.getBlockState(foot.above()).isAir()&&
                     chunk.getBlockState(foot.above(2)).isAir();
         }
@@ -76,7 +85,8 @@ public final class CoachStandRenderer {
         pose.pushPose();
         try{
             pose.translate(p.getX()+.5-eye.x,p.getY()-eye.y,p.getZ()+.5-eye.z);
-            if(active.north)pose.mulPose(Axis.YP.rotationDegrees(180));
+            float turn=active.rotation();
+            if(turn!=0)pose.mulPose(Axis.YP.rotationDegrees(turn));
             var out=MODELS.getBuffer(WindshipRenderer.SHEET);
             int light=LevelRenderer.getLightColor(world,p.above());
             WindshipRenderer.draw(out,pose,light,CoachMesh.POST);

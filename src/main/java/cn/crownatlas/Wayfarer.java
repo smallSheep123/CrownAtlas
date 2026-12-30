@@ -200,7 +200,8 @@ public final class Wayfarer extends PathfinderMob {
                     &&(value==Activity.WORK||value==Activity.WALK)?Items.CHEST:Items.AIR;
             case TRAVELLER -> value==Activity.WALK&&PierWatch.port(identity())==0?Items.STICK:Items.AIR;
             case FOREMAN -> !hauling()&&(value==Activity.WORK||value==Activity.WALK)?Items.WRITABLE_BOOK:Items.AIR;
-            case COURIER -> value==Activity.WORK?Items.PAPER:value==Activity.WALK?Items.LEATHER:Items.AIR;
+            case COURIER -> value==Activity.WORK?(identity().startsWith("coach/")?Items.LEAD:
+                    identity().startsWith("roads/")?Items.MAP:Items.PAPER):value==Activity.WALK?Items.LEATHER:Items.AIR;
             case HERB -> value==Activity.WORK?Items.CORNFLOWER:value==Activity.WALK?Items.STICK:Items.AIR;
             case HAND -> value==Activity.WORK?Items.LEAD:Items.AIR;
             case WATCH,RAIDER -> {
@@ -224,9 +225,24 @@ public final class Wayfarer extends PathfinderMob {
         return port<4||port>8?0:port;
     }
     String portJob(){return role()==Role.NETTER?"netshop":"quayload";}
+    static String resident(String id){
+        return switch(id){
+            case "household/green/1"->"household.green";
+            case "household/birch/3"->"household.birch";
+            case "household/green/bake"->"household.baker";
+            case "household/birch/forge"->"household.smith";
+            default->null;
+        };
+    }
     Component line(String field){
         String local=identity();
         if(Waystation.is(local))return Waystation.label(local);
+        String resident=resident(local);
+        if(resident!=null){
+            if(field.equals("title")&&role()==Role.COURIER)
+                return Component.translatable("journey.crownatlas.household.messenger.title");
+            return Component.translatable("journey.crownatlas."+resident+"."+field);
+        }
         if(EscortMarch.named(local)){
             String person=EscortMarch.FARM.equals(local)?"hirer":"receiver";
             return EscortWire.msg(field.equals("name")?person:person+"Role");
@@ -263,6 +279,8 @@ public final class Wayfarer extends PathfinderMob {
     }
     int variant(){
         String id=identity();
+        if(id.startsWith("coach/"))return (id.hashCode()&1)==0?0:2;
+        if(id.startsWith("roads/"))return 4;
         switch(id){
             case PackRoad.GUIDE -> {return 6;}
             case "greenroad/0","greenroad/2" -> {return 4;}

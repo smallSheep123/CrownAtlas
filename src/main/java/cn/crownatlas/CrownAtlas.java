@@ -38,6 +38,8 @@ public final class CrownAtlas {
         Travellers.register(bus);
         RoadCompany.register(bus);
         CoachTravel.register(bus);
+        HouseholdLife.register();
+        LandCharter.register();
         MinecraftForge.EVENT_BUS.addListener(net.minecraftforge.eventbus.api.EventPriority.LOWEST,EscortMarch::death);
         Voyages.register(bus);
         SurveyWalk.register();

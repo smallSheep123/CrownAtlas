@@ -175,6 +175,8 @@ public final class TravellerClient {
             x=(width-w)/2;
             y=height-h-Math.max(smallPack?4:8,(height-h)/7);
             String local=GreenWay.ask(actor.identity());
+            String resident=Wayfarer.resident(actor.identity());
+            if(resident!=null)local=resident+".question";
             if(ShipGuest.is(actor.identity()))local=GuestRoute.forActor(actor.identity()).stem+"."+ShipGuest.voice(actor.identity())+"question";
             var city=MarketLife.job(actor.identity());
             if(city!=null)local=city.stem+".question";
@@ -270,6 +272,12 @@ public final class TravellerClient {
                 reflow=true;
             }));
         }
+        Component spoken(){
+            if(saying.equals("talk")&&actor.role()==Wayfarer.Role.FOREMAN&&Wayfarer.resident(actor.identity())==null)
+                return Component.translatable("journey.crownatlas.foreman.to"+(4+actor.variant()),
+                        SailClient.Keys.BOARD.getTranslatedKeyMessage());
+            return opening!=null&&asked==null?opening:actor.line(saying);
+        }
         @Override public boolean mouseScrolled(double mx,double my,double d){
             if(overflow==0)return super.mouseScrolled(mx,my,d);
             scroll=Math.max(0,Math.min(overflow,scroll-(int)Math.signum(d)*font.lineHeight*2));
@@ -306,10 +314,7 @@ public final class TravellerClient {
             if(font.width(title)+font.width(trade)<right-left-8)
                 g.drawString(font,trade,right-font.width(trade),titleY,0xffb7bbaa,false);
             g.fill(left,rule,right,rule+1,0xff715c40);
-            Component line=opening!=null&&asked==null?opening:actor.line(saying);
-            if(saying.equals("talk")&&actor.role()==Wayfarer.Role.FOREMAN)
-                line=Component.translatable("journey.crownatlas.foreman.to"+(4+actor.variant()),
-                        SailClient.Keys.BOARD.getTranslatedKeyMessage());
+            Component line=spoken();
             // The last question becomes a short, quiet header above the answer.
             // Keep the trade and exit controls fixed even at large GUI scales.
             int top=rule+(smallPack?5:9),width=right-left,room=Math.max(1,optionTop-6-top);

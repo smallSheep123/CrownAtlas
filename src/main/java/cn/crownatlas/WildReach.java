@@ -74,8 +74,11 @@ final class WildReach {
             p.set(x,y+2,z,CLOTH);
             if(b.lamp){
                 p.set(x,y+3,z,UPRIGHT);
-                p.box(x,y+4,z,x+1,y+4,z,CROSS);
-                p.set(x+1,y+3,z,LAMP);
+                // The first lantern faces the road. From the west its own
+                // pillar used to hide the only light at the turning.
+                int beam=b==TRAIL.get(0)?x-1:x+1;
+                p.set(x,y+4,z,CROSS);p.set(beam,y+4,z,CROSS);
+                p.set(beam,y+3,z,LAMP);
             }else p.set(x,y+3,z,CAP);
         }
         if(x0==64&&z0==-576)shelter(p);

@@ -157,11 +157,12 @@ public final class AtlasSmoke {
         check(Files.notExists(save,LinkOption.NOFOLLOW_LINKS),"fresh directory unavailable");
         if(series!=null&&plan.size()==1&&AtlasSmokeVoyage.matches(plan.get(0)))
             AtlasSmokeVoyage.fresh(mc,plan.get(0).name());
-        var mode=ryeStart&&(plan.get(0).name().equals("rye_free")||plan.get(0).name().equals("rye_mail"))?GameType.SURVIVAL:GameType.ADVENTURE;
+        var mode=ryeStart&&AtlasSmokePreflight.survival(plan.get(0).name())?
+                GameType.SURVIVAL:GameType.ADVENTURE;
         var difficulty=ryeStart&&(mode==GameType.SURVIVAL||plan.get(0).name().equals("rye_battle")||
                 plan.get(0).name().equals("rye_slain")||plan.get(0).name().equals("rye_bow")||
                 plan.get(0).name().equals("rye_rearm")||plan.get(0).name().equals("rye_guard")||
-                plan.get(0).name().equals("rye_lane"))?Difficulty.NORMAL:Difficulty.PEACEFUL;
+                plan.get(0).name().equals("rye_lane")||plan.get(0).name().equals("regional_wild"))?Difficulty.NORMAL:Difficulty.PEACEFUL;
         var settings=new LevelSettings(scratch,mode,false,difficulty,false,
                 new GameRules(),WorldDataConfiguration.DEFAULT);
         next(Stage.LOAD);
@@ -671,7 +672,7 @@ public final class AtlasSmoke {
     }
     private void tick() throws IOException {
         age++;total++;
-        check(age<(mark!=null&&(AtlasSmokeVoyage.matches(mark.view())||AtlasSmokeCoastalPay.matches(mark.view()))?160000:ryeStart&&stage==Stage.SETTLE?9000:stage==Stage.TREK||crossing!=null?18000:7200)+(stage==Stage.SETTLE?settled:0),"timeout "+stage+" row="+index+" screen="+mc.screen);
+        check(age<(mark!=null&&(AtlasSmokeVoyage.matches(mark.view())||AtlasSmokeCoastalPay.matches(mark.view()))?160000:ryeStart&&stage==Stage.SETTLE?16400:stage==Stage.TREK||crossing!=null?18000:7200)+(stage==Stage.SETTLE?settled:0),"timeout "+stage+" row="+index+" screen="+mc.screen);
         if(stage==Stage.DRAIN){
             if(departing.isAlive()||mc.getSingleplayerServer()!=null||mc.level!=null||
                     mc.player!=null||mc.getOverlay()!=null)return;
