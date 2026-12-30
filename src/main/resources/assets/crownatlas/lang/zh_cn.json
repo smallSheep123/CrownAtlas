@@ -2088,5 +2088,12 @@
   "journey.crownatlas.land.sold": "已卖出铁货，收入 %s 银币",
   "journey.crownatlas.land.first": "下马后空手潜行右键马，点驿运，即可在北口免费领粮送往长桥赚运费。",
   "journey.crownatlas.land.way": "从青禾村北口沿路向南回村，向东往长桥",
-  "journey.crownatlas.land.face": "请靠近并面向你的驮马"
+  "journey.crownatlas.land.face": "请靠近并面向你的驮马",
+  "journey.crownatlas.patrol.name": "长桥巡兵",
+  "journey.crownatlas.patrol.rally": "一名西行巡兵正赶去长桥方向救援",
+  "journey.crownatlas.patrol.pair": "两名巡兵正朝路匪营地方向行去",
+  "journey.crownatlas.patrol.holding": "马丁通报巡兵正前往长桥路口",
+  "journey.crownatlas.patrol.toll": "巡兵回报长桥路口尚余%s名路匪，%s名巡兵阵亡",
+  "journey.crownatlas.patrol.clear": "巡兵回报长桥路口已通，%s名巡兵阵亡",
+  "journey.crownatlas.patrol.loss": "巡兵未归，长桥路口仍有敌人"
 }

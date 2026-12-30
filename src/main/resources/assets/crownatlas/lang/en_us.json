@@ -2090,5 +2090,12 @@
   "journey.crownatlas.land.sold": "Sold ironware for %s silver.",
   "journey.crownatlas.land.first": "Dismount, sneak right-click your horse empty-handed, open Haulage, take free grain at North Gate to Longbridge.",
   "journey.crownatlas.land.way": "From North Gate, south to village, east to Longbridge",
-  "journey.crownatlas.land.face": "Move closer and face your horse"
+  "journey.crownatlas.land.face": "Move closer and face your horse",
+  "journey.crownatlas.patrol.name": "Bridge Patrol",
+  "journey.crownatlas.patrol.rally": "A patrol guard heads west to assist",
+  "journey.crownatlas.patrol.pair": "Two patrol guards head toward the bandit camp",
+  "journey.crownatlas.patrol.holding": "Martin reports patrols heading to the bridge crossing",
+  "journey.crownatlas.patrol.toll": "Patrol reports %s bandits left at the crossing, %s guards lost",
+  "journey.crownatlas.patrol.clear": "Patrol reports the crossing is clear, %s guards lost",
+  "journey.crownatlas.patrol.loss": "The patrol did not return, enemies remain at the crossing"
 }

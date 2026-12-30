@@ -142,7 +142,7 @@ final class EscortWire {
             message=CompanionBearing.read(p);
         long token=ThreadLocalRandom.current().nextLong(1,Long.MAX_VALUE),clock=l.getDayTime();
         if(message==null&&place!=Place.FIELD&&!team.active()&&RoadCamp.single(l))
-            message=book.bridge.notice(l.getGameTime());
+            message=BridgePatrol.dispatch(book.bridge.journey,RoadCamp.get(l),book.bridge.notice(l.getGameTime()));
         var q=new Quote(token,w==null?-1:w.getId(),w==null?new UUID(0,0):w.getUUID(),
                 w==null?0:w.conversation(),place,team.revision,book.coins(p.getUUID()),
                 book.grainPrice(clock),ledger.day(clock),l.getGameTime()+880,salvage==2||salvage==4?claim:null,salvage==4,buyback,
