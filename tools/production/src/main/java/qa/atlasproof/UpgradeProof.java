@@ -105,7 +105,7 @@ final class UpgradeProof {
     private static void kit(Player p){
         var blade=p.getMainHandItem();
         check(DEV.equals(p.getUUID())&&p.isAlive()&&!p.getAbilities().mayfly&&!p.isPassenger()&&
-                !p.isInWaterOrBubble()&&!p.isInWall()&&blade.is(Items.IRON_SWORD)&&blade.getDamageValue()==12&&
+                !p.isInWaterOrBubble()&&!p.isInWall()&&blade.is(Items.IRON_SWORD)&&blade.getDamageValue()==state.wear()&&
                 p.getInventory().countItem(Items.IRON_SWORD)==1&&p.getInventory().countItem(Items.BOW)==0&&
                 p.getInventory().countItem(Items.ARROW)==0,"unexpected player or kit");
     }
@@ -169,7 +169,7 @@ final class UpgradeProof {
         var p=mc.player;
         kit(p);pose(p.position(),p.getYRot(),p.getXRot(),state.feet(),state.yaw(),state.pitch());
         boolean first=previousServer==null;
-        inspect(mc,"login="+(first?1:2)+" silver=1 wear=12");
+        inspect(mc,"login="+(first?1:2)+" silver=1 wear="+state.wear());
         if(first){
             shot(mc,"start");next(Step.OPEN_MAP);
         }else{
@@ -351,7 +351,7 @@ final class UpgradeProof {
                 if(age<38)break;
                 emptyParty(mc);noEscort(mc.level.entitiesForRendering());
                 check(shots==5&&mc.screen.keyPressed(GLFW.GLFW_KEY_K,0,0),"last roster");
-                return "upgrade=true silver=1 wear=12 bows=0 fighters=0 claim=false resale=false rejoin=true shots=5"+
+                return "upgrade=true silver=1 wear="+state.wear()+" bows=0 fighters=0 claim=false resale=false rejoin=true shots=5"+
                         " metres="+walked+" world="+save.getFileName();
             }
             default->throw new IllegalStateException("unexpected "+step);

@@ -110,15 +110,16 @@ try{
        throw 'Client probe failed'
     }
     if ($Upgrade) {
+        $wear = if ($From402) {11} else {12}
         $proofs=@(
-            "UPGRADE disk=$($copy.Previous)",
-            'UPGRADE login=1 silver=1 wear=12',
+            "UPGRADE disk=$($copy.Previous) silver=1 wear=$wear ",
+            "UPGRADE login=1 silver=1 wear=$wear",
             'UPGRADE map=true stationary=true',
             'UPGRADE cleared=3 claim=false followers=0',
             'UPGRADE merchant=Martin resale=false',
-            "UPGRADE disk=$expected",
-            'UPGRADE login=2 silver=1 wear=12',
-            'PASS upgrade=true silver=1 wear=12 bows=0 fighters=0 claim=false resale=false rejoin=true shots=5'
+            "UPGRADE disk=$expected silver=1 wear=$wear ",
+            "UPGRADE login=2 silver=1 wear=$wear",
+            "PASS upgrade=true silver=1 wear=$wear bows=0 fighters=0 claim=false resale=false rejoin=true shots=5"
         )
         $events=@((Select-String -LiteralPath $record -Pattern 'ATLAS_PROOF (UPGRADE |PASS )').Line)
         if ($events.Count -ne $proofs.Count) {throw 'Missing or duplicate upgrade proof'}
