@@ -204,7 +204,8 @@ final class EscortMarch {
                         spot=landing(at,StreetLifeGround.footing(l,at.x,at.y,at.z));
                     var f=RoadFighter.spawn(l,run,c.owner,i,i>=GUARDS,spot,yaw,c.hp[i],c.effort[i]);
                     if(f==null)continue;
-                    f.gear(i<GUARDS&&c.kit(i)?1:0);
+                    if(i<GUARDS)f.equip(c);
+                    else f.gear(0);
                     if(i==BOWMAN)f.resumeQuiver(c.arrowsSpent);
                     if(i>=GUARDS)watch.resume(f);
                     f.setCustomName(i<GUARDS?msg("name"+c.name(i)):msg("bandit"));

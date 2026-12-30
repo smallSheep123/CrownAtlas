@@ -54,6 +54,12 @@ final class EscortLedger {
         int pay(){return woods?LOW:HIGH;}
         int name(int i){return i+3*((max(1,issue[i])-1)%3);}
         boolean kit(int i){return (armoured&(1<<i))!=0;}
+        // Never persist an additional rank. A replacement gets a new issue
+        // and trips reset to zero. Prior saves already store both counters.
+        int serviceBonus(int i){
+            if(i<0||i>=GUARDS||issue[i]<=0||!(hp[i]>0)||trips[i]<1)return 0;
+            return trips[i]>=3?2:1;
+        }
         boolean withdrawn(int i){return (falling&(1<<i))!=0;}
         int retreatHealth(){return morale<50?9:4;}
         void change(){revision++;}

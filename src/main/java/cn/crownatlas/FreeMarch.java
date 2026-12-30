@@ -100,7 +100,7 @@ final class FreeMarch {
     }
     private void equip(int i,RoadFighter g){
         if(g.getHealth()!=roster.company.hp[i])g.setHealth(roster.company.hp[i]);
-        g.gear(roster.company.kit(i)?1:0);
+        g.equip(roster.company);
     }
     // Mirror a successful HEAL or KIT immediately, before another physical
     // hit in the same tick can overwrite the newly purchased treatment.
@@ -232,7 +232,7 @@ final class FreeMarch {
         g.enlist(this);
         keys[slot]=hire;cursors[slot]=spot.sequence();
         g.setCustomName(EscortWire.msg("name"+roster.company.name(slot)));
-        g.gear(roster.company.kit(slot)?1:0);
+        g.equip(roster.company);
         return guards[slot]=g;
     }
     void march(){

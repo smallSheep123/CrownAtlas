@@ -18,6 +18,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
@@ -42,6 +43,8 @@ public final class RoadFighter extends PathfinderMob {
     private static final EntityDataAccessor<Boolean> FREELANCE=SynchedEntityData.defineId(RoadFighter.class,EntityDataSerializers.BOOLEAN);
     private static final Pose[] POSES=Pose.values();
     private static final int WITHDRAW=4;
+    private static final UUID SERVICE_ID=UUID.fromString("12cdcb2e-4180-4b89-aa9a-bafe236e665a");
+    private static final String SERVICE_NAME="crownatlas.guard_service";
     private UUID run,owner;
     private final RoadFooting feet;
     private RoadMelee melee;
@@ -122,6 +125,35 @@ public final class RoadFighter extends PathfinderMob {
     Pose pose(){return retreating()?Pose.OPEN:POSES[entityData.get(STANCE)];}
     int gear(){return getMainHandItem().is(Items.IRON_SWORD)?1:0;}
     float ageInPose(float age){return Math.max(0,age-started);}
+    // Trips belong to the individual on the roster. This temporary body only
+    // mirrors the additive attack modifier, separate from all equipment UUIDs.
+    void equip(EscortLedger.Company company){
+        if(level().isClientSide||raider()||!isAlive()||!company.owner.equals(owner))return;
+        int i=slot();
+        gear(company.kit(i)?1:0);
+        applyService(company.serviceBonus(i));
+    }
+    private static boolean service(AttributeModifier m){
+        return m!=null&&m.getOperation()==AttributeModifier.Operation.ADDITION&&SERVICE_NAME.equals(m.getName());
+    }
+    int serviceBonus(){
+        var attack=getAttribute(Attributes.ATTACK_DAMAGE);
+        var m=attack==null?null:attack.getModifier(SERVICE_ID);
+        return service(m)?(int)m.getAmount():0;
+    }
+    private void applyService(int bonus){
+        if(bonus<0||bonus>2)throw new IllegalArgumentException("guard service bonus");
+        var attack=getAttribute(Attributes.ATTACK_DAMAGE);
+        if(attack==null)return;
+        var current=attack.getModifier(SERVICE_ID);
+        if(current!=null){
+            // Never remove another mod's modifier or dirty an unchanged tier.
+            if(!service(current)||current.getAmount()==bonus)return;
+            attack.removeModifier(current);
+        }
+        if(bonus>0)attack.addTransientModifier(new AttributeModifier(SERVICE_ID,SERVICE_NAME,
+                bonus,AttributeModifier.Operation.ADDITION));
+    }
     void gear(int grade){
         if(grade<0||grade>1)throw new IllegalArgumentException("road equipment");
         if(level().isClientSide||!isAlive()||!getMainHandItem().isEmpty()&&gear()==grade)return;
@@ -150,6 +182,7 @@ public final class RoadFighter extends PathfinderMob {
                 !RoadCompany.hostile(this,attacker))return false;
         boolean hurt=super.hurt(source,amount);
         if(hurt||isDeadOrDying()){
+            if(!raider()&&isDeadOrDying())applyService(0);
             reportPost();
             if(party!=null)party.hurt(this);
         }

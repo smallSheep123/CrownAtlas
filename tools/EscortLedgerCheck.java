@@ -174,6 +174,83 @@ public final class EscortLedgerCheck {
         b=again(b);c=b.escorts.live(A);
         check(c.trips[0]==2&&c.trips[1]==1&&c.kit(0)&&b.coins(A)==10&&b.coins(B)==5,"forest payment");
     }
+    private static void bonuses(Company c,int first,int second,int third){
+        check(c.serviceBonus(0)==first&&c.serviceBonus(1)==second&&c.serviceBonus(2)==third,
+                "wrong service for "+c.owner+" after "+c.delivered+" deliveries");
+    }
+    private static void service()throws IOException{
+        var b=new VoyageBook();
+        var c=b.escorts.view(A);
+        bonuses(c,0,0,0);
+        c.trips[0]=3;c.hp[0]=EscortLedger.FULL;
+        check(c.serviceBonus(0)==0&&b.escorts.live(A)==null,"unissued name earned service");
+        act(b,B,FARM,HIRE,0,OK);
+        // Stagger enlistment. The same receipt is each guard's own first,
+        // second or third trip, never the company's lifetime delivery count.
+        int[][] expected={{0,0,0},{1,0,0},{1,1,0},{2,1,1},{2,2,1}};
+        for(int trip=1;trip<=4;trip++){
+            if(trip<=3)ok(b,FARM,HIRE,trip-1);
+            c=b.escorts.live(A);
+            var prev=expected[trip-1];
+            if(trip==3){
+                ok(b,FARM,START,0);fork(b,A,true);ok(b,FIELD,ABORT,0);
+                check(c.failed==1&&c.delivered==2&&c.trips[0]==2,"abandonment earned a trip");
+                bonuses(c,1,1,0);
+            }
+            ok(b,FARM,START,0);fork(b,A,true);approach(c);
+            bonuses(c,prev[0],prev[1],prev[2]);
+            for(int i:new int[]{Integer.MIN_VALUE,-1,3,4,5,M,M+1,Integer.MAX_VALUE})
+                check(c.serviceBonus(i)==0,"bad slot or mule earned service "+i);
+            ok(b,SHELTER,GIVE,0);
+            act(b,A,SHELTER,GIVE,0,CHANGED);
+            var after=expected[trip];
+            bonuses(c,after[0],after[1],after[2]);
+            b=again(b);c=b.escorts.live(A);
+            bonuses(c,after[0],after[1],after[2]);
+            bonuses(b.escorts.live(B),0,0,0);
+            check(c.trips[0]==trip&&c.delivered==trip,"duplicate or missing trip");
+        }
+        ok(b,FARM,KIT,1);
+        c.hp[0]=.5f;
+        bonuses(c,2,2,1);
+        ok(b,FARM,HEAL,0);
+        var old=save(b);
+        for(int i=0;i<20;i++)bonuses(c,2,2,1);
+        check(save(b).equals(old),"reading or equipping veterans stacked a bonus");
+        // A dead veteran retains the historical trip count in a v8 row.
+        // A fresh hire in that slot must start with no inherited benefit.
+        ok(b,FARM,START,0);fork(b,A,false);encounter(c);
+        check(c.drop(1)&&c.trips[1]==3&&!c.kit(1),"missing veteran casualty");
+        bonuses(c,2,0,1);
+        check(c.drop(M),"missing lost mule");
+        b.escorts.close(b,c,Result.MULE,1);
+        b=again(b);c=b.escorts.live(A);
+        check(c.failed==2&&c.dead==1&&c.trips[1]==3,"lost history on failed run");
+        bonuses(c,2,0,1);
+        ok(b,FARM,HIRE,1);
+        check(c.issue[1]==2&&c.trips[1]==0,"replacement inherited trips");
+        bonuses(c,2,0,1);
+        approach(clearRoad(b,A));ok(b,SHELTER,GIVE,0);
+        b=again(b);bonuses(b.escorts.live(A),2,1,2);
+        bonuses(b.escorts.live(B),0,0,0);
+
+        // Reconstruct from a pre-service v8 record with only roll and trips.
+        // The derived benefit must neither require nor write another field.
+        var legacy=new VoyageBook();
+        for(int i=0;i<3;i++)ok(legacy,FARM,HIRE,i);
+        var data=save(legacy);
+        var row=rows(data).getCompound(0);
+        row.putString("result","DELIVERED");
+        row.putInt("success",Integer.MAX_VALUE);
+        row.putIntArray("trips",new int[]{Integer.MAX_VALUE,1,0});
+        row.putLong("revision",4L*Integer.MAX_VALUE);
+        data.getCompound(EscortSave.KEY).putLong("revision",4L*Integer.MAX_VALUE);
+        var restored=read(data);
+        check(!restored.locked()&&data.getInt("version")==8&&!row.contains("serviceBonus"),"legacy service row");
+        bonuses(restored.escorts.live(A),2,1,0);
+        act(restored,A,FARM,START,0,CHANGED);
+        check(save(restored).equals(data),"service changed old save or overflowed");
+    }
     private static void losses()throws IOException{
         var b=new VoyageBook();
         ok(b,FARM,START,0);
@@ -418,6 +495,9 @@ public final class EscortLedgerCheck {
         logger.addFilter(filter);
         try{
             independent();
+            corrupt(data,t->rows(t).getCompound(0).putIntArray("trips",new int[]{-1,0,0}));
+            corrupt(data,t->rows(t).getCompound(0).putIntArray("trips",new int[]{1,0,0}));
+            corrupt(data,t->rows(t).getCompound(0).putInt("serviceBonus",2));
             corrupt(data,t->rows(t).getCompound(0).putUUID("spoilsFor",rows(t).getCompound(0).getUUID("run")));
             var proof=new VoyageBook();clearRoad(proof,A);
             corrupt(save(proof),t->rows(t).getCompound(0).putUUID("spoilsFor",B));
@@ -503,7 +583,7 @@ public final class EscortLedgerCheck {
     }
     public static void main(String[] args)throws IOException{
         waypoints();airborne();
-        routes();losses();shared();mixedLedger();spoils();malformed();lastHire();
+        routes();service();losses();shared();mixedLedger();spoils();malformed();lastHire();
         System.out.printf("ESCORT_LEDGER_OK routes=2 pay=9/6 prices=1/2/3 checks=%d binary=%d locked=%d%n",checks,reads,locked);
     }
 }

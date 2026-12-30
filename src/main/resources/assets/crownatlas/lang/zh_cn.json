@@ -1944,5 +1944,18 @@
   "journey.crownatlas.party.present": "近身已到 %s / 队伍总数 %s",
   "journey.crownatlas.party.auto": "乘车时民兵自动收队，下车步行后会重新跟上",
   "journey.crownatlas.party.first": "雇佣后按 [%s] 即可召集民兵自由外出，无需接取委托",
-  "journey.crownatlas.camp.forkUnknown": "这里看不清营地情况，可走近查看，或走林间小路绕开。"
+  "journey.crownatlas.camp.forkUnknown": "这里看不清营地情况，可走近查看，或走林间小路绕开。",
+  "journey.crownatlas.roadJob.service.novice": "新兵",
+  "journey.crownatlas.roadJob.service.hand": "熟手护卫",
+  "journey.crownatlas.roadJob.service.veteran": "押运老手",
+  "journey.crownatlas.roadJob.service.service": "成功交货 %s 趟",
+  "journey.crownatlas.roadJob.service.attack": "近战总攻击 %s 点",
+  "journey.crownatlas.roadJob.service.bonus": "含资历加成 %s 点",
+  "journey.crownatlas.roadJob.service.first": "首次押运成功交货加 1 点攻击",
+  "journey.crownatlas.roadJob.service.next": "再成功交货 %s 趟加 1 点攻击",
+  "journey.crownatlas.roadJob.service.cap": "资历加成已满",
+  "journey.crownatlas.roadJob.service.lost": "阵亡后新招人员重新累计资历",
+  "journey.crownatlas.roadJob.service.inspect": "鼠标移至姓名查看押运履历",
+  "journey.crownatlas.roadJob.service.mail": "铁甲、铁剑与盾牌",
+  "journey.crownatlas.roadJob.service.plain": "布衣与石剑"
 }

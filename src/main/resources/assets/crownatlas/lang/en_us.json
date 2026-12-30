@@ -1946,5 +1946,18 @@
   "journey.crownatlas.party.present": "Nearby %s / Total %s",
   "journey.crownatlas.party.auto": "Militia stand by while riding and rejoin after you dismount and walk.",
   "journey.crownatlas.party.first": "Press [%s] after hiring to rally militia and head out freely",
-  "journey.crownatlas.camp.forkUnknown": "Can't see clear ahead. Edge closer, or try the woods."
+  "journey.crownatlas.camp.forkUnknown": "Can't see clear ahead. Edge closer, or try the woods.",
+  "journey.crownatlas.roadJob.service.novice": "New Recruit",
+  "journey.crownatlas.roadJob.service.hand": "Seasoned Hand",
+  "journey.crownatlas.roadJob.service.veteran": "Veteran Escort",
+  "journey.crownatlas.roadJob.service.service": "%s successful escort deliveries",
+  "journey.crownatlas.roadJob.service.attack": "Total melee attack %s",
+  "journey.crownatlas.roadJob.service.bonus": "Includes %s experience bonus",
+  "journey.crownatlas.roadJob.service.first": "First successful escort delivery adds 1 attack",
+  "journey.crownatlas.roadJob.service.next": "%s more successful deliveries for 1 more attack",
+  "journey.crownatlas.roadJob.service.cap": "Maximum experience bonus reached",
+  "journey.crownatlas.roadJob.service.lost": "Replacement recruits start with zero experience",
+  "journey.crownatlas.roadJob.service.inspect": "Hover over a name to view escort record",
+  "journey.crownatlas.roadJob.service.mail": "Iron armor, iron sword, and shield",
+  "journey.crownatlas.roadJob.service.plain": "Cloth tunic and stone sword"
 }

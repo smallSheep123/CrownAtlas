@@ -466,6 +466,34 @@ public final class EscortClient {
                     Waystation.msg("party.present",offer.gathered(),c.count()):Waystation.msg("party.stationed",c.count());
             fit(g,count,left+width,first-12,room-width,INK);
         }
+        private int rowStart(){return x+6+(w>=390?side:0);}
+        int rowX(){return rowStart()+12;}
+        int rowY(int slot){return first+row*slot+row/2;}
+        private Component titleFor(Company c,int slot){
+            return msg("name"+c.name(slot)).copy().append("  ").append(msg("service."+
+                    switch(c.serviceBonus(slot)){case 2->"veteran";case 1->"hand";default->"novice";}));
+        }
+        private void recordCard(GuiGraphics g,Company c,int i,int mx,int my){
+            var lines=new ArrayList<Component>();
+            boolean alive=c.hp[i]>0;
+            var name=alive?titleFor(c,i):msg("name"+c.name(i)).copy().append("  ").append(msg("dead"));
+            lines.add(name.copy().withStyle(net.minecraft.ChatFormatting.GOLD));
+            lines.add(msg("service.service",c.trips[i]));
+            if(alive){
+                int skill=c.serviceBonus(i);
+                lines.add(msg("service."+(c.kit(i)?"mail":"plain")));
+                // Same base damage and vanilla swords as RoadFighter.gear.
+                lines.add(msg("service.attack",(c.kit(i)?6:5)+skill));
+                if(skill>0)lines.add(msg("service.bonus",skill).copy().withStyle(net.minecraft.ChatFormatting.GREEN));
+                var next=switch(skill){
+                    case 0 -> msg("service.first");
+                    case 1 -> msg("service.next",3-c.trips[i]);
+                    default -> msg("service.cap");
+                };
+                lines.add(next.copy().withStyle(net.minecraft.ChatFormatting.GRAY));
+            }else lines.add(msg("service.lost").copy().withStyle(net.minecraft.ChatFormatting.GRAY));
+            g.renderTooltip(font,lines,java.util.Optional.empty(),mx,my);
+        }
         @Override public void render(GuiGraphics g,int mx,int my,float dt){
             renderBackground(g);
             var c=offer.team();
@@ -482,7 +510,7 @@ public final class EscortClient {
                 super.render(g,mx,my,dt);return;
             }
             info(g);
-            int start=x+6+(w>=390?side:0);
+            int start=rowStart(),hover=-1;
             for(int i=0;i<GUARDS;i++){
                 int top=first+i*row;
                 g.fill(start,top,x+w-6,top+row-1,i%2==0?0xffdbc08d:0xffe1c999);
@@ -491,17 +519,29 @@ public final class EscortClient {
                 for(Order item:choices)if(item.slot==i&&item.getY()>=top&&item.getY()<top+row)edge=min(edge,item.getX()-2);
                 boolean hired=c.issue[i]>0;
                 Component name=hired?msg("name"+c.name(i)):msg("hireNow");
+                if(hired&&mx>=start+2&&mx<edge&&my>=top&&my<top+row-1){
+                    hover=i;
+                    g.fill(start+2,top,edge,top+row-1,0x38fff3c1);
+                }
                 Component status=msg(c.hp[i]<=0?hired?"dead":"empty":c.withdrawn(i)?"hiding":c.hp[i]<FULL?"wounded":"standing");
                 int left=start+6,room=edge-left;
                 if(c.hp[i]>0){
-                    fit(g,name.copy().append("  ").append(msg("hp",(int)ceil(c.hp[i]))),left,top+2,room,INK);
+                    var health=msg("hp",(int)ceil(c.hp[i]));
+                    var headline=titleFor(c,i).copy().append("   ").append(health);
+                    fit(g,font.width(headline)<=room?headline:name.copy().append("  ").append(health),left,top+2,room,INK);
                     var details=msg(c.kit(i)?"armour":"cloth").copy().append("  ").append(status);
                     if(c.trips[i]>0)details.append("   ").append(msg("days",c.trips[i]));
                     fit(g,details,left,top+row-10,room,c.withdrawn(i)?RED:GREEN);
                 }else fit(g,hired?name.copy().append("    ").append(status):name,left,top+row/2-4,room,hired?RED:INK);
             }
             int room=w-(offer.place()!=Place.FIELD&&!c.active()?128:actor==null&&offer.cargo().present()?110:18);
-            fit(g,msg("family",c.delivered,c.failed,c.dead),x+10,lower+3,room,INK);
+            var roll=msg("family",c.delivered,c.failed,c.dead);
+            fit(g,roll,x+10,lower+3,room,INK);
+            if(c.count()>0){
+                var hint=msg("service.inspect");
+                if(font.width(roll)+12+font.width(hint)<=room)
+                    g.drawString(font,hint,x+10+room-font.width(hint),lower+3,GREEN,false);
+            }
             fit(g,msg("foodPrice",offer.cost(),offer.tomorrow()),x+10,lower+15,room,GREEN);
             var trend=msg(offer.cost()<2?"reliefTag":offer.cost()>2?"shortageTag":"normalTag");
             if(lower+37<=actionLine-2)fit(g,trend,x+10,lower+27,room,offer.cost()>2?RED:INK);
@@ -512,6 +552,7 @@ public final class EscortClient {
                 fit(g,hint,x+10,lower+39,room,INK);
             }
             super.render(g,mx,my,dt);
+            if(hover>=0)recordCard(g,c,hover,mx,my);
         }
     }
 }

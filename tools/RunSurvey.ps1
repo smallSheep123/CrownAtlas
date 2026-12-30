@@ -119,7 +119,7 @@ function Assert-SurveyRegional {
             @($Section -cmatch '^\[ATLAS\] REGIONAL_DAY_OK guide=true fare=2 voluntaryExit=true start=6 sword=4 shields=0 camp=3 bow=1 sold=1 silver=1 disk=true rejoin=true ').Count -ne 1) {throw 'Incomplete survival road day'}
     } elseif ($Name -in 'regional_patrol','regional_march') {
         $short=$Name -eq 'regional_patrol'
-        $expected=if ($short) {'hires,line,contact,stop,back,escort'} else {'hires,line,woods,contact,stop,back,delivery'}
+        $expected=if ($short) {'hires,line,contact,stop,back,escort'} else {'hires,line,woods,contact,stop,back,delivery,veterans'}
         $result=if ($short) {'mode=patrol rejoin=true hires=1 dead=0 injured=true counter=true convoy=true deliveries=0 silver=1'} else {'mode=march rejoin=true hires=3 dead=0 injured=true counter=true convoy=true deliveries=1 silver=7'}
         if (($order -join ',') -cne ('regional_march_'+$expected.Replace(',',',regional_march_')) -or
             @($Section -cmatch "^\[ATLAS\] FREE_MARCH_OK $result( |$)").Count -ne 1) {throw 'Incomplete free party trip'}
@@ -134,6 +134,9 @@ function Assert-SurveyRegional {
             foreach ($proof in 'REFUSED fighting=true hires=1 retained=1 contract=false','OUTSIDE_DISK world=','OUTSIDE_LOGIN world=') {
                 if (@($Section -cmatch "^\[ATLAS\] FREE_MARCH_$proof").Count -ne 1) {throw "Missing patrol proof $proof"}
             }
+        } elseif (@($Section -cmatch '^\[ATLAS\] FREE_MARCH_SERVICE trips=1 bonus=1 damage=6 gathered=3 silver=7 initial=5( |$)').Count -ne 1 -or
+                  @($Section -cmatch '^\[ATLAS\] FREE_MARCH_HOVER row=0 input=Screen\.renderWithTooltip( |$)').Count -ne 1) {
+            throw 'Missing returning guard attribute or roster check'
         }
     } elseif ($Name -eq 'regional_block') {
         if (($order -join ',') -cne 'regional_block_start,regional_block_refused,regional_block_wait,regional_block_refund' -or

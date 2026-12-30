@@ -34,6 +34,7 @@ final class AtlasSmokeFreeMarch implements AtlasSmokeRegional {
     private final Predicate<EscortWire.View> following;
     private final AtlasSmokeTrailWalk walk=new AtlasSmokeTrailWalk(true);
     private final AtlasSmokeMarchSight sight=new AtlasSmokeMarchSight();
+    private final AtlasSmokeVeterans veterans=new AtlasSmokeVeterans();
     private final UUID[] guardId=new UUID[GUARDS];
     private final int[] bodyId=new int[GUARDS];
     private final Vec3[] previous=new Vec3[GUARDS];
@@ -66,6 +67,7 @@ final class AtlasSmokeFreeMarch implements AtlasSmokeRegional {
         if(!patrol)photos.add("regional_march_woods");
         photos.addAll(List.of("regional_march_contact","regional_march_stop","regional_march_back",
                 patrol?"regional_march_escort":"regional_march_delivery"));
+        if(!patrol)photos.add("regional_march_veterans");
         frames=List.copyOf(photos);
         feet=p.position();
         var b=VoyageBook.get(p.serverLevel());
@@ -83,6 +85,7 @@ final class AtlasSmokeFreeMarch implements AtlasSmokeRegional {
         for(var g:l.getEntitiesOfClass(RoadFighter.class,REGION,f->f.isAlive()&&!f.raider())){
             int i=g.slot();
             sight.observe(p,g);
+            if(!patrol)veterans.rookie(g,c);
             check(owner.equals(g.owner())&&i<hires&&(mask&(1<<i))==0&&!g.isInWall()&&c.hp[i]>0&&
                     g.freelance()&&!g.isPushable()&&!RoadCompany.hostile(g,p)&&
                     g.getHealth()==c.hp[i]&&g.gear()==(c.kit(i)?1:0),"duplicate, obstructed or stale guard "+i);
@@ -184,7 +187,13 @@ final class AtlasSmokeFreeMarch implements AtlasSmokeRegional {
             if(savedHealth!=null)unchanged(c);
         }else if(c.active()){
             convoy(p,c);
-        }else paid=c.delivered==1&&c.failed==0&&c.last==Result.DELIVERED&&silver==7;
+        }else{
+            paid=c.delivered==1&&c.failed==0&&c.last==Result.DELIVERED&&silver==7;
+            if(!patrol&&step>=45){
+                unchanged(c);
+                veterans.sample(p,c,guardId,job);
+            }
+        }
     }
     private EscortClient.Panel panel(Minecraft mc){
         return mc.screen instanceof EscortClient.Panel ui&&ui.offer.token()!=token?ui:null;
@@ -372,7 +381,7 @@ final class AtlasSmokeFreeMarch implements AtlasSmokeRegional {
             case 35->{
                 if(ui==null||age<8)break;
                 if(!paid){press(ui,Act.GIVE,0);age=0;}
-                else if(ui.offer.cash()==7&&capture.test(mc,"regional_march_delivery")){ui.onClose();next();}
+                else if(ui.offer.cash()==7&&capture.test(mc,"regional_march_delivery")){ui.onClose();jumpTo(45);}
             }
             case 36->{if(age>=12&&mc.screen==null)return true;}
             case 37->{
@@ -405,6 +414,29 @@ final class AtlasSmokeFreeMarch implements AtlasSmokeRegional {
             // Take two steps to the shoulder so the lead guard does not
             // obscure the two behind him in the evidence photograph.
             case 44->{if(walk.go(mc,36.5,3.15,.3)&&quiet)jumpTo(9);}
+            case 45->{
+                if(age<10)break;
+                k(mc);
+                if(ui==null||age<23)break;
+                check(!following.test(ui.offer)&&ui.offer.cash()==7,"charged before recall");
+                AtlasSmokeVeterans.record(ui.offer.team());
+                press(ui,follow,0);next();
+            }
+            case 46->{if(acknowledged(mc,true))next();}
+            // Continue away from the old picket along the clear eastern street.
+            case 47->{if(walk.go(mc,147.5,.5,.4)&&veterans.ready())next();}
+            case 48->{
+                k(mc);
+                if(ui==null||age<12)break;
+                check(following.test(ui.offer)&&ui.offer.gathered()==3&&ui.offer.cash()==7,
+                        "wrong veteran detail");
+                unchanged(ui.offer.team());
+                AtlasSmokeVeterans.record(ui.offer.team());
+                if(veterans.hovered(ui)&&capture.test(mc,"regional_march_veterans")){
+                    veterans.close();press(ui,stand,0);next();
+                }
+            }
+            case 49->{if(acknowledged(mc,false))jumpTo(36);}
             default->throw new IllegalStateException("invalid phase "+step);
         }
         // The posed look back at the column (9) and the forest panorama
@@ -430,7 +462,8 @@ final class AtlasSmokeFreeMarch implements AtlasSmokeRegional {
                     c.recovered.isEmpty()&&job.equals(c.run)&&c.metres>=15&&p.getInventory().countItem(Items.IRON_SWORD)==1,
                     "failed free combat");
         }else{
-            check(actual.equals("HIRE,HIRE,HIRE,FOLLOW,STAND_DOWN,FOOD,START,WOODS,GIVE")&&woodland&&
+            veterans.verify(p,guardId);
+            check(actual.equals("HIRE,HIRE,HIRE,FOLLOW,STAND_DOWN,FOOD,START,WOODS,GIVE,FOLLOW,STAND_DOWN")&&woodland&&
                     !c.active()&&c.run==null&&paid&&c.delivered==1&&book.coins(owner)==7&&p.getInventory().isEmpty()&&
                     AtlasSmokeCamp.released(p.serverLevel(),owner,job),"failed handoff to normal escort");
             for(int i=0;i<GUARDS;i++)check(c.trips[i]==1,"wrong veteran");
