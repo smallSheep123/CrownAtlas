@@ -110,7 +110,7 @@ public final class AtlasSmoke {
         boolean shortRoad=plan.size()==1&&AtlasSmokeRoadFace.shortView(plan.get(0));
         distance=shortRoad?5:configured;
         quayStart=plan.size()==1&&switch(plan.get(0).name()){
-            case "freight_delivery","freight_pair","freight_salt","helm_posts","voyage_death","rejoin_salt","map_ground","map_voyage","crew_rejoin","hook_return" -> true;
+            case "mooring_squall","mooring_drift","mooring_skiff","freight_delivery","freight_pair","freight_salt","helm_posts","voyage_death","rejoin_salt","map_ground","map_voyage","crew_rejoin","hook_return" -> true;
             default -> false;
         };
         ordinaryMap=plan.size()==1&&plan.get(0).name().equals("map_other");
@@ -258,6 +258,13 @@ public final class AtlasSmoke {
         }
     }
     private void settle(){
+        if(AtlasSmokeRidgeHerb.matches(mark.view())){
+            if(AtlasSmokeRidgeHerb.drive(mc,mark)){
+                release();
+                server(Stage.ARRIVE,AtlasSmokeRidgeHerb::arrive);
+            }
+            return;
+        }
         if(AtlasSmokeRoadFace.matches(mark.view())){
             if(AtlasSmokeRoadFace.drive(mc,mark)){
                 release();

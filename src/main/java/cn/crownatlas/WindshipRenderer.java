@@ -69,7 +69,7 @@ public final class WindshipRenderer extends EntityRenderer<Windship> {
         canvas(out,stack,light,SMALL[lod],10.4f,5,5.43f,5.65f,spread,1.13f+.107f*gust);
         stack.pushPose();
         stack.translate(0,18.64,-5);
-        stack.mulPose(Axis.YP.rotationDegrees(22+7*Mth.sin(time*.117f)*ship.air.wind()));
+        stack.mulPose(Axis.YP.rotationDegrees(ship.air.flag(partial)+5*gust));
         stack.scale(1,1,.94f+gust*.045f);
         draw(out,stack,light,ship.drill()?DRILL:HOUSE);
         stack.popPose();

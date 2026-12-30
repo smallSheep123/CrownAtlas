@@ -190,6 +190,7 @@ public final class Wayfarer extends PathfinderMob {
     String portJob(){return role()==Role.NETTER?"netshop":"quayload";}
     Component line(String field){
         String local=identity();
+        if(local.startsWith("deck/adrift/"))return Component.translatable("journey.crownatlas.rope.sailor");
         var coast=SaltStreet.job(local);
         if(coast!=null)return Component.translatable("journey.crownatlas."+coast.stem()+"."+field);
         if(ShipGuest.is(local)){
@@ -282,7 +283,8 @@ public final class Wayfarer extends PathfinderMob {
         getLookControl().setLookAt(other,28,25);
     }
     @Override protected InteractionResult mobInteract(Player player,InteractionHand hand){
-        if(hand!=InteractionHand.MAIN_HAND||player.isSpectator()||!isAlive())return InteractionResult.PASS;
+        if(hand!=InteractionHand.MAIN_HAND||player.isSpectator()||!isAlive()||
+                identity().startsWith("deck/adrift/"))return InteractionResult.PASS;
         if(player instanceof ServerPlayer visitor){
             if(visitor.distanceToSqr(this)>25||!hasLineOfSight(visitor)||role()==Role.RAIDER||activity()==Activity.FIGHT)
                 return InteractionResult.PASS;

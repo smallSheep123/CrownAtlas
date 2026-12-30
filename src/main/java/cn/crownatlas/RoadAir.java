@@ -34,14 +34,24 @@ record RoadAir(float mist,float rain,float frost,float coast,float light,float a
 
     // At low draw distances the next turn must remain visible. On high
     // settings actual weather, rather than a huge far plane, limits sight.
-    float end(float far){
+    private static float horizon(float far,float aboard){
         float target=Math.min(far,Math.max(88,far*.78f));
         target=Math.min(target,158);
-        return mix(far,target,mist);
+        return mix(target,Math.max(target,Math.min(96,far)),aboard);
     }
-    float start(float near,float far){
+    float end(float far){return end(far,0);}
+    float end(float far,float aboard){return mix(far,horizon(far,aboard),mist);}
+    float start(float near,float far){return start(near,far,0);}
+    float start(float near,float far,float aboard){
         float clear=Math.min(near,far*(.77f-.065f*coast-.06f*frost));
         float thick=Math.min(near,Math.max(23,Math.min(33,far*.20f)));
+        // At six chunks a lookout sees a boat about 80 m away. Keep that
+        // within the first 63% of the fog ramp (30% silhouette contrast).
+        // Wider horizons already do so, and vanilla's own planes win.
+        if(aboard>0){
+            float shoulder=Math.min(.55f*far,(80-.63f*horizon(far,1))/.37f);
+            thick=mix(thick,Math.max(thick,Math.min(clear,shoulder)),aboard);
+        }
         return Math.min(near,mix(clear,thick,mist*(2-mist)));
     }
 

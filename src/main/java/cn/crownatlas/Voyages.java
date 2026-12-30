@@ -34,7 +34,11 @@ final class Voyages {
             EntityType.Builder.<Windship>of(Windship::new,MobCategory.MISC)
                     .sized(1,1).clientTrackingRange(12).updateInterval(1).noSave().noSummon().fireImmune()
                     .build("crownatlas:windship"));
-    private static final String VERSION="5";
+    static final RegistryObject<EntityType<MooringTarget>> MARK=TYPES.register("mooring_target",()->
+            EntityType.Builder.<MooringTarget>of(MooringTarget::new,MobCategory.MISC)
+                    .sized(1.5f,2).clientTrackingRange(8).updateInterval(2).noSave().noSummon().fireImmune()
+                    .build("crownatlas:mooring_target"));
+    private static final String VERSION="6";
     private static final SimpleChannel SAIL=NetworkRegistry.newSimpleChannel(
             ResourceLocation.tryParse("crownatlas:sailing"),()->VERSION,VERSION::equals,VERSION::equals);
     private record Request(int id,UUID uuid,SailOrder action,long revision){}
@@ -43,6 +47,7 @@ final class Voyages {
         TYPES.register(bus);
         EscortBoat.register(bus);
         CrewPacket.register(SAIL);
+        MooringRun.register(SAIL);
         MinecraftForge.EVENT_BUS.addListener(Voyages::strike);
         MinecraftForge.EVENT_BUS.addListener(Voyages::returning);
         MinecraftForge.EVENT_BUS.addListener(Voyages::leaving);
@@ -194,7 +199,7 @@ final class Voyages {
             else if(!v.course.pilotage())menu|=HELM.bit();
         }
         if(v.escort.active())return RECALL.bit()|(v.guard.cast.hanging()?UNHOOK.bit():0);
-        if(v.job==ShipRecord.Job.WATCH&&!v.training()&&EscortCourse.cruising(v.course))menu|=ESCORT.bit();
+        if(v.job==ShipRecord.Job.WATCH&&!v.training()&&!v.mooring.visible()&&EscortCourse.cruising(v.course))menu|=ESCORT.bit();
         if(v.job!=ShipRecord.Job.PASSAGE){
             if((v.stations&1)==0)menu|=LOOKOUT.bit();
             if((v.stations&2)==0&&freight)menu|=REPAIR.bit();

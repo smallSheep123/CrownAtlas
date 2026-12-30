@@ -28,6 +28,11 @@ final class RoadFolk extends SavedData {
         var g=level.getDataStorage().computeIfAbsent(RoadFolk::load,RoadFolk::new,KEY);
         return new Budget(g.live,g.peak,g.created,g.retired,g.maxProbes,g.maxScans);
     }
+    static boolean inclineBusy(ServerLevel level){
+        var g=level.getDataStorage().computeIfAbsent(RoadFolk::load,RoadFolk::new,KEY);
+        var visitor=g.people[RidgePause.WALKER];
+        return visitor.pause!=null&&visitor.body!=null;
+    }
 
     private RoadFolk(){
         for(int i=0;i<people.length;i++)people[i]=new Walker(i);
@@ -88,6 +93,7 @@ final class RoadFolk extends SavedData {
         final double rate;
         WeakReference<Wayfarer> body;
         Vec3 position;
+        RidgePause pause;
         long time,after;
         double phase;
         int next,blocked,shelter;
@@ -117,6 +123,7 @@ final class RoadFolk extends SavedData {
             tag.putInt("shelter",shelter);
             if(position!=null){
                 tag.putDouble("x",position.x);tag.putDouble("y",position.y);tag.putDouble("z",position.z);
+                if(pause!=null)pause.save(tag);
             }
             return tag;
         }
@@ -130,7 +137,8 @@ final class RoadFolk extends SavedData {
             if(t.contains("x",Tag.TAG_DOUBLE)&&t.contains("y",Tag.TAG_DOUBLE)&&t.contains("z",Tag.TAG_DOUBLE)){
                 var place=road.locate(phase);
                 var at=new Vec3(t.getDouble("x"),t.getDouble("y"),t.getDouble("z"));
-                if(at.y>60&&at.y<320&&hypot(place.x()-at.x,place.z()-at.z)<7)position=at;
+                if(number==RidgePause.WALKER)pause=RidgePause.load(t,phase,at);
+                if(pause!=null||at.y>60&&at.y<320&&hypot(place.x()-at.x,place.z()-at.z)<7)position=at;
             }
         }
         boolean tick(ServerLevel level,long now){
@@ -144,6 +152,7 @@ final class RoadFolk extends SavedData {
                 after=now+24000;
                 body=null;
                 position=null;
+                pause=null;
                 return true;
             }
             time=now;
@@ -162,6 +171,14 @@ final class RoadFolk extends SavedData {
             if(blocked>0){
                 npc.setActivity(IDLE);
                 blocked--;
+                return true;
+            }
+            if(pause!=null){
+                if(!pause.tick(level,npc,gait)){
+                    pause=null;
+                    shelter=-600;
+                    next=RidgePause.FORK-1;
+                }
                 return true;
             }
             var here=road.locate(phase);
@@ -206,6 +223,10 @@ final class RoadFolk extends SavedData {
                     gait.stop(npc);
                     return true;
                 }
+                if(number==RidgePause.WALKER&&RidgePause.candidate(number,next,east,npc.getX(),npc.getZ())){
+                    pause=RidgePause.enter(level,gait,npc);
+                    if(pause!=null)return true;
+                }
                 next+=east?1:-1;
             }
             if(!gait.travel(level,npc,road.point(next))){
@@ -222,9 +243,12 @@ final class RoadFolk extends SavedData {
         private boolean appear(ServerLevel level,long now){
             long elapsed=max(0,now-time);
             boolean resume=elapsed<=100&&position!=null;
-            double projected=resume?phase:road.cycle(phase+rate*elapsed);
+            var branch=pause==null||resume?pause:pause.later(elapsed);
+            double travel=resume||branch!=null?0:pause==null?elapsed:max(0,elapsed-pause.remaining());
+            double projected=road.cycle(phase+rate*travel);
             var at=road.locate(projected);
-            double x=resume?position.x:at.x(),z=resume?position.z:at.z();
+            var spot=branch==null?at:branch.at();
+            double x=resume?position.x:spot.x(),z=resume?position.z:spot.z();
             double nearest=Double.POSITIVE_INFINITY,spectator=Double.POSITIVE_INFINITY;
             for(var p:level.players()){
                 double dx=p.getX()-x,dz=p.getZ()-z,d2=dx*dx+dz*dz;
@@ -239,8 +263,8 @@ final class RoadFolk extends SavedData {
             int ix=Mth.floor(x),iz=Mth.floor(z);
             // Never inspect a far chunk or generate terrain for a passer-by.
             if(!level.isPositionEntityTicking(BlockPos.containing(x,70,z)))return false;
-            double estimate=resume?position.y:Atlas.at(ix,iz).y()+1;
-            var feet=gait.probe(level,x,estimate,z);
+            double estimate=resume?position.y:branch==null?Atlas.at(ix,iz).y()+1:RidgePause.expectedY(z);
+            var feet=resume&&branch!=null?StreetLifeGround.resume(level,position):gait.probe(level,x,estimate,z);
             // A saved body must be present when a player logs straight back
             // into the scene. This exception is only for the exact old foot
             // position, never a predicted new encounter or an occupied spot.
@@ -250,17 +274,18 @@ final class RoadFolk extends SavedData {
             var uuid=Wayfarer.stableId(level,id);
             if(level.getEntity(uuid)!=null)return false;
             var npc=Wayfarer.create(level,role,id);
-            npc.moveTo(feet.x,feet.y,feet.z,at.yaw(),0);
+            npc.moveTo(feet.x,feet.y,feet.z,spot.yaw(),0);
             if(!level.noCollision(npc)||!level.addFreshEntity(npc))return false;
-            npc.setYHeadRot(at.yaw());npc.setYBodyRot(at.yaw());
+            npc.setYHeadRot(spot.yaw());npc.setYBodyRot(spot.yaw());
             body=new WeakReference<>(npc);
             gait.stop(npc);
             // A player can approach while the traveller is still unloading.
             // Only count a new crossing, never the same pause after a reload.
             double untilDesk=road.cycle(road.length()-phase);
-            if(number<PilgrimWay.COUNT&&!resume&&at.east()&&at.pause()>0&&untilDesk>0&&untilDesk<=rate*elapsed)
+            if(number<PilgrimWay.COUNT&&!resume&&at.east()&&at.pause()>0&&untilDesk>0&&untilDesk<=rate*travel)
                 WhiteSailRelay.arrive(level,npc);
             time=now;phase=projected;east=at.east();next=at.next();
+            pause=branch;
             blocked=0;after=0;position=feet;
             if(!resume)shelter=0;
             return true;

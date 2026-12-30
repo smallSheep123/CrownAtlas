@@ -16,6 +16,8 @@ final class ShipRecord {
     final CrewWork assist=new CrewWork();
     final Escort escort=new Escort();
     final EscortWork guard=new EscortWork();
+    final MooringRun mooring=new MooringRun();
+    int salvaged;
     VesselCourse course;
     Stage stage=Stage.BERTH;
     Job job=Job.PASSAGE;
@@ -51,6 +53,7 @@ final class ShipRecord {
         job=position;
         customer=player;
         run++;
+        mooring.dismiss();salvaged=0;
         escort.dismiss();guard.reset();
         assist.reset(crew);
         sailingTicks=0;
@@ -64,6 +67,7 @@ final class ShipRecord {
         lastGuard=-100;guarding=false;
     }
     void release(){
+        mooring.dismiss();salvaged=0;
         escort.dismiss();guard.reset();
         assist.reset(crew);
         int current=port();
@@ -133,6 +137,11 @@ final class ShipRecord {
                 revision>Long.MAX_VALUE/2||run>Long.MAX_VALUE/2||sailingTicks>Long.MAX_VALUE/2||
                 atWheel==Integer.MAX_VALUE||job!=Job.CAPTAIN&&course.manual())
             throw new IllegalArgumentException("invalid voyage account");
+        if(t.contains("salvaged")){
+            salvaged=t.getInt("salvaged");
+            if(!t.contains("salvaged",net.minecraft.nbt.Tag.TAG_INT)||stage==Stage.BERTH||stage==Stage.SIGNED||
+                    !MooringPass.valid(course,salvaged,sailingTicks))throw new IllegalArgumentException("invalid line receipt");
+        }
         assist.load(t,this);guard.load(t,this);
         crew.guest.load(t,this);
         // A crew drill is voluntary and may be abandoned. Never persist a live
@@ -152,6 +161,7 @@ final class ShipRecord {
         t.putFloat("helm",course.helm());
         t.putInt("load",load);t.putInt("delivered",delivered);t.putInt("stations",stations);
         t.putInt("work",work);t.putInt("helmTicks",atWheel);t.putBoolean("drilled",drillPassed);
+        if(salvaged!=0)t.putInt("salvaged",salvaged);
         assist.save(t);guard.save(t);
         crew.guest.save(t,this);
         return t;

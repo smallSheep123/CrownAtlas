@@ -9,11 +9,12 @@ import net.minecraft.util.Mth;
 final class ShipAir {
     private float oldSheet,sheet,oldWheel,wheel;
     private boolean ready,nearPier,anchored;
-    private float signedSpeed,wind;
+    private float signedSpeed,wind,oldFlag,flag;
     private int nextRig,nextWash;
 
     float sheet(float t){return Mth.lerp(t,oldSheet,sheet);}
     float wheel(float t){return Mth.lerp(t,oldWheel,wheel);}
+    float flag(float t){return Mth.rotLerp(t,oldFlag,flag);}
     float wind(){return wind;}
     float speed(){return signedSpeed;}
     boolean anchored(){return anchored;}
@@ -37,7 +38,13 @@ final class ShipAir {
         wheel=Mth.approach(wheel,-helm*84,7.5f);
         signedSpeed=Mth.approach(signedSpeed,speed,.035f);
         float drive=Math.min(1,Math.abs(signedSpeed)*2);
-        wind=.32f+drive*.59f+level.getRainLevel(1)*.45f+level.getThunderLevel(1)*.32f;
+        float rain=level.getRainLevel(1),thunder=level.getThunderLevel(1);
+        wind=.32f+drive*.59f+rain*.45f+thunder*.32f;
+        var air=StormWake.Wind.at(StormWake.bearing(level.getGameTime()),ship.getYRot(),
+                signedSpeed,StormWake.squall(rain,thunder));
+        float vane=air.flag(flag);
+        oldFlag=now<=1?vane:flag;
+        flag=Mth.wrapDegrees(Mth.approachDegrees(oldFlag,vane,8));
         if(!level.hasNearbyAlivePlayer(f.x(),67,f.z(),44)){
             nearPier=ship.mooring();anchored=anchor;
             return;

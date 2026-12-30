@@ -30,6 +30,7 @@ public final class Windship extends Entity {
     private static final EntityDataAccessor<Boolean> ANCHOR=SynchedEntityData.defineId(Windship.class,EntityDataSerializers.BOOLEAN);
     private final DeckParts deck;
     final ShipAir air=new ShipAir();
+    MooringTarget mark;
     private ShipFrame frame;
     private ShipFrame previous,second,third;
     ShipFrame previous(int age){
