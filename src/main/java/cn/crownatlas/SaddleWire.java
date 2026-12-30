@@ -17,7 +17,7 @@ import net.minecraftforge.network.simple.SimpleChannel;
 /** Only the server selects a horse, asks its price and names its owner. */
 final class SaddleWire {
     private SaddleWire(){}
-    private static final String VERSION="1";
+    private static final String VERSION="2";
     private static final SimpleChannel WIRE=NetworkRegistry.newSimpleChannel(
             ResourceLocation.tryParse("crownatlas:saddle"),()->VERSION,VERSION::equals,VERSION::equals);
     static final String PREFIX="journey.crownatlas.saddle.";
@@ -40,6 +40,7 @@ final class SaddleWire {
                     if(p!=null)ctx.enqueueWork(()->accept(p,m));
                     ctx.setPacketHandled(true);
                 },Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        SaddleFreightWire.register(WIRE);
     }
     static void choose(Offer offer,boolean buy){WIRE.sendToServer(new Choice(offer.token,buy));}
 
