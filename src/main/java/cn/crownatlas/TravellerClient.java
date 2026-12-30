@@ -26,6 +26,15 @@ public final class TravellerClient {
         event.registerEntityRenderer(Voyages.MARK.get(),MooringTargetRenderer::new);
         event.registerEntityRenderer(EscortBoat.TYPE.get(),EscortBoatRenderer::new);
     }
+    static void hunter(GreyHunter.Reply reply){
+        var mc=Minecraft.getInstance();
+        if(mc.level==null||mc.player==null||!(mc.level.getEntity(reply.id()) instanceof Wayfarer actor)||
+                !actor.getUUID().equals(reply.npc())||!GreyHunter.ID.equals(actor.identity()))return;
+        if(mc.screen!=null){Travellers.close(actor,reply.session());return;}
+        var dialogue=new Conversation(actor,reply.session(),null,null,null);
+        dialogue.saying=reply.line();
+        mc.setScreen(dialogue);
+    }
     static void open(Travellers.Hello hello){
         var mc=Minecraft.getInstance();
         if(mc.level==null||mc.player==null||!(mc.level.getEntity(hello.id()) instanceof Wayfarer actor)||
@@ -174,6 +183,11 @@ public final class TravellerClient {
             h=Math.min(154+extra+(FreightWire.port(actor)==0?0:22),height-(smallPack?8:16));
             x=(width-w)/2;
             y=height-h-Math.max(smallPack?4:8,(height-h)/7);
+            if(GreyHunter.ID.equals(actor.identity())){
+                optionTop=y+h-26;
+                choice("hunt.quit",null,x+portrait+13,optionTop,column);
+                return;
+            }
             String local=GreenWay.ask(actor.identity());
             String resident=Wayfarer.resident(actor.identity());
             if(resident!=null)local=resident+".question";

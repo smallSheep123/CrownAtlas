@@ -19,6 +19,7 @@ import static java.lang.Math.*;
  * A freight run moves only with its owner. An offline owner keeps exactly
  * the last crew, health, position and fork, with no inferred progress. */
 final class EscortMarch {
+    private final GreyHunter hunter=new GreyHunter();
     static final String FARM="rye/merchant",INN="rye/keeper";
     static boolean named(String id){return FARM.equals(id)||INN.equals(id);}
     static Place place(Wayfarer w){
@@ -84,7 +85,7 @@ final class EscortMarch {
         return w;
     }
     void tick(ServerLevel l,VoyageBook book){
-        if(book.locked()){free.close();return;}
+        if(book.locked()){free.close();WoodlandWatch.tick(l,null);hunter.tick(l,null);return;}
         long tick=l.getGameTime();
         if(tick%5==0){
             farmer=post(l,FARM,HIRER,farmer);
@@ -102,6 +103,9 @@ final class EscortMarch {
         }
         free.prepare(l);
         watch.tick(l,book,free);
+        var visitor=RoadCamp.single(l)?l.players().get(0):null;
+        WoodlandWatch.tick(l,visitor);
+        if(tick%5==0||visitor==null)hunter.tick(l,visitor);
         free.march();
         for(ServerPlayer p:l.players()){
             RoadVigor.tick(p,book);

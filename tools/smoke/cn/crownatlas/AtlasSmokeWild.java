@@ -21,7 +21,8 @@ import static cn.crownatlas.AtlasSmoke.*;
 
 /** Start with a full stomach. The journey on foot provides the hunger.
  * Each blaze has to be in actual line of sight before we walk towards it.
- * Both interactions are vanilla right-clicks in a fresh adventure world. */
+ * Both interactions are vanilla right-clicks. The original route remains
+ * an adventure start, the hunter route also covers standard survival. */
 final class AtlasSmokeWild implements AtlasSmokeRegional {
     private static final List<String> PHOTOS=List.of("regional_wild_turn","regional_wild_trail",
             "regional_wild_shelter","regional_wild_bench","regional_wild_meal");
@@ -48,10 +49,11 @@ final class AtlasSmokeWild implements AtlasSmokeRegional {
     private boolean inside;
     private volatile int viewing=-1,seen;
     private volatile boolean opened,eaten;
-    AtlasSmokeWild(ServerPlayer p){
+    AtlasSmokeWild(ServerPlayer p){this(p,GameType.ADVENTURE);}
+    AtlasSmokeWild(ServerPlayer p,GameType required){
         previous=p.position();
         check(p.serverLevel().getDifficulty()==Difficulty.NORMAL&&p.getFoodData().getFoodLevel()==20&&
-                p.gameMode.getGameModeForPlayer()==GameType.ADVENTURE,"need an adventure start on normal");
+                p.gameMode.getGameModeForPlayer()==required,"expected "+required+" on normal");
     }
     private void observe(ServerPlayer p){
         if(seen>=MARKS.size()||viewing!=seen||!p.onGround())return;
