@@ -75,15 +75,48 @@ function Assert-SurveyRegional {
         $order+=$id
         $seen[$id]=$true
     }
-    if ($Name -eq 'regional_vault') {
+    if ($Name -in 'regional_vault','regional_vault_guard') {
+        $guard=$Name -ceq 'regional_vault_guard'
         $uses=@($Section -cmatch '^\[ATLAS\] VAULT_USE ')
         $actions='WEST_USE','EAST_USE','TAKE','OPEN','RETRY'
-        if (($order -join ',') -cne 'regional_vault_entry,regional_vault_water,regional_vault_first,regional_vault_second,regional_vault_reward,regional_vault_exit,regional_vault_rejoin' -or
+        $frames='entry','water','first'
+        $result='REGIONAL_VAULT_OK wet=true dry=true claimed=true shortcut=true rejoin=true swords=1 clicks=5 retry=true '
+        if ($guard) {
+            $frames+='dry_exit'
+            $actions='WEST_USE/EAST','WEST_USE/WEST','WEST_USE/REOPEN','WEST_USE/RECLOSE',
+                'WEST_USE/FULL','WEST_USE/TAKE','OPEN/PAID','RETRY/PAID'
+            $result='REGIONAL_VAULT_GUARD_OK wet=true dry=true claimed=true shortcut=true rejoin=true swords=1 clicks=8 retry=true handled=8 full=true reverse=true reflood=true receipt=5 revision=6 dryExit=true dryReturn=true '
+            $events=@($Section -cmatch '^\[ATLAS\] VAULT_GUARD_(REQUEST|HANDLED) ')
+            $notices=@($Section -cmatch '^\[ATLAS\] VAULT_GUARD_NOTICE ')
+            if ($events.Count -ne 16 -or $notices.Count -ne 3 -or
+                $notices[0] -cne '[ATLAS] VAULT_GUARD_NOTICE index=5 key=journey.crownatlas.reed.full' -or
+                $notices[1] -cne '[ATLAS] VAULT_GUARD_NOTICE index=6 key=journey.crownatlas.reed.taken' -or
+                $notices[2] -cne '[ATLAS] VAULT_GUARD_NOTICE index=8 key=journey.crownatlas.reed.empty' -or
+                @($Section -ceq '[ATLAS] VAULT_GUARD_REFLOOD wet=true gate=closed').Count -ne 1 -or
+                @($Section -cmatch '^\[ATLAS\] VAULT_GUARD_DRY_EXIT dryExit=true wet=true gate=closed shortcut=false claimed=false revision=3 receipt=0 clicks=3 stairs=11 feet=').Count -ne 1 -or
+                @($Section -cmatch '^\[ATLAS\] VAULT_GUARD_DRY_RETURN dryReturn=true wet=true revision=3 clicks=3 stairs=11 feet=').Count -ne 1 -or
+                @($Section -ceq '[ATLAS] VAULT_GUARD_REDRAIN dry=true gate=open').Count -ne 1 -or
+                @($Section -cmatch '^\[ATLAS\] VAULT_GUARD_PACK localQA=true original=0 flint=36 world=AtlasQA-').Count -ne 1 -or
+                @($Section -ceq '[ATLAS] VAULT_GUARD_FULL refused=true receipt=0 freed=1 remaining=35').Count -ne 1 -or
+                @($Section -ceq '[ATLAS] VAULT_GUARD_REWARD id=reed_warden swords=1 receipt=5 remaining=0').Count -ne 1) {
+                throw 'Unverified high-water return, full pack or reward'
+            }
+            $revision=0,1,2,3,4,4,5,6,6
+            for ($i=0;$i -lt $actions.Count;$i++) {
+                if ($events[2*$i] -cnotmatch "^\[ATLAS\] VAULT_GUARD_REQUEST index=$($i+1) t=(\d+) target=(.+) revision=$($revision[$i]) ") {
+                    throw "Missing vault request $($i+1)"
+                }
+                $expected="[ATLAS] VAULT_GUARD_HANDLED index=$($i+1) t=$($Matches[1]) target=$($Matches[2]) revision=$($revision[$i+1]) "
+                if (!$events[2*$i+1].StartsWith($expected,[StringComparison]::Ordinal)) {throw "Unpaired vault action $($i+1)"}
+            }
+        }
+        $frames+='second','reward','exit','rejoin'
+        if (($order -join ',') -cne ('regional_vault_'+($frames -join ',regional_vault_')) -or
             @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:reed ').Count -ne 1 -or
-            @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_vault .* mode=SURVIVAL ').Count -ne 1 -or
+            @($Section -cmatch "^\[ATLAS\] REGIONAL_SPAWN route=$Name .* mode=SURVIVAL ").Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] VAULT_DISK world=AtlasQA-[a-f0-9-]{36} swords=1 ').Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] VAULT_LOGIN world=AtlasQA-[a-f0-9-]{36} dry=true claimed=true shortcut=true swords=1 ').Count -ne 1 -or
-            @($Section -cmatch '^\[ATLAS\] REGIONAL_VAULT_OK wet=true dry=true claimed=true shortcut=true rejoin=true swords=1 clicks=5 retry=true ').Count -ne 1 -or
+            @($Section -cmatch "^\[ATLAS\] $result").Count -ne 1 -or
             $uses.Count -ne $actions.Count) {throw 'Incomplete Reed Bay vault journey'}
         for ($i=0;$i -lt $actions.Count;$i++) {
             if ($uses[$i] -cnotmatch "^\[ATLAS\] VAULT_USE index=$($i+1) step=$($actions[$i]) ") {
@@ -666,7 +699,7 @@ try {
     $rye='rye_rearm','rye_safe','rye_battle','rye_flee','rye_loss','rye_free','rye_slain','rye_bow','rye_guard','rye_lane','rye_mail','rye_loot','rye_use'
     $regional='regional_map','regional_coach','regional_block','regional_west','regional_load','regional_charter','regional_wild','regional_inn','regional_village','regional_picket','regional_guide','regional_shops','regional_day','regional_patrol','regional_march','regional_hunt','regional_company','regional_stride'
     $regional+='regional_saddle','regional_saddlebags'
-    $regional+='regional_vault'
+    $regional+='regional_vault','regional_vault_guard'
     if ($Then -and ($Then -in $regional -or $Route -in $regional)) {throw 'Use -NextWorld for independent regional journeys'}
     if ($Then -and ($Then -in $rye -or $Route -in $rye)) {throw 'Use -NextWorld for independent escort worlds'}
     $jobs=@($Route)
