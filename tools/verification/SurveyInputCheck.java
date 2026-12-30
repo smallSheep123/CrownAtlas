@@ -54,6 +54,12 @@ public final class SurveyInputCheck {
         if(!AtlasSmokePreflight.survival("regional_day")||AtlasSmokePreflight.survival("regional_shops"))
             throw new AssertionError("wrong regional game mode");
         var hunt=rye.replace("rye_safe","regional_hunt");
+        var company=rye.replace("rye_safe","regional_company");
+        if(!AtlasSmokePreflight.survival("regional_company")||
+                !AtlasSmokeViews.read(p.resolve("regional_company.tsv").toString()).equals(AtlasSmokeViews.parse(List.of(company))))
+            throw new AssertionError("company must start in survival at the public spawn");
+        reject(()->AtlasSmokeViews.parse(List.of(company,hunt)),"overlapping woodland rewards");
+        reject(()->AtlasSmokeViews.parse(List.of(company.replace(".5 84 64.5","-82.5 113 -788.5"))),"starting at Birch");
         var wild=rye.replace("rye_safe","regional_wild");
         if(!AtlasSmokePreflight.survival("regional_hunt")||AtlasSmokePreflight.survival("regional_wild")||
                 !AtlasSmokeViews.read(p.resolve("regional_hunt.tsv").toString()).equals(AtlasSmokeViews.parse(List.of(hunt))))
@@ -83,6 +89,7 @@ public final class SurveyInputCheck {
                 {"regional_guide","regional_west,regional_inn"},{"regional_load","rye_loot,rye_use"},
                 {"regional_wild","regional_charter,regional_picket"},
                 {"regional_hunt","regional_wild,regional_day"},
+                {"regional_company","regional_march,regional_hunt"},
                 {"regional_day","regional_shops"},
                 {"regional_patrol","regional_march,regional_shops"},
                 {"rye_safe","rye_battle,rye_flee,rye_loss"},{"rye_loss","rye_safe"},{"rye_free","rye_safe"},{"rye_slain","rye_loss"},{"rye_safe","rye_slain"},

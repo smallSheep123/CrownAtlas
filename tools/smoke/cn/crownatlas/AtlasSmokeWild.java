@@ -29,7 +29,8 @@ final class AtlasSmokeWild implements AtlasSmokeRegional {
     private static final List<Routes.Point> ROAD=RegionalRoads.at(0,Routes.N).line().stream()
             .takeWhile(p->p.z()>-481).toList();
     private static final BlockPos BENCH=new BlockPos(72,101,-571),CAKE=new BlockPos(72,102,-570);
-    private record Blaze(BlockPos cloth,double x,double z){}
+    record Blaze(BlockPos cloth,double x,double z){}
+    static List<Blaze> blazes(){return MARKS;}
     // Stand beside a mark, never inside the post. Trees in the real world
     // block several of the apparent straight paths on the elevation map.
     private static final List<Blaze> MARKS=List.of(

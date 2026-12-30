@@ -27,7 +27,7 @@ import static java.lang.Math.*;
  * all go through the same menus, aim and packets as a player. */
 final class AtlasSmokeHunt implements AtlasSmokeRegional {
     private enum Step { SHOP,BUYER,QUOTE,BLADE,ARMED,LEAVE,WILD,ENTRY,ASK,DIRECTIONS,
-                        TRACK,NEAR,PAUSE,RESUME,DUEL,RETURN,REPORT,REWARD,REPEAT,AGAIN,SAVE,LOGIN,PROOF,END }
+                        TRACK,NEAR,PAUSE,RESUME,DUEL,RETURN,REPORT,REWARD,REPEAT,AGAIN,SAVE,LOGIN,PROOF,END,COMPANY }
     private static final String HUNTER="woodland/grey/hunter";
     private static final List<String> PHOTOS=List.of("regional_hunt_armed","regional_hunt_turn",
             "regional_hunt_trail","regional_hunt_shelter","regional_hunt_bench","regional_hunt_meal",
@@ -40,6 +40,7 @@ final class AtlasSmokeHunt implements AtlasSmokeRegional {
             {89.5,-581.5},{99.5,-581.5},{104.5,-588.5},{117.5,-590.5}};
     private final AtlasSmokeTrailWalk walk=new AtlasSmokeTrailWalk(false);
     private final AtlasSmokeWild forest;
+    private final AtlasSmokeCompany company;
     private final Path save;
     private final String scratch;
     private final long seed;
@@ -59,6 +60,10 @@ final class AtlasSmokeHunt implements AtlasSmokeRegional {
     private int age,point,slot,words;
     private boolean framed;
     AtlasSmokeHunt(ServerPlayer p,Path save,String scratch,long seed){
+        this(p,save,scratch,seed,null);
+    }
+    AtlasSmokeHunt(ServerPlayer p,Path save,String scratch,long seed,AtlasSmokeCompany company){
+        this.company=company;
         this.save=save;this.scratch=scratch;this.seed=seed;
         var level=p.serverLevel();
         outbound=level.getServer().getRunningThread();
@@ -69,7 +74,7 @@ final class AtlasSmokeHunt implements AtlasSmokeRegional {
                 !WoodlandWatch.cleared(p)&&!GreyHunter.paid(p),"not a new woodland journey");
         forest=new AtlasSmokeWild(p,GameType.SURVIVAL);
     }
-    @Override public List<String> frames(){return PHOTOS;}
+    @Override public List<String> frames(){return company==null?PHOTOS:company.frames(PHOTOS);}
     private void next(Step s){age=0;step=s;}
     private static int arrows(ServerPlayer p){return p.getInventory().countItem(Items.ARROW);}
     private void encounter(ServerPlayer p){
@@ -97,9 +102,10 @@ final class AtlasSmokeHunt implements AtlasSmokeRegional {
             check(enemy==npc.getId(),"outlaw replaced while tracked");
         }
         if(!cleared&&won){
-            check(step==Step.DUEL&&hits>0&&p.getMainHandItem().is(Items.IRON_SWORD),"unearned victory");
+            boolean aided=company!=null&&company.guardHit();
+            check(step==Step.DUEL&&(hits>0||aided)&&p.getMainHandItem().is(Items.IRON_SWORD),"unearned victory");
             bladeWear=p.getMainHandItem().getDamageValue();
-            check(bladeWear>0,"no sword damage");
+            check(bladeWear>0||aided,"no sword damage");
             log("HUNT_CLEAR hits="+hits+" wear="+bladeWear+" hp="+p.getHealth());
             cleared=true;
         }
@@ -142,7 +148,7 @@ final class AtlasSmokeHunt implements AtlasSmokeRegional {
     }
     @Override public void sample(ServerPlayer p){
         var s=step;
-        if(s==Step.SAVE)return;
+        if(s==Step.SAVE||s==Step.COMPANY&&company.saving())return;
         if((s==Step.PAUSE||s==Step.RESUME)&&!resumed){resume(p);return;}
         check(owner.equals(p.getUUID())&&p.gameMode.getGameModeForPlayer()==GameType.SURVIVAL&&
                 !p.getAbilities().mayfly&&p.isAlive()&&!p.isPassenger()&&!p.isInWaterOrBubble()&&!p.isInWall(),
@@ -151,8 +157,18 @@ final class AtlasSmokeHunt implements AtlasSmokeRegional {
         check(stride<4,"travel discontinuity "+stride);walked+=stride;before=p.position();
         lowest=min(lowest,p.getHealth());
         var book=VoyageBook.get(p.serverLevel());
-        check(!book.locked()&&!book.escorts.active(owner)&&!book.march.free.travelling(owner)&&
+        check(!book.locked()&&!book.escorts.active(owner),"unexpected active order");
+        if(company==null)check(!book.march.free.travelling(owner)&&
                 book.coins(owner)==(p.getInventory().countItem(Items.IRON_SWORD)==0?6:2),"unexpected party or charge");
+        else{
+            company.sample(p,book,foe);
+            if(s==Step.COMPANY){
+                check(WoodlandWatch.cleared(p)&&GreyHunter.paid(p)&&arrows(p)==12&&
+                        p.getMainHandItem().is(Items.IRON_SWORD)&&p.getMainHandItem().getDamageValue()==bladeWear,
+                        "woodland proof or equipment changed on road to Birch");
+                return;
+            }
+        }
         encounter(p);
         if(!entered){
             forest.sample(p);
@@ -188,7 +204,7 @@ final class AtlasSmokeHunt implements AtlasSmokeRegional {
         check(p.hasLineOfSight(w)&&mc.gameMode.interact(p,w,InteractionHand.MAIN_HAND).consumesAction(),"interaction refused");
         return true;
     }
-    private static void press(EscortClient.Panel ui,Button b){
+    static void press(net.minecraft.client.gui.screens.Screen ui,Button b){
         check(b!=null&&b.active&&b.visible,"missing shop option");
         int x=b.getX()+b.getWidth()/2,y=b.getY()+b.getHeight()/2;
         check(ui.getChildAt(x,y).orElse(null)==b&&ui.mouseClicked(x,y,0),"hidden shop option");
@@ -236,6 +252,7 @@ final class AtlasSmokeHunt implements AtlasSmokeRegional {
         if(age%50==0)log("HUNT_DUEL distance="+gap+" target="+f.getHealth()+" hp="+p.getHealth()+" hits="+hits);
     }
     @Override public boolean drive(Minecraft mc,BiPredicate<Minecraft,String> photo){
+        if(step==Step.COMPANY)return company.drive(mc,photo,save,scratch,seed);
         if(step==Step.PAUSE){
             if(midway.rejoin(mc))next(Step.RESUME);
             return false;
@@ -264,8 +281,13 @@ final class AtlasSmokeHunt implements AtlasSmokeRegional {
             case BUYER->{if(talk(mc,merchant))next(Step.QUOTE);}
             case QUOTE->{
                 if(ui==null||age<8)break;
-                check(ui.offer.cash()==6&&ui.offer.place()==EscortLedger.Place.FARM&&merchant.equals(ui.offer.npc()),
+                check(ui.offer.place()==EscortLedger.Place.FARM&&merchant.equals(ui.offer.npc()),
                         "not Martin's offer");
+                if(company!=null&&ui.offer.team().count()==0){
+                    check(ui.offer.cash()==6,"missing initial silver");
+                    press(ui,ui.button(EscortLedger.Act.HIRE,0));age=0;break;
+                }
+                check(ui.offer.cash()==(company==null?6:5),"unexpected cost before buying sword");
                 for(var child:ui.children())if(child instanceof Button b&&b.getMessage().equals(RoadKit.msg("open"))){
                     press(ui,b);next(Step.BLADE);break;
                 }
@@ -274,29 +296,29 @@ final class AtlasSmokeHunt implements AtlasSmokeRegional {
                 if(ui!=null&&age>=8){press(ui,ui.button(EscortLedger.Act.WEAPON,0));next(Step.ARMED);}
             }
             case ARMED->{
-                if(ui==null||age<10||ui.offer.cash()!=2||p.getInventory().countItem(Items.IRON_SWORD)!=1)break;
+                if(ui==null||age<10||ui.offer.cash()!=(company==null?2:1)||p.getInventory().countItem(Items.IRON_SWORD)!=1)break;
                 while(slot<9&&!p.getInventory().getItem(slot).is(Items.IRON_SWORD))slot++;
-                check(slot<9&&ui.offer.team().count()==0,"not a solo purchase");
+                check(slot<9&&ui.offer.team().count()==(company==null?0:1),"wrong kit or party");
                 if(photo.test(mc,PHOTOS.get(0))){ui.onClose();next(Step.LEAVE);}
             }
             case LEAVE->{
                 if(!p.getMainHandItem().is(Items.IRON_SWORD)){
                     if(age%15==1)KeyMapping.click(mc.options.keyHotbarSlots[slot].getKey());
-                }else if(mc.screen==null)next(Step.WILD);
+                }else if(company==null?mc.screen==null:company.summon(mc,age))next(Step.WILD);
             }
             case ENTRY->{if(entered&&age>10)next(Step.ASK);}
             case ASK->{if(talk(mc,hunter))next(Step.DIRECTIONS);}
             case DIRECTIONS->{if(line(mc,photo,"scout",6))next(Step.TRACK);}
             case TRACK->{
                 var f=target(mc);
-                if(f!=null&&p.distanceToSqr(f)<144){next(Step.NEAR);break;}
+                if(f!=null&&p.distanceToSqr(f)<144){next(company==null?Step.NEAR:Step.DUEL);break;}
                 if(point<TRACK.length){
                     var t=TRACK[point];
                     if(move(mc,t[0],t[1])){
                         log("HUNT_WALK node="+point+" feet="+p.position()+" food="+p.getFoodData().getFoodLevel());
                         point++;
                     }
-                }else if(f!=null)next(Step.NEAR);
+                }else if(f!=null)next(company==null?Step.NEAR:Step.DUEL);
             }
             case NEAR->{
                 // Round the south face and stop in sight, before the first cut.
@@ -328,6 +350,10 @@ final class AtlasSmokeHunt implements AtlasSmokeRegional {
             case REWARD->{if(paid&&line(mc,photo,"ready",8))next(Step.REPEAT);}
             case REPEAT->{if(age>28&&talk(mc,hunter))next(Step.AGAIN);}
             case AGAIN->{
+                if(company!=null){
+                    if(line(mc,photo,"done",9))next(Step.COMPANY);
+                    break;
+                }
                 if(!line(mc,photo,"done",-1))break;
                 reload=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,false);next(Step.SAVE);
             }
@@ -340,6 +366,13 @@ final class AtlasSmokeHunt implements AtlasSmokeRegional {
     }
     @Override public void verify(ServerPlayer p){
         var l=p.serverLevel();
+        if(company!=null){
+            check(step==Step.COMPANY&&entered&&encounters==1&&framed&&words==3&&cleared&&paid&&
+                    WoodlandWatch.cleared(p)&&GreyHunter.paid(p)&&arrows(p)==12&&walked>1180&&
+                    l.getEntity(foe)==null&&RoadCamp.get(l).count()==3,"incomplete company hunt "+walked);
+            company.verify(p,walked,hits);
+            return;
+        }
         check(step==Step.END&&entered&&encounters==1&&midway.done()&&resumed&&safeTicks==16&&
                 hits>=2&&framed&&words==4&&
                 cleared&&paid&&logged&&reload.done()&&WoodlandWatch.cleared(p)&&GreyHunter.paid(p)&&

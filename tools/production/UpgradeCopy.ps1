@@ -1,4 +1,4 @@
-# Only the disposable Day39a and Day401a surveys. No arbitrary game directory,
+# Only the named disposable regional_day surveys. No arbitrary game directory,
 # no links and no session lock copied. Hash the original again after the run.
 function Get-AtlasUpgradeFiles([string]$Root) {
     $stack=[Collections.Generic.Stack[string]]::new()
@@ -21,8 +21,13 @@ function Assert-AtlasUpgradeFiles([string]$Root,$Expected) {
         throw "Survey file mismatch in $Root"
     }
 }
-function New-AtlasUpgradeCopy([string]$Project,[string]$Profile,[switch]$From401) {
-    if ($From401) {
+function New-AtlasUpgradeCopy([string]$Project,[string]$Profile,[switch]$From401,[switch]$From402) {
+    if ($From401 -and $From402) {throw 'Select only one upgrade sample'}
+    if ($From402) {
+        $sample='Day402b'
+        $previous='0.7.0-alpha.40.2'
+        $folder='../parties40/.localbuild/atlas-qa-Day402b/saves'
+    } elseif ($From401) {
         $sample='Day401a'
         $previous='0.7.0-alpha.40.1'
         $folder='.localbuild/atlas-qa-Day401a/saves'

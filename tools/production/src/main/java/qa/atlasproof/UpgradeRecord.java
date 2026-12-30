@@ -15,8 +15,10 @@ import net.minecraft.world.phys.Vec3;
 record UpgradeRecord(Vec3 feet,float yaw,float pitch,long time,CompoundTag receipt,CompoundTag chart,String version) {
     static final UUID DEV=UUID.fromString("380df991-f603-344c-a090-369bad2a924a");
     private static final String OLD="0.7.0-alpha.39",PATCH="0.7.0-alpha.40.1";
-    static boolean supported(String source){return OLD.equals(source)||PATCH.equals(source);}
+    private static final String PARTY="0.7.0-alpha.40.2";
+    static boolean supported(String source){return OLD.equals(source)||PATCH.equals(source)||PARTY.equals(source);}
     static boolean canUpgrade(String source,String target){
+        if(PARTY.equals(source))return target.matches("0\\.7\\.0-alpha\\.(43|44)(\\.[0-9]+)?");
         return OLD.equals(source)&&target.matches("0\\.7\\.0-alpha\\.40(\\.[0-9]+)?")||
                 PATCH.equals(source)&&target.matches("0\\.7\\.0-alpha\\.40\\.([2-9]|[1-9][0-9]+)");
     }

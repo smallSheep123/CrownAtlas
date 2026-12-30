@@ -9,12 +9,14 @@ param(
     [switch]$Upgrade,
     [switch]$Road,
     [switch]$From401,
+    [switch]$From402,
     [ValidateSet(0,1,3)][int]$Company=0
 )
 $ErrorActionPreference='Stop'
 $project=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).ProviderPath
 if ($Company -and ($Road -or $Farm -or $Upgrade -or $Salt -or $Redridge -or $Reel -ne 0)) {throw 'Company requires an independent survival world'}
-if ($From401 -and !$Upgrade) {throw 'From401 requires Upgrade'}
+if (($From401 -or $From402) -and !$Upgrade) {throw 'Select an upgrade sample only with Upgrade'}
+if ($From401 -and $From402) {throw 'Select only one upgrade sample'}
 if ($Road -and ($Farm -or $Upgrade -or $Salt -or $Redridge -or $Reel -ne 0)) {throw 'Road proof requires a fresh survival world'}
 if ($Upgrade -and ($Farm -or $Salt -or $Redridge -or $Reel -ne 0)) {throw 'Upgrade requires its own copy'}
 if ($Farm -and ($Salt -or $Redridge -or $Reel -ne 0)) {throw 'Farm requires its own main-preset world'}
@@ -44,7 +46,10 @@ $entries+=Join-Path $vroot ($flavor+'.jar')
 $build=[IO.File]::ReadAllText((Join-Path $project 'build.gradle'))
 if($build -notmatch "(?m)^version = '([0-9A-Za-z.-]+)'\s*$"){throw 'Cannot determine map version'}
 $expected=$Matches[1]
-if ($Upgrade -and $expected -notmatch '^0\.7\.0-alpha\.40(\.\d+)?$') {throw 'Expected an alpha.40 build'}
+if ($Upgrade) {
+    $target = if ($From402) {'^0\.7\.0-alpha\.(43|44)(\.\d+)?$'} else {'^0\.7\.0-alpha\.40(\.\d+)?$'}
+    if ($expected -notmatch $target) {throw 'Incorrect build for this upgrade sample'}
+}
 $proof=Get-Item -LiteralPath (Join-Path $project '.localbuild/production-build/libs/atlasproof-1.0.jar')
 $inputs=@(Get-ChildItem -File -Recurse -LiteralPath (Join-Path $PSScriptRoot 'src'))
 $inputs+=Get-Item -LiteralPath (Join-Path $PSScriptRoot 'build.gradle')
@@ -53,12 +58,15 @@ $profile=Join-Path $project ('.localbuild/forge-proof-'+$Batch)
 if (Test-Path -LiteralPath $profile) { throw 'A new probe profile is required' }
 [void](New-Item -Path $profile -ItemType Directory)
 [void](New-Item -Path ($profile+'/mods') -ItemType Directory)
+# Skip only the separate Forge splash in this new disposable profile.
+[void][IO.Directory]::CreateDirectory((Join-Path $profile 'config'))
+Set-Content -LiteralPath "$profile/config/fml.toml" -Encoding ascii -Value 'earlyWindowControl = false'
 'isolated world for the published jar'| Set-Content -Encoding ascii -Path ($profile+'/proof-only.txt')
 $proofUser='AtlasLocal';$proofId='2a18759013c248d4a4a05aa987128cf1';$view=12
 $upgradeName=''
 if ($Upgrade) {
     . (Join-Path $PSScriptRoot 'UpgradeCopy.ps1')
-    $copy=New-AtlasUpgradeCopy $project $profile -From401:$From401
+    $copy=New-AtlasUpgradeCopy $project $profile -From401:$From401 -From402:$From402
     $upgradeName=$copy.World;$proofUser='Dev';$proofId=$copy.Owner;$view=6
     "Verified $($copy.Files.Count) files in the isolated $($copy.Sample) copy"
 }
