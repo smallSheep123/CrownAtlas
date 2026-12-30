@@ -110,7 +110,7 @@ public final class Wayfarer extends PathfinderMob {
     // Deck crew are controlled in hull space. A client-side push from an
     // interpolated crewmember would otherwise slide a stationary passenger.
     void chandler(String key){
-        if(!ShipGuest.is(identity())||!ShipGuest.is(key))throw new IllegalStateException("unknown chandler");
+        if(!ShipGuest.is(identity())||!GuestRoute.forActor(identity()).knows(key))throw new IllegalStateException("unknown chandler");
         deckFoot(null,0,0);
         boolean ashore=ShipGuest.street(key);
         if(ashore&&!ShipGuest.street(identity()))moveControl=StreetLifeGround.control(this);
@@ -195,7 +195,7 @@ public final class Wayfarer extends PathfinderMob {
         if(coast!=null)return Component.translatable("journey.crownatlas."+coast.stem()+"."+field);
         if(ShipGuest.is(local)){
             String variant=field.equals("name")||field.equals("title")?"":ShipGuest.voice(local);
-            return Component.translatable("journey.crownatlas.guest."+variant+field);
+            return Component.translatable("journey.crownatlas."+GuestRoute.forActor(local).stem+"."+variant+field);
         }
         if(local.startsWith("deck/escort/")&&(field.equals("name")||field.equals("title")))
             return Component.translatable("journey.crownatlas.escort."+(field.equals("name")?"relief":"rank"));

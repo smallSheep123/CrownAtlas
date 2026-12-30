@@ -14,8 +14,8 @@ final class ChandlerVisit {
     private Wayfarer body;
     ChandlerVisit(ChandlerWay way){this.way=way;}
 
-    static ChandlerVisit disembark(Wayfarer actor,boolean missed){
-        var visit=new ChandlerVisit(new ChandlerWay(actor.position(),missed));
+    static ChandlerVisit disembark(GuestRoute route,Wayfarer actor,boolean missed){
+        var visit=new ChandlerVisit(new ChandlerWay(route,actor.position(),missed));
         visit.body=actor;
         actor.chandler(visit.way.identity());
         visit.gait.stop(actor);
@@ -28,10 +28,10 @@ final class ChandlerVisit {
     private boolean restore(ServerLevel level){
         Vec3 at=way.feet;
         if(!level.isPositionEntityTicking(BlockPos.containing(at))||
-                level.getEntity(Wayfarer.stableId(level,ShipGuest.ID))!=null)return false;
+                level.getEntity(Wayfarer.stableId(level,way.route.id))!=null)return false;
         var pos=StreetLifeGround.resume(level,at);
         if(pos==null||Math.abs(pos.y-at.y)>.06||StreetLifeGround.visible(level,pos))return false;
-        var w=Wayfarer.create(level,Wayfarer.Role.TRAVELLER,ShipGuest.ID);
+        var w=Wayfarer.create(level,Wayfarer.Role.TRAVELLER,way.route.id);
         w.chandler(way.identity());
         w.moveTo(pos.x,pos.y,pos.z,way.target().facing(),0);
         if(!level.noCollision(w)||!level.addFreshEntity(w))return false;
@@ -63,7 +63,7 @@ final class ChandlerVisit {
             long now=level.getDayTime(),clock=Math.floorMod(now,24000);
             boolean day=clock<12500||clock>=23000;
             boolean dry=day&&!level.isRaining();
-            boolean booked=ferry!=null&&ferry.stage==ShipRecord.Stage.SIGNED&&ferry.course.to()==6;
+            boolean booked=ferry!=null&&ferry.stage==ShipRecord.Stage.SIGNED&&ferry.course.to()==way.route.home;
             int previous=way.node(),pause=way.pause();
             boolean going=way.returning();
             boolean walk=way.advance(ChandlerWay.due(now,arrived),dry,booked,ferry!=null&&ferry.free());
@@ -77,7 +77,7 @@ final class ChandlerVisit {
                 var pose=here==ChandlerWay.SHOP?!day?REST:!dry?SHELTER:WORK:IDLE;
                 w.setActivity(pose);
                 float facing=way.target().facing();
-                if(here==ChandlerWay.SHOP&&dry&&w.tickCount%213<73)facing=169;
+                if(here==ChandlerWay.SHOP&&dry&&w.tickCount%213<73)facing=way.route==GuestRoute.CHANDLER?169:-178;
                 float yaw=Mth.approachDegrees(w.getYRot(),facing,9);
                 w.setYRot(yaw);w.setYBodyRot(yaw);w.setYHeadRot(yaw);
                 w.setXRot(Mth.approachDegrees(w.getXRot(),pose==WORK?12:4,3));

@@ -5,9 +5,15 @@ import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 
 public final class GuestPassageCheck {
-    private static final double SCALE=.909;
-    // Bounds include the widest rain cloth and the brass latch of the case.
-    private static final double RADIUS=hypot(3.71*.909,8.19*.92)/16;
+    // Use the walking kit. The larger opened sail is only visible at the stall.
+    private final GuestRoute route;
+    private final double halfWidth,radius;
+    private GuestPassageCheck(GuestRoute route){
+        this.route=route;
+        boolean north=route==GuestRoute.SAILMAKER;
+        halfWidth=(north?8.13*GuestRoute.NORTH_WIDTH:8*.909)/16;
+        radius=north?hypot(5.07*GuestRoute.NORTH_WIDTH,5.53*.984)/16:hypot(3.71*.909,8.19*.92)/16;
+    }
     private static void check(boolean ok,String why){if(!ok)throw new AssertionError(why);}
     private final double[] gap={99,99,99,99,99,99,99,99,99};
     private final String[] where=new String[gap.length];
@@ -96,7 +102,7 @@ public final class GuestPassageCheck {
     }
     private static double box(double x,double z,double w){return hypot(max(0,abs(x)-w),max(0,abs(z)-w));}
     private void walk(int from,boolean showers,int flank){
-        int to=13-from,mirror=from==6?1:-1;
+        int to=route.other(from),mirror=from==route.home?1:-1;
         var c=VesselCourse.start(from,to);
         double length=SailingLane.between(from,to).length();
         int berth=0;
@@ -130,7 +136,7 @@ public final class GuestPassageCheck {
                 double a=f.u(x[index],z[index]),b=f.v(x[index],z[index]);
                 for(int i=0;i<6;i++){
                     double dx=a-ShipFrame.crateX(i),dz=b-ShipFrame.crateZ(i);
-                    double open=box(dx,dz,.49)-RADIUS;
+                    double open=box(dx,dz,.49)-radius;
                     if(open<gap[lag]){
                         gap[lag]=open;
                         where[lag]="port="+from+" crate="+i+" u="+u+" v="+v+" apparent="+a+","+b+" m="+c.progress()+" remain="+(length-c.progress());
@@ -142,7 +148,7 @@ public final class GuestPassageCheck {
                     watches++;
                 }
             }
-            if(abs(abs(u)-4.38)<.4)post=min(post,1.495-abs(v)-8*SCALE/16);
+            if(abs(abs(u)-4.38)<.4)post=min(post,1.495-abs(v)-halfWidth);
             ticks++;
         }
         System.out.println("TRAVEL_FINAL from="+from+" weather="+showers+" side="+flank+" berthAge="+berth+
@@ -151,12 +157,15 @@ public final class GuestPassageCheck {
         check(guest.searches()<210,"repeated grid obstruction");
     }
     public static void main(String[] args){
-        var test=new GuestPassageCheck();
-        test.duplicate();test.book();
-        for(int from=6;from<=7;from++)for(boolean rain:new boolean[]{false,true})
+        for(var r:GuestRoute.values())verify(r);
+    }
+    private static void verify(GuestRoute r){
+        var test=new GuestPassageCheck(r);
+        if(r==GuestRoute.CHANDLER){test.duplicate();test.book();}
+        for(int from=r.home;from<=r.market;from++)for(boolean rain:new boolean[]{false,true})
             for(int side:new int[]{-1,1})test.walk(from,rain,side);
         System.out.printf(java.util.Locale.ROOT,"TRAVEL_VISIT ticks=%d checks=%d reloads=%d body=%.4f peer=%.4f railShoulder=%.4f caseRadius=%.4f%n",
-                test.ticks,test.watches,test.claims,test.body,test.crew,test.post,RADIUS);
+                test.ticks,test.watches,test.claims,test.body,test.crew,test.post,test.radius);
         for(int lag=0;lag<test.gap.length;lag++)
             System.out.printf(java.util.Locale.ROOT,"LAG tick=%d envelopeClearance=%.4f %s%n",lag,test.gap[lag],test.where[lag]);
         check(test.body>0&&test.crew>=.9&&test.post>0,"real collision");

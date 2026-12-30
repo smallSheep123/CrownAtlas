@@ -18,7 +18,7 @@ import static java.lang.Math.*;
  * tickets or entities are retained merely to simulate distant footsteps. */
 final class RoadFolk extends SavedData {
     private static final String KEY="crownatlas_road_folk_v1";
-    private final Walker[] people=new Walker[PilgrimWay.COUNT+GreenWay.COUNT];
+    private final Walker[] people=new Walker[ThroughWay.NUMBER+1];
     private CompoundTag unsupported;
     private int live,peak,created,retired,maxProbes,maxScans;
 
@@ -100,6 +100,14 @@ final class RoadFolk extends SavedData {
         boolean east;
         Walker(int i){
             number=i;
+            if(i==ThroughWay.NUMBER){
+                role=Wayfarer.Role.COURIER;
+                id=ThroughWay.ID;
+                road=ThroughWay.road();
+                rate=ThroughWay.RATE;
+                phase=ThroughWay.start();
+                return;
+            }
             if(i>=PilgrimWay.COUNT){
                 int west=i-PilgrimWay.COUNT;
                 role=GreenWay.role(west);
@@ -187,7 +195,18 @@ final class RoadFolk extends SavedData {
                 boolean late=LanternRoad.dark(level.getDayTime());
                 boolean dry=level.isRaining()&&!level.canSeeSky(npc.blockPosition().above());
                 boolean reading=here.next()==road.sign();
-                if(reading){
+                if(number==ThroughWay.NUMBER){
+                    // At the forge, face the anvil first. Read in daylight
+                    // from the open porch or glance at the lantern at dusk.
+                    double spent=ThroughWay.CHECK*rate-here.pause();
+                    if(reading&&late)LanternRoad.rest(level,npc,PilgrimWay.WAIT-spent,rate);
+                    else{
+                        float target=here.east()?-90:0;
+                        if(reading)target=spent<rate*25?151:12;
+                        float yaw=Mth.approachDegrees(npc.getYRot(),target,7);
+                        npc.setYRot(yaw);npc.setYHeadRot(yaw);npc.setYBodyRot(yaw);
+                    }
+                }else if(reading){
                     float yaw=Mth.approachDegrees(npc.getYRot(),180,12);
                     npc.setYRot(yaw);npc.setYHeadRot(yaw);npc.setYBodyRot(yaw);
                 }else if(late&&number>=PilgrimWay.COUNT&&here.next()==road.last())

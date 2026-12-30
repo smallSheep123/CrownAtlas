@@ -82,7 +82,7 @@ final class Voyages {
         if(event.phase!=net.minecraftforge.event.TickEvent.Phase.END||event.player.tickCount!=65||
                 !(event.player instanceof ServerPlayer player)||
                 !(player.serverLevel().getChunkSource().getGenerator() instanceof MapGenerator gen)||
-                !gen.quayStart||!player.blockPosition().closerThan(SeaBerth.start(),15)||
+                !gen.start.quay()||!player.blockPosition().closerThan(gen.start.feet(),15)||
                 player.getStats().getValue(net.minecraft.stats.Stats.CUSTOM.get(net.minecraft.stats.Stats.PLAY_TIME))>100)return;
         player.displayClientMessage(net.minecraft.network.chat.Component.translatable("journey.crownatlas.welcome",
                 net.minecraft.network.chat.Component.keybind("journey.crownatlas.openChart")),true);
@@ -111,17 +111,7 @@ final class Voyages {
     // packet. PlayerLoggedInEvent is too late on a slow world load.
     private static void returning(OnDatapackSyncEvent event){
         var p=event.getPlayer();
-        if(p==null||!(p.serverLevel().getChunkSource().getGenerator() instanceof MapGenerator map))return;
-        // Vanilla places a brand new player at the shared block but may
-        // supply yaw zero. Face the gangway in the original join packet.
-        // Do not track or steer a returning player's camera.
-        if(map.quayStart&&p.blockPosition().equals(SeaBerth.start())&&
-                !p.getPersistentData().getBoolean("crownatlas:quay_seen")&&
-                p.getStats().getValue(net.minecraft.stats.Stats.CUSTOM.get(net.minecraft.stats.Stats.PLAY_TIME))==0&&
-                p.getStats().getValue(net.minecraft.stats.Stats.CUSTOM.get(net.minecraft.stats.Stats.LEAVE_GAME))==0){
-            p.setYRot(-90);p.setYHeadRot(-90);p.setYBodyRot(-90);
-            p.getPersistentData().putBoolean("crownatlas:quay_seen",true);
-        }
+        if(p==null||!(p.serverLevel().getChunkSource().getGenerator() instanceof MapGenerator))return;
         var v=VoyageBook.get(p.serverLevel()).returning(p);
         if(v!=null){
             SAIL.send(PacketDistributor.PLAYER.with(()->p),

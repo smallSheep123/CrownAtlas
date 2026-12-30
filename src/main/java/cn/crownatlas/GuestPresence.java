@@ -13,7 +13,11 @@ import net.minecraft.nbt.Tag;
 final class GuestPresence {
     static final long VISIT=24000;
     static final String KEY="chandlerVisit";
-    private int city=6;
+    static final String NORTH_KEY="sailmakerVisit";
+    final GuestRoute route;
+    private int city;
+    GuestPresence(){this(GuestRoute.CHANDLER);}
+    GuestPresence(GuestRoute route){this.route=route;city=route.home;}
     private long arrivedDay=-1,arrivedTick=-1;
     private UUID passage;
     private long run;
@@ -48,13 +52,12 @@ final class GuestPresence {
         if(v.onDuty()||v.stage==ShipRecord.Stage.ARRIVAL){passage=v.id;run=v.run;}
         return true;
     }
-    private static boolean pair(int from,int to){return from==6&&to==7||from==7&&to==6;}
+    private boolean pair(int from,int to){return route.serves(from,to);}
 
-    // The outward berth only serves 7. The return berth also serves 8, so
-    // wait ashore until a specific departure to 6 has actually been signed.
+    // A visitor waits ashore until the return departure has been signed.
     boolean offer(Object session,UUID vessel,int from,int to,boolean confirmed,long now,long desiredStay){
         if(session==null||vessel==null||occupied()||sailing()||from!=city||!pair(from,to)||
-                from==7&&!confirmed||now<0||desiredStay<0||now<arrivedTick||
+                from==route.market&&!confirmed||now<0||desiredStay<0||now<arrivedTick||
                 arrivedTick>=0&&now-arrivedTick<desiredStay)return false;
         holder=session;hull=vessel;
         return true;
@@ -68,32 +71,33 @@ final class GuestPresence {
     // A refund can release the boat while the visitor is still walking.
     // A different hull can offer an exit, never take over the boarding pass.
     boolean landCanceled(ShipRecord v){
-        if(holder!=null||ramp==null||ramp.origin()!=7||ramp.u()>-5.5||
+        if(holder!=null||ramp==null||ramp.origin()!=route.market||ramp.u()>-5.5||
                 ramp.phase()==GuestWalk.Phase.BOARD&&ramp.matches(v))return false;
-        visit=new ChandlerVisit(new ChandlerWay(ramp.position(),true));
+        visit=new ChandlerVisit(new ChandlerWay(route,ramp.position(),true));
         ramp=null;
         return true;
     }
     boolean claimRamp(ShipGuest controller,ShipRecord v){
-        if(holder!=null||ramp==null||controller==null||!v.docked()||v.port()!=7)return false;
+        if(holder!=null||ramp==null||controller==null||!v.docked()||v.port()!=route.market)return false;
         holder=controller;hull=v.id;
         return true;
     }
     // Transfer the existing actor, never just the right to create another.
     boolean handOver(ShipGuest session,Wayfarer person,boolean missed){
-        if(person==null||session==null||holder!=session||city!=7||sailing()||visit!=null)return false;
-        visit=ChandlerVisit.disembark(person,missed);
+        if(person==null||session==null||holder!=session||city!=route.market||sailing()||visit!=null)return false;
+        if(!route.knows(person.identity()))return false;
+        visit=ChandlerVisit.disembark(route,person,missed);
         ramp=null;
         detach(session);
         return true;
     }
     Wayfarer board(ShipGuest session,ShipRecord vessel,long now){
-        if(visit==null||city!=7||holder!=null||sailing()||session==null||vessel==null||
-                vessel.stage!=ShipRecord.Stage.SIGNED||vessel.port()!=7||vessel.course.to()!=6||
+        if(visit==null||city!=route.market||holder!=null||sailing()||session==null||vessel==null||
+                vessel.stage!=ShipRecord.Stage.SIGNED||vessel.port()!=route.market||vessel.course.to()!=route.home||
                 !ChandlerWay.due(now,arrivedTick))return null;
         var person=visit.waiting();
         if(person==null)return null;
-        person.chandler(ShipGuest.HOME);
+        person.chandler(route.back);
         holder=session;hull=vessel.id;visit=null;
         return person;
     }
@@ -127,28 +131,29 @@ final class GuestPresence {
         if(ramp!=null)tag.put("gangway",ramp.write());
         return tag;
     }
-    static GuestPresence read(CompoundTag t){
-        if(t==null)return new GuestPresence();
+    static GuestPresence read(CompoundTag t){return read(t,GuestRoute.CHANDLER);}
+    static GuestPresence read(CompoundTag t,GuestRoute route){
+        if(t==null)return new GuestPresence(route);
         // Ignore only the damaged appearance record. Do not reset a player's
         // cargo account or silently introduce an additional passenger.
         if(!t.contains("city",Tag.TAG_INT)||!t.contains("date",Tag.TAG_LONG)||
                 !t.contains("landed",Tag.TAG_LONG))return null;
-        var p=new GuestPresence();
+        var p=new GuestPresence(route);
         p.city=t.getInt("city");p.arrivedDay=t.getLong("date");p.arrivedTick=t.getLong("landed");
-        if((p.city!=6&&p.city!=7)||p.arrivedDay< -1||p.arrivedTick< -1||
-                (p.arrivedDay==-1)!=(p.arrivedTick==-1)||p.city==7&&p.arrivedTick<0)return null;
+        if((p.city!=route.home&&p.city!=route.market)||p.arrivedDay< -1||p.arrivedTick< -1||
+                (p.arrivedDay==-1)!=(p.arrivedTick==-1)||p.city==route.market&&p.arrivedTick<0)return null;
         if(t.contains("vessel")||t.contains("run")){
             if(!t.hasUUID("vessel")||!t.contains("run",Tag.TAG_LONG)||t.getLong("run")<=0)return null;
             p.passage=t.getUUID("vessel");p.run=t.getLong("run");
         }
         if(t.contains("exchange")){
-            var way=ChandlerWay.read(t.getCompound("exchange"));
-            if(way==null||p.sailing()||p.city!=7)return null;
+            var way=ChandlerWay.read(t.getCompound("exchange"),route);
+            if(way==null||p.sailing()||p.city!=route.market)return null;
             p.visit=new ChandlerVisit(way);
         }
         if(t.contains("gangway")){
-            if(p.sailing()||p.city!=7||p.visit!=null)return null;
-            p.ramp=ChandlerRamp.read(t.getCompound("gangway"));
+            if(p.sailing()||p.city!=route.market||p.visit!=null)return null;
+            p.ramp=ChandlerRamp.read(t.getCompound("gangway"),route);
             if(p.ramp==null)return null;
         }
         return p;

@@ -50,6 +50,7 @@ public final class AtlasSmoke {
     private static boolean disabled;
     private final ResourceLocation presetKey;
     private final boolean quayStart,ordinaryMap;
+    private final FirstStop doorstep;
     private int quayFrames;
     private enum Stage { TITLE, LOAD, PLAN, TREK, ARRIVE, PLACE, LAND, BOARD, SETTLE, CAPTURE, WRITE, ARM, WALK, BRAKE, CHECK, LEAVE, CLEAR, DRAIN, END }
     static void log(String s){System.out.println("[ATLAS] "+s);}
@@ -114,8 +115,13 @@ public final class AtlasSmoke {
             default -> false;
         };
         ordinaryMap=plan.size()==1&&plan.get(0).name().equals("map_other");
-        presetKey=ResourceLocation.tryParse(ordinaryMap?"minecraft:normal":quayStart?"crownatlas:salt":"crownatlas:main");
-        auto=!quayStart&&!ordinaryMap&&plan.stream().noneMatch(v->v.walk()>0||v.trek());
+        doorstep=quayStart?FirstStop.SALT:plan.size()!=1?null:switch(plan.get(0).name()){
+            case "sailmaker_market","sailmaker_round" -> FirstStop.FROST;
+            case "sky_mail_street" -> FirstStop.REED;
+            default -> null;
+        };
+        presetKey=ResourceLocation.tryParse(ordinaryMap?"minecraft:normal":doorstep==null?"crownatlas:main":"crownatlas:"+doorstep.id);
+        auto=doorstep==null&&!ordinaryMap&&plan.stream().noneMatch(v->v.walk()>0||v.trek());
         mc.options.onboardAccessibility=false;
         mc.options.pauseOnLostFocus=false;
         mc.options.tutorialStep=TutorialSteps.NONE;
@@ -174,9 +180,9 @@ public final class AtlasSmoke {
         next(awaiting);
     }
     private void begin(){
-        if(quayStart){
-            check(quayFrames>0,"salt spawn never reached the client");
-            log("SALT_VIEW initial="+mc.player.getYRot()+" pitch="+mc.player.getXRot()+
+        if(doorstep!=null){
+            check(quayFrames>0,"spawn never reached the client");
+            log(doorstep.name()+"_VIEW initial="+mc.player.getYRot()+" pitch="+mc.player.getXRot()+
                     " unsteeredFrames="+quayFrames);
         }
         String prefix="spawn-probe";
@@ -204,17 +210,24 @@ public final class AtlasSmoke {
         release();
         server(Stage.LAND,p->{
             if(ordinaryMap)return new Mark(view,p.position(),AtlasSmokeField.ground(p.serverLevel(),p.getX(),p.getZ()),false);
-            if(!quayStart)return AtlasSmokeField.place(p,AtlasSmokeRoadFolk.choose(p,view));
+            if(doorstep==null){
+                var at=AtlasSmokeField.place(p,AtlasSmokeRoadFolk.choose(p,view));
+                if(AtlasSmokeThrough.matches(view))AtlasSmokeThrough.begin(p,at);
+                return at;
+            }
             var level=p.serverLevel();
-            var expected=SeaBerth.start();
-            check(Math.abs(p.getYRot()+90)<.5,"unexpected unsteered salt server yaw="+p.getYRot());
+            var expected=doorstep.feet();
+            check(Math.abs(p.getYRot()-doorstep.yaw)<.5,"unexpected server yaw="+p.getYRot());
             check(level.getSharedSpawnPos().equals(expected)&&p.blockPosition().equals(expected)&&
-                    p.position().distanceToSqr(view.x(),66,view.z())<.01&&p.onGround()&&
-                    !p.getAbilities().flying&&p.getBlockStateOn().is(net.minecraft.world.level.block.Blocks.SPRUCE_PLANKS),
-                    "unexpected original salt start "+p.position()+" expected "+expected);
+                    p.position().distanceToSqr(view.x(),expected.getY(),view.z())<.01&&p.onGround()&&
+                    !p.getAbilities().flying&&p.getBlockStateOn().is(doorstep.quay()?
+                            net.minecraft.world.level.block.Blocks.SPRUCE_PLANKS:net.minecraft.world.level.block.Blocks.GRASS_BLOCK),
+                    "unexpected original start "+p.position()+" expected "+expected);
             level.setDayTime(view.time());
-            log("SALT_START original="+p.position()+" yaw="+p.getYRot()+" ground="+p.getBlockStateOn());
-            return new Mark(view,p.position(),AtlasSmokeField.ground(level,p.getX(),p.getZ()),false);
+            log(doorstep.name()+"_START original="+p.position()+" yaw="+p.getYRot()+" ground="+p.getBlockStateOn());
+            var at=new Mark(view,p.position(),AtlasSmokeField.ground(level,p.getX(),p.getZ()),false);
+            if(AtlasSmokeThrough.matches(view))AtlasSmokeThrough.begin(p,at);
+            return at;
         });
     }
     private void release(){
@@ -258,6 +271,13 @@ public final class AtlasSmoke {
         }
     }
     private void settle(){
+        if(AtlasSmokeThrough.matches(mark.view())){
+            if(AtlasSmokeThrough.drive(mc)){
+                release();
+                server(Stage.ARRIVE,AtlasSmokeThrough::arrive);
+            }
+            return;
+        }
         if(AtlasSmokeRidgeHerb.matches(mark.view())){
             if(AtlasSmokeRidgeHerb.drive(mc,mark)){
                 release();
@@ -491,9 +511,9 @@ public final class AtlasSmoke {
             case LOAD->{
                 // Check every frame at the actual pier before any survey walk,
                 // camera placement, or controller can rotate the player.
-                if(quayStart&&mc.player!=null&&SeaBerth.start().equals(mc.player.blockPosition())){
-                    check(Math.abs(mc.player.getYRot()+90)<.5,
-                            "unexpected unsteered salt client yaw="+mc.player.getYRot()+" frame="+quayFrames);
+                if(doorstep!=null&&mc.player!=null&&doorstep.feet().equals(mc.player.blockPosition())){
+                    check(Math.abs(mc.player.getYRot()-doorstep.yaw)<.5,
+                            "unexpected unsteered client yaw="+mc.player.getYRot()+" frame="+quayFrames);
                     quayFrames++;
                 }
                 if(live()&&mc.player.tickCount>=100)begin();

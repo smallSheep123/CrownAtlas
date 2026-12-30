@@ -12,9 +12,16 @@ import static java.lang.Math.*;
 /** Runs only after guest_landing has met every one of its original checks.
  * The local player follows the visitor using normal forward movement. */
 final class AtlasSmokeChandler {
-    private static final HarbourPlan H=HarbourPlan.ALL[7];
-    private static final int[][] STEPS={{-26,190},{-26,168},{1,168},{1,147},{13,147},{22,146},
-            {22,139},{20,139},{22,139}};
+    private final HarbourPlan H;
+    private final GuestRoute route;
+    private final int[][] STEPS;
+    AtlasSmokeChandler(GuestRoute route){
+        this.route=route;
+        H=HarbourPlan.ALL[route.market];
+        STEPS=route==GuestRoute.CHANDLER
+                ?new int[][]{{-26,190},{-26,168},{1,168},{1,147},{13,147},{22,146},{22,139},{20,139},{22,139}}
+                :new int[][]{{-25,190},{-26,186},{-26,168},{1,168},{1,147},{-21,146},{-24,141},{-22,141},{-24,141}};
+    }
     private volatile boolean release;
     private boolean clear,resumed;
     private int blocked;
@@ -33,9 +40,9 @@ final class AtlasSmokeChandler {
     boolean active(){return id!=null;}
     void start(ServerPlayer p,Wayfarer woman,int photos){
         var book=VoyageBook.get(p.serverLevel());
-        check(woman!=null&&ShipGuest.BANK.equals(woman.identity())&&book.visitor.visit!=null&&
-                !woman.isRemoved()&&woman.getUUID().equals(Wayfarer.stableId(p.serverLevel(),ShipGuest.ID)),
-                "no physical hand-off at Twinmast");
+        check(woman!=null&&route.bank.equals(woman.identity())&&book.guest(route.home).visit!=null&&
+                !woman.isRemoved()&&woman.getUUID().equals(Wayfarer.stableId(p.serverLevel(),route.id)),
+                "no physical gangway hand-off");
         guest=woman;purse=book.coins(p.getUUID());startingPhotos=photos;
         last=woman.position();foot=p.position();id=woman.getUUID();
         log("GUEST_MARKET_BEGIN id="+id+" at="+last+" viewer="+foot+" coins="+purse);
@@ -47,10 +54,10 @@ final class AtlasSmokeChandler {
         check(++ticks<3000,"visit timeout at "+w.position()+" viewer="+p.position());
         check(level.getEntity(id)==w&&w.isAlive()&&!w.isPassenger()&&!w.isNoGravity()&&
                 !w.noPhysics&&!w.isNoAi()&&GuestProbe.guest(w)&&
-                book.visitor!=null&&book.visitor.city()==7&&!book.visitor.sailing()&&book.visitor.visit!=null&&
+                book.guest(route.home)!=null&&book.guest(route.home).city()==route.market&&!book.guest(route.home).sailing()&&book.guest(route.home).visit!=null&&
                 book.coins(p.getUUID())==purse&&!book.assigned(p),"lost passenger, authority or wages");
-        var way=book.visitor.visit.way;
-        check((way.node()<=ChandlerWay.COUNTER?ShipGuest.SHOP:ShipGuest.BANK).equals(w.identity()),
+        var way=book.guest(route.home).visit.way;
+        check((way.node()<=ChandlerWay.COUNTER?route.shop:route.bank).equals(w.identity()),
                 "shop dialogue before counter or lost shore voice");
         Vec3 pos=w.position();
         double stride=pos.subtract(last).horizontalDistance();
@@ -62,7 +69,7 @@ final class AtlasSmokeChandler {
                 p.getY()>=65.94&&p.getY()<=67.06&&!p.isInWaterOrBubble()&&
                 p.distanceToSqr(w)<24*24&&p.distanceToSqr(w)>.7*.7,"lost foot pursuit "+p.position()+" guest="+pos);
         last=pos;foot=p.position();metres+=stride;
-        var door=ChandlerWay.centre(1);
+        var door=ChandlerWay.centre(route,1);
         if(!release){
             if(way.leg()==1&&way.node()==2&&p.distanceToSqr(door)<.39&&
                     w.distanceToSqr(p)<2.5*2.5&&w.activity()==Wayfarer.Activity.IDLE&&stride<.003){
@@ -77,17 +84,21 @@ final class AtlasSmokeChandler {
         }
         if(clear&&!resumed){
             int after=ticks-clearTick;
-            check(way.node()==2&&way.leg()==1&&pos.z<=hold.z+.03,
+            check(way.node()==2&&way.leg()==1&&H.vz*(pos.z-hold.z)<=.03,
                     "backtracked after player stepped aside at "+pos);
             boolean forward=w.activity()==Wayfarer.Activity.WALK&&stride>.025;
-            if(firstStep<0&&forward&&pos.z<hold.z-.02)firstStep=after;
+            if(firstStep<0&&forward&&H.vz*(pos.z-hold.z)<-.02)firstStep=after;
             check(firstStep>=0||after<4,"no forward step within four ticks after clearance");
-            if(forward&&pos.z<hold.z-.45){
+            if(forward&&H.vz*(pos.z-hold.z)<-.45){
                 resumed=true;resumeTicks=after;
                 log("GUEST_RESUMED tick="+ticks+" firstStep="+firstStep+" resumedIn="+resumeTicks+
                         " actor="+pos+" observer="+foot);
             }
             check(resumed||after<12,"did not walk 0.45 m within twelve ticks after clearance");
+        }
+        if(route==GuestRoute.SAILMAKER){
+            var foreman=level.getEntity(Wayfarer.stableId(level,"harbour/5"));
+            if(foreman!=null)check(!foreman.getBoundingBox().intersects(w.getBoundingBox()),"overlapped North Cape foreman");
         }
         if(ticks%10==1){
             int people=0;
@@ -95,7 +106,7 @@ final class AtlasSmokeChandler {
                 check(other==w,"duplicate chandler "+other.getUUID());people++;
             }
             check(people==1,"missing single guest");
-            var restored=GuestPresence.read(book.visitor.write());
+            var restored=GuestPresence.read(book.guest(route.home).write(),route);
             check(restored!=null&&restored.visit!=null&&restored.visit.way.write().equals(way.write()),
                     "visitor cannot be saved "+way.write());
         }
@@ -106,6 +117,11 @@ final class AtlasSmokeChandler {
             boolean sky=level.canSeeSky(w.blockPosition().above());
             check(w.onGround()&&!sky,"missing roof or floor at "+pos+" sky="+sky+" grounded="+
                     w.onGround()+" dy="+w.getDeltaMovement().y);
+            if(route==GuestRoute.SAILMAKER){
+                var mat=new net.minecraft.core.BlockPos(H.x(-27,142),68,H.z(-27,142));
+                check(level.getBlockState(mat).is(net.minecraft.world.level.block.Blocks.WHITE_CARPET)&&
+                        w.activity()==Wayfarer.Activity.WORK,"not inspecting the white canvas");
+            }
             rainproof=true;settled++;
         }
         if(ticks%150==1)log("GUEST_MARKET_WALK tick="+ticks+" at="+pos+" goal="+way.leg()+
@@ -117,13 +133,13 @@ final class AtlasSmokeChandler {
         var p=mc.player;
         Wayfarer w=null;
         for(var e:mc.level.entitiesForRendering())if(e instanceof Wayfarer a&&a.getUUID().equals(id))w=a;
-        check(w!=null&&(ShipGuest.BANK.equals(w.identity())||ShipGuest.SHOP.equals(w.identity())),
+        check(w!=null&&(route.bank.equals(w.identity())||route.shop.equals(w.identity())),
                 "client lost local visitor");
         double u=(w.getX()-H.x-.5)*H.ux,v=(w.getZ()-H.z-.5)*H.vz;
         boolean frame=switch(views){
             case 0 -> v<185;
             case 1 -> u>0&&v<153;
-            case 2 -> u>27.45&&v<143.5;
+            case 2 -> route==GuestRoute.CHANDLER?u>27.45&&v<143.5:u< -26.48&&v<144.55;
             case 3 -> settled>22&&index==STEPS.length;
             default -> false;
         };
@@ -163,7 +179,7 @@ final class AtlasSmokeChandler {
                 " at="+guest.position()+" viewer="+p.position()+" coins="+purse+" photos="+photos);
         check(release&&clear&&resumed&&blocked>=18&&firstStep>=0&&firstStep<=4&&resumeTicks<=12,
                 "incomplete pedestrian yield or slow restart");
-        check(photos==startingPhotos+VIEWS.length&&ShipGuest.SHOP.equals(guest.identity())&&
+        check(photos==startingPhotos+VIEWS.length&&route.shop.equals(guest.identity())&&
                 settled>=126&&ticks>500&&metres>96&&
                 stair&&counter&&rainproof&&p.onGround()&&p.hasLineOfSight(guest)&&p.distanceToSqr(guest)<30,
                 "incomplete local visit");

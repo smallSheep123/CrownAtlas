@@ -57,7 +57,7 @@ final class DeckFootProbe {
         var where=path!=null&&guest!=null?path.phase().name():"NONE";
         if(guest==null){
             var level=player.serverLevel();
-            var other=level.getEntity(Wayfarer.stableId(level,ShipGuest.ID));
+            var other=level.getEntity(Wayfarer.stableId(level,trip.port()==5?GuestRoute.SAILMAKER.id:ShipGuest.ID));
             if(other instanceof Wayfarer w&&ShipGuest.street(w.identity())){guest=w;where="STREET";}
         }
         people[4]=sample(ship,guest,where.equals("DECK"));

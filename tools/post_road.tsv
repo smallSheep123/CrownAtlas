@@ -1,0 +1,5 @@
+# Fresh main world. The first scene walks after the courier. Only the
+# observer changes location between scenes. The timetable is never edited.
+sky_mail_street   746.5  ground 42.5   0 8 morning F1 0 12
+sky_mail_away      -0.5  ground 15.5   0 8 morning F1 0 12
+sky_mail_return   888.5  ground 42.5   0 8 morning F1 0 12

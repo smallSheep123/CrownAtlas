@@ -48,7 +48,7 @@ final class GuestProbe {
         check(w.role()==Wayfarer.Role.TRAVELLER&&w.getMainHandItem().isEmpty()&&w.getOffhandItem().isEmpty(),
                 "invalid passenger or held item");
         if(w.level() instanceof ServerLevel s)
-            check(w.getUUID().equals(Wayfarer.stableId(s,ShipGuest.ID)),"unexpected passenger identity");
+            check(w.getUUID().equals(Wayfarer.stableId(s,GuestRoute.forActor(w.identity()).id)),"unexpected passenger identity");
         return true;
     }
 
@@ -56,9 +56,11 @@ final class GuestProbe {
     private Wayfarer companion;
     Wayfarer ashore(){return companion;}
     private final boolean home;
+    private final GuestRoute route;
     private boolean prepared;
     GuestProbe(){this(false);}
-    GuestProbe(boolean home){this.home=home;}
+    GuestProbe(boolean home){this(home,GuestRoute.CHANDLER);}
+    GuestProbe(boolean home,GuestRoute route){this.home=home;this.route=route;}
     private double lastU,lastV,lastY,walked,nearest=100;
     private int ticks,seenAtSea,restored,waiting;
     private boolean fromGate,walking,resting,reload,lastReload;
@@ -69,17 +71,20 @@ final class GuestProbe {
     void sample(ServerPlayer player,Windship ship,ShipRecord v,boolean joined){
         var level=player.serverLevel();
         var book=VoyageBook.get(level);
+        var visitor=book.guest(route.home);
         if(home&&!prepared){
             // Only the disposable guest_home scene. Give the town a previous
             // visit, never a seat, signed berth, wage, passenger or ship state.
-            check(!joined&&v.free()&&v.port()==7&&book.visitor!=null&&!book.visitor.occupied()
-                    &&book.visitor.arrivedDay()<0,"unexpected prior guest history");
+            check(!joined&&v.free()&&v.port()==route.market&&visitor!=null&&!visitor.occupied()
+                    &&visitor.arrivedDay()<0,"unexpected prior guest history");
             var prior=new net.minecraft.nbt.CompoundTag();
-            prior.putInt("city",7);prior.putLong("date",0);prior.putLong("landed",0);
-            book.visitor=GuestPresence.read(prior);
+            prior.putInt("city",route.market);prior.putLong("date",0);prior.putLong("landed",0);
+            visitor=GuestPresence.read(prior,route);
+            if(route==GuestRoute.CHANDLER)book.visitor=visitor;
+            else book.sailmaker=visitor;
             if(level.getDayTime()<24000)level.setDayTime(level.getDayTime()+24000);
             book.setDirty();prepared=true;
-            log("GUEST_RETURN_FIXTURE priorVisitOnly=true city=7 date=0 now="+level.getDayTime());
+            log("GUEST_RETURN_FIXTURE priorVisitOnly=true city="+route.market+" date=0 now="+level.getDayTime());
         }
         var near=new java.util.ArrayList<>(level.getEntitiesOfClass(Wayfarer.class,ship.getBoundingBox().inflate(18)));
         includeBodies(near,level,v,ship);
@@ -93,7 +98,7 @@ final class GuestProbe {
             }
         }
         if(home&&person==null&&v.free()){
-            check(w==null,"boarded before selecting destination 6");return;
+            check(w==null,"boarded before selecting destination "+route.home);return;
         }
         if(w==null){
             check(person==null||joined&&!reload,"passenger disappeared");
@@ -104,11 +109,11 @@ final class GuestProbe {
         if(person==null)person=w.getUUID();
         check(person.equals(w.getUUID()),"changed guest");
         var f=ship.frame();
-        if(!home&&book.visitor.visit!=null){
-            check(toGate&&f.u(w.getX(),w.getZ())>=5.5&&ShipGuest.BANK.equals(w.identity())&&
-                    w==companion&&book.visitor.city()==7&&
-                    !book.visitor.sailing()&&!ship.aboard(w),"invalid local handover");
-        }else check((home?ShipGuest.HOME:ShipGuest.ID).equals(w.identity()),"wrong guest direction");
+        if(!home&&visitor.visit!=null){
+            check(toGate&&f.u(w.getX(),w.getZ())>=5.5&&route.bank.equals(w.identity())&&
+                    w==companion&&visitor.city()==route.market&&
+                    !visitor.sailing()&&!ship.aboard(w),"invalid local handover");
+        }else check((home?route.back:route.id).equals(w.identity()),"wrong guest direction");
         double u=(home?-1:1)*f.u(w.getX(),w.getZ()),z=f.v(w.getX(),w.getZ()),y=w.getY();
         if(ticks>0&&joined==lastReload){
             double delta=hypot(u-lastU,z-lastV);
@@ -136,7 +141,7 @@ final class GuestProbe {
             if(u<0)fromGate=true;else{toGate=true;companion=w;}
         }
         if(!ashore&&joined&&u>12&&abs(y-66)<.01&&!ship.aboard(w)){
-            check(book.visitor.city()==(home?6:7)&&book.visitor.arrivedDay()>=0&&!book.visitor.sailing(),
+            check(visitor.city()==(home?route.home:route.market)&&visitor.arrivedDay()>=0&&!visitor.sailing(),
                     "destination not recorded");
             companion=w;ashore=true;log("GUEST_ASHORE u="+u+" v="+z+" y="+y);
         }

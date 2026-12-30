@@ -28,6 +28,10 @@ final class VoyageBook extends SavedData {
     private CompoundTag unsupported;
     QuayRelay whiteSail=new QuayRelay();
     GuestPresence visitor=new GuestPresence();
+    GuestPresence sailmaker=new GuestPresence(GuestRoute.SAILMAKER);
+    GuestPresence guest(int port){
+        return switch(port){case 4,5 -> sailmaker;case 6,7 -> visitor;default -> null;};
+    }
     VoyageBook(){}
     static VoyageBook get(ServerLevel level){
         return level.getDataStorage().computeIfAbsent(VoyageBook::read,VoyageBook::new,"crownatlas_voyages_v1");
@@ -90,6 +94,10 @@ final class VoyageBook extends SavedData {
             book.visitor=GuestPresence.read(t.getCompound(GuestPresence.KEY));
             if(book.visitor!=null)book.visitor.reconcile(book);
         }
+        if(!book.locked&&t.contains(GuestPresence.NORTH_KEY)){
+            book.sailmaker=GuestPresence.read(t.getCompound(GuestPresence.NORTH_KEY),GuestRoute.SAILMAKER);
+            if(book.sailmaker!=null)book.sailmaker.reconcile(book);
+        }
         return book;
     }
     @Override public CompoundTag save(CompoundTag t){
@@ -104,6 +112,7 @@ final class VoyageBook extends SavedData {
         whiteSail.write(t);
         if(visitor!=null)t.put(GuestPresence.KEY,visitor.write());
         else t.put(GuestPresence.KEY,new CompoundTag());
+        t.put(GuestPresence.NORTH_KEY,sailmaker==null?new CompoundTag():sailmaker.write());
         // Mark the first cargo transaction as a format change. An older build
         // will preserve this ledger instead of erasing the player's goods.
         if(freight.revision>0)t.put(FreightSave.KEY,FreightSave.write(freight));
@@ -200,7 +209,8 @@ final class VoyageBook extends SavedData {
         if(amount!=0)credit(who,amount);
         v.release();
         v.crew.guest.remember(v);
-        if(visitor!=null&&visitor.ramp!=null&&visitor.ramp.hull().equals(v.id))visitor.landCanceled(v);
+        var guest=guest(v.port());
+        if(guest!=null&&guest.ramp!=null&&guest.ramp.hull().equals(v.id))guest.landCanceled(v);
         setDirty();
         return true;
     }
@@ -224,11 +234,13 @@ final class VoyageBook extends SavedData {
         boolean underway=v.onDuty();
         if(underway){
             ships.remove(v);
-            if(visitor!=null)visitor.abandon(v.id,v.run);
+            var guest=guest(v.course.from());
+            if(guest!=null)guest.abandon(v.id,v.run);
         }
         v.release();
         v.crew.guest.remember(v);
-        if(visitor!=null&&visitor.ramp!=null&&visitor.ramp.hull().equals(v.id))visitor.landCanceled(v);
+        var guest=guest(v.port());
+        if(guest!=null&&guest.ramp!=null&&guest.ramp.hull().equals(v.id))guest.landCanceled(v);
         v.revision++;
         setDirty();
         return true;
@@ -341,7 +353,7 @@ final class VoyageBook extends SavedData {
                 if(gate(level,port,false))offer(new ShipRecord(port));
             }
         }
-        ShipRecord ferry=null;
+        ShipRecord ferry=null,north=null;
         var it=ships.iterator();
         while(it.hasNext()){
             var v=it.next();
@@ -384,7 +396,12 @@ final class VoyageBook extends SavedData {
             v.mooring.tick(level,ship,v,this);
             Voyages.presence(this,ship,v);
             if(v.docked()&&v.port()==7)ferry=v;
+            if(v.docked()&&v.port()==5)north=v;
         }
+        visit(level,visitor,ferry);
+        visit(level,sailmaker,north);
+    }
+    private void visit(ServerLevel level,GuestPresence visitor,ShipRecord ferry){
         if(visitor!=null&&visitor.ramp!=null&&visitor.landCanceled(find(visitor.ramp.hull())))setDirty();
         if(visitor!=null&&visitor.visit!=null&&visitor.visit.tick(level,visitor.arrivedTick(),ferry))setDirty();
     }

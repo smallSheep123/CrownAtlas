@@ -3,6 +3,8 @@
   "values": [
     "crownatlas:main",
     "crownatlas:salt",
-    "crownatlas:redridge"
+    "crownatlas:redridge",
+    "crownatlas:frost",
+    "crownatlas:reed"
   ]
 }
