@@ -18,6 +18,12 @@ final class SaddleBook {
     UUID owned(UUID rider){return horses.get(rider);}
     void clear(){horses.clear();}
 
+    // The chunk (or the rider's RootVehicle) can come from a different
+    // backup than the account. Neither a tag nor a deed alone grants access.
+    boolean matches(UUID rider,UUID branded,UUID vanilla,UUID horse){
+        return rider!=null&&rider.equals(branded)&&rider.equals(vanilla)&&horse!=null&&horse.equals(owned(rider));
+    }
+
     boolean buy(VoyageBook book,UUID rider,UUID horse,long quote){
         if(book.mounts!=this||book.locked()||!valid(rider,horse)||quote<PRICE||
                 book.coins(rider)!=quote||owned(rider)!=null||horses.containsValue(horse))return false;
