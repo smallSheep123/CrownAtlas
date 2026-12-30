@@ -1,0 +1,388 @@
+package cn.crownatlas;
+
+import java.nio.file.Path;
+import java.util.UUID;
+import java.util.function.BiPredicate;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.DeathScreen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.Difficulty;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.Vec3;
+import static cn.crownatlas.AtlasSmoke.*;
+import static cn.crownatlas.EscortLedger.*;
+import static java.lang.Math.*;
+
+/** An adventure player at the real spawn uses W, right-click, K and buttons.
+ * The test clock advances only after the first paid receipt. No inventory
+ * grant, direct trade, attack damage, movement packet or position edits. */
+final class AtlasSmokeRye {
+    private final String route;
+    private final UUID owner;
+    private final boolean safe,flee,loss,alone,slain;
+    private ServerPlayer fallen;
+    private volatile boolean respawned;
+    private boolean deathFrame,pressedRespawn;
+    private final AtlasSmokeTrailWalk walking;
+    private final Path save;
+    private final String scratch;
+    private final long seed;
+    private volatile AtlasSmokeTrailResume resume;
+    private volatile int merchant=-1,keeper=-1;
+    private volatile Stage stage=Stage.HOME;
+    private volatile double metres;
+    private float leastHealth=20;
+    private volatile int silver=6,crew,dead,food,morale,arms;
+    private volatile boolean advanceDay,changedDay,combat,passed,paid,issued;
+    private volatile boolean seenWound;
+    private volatile int samples;
+    private int step,age,choices;
+    private long token;
+    private Vec3 last;
+    private double distance,peak;
+    private boolean rejoining,closeFrame;
+    private int hits;
+    private volatile int actual;
+    private UUID order;
+    AtlasSmokeRye(ServerPlayer p,String route,Path save,String scratch,long seed){
+        this.route=route;this.save=save;this.scratch=scratch;this.seed=seed;
+        owner=p.getUUID();alone=route.equals("rye_free");safe=alone||route.equals("rye_safe");flee=route.equals("rye_flee");slain=route.equals("rye_slain");
+        loss=slain||route.equals("rye_loss"); // both buy feed without hiring anyone
+        walking=new AtlasSmokeTrailWalk(safe);
+        var b=VoyageBook.get(p.serverLevel());
+        check(!b.locked()&&b.coins(owner)==6&&b.escorts.live(owner)==null,"not a fresh grain account");
+        last=p.position();
+    }
+    void fallen(ServerPlayer p,RoadFighter f){
+        // Observe the real lethal melee event, even if the march already retired its actors.
+        if(!slain||!owner.equals(p.getUUID())||!f.raider()||!owner.equals(f.owner())||
+                order==null||!order.equals(f.run())||stage!=Stage.FIGHT||fallen!=null)return;
+        fallen=p;
+        log("ESCORT_SLAIN run="+order+" owner="+owner+" raider="+f.slot()+" difficulty="+p.serverLevel().getDifficulty());
+    }
+    void sample(ServerPlayer p){
+        if(!p.getUUID().equals(owner)||p.isRemoved())return;
+        if(resume!=null&&!resume.done())return;
+        var l=p.serverLevel();
+        samples++;
+        if(slain&&fallen!=null&&!respawned){
+            leastHealth=min(leastHealth,fallen.getHealth());
+            if(p==fallen){
+                check(p.isDeadOrDying()&&mcGone(l)&&cleared(VoyageBook.get(l),l.getDayTime()),"unfinished defeat");
+                return;
+            }
+            check(p.isAlive()&&p.gameMode.getGameModeForPlayer()==net.minecraft.world.level.GameType.ADVENTURE&&
+                    p.serverLevel()==fallen.serverLevel()&&p.getRespawnPosition()==null&&
+                    FirstStop.MAIN.feet().equals(p.blockPosition()),"unexpected respawn "+p.position());
+            last=p.position(); // only the vanilla respawn is discontinuous, never count it as walking
+            log("ESCORT_RESPAWN run="+order+" owner="+owner+" at="+last);
+            respawned=true;
+        }
+        check(p.isAlive()&&!p.isPassenger()&&!p.getAbilities().mayfly,"escort player lost");
+        leastHealth=Math.min(leastHealth,p.getHealth());
+        var here=p.position();
+        double leg=here.subtract(last).horizontalDistance();
+        check(leg<.72&&abs(here.y-last.y)<1.15,"observer discontinuity "+last+" to "+here);
+        distance+=leg;peak=max(leg,peak);last=here;
+        if(samples%5==0){
+            if(l.getEntity(Wayfarer.stableId(l,EscortMarch.FARM)) instanceof Wayfarer a)merchant=a.getId();
+            if(l.getEntity(Wayfarer.stableId(l,EscortMarch.INN)) instanceof Wayfarer a)keeper=a.getId();
+        }
+        var b=VoyageBook.get(l);var c=b.escorts.live(owner);
+        check(!b.locked(),"grain account locked");
+        silver=(int)b.coins(owner);
+        if(c!=null){
+            if(c.active()){
+                if(order==null)order=c.run;
+                check(order.equals(c.run),"replacement contract");
+                if(c.stage==Stage.FIGHT)combat=true;
+                if(c.stage==Stage.WOODS)passed=true;
+                for(int i=0;i<GUARDS;i++)if(c.issue[i]>0&&c.hp[i]<FULL)seenWound=true;
+                if(c.stage==Stage.FORK){
+                    check(c.ate&&c.count()==(alone||loss?0:flee?1:3)&&c.food==(alone||loss?3:0)&&c.morale==(alone||loss?60:flee?35:75),"meal missing or doubled");
+                    var m=l.getEntity(RoadMule.id(l,c.run));
+                    if(m instanceof RoadMule)actual++;
+                }
+            }
+            if(c.last==Result.DELIVERED&&c.delivered==1)paid=true;
+            if(advanceDay&&!changedDay){
+                check((loss?c.last==Result.MULE:paid)&&b.escorts.quote(l.getDayTime())==2&&b.escorts.tomorrow(l.getDayTime())==(loss?3:1),"wrong receipt effect");
+                l.setDayTime(l.getDayTime()+24000);
+                changedDay=true;
+                log("ESCORT_DAWN simulated one day only, offer="+b.escorts.quote(l.getDayTime()));
+            }
+            issued=p.getInventory().contains(new net.minecraft.world.item.ItemStack(Items.IRON_SWORD));
+            metres=c.metres;crew=c.count();food=c.food;morale=c.morale;dead=c.dead;arms=c.armoured;
+            if(samples%120==0||stage!=c.stage){
+                log("ESCORT_STEP "+route+" t="+samples+" step="+step+" stage="+c.stage+
+                    " p="+here+" mule="+c.feet[MULE]+" at="+metres+" crew="+c.count()+" hp="+java.util.Arrays.toString(c.hp)+
+                    " food="+food+" silver="+silver);
+                if(samples%360==0&&c.active())log("ESCORT_FEET "+java.util.Arrays.toString(c.feet));
+            }
+            stage=c.stage;
+        }
+    }
+    private void next(){step++;age=0;}
+    private EscortClient.Panel panel(Minecraft mc){
+        return mc.screen instanceof EscortClient.Panel ui?ui:null;
+    }
+    private boolean press(Minecraft mc,Act act,int i){
+        var ui=panel(mc);
+        if(ui==null||ui.offer.token()==token)return false;
+        var b=ui.button(act,i);
+        check(b!=null&&b.visible&&b.active,"missing button "+act+" slot="+i+" view="+ui.offer.place()+" stage="+ui.offer.team().stage);
+        int x=b.getX()+b.getWidth()/2,y=b.getY()+b.getHeight()/2;
+        check(x>=0&&y>=0&&b.getX()+b.getWidth()<=ui.width&&b.getY()+b.getHeight()<=ui.height&&
+                ui.getChildAt(x,y).orElse(null)==b,"covered order "+act);
+        token=ui.offer.token();
+        check(ui.mouseClicked(x,y,0),"click ignored "+act);
+        ui.mouseReleased(x,y,0);
+        choices++;
+        log("ESCORT_CLICK act="+act+" i="+i+" at="+x+","+y+" size="+ui.width+"x"+ui.height);
+        return true;
+    }
+    private boolean face(Minecraft mc,int id){
+        if(!(mc.level.getEntity(id) instanceof Wayfarer actor))return false;
+        if(!walking.face(mc,actor.getX(),actor.getY()+1.17,actor.getZ())||
+                !(mc.hitResult instanceof EntityHitResult target)||target.getEntity()!=actor)return false;
+        check(mc.gameMode.interact(mc.player,actor,InteractionHand.MAIN_HAND).consumesAction(),"conversation refused");
+        return true;
+    }
+    private void clickK(Minecraft mc){
+        if(mc.screen==null&&age%15==1)KeyMapping.click(EscortClient.PARTY.getKey());
+    }
+    private boolean aligned(Minecraft mc){
+        var ui=panel(mc);
+        return ui!=null&&ui.offer.token()!=token;
+    }
+    private void melee(Minecraft mc){
+        var p=mc.player;
+        LivingEntity nearest=null;
+        double best=19*19;
+        for(var f:mc.level.getEntitiesOfClass(RoadFighter.class,p.getBoundingBox().inflate(20))){
+            if(!f.isAlive())continue;
+            if(f.raider()&&p.distanceToSqr(f)<best){best=p.distanceToSqr(f);nearest=f;}
+        }
+        if(nearest==null)return;
+        double x=nearest.getX(),y=nearest.getEyeY()-.34,z=nearest.getZ();
+        if(slain){
+            if(walking.go(mc,x,z,1.35))walking.face(mc,x,y,z);
+            return;
+        }
+        if(best>2.65*2.65)walking.go(mc,x,z,1.65);
+        else if(walking.face(mc,x,y,z)&&mc.hitResult instanceof EntityHitResult h&&
+                h.getEntity()==nearest&&p.getAttackStrengthScale(.5f)>.95f){
+            mc.gameMode.attack(p,nearest);p.swing(InteractionHand.MAIN_HAND);hits++;
+        }
+    }
+    boolean drive(Minecraft mc,BiPredicate<Minecraft,String> photo){
+        if(resume!=null&&!resume.done()){
+            if(!resume.drive(mc))return false;
+            check(mc.player!=null&&owner.equals(mc.player.getUUID()),"player lost on rejoin");
+            next();return false;
+        }
+        if(mc.player==null||mc.level==null||mc.getOverlay()!=null)return false;
+        var p=mc.player;
+        walking.stop(mc);
+        check(++age<(step==9?2600:step==14?2800:480),
+                "rye timeout step="+step+" pos="+p.position()+" s="+stage+" m="+metres+" menu="+mc.screen+" aim="+mc.hitResult);
+        switch(step){
+            case 0->{if(age>18&&merchant>=0&&photo.test(mc,"rye_entry"))next();}
+            case 1->{if(walking.go(mc,2.34,47.35,.35))next();}
+            case 2->{if(face(mc,merchant))next();}
+            case 3->{
+                if(!aligned(mc))return false;
+                var o=panel(mc).offer;
+                check(o.place()==Place.FARM&&o.cost()==2&&o.cash()==6,"wrong farm");
+                if(loss||press(mc,alone?Act.WEAPON:Act.HIRE,0))next();
+            }
+            case 4->{if(alone||flee||loss||press(mc,Act.HIRE,1))next();}
+            case 5->{if(alone||flee||loss||press(mc,Act.HIRE,2))next();}
+            case 6->{if(press(mc,flee?Act.KIT:Act.FOOD,0))next();}
+            case 7->{
+                if(!aligned(mc)||age<8||silver!=(alone?0:loss?4:1))return false;
+                if(alone)check(issued&&panel(mc).offer.cash()==0,"did not spend last coin");
+                check(crew==(alone||loss?0:flee?1:3)&&food==(flee?0:3)&&arms==(flee?1:0),"recruits missing");
+                if(photo.test(mc,"rye_hired"))next();
+            }
+            case 8->{if(press(mc,Act.START,0))next();}
+            case 9->{
+                if(stage==Stage.HOME&&age>35)throw new IllegalStateException("refused or abandoned");
+                walking.follow(mc,metres,5.65,.48);
+                if(stage==Stage.FORK&&actual>=18){walking.stop(mc);next();}
+            }
+            case 10->{
+                if(flee){resume=new AtlasSmokeTrailResume(mc,save,scratch,seed);return false;}
+                next();
+            }
+            case 11->{
+                clickK(mc);
+                if(panel(mc)!=null&&panel(mc).offer.team().stage==Stage.FORK&&age>8&&photo.test(mc,"rye_fork"))next();
+            }
+            case 12->{if(press(mc,safe?Act.WOODS:Act.DIRECT,0))next();}
+            case 13->{
+                // Pass the mule on the south shoulder and get between it and the ambush.
+                if(slain)walking.go(mc,p.getX()<83?84:90.5,p.getX()<83?2.25:.5,.45);
+                else walking.follow(mc,metres,loss?10.5:safe?5.5:3.7,.68);
+                if(safe&&metres>=EscortTrail.route(true).fork()+20||!safe&&combat){
+                    if(!safe&&age<8)return false;
+                    if(photo.test(mc,"rye_action"))next();
+                }
+            }
+            case 14->{
+                if(slain){
+                    if(mc.screen instanceof DeathScreen screen){
+                        if(!deathFrame)deathFrame=photo.test(mc,"rye_death");
+                        if(!deathFrame||pressedRespawn)return false;
+                        for(var child:screen.children())if(child instanceof Button b&&b.active&&b.visible&&
+                                b.getMessage().equals(Component.translatable("deathScreen.respawn"))){
+                            pressedRespawn=true;b.onPress();break;
+                        }
+                    }else if(respawned){
+                        if(!p.isAlive()||!p.onGround())return false;
+                        clickK(mc);
+                        if(aligned(mc)){step=25;age=0;}
+                    }else if(stage==Stage.FIGHT)melee(mc);
+                    else check(stage!=Stage.HOME,"cargo lost instead of the player");
+                    break;
+                }
+                if(loss){
+                    walking.stop(mc);
+                    if(stage==Stage.HOME){
+                        check(!paid&&silver==4&&combat,"wrong loss");
+                        clickK(mc);
+                        if(aligned(mc)){step=25;age=0;}
+                    }else if(age<65)walking.face(mc,88,85.5,.5);
+                    else if(stage==Stage.CLEAR)throw new IllegalStateException("road cleared without cargo loss");
+                    else if(age>74&&!closeFrame&&photo.test(mc,"rye_lossfight"))closeFrame=true;
+                    break;
+                }
+                check(stage!=Stage.HOME,"convoy lost before receipt");
+                if(flee){
+                    if(age>12){clickK(mc);if(press(mc,Act.ABORT,0)){token=0;next();}}
+                }else if(stage==Stage.ARRIVED)next();
+                else if(stage==Stage.FIGHT){
+                    rejoining=true;
+                    if(!closeFrame&&age>=58){
+                        if(photo.test(mc,"rye_clash"))closeFrame=true;
+                    }else melee(mc);
+                }else if(rejoining){
+                    // Return from a pursuit to the physical column before
+                    // resuming W at the rear. The march waits beyond 14 m.
+                    var at=EscortTrail.route(false).at(metres-4.8,1.45);
+                    if(walking.go(mc,at.x(),at.z(),1.25))rejoining=false;
+                }else walking.follow(mc,metres,5.3,.6);
+            }
+            case 15->{
+                if(flee){if(press(mc,Act.ABORT,0))next();}
+                else if(walking.go(mc,132.7,-.25,.46))next();
+            }
+            case 16->{
+                if(flee){
+                    if(stage==Stage.HOME){clickK(mc);if(aligned(mc))next();}
+                }else if(face(mc,keeper))next();
+            }
+            case 17->{
+                if(flee){
+                    check(panel(mc).offer.team().last==Result.FLED&&silver==1,"retreat not settled");
+                    if(photo.test(mc,"rye_result")){mc.screen.onClose();step=24;age=0;}
+                }else if(press(mc,Act.GIVE,0))next();
+            }
+            case 18->{
+                if(!paid||!aligned(mc)||age<8)return false;
+                var v=panel(mc).offer;
+                check(v.tomorrow()==1&&v.cost()==2&&v.cash()==(alone?6:safe?7:10),"wrong earnings");
+                if(photo.test(mc,"rye_result"))next();
+            }
+            case 19->{
+                int first=-1;
+                for(int i=0;i<3;i++)if(panel(mc).offer.team().hp[i]>0){first=i;break;}
+                if(first<0||press(mc,Act.KIT,first))next();
+            }
+            case 20->{
+                if(!aligned(mc)||age<8)return false;
+                if(crew>0)check(arms!=0&&silver==(safe?3:6),"armour receipt");
+                if(!safe&&silver>=4&&press(mc,Act.WEAPON,0))next();
+                else if(safe)next();
+            }
+            case 21->{
+                if(!aligned(mc)||!safe&&!issued)return false;
+                mc.screen.onClose();
+                advanceDay=true;next();
+            }
+            case 22->{if(changedDay&&age>10&&face(mc,keeper))next();}
+            case 23->{
+                if(!aligned(mc)||age<9)return false;
+                var q=panel(mc).offer;
+                check(q.cost()==1&&q.tomorrow()==2&&q.team().delivered==1&&
+                        panel(mc).button(Act.GIVE,0)==null,"old receipt or missing price");
+                if(photo.test(mc,"rye_morning")){mc.screen.onClose();next();}
+            }
+            case 24->{return mc.screen==null&&age>9;}
+            case 25->{
+                var q=panel(mc).offer;
+                check(q.team().last==(slain?Result.SLAIN:Result.MULE)&&q.team().failed==1&&q.tomorrow()==3&&q.cash()==4,"loss forecast");
+                if(slain)check(q.place()==Place.FIELD&&!q.team().active()&&q.team().count()==0&&
+                        q.team().delivered==0&&panel(mc).button(Act.GIVE,0)==null,"stale party");
+                if(age>9&&photo.test(mc,"rye_result")){
+                    mc.screen.onClose();
+                    if(slain){step=24;age=0;}else{advanceDay=true;next();}
+                }
+            }
+            case 26->{if(walking.go(mc,5.5,.5,.44))next();}
+            case 27->{if(walking.go(mc,1,4.8,.45))next();}
+            case 28->{if(walking.go(mc,2.34,46.9,.28))next();}
+            case 29->{if(face(mc,merchant))next();}
+            case 30->{
+                if(!aligned(mc)||age<10)return false;
+                var q=panel(mc).offer;
+                check(changedDay&&q.team().dead==dead&&q.cost()==3&&q.cash()==4,"next day no scarcity");
+                if(photo.test(mc,"rye_home"))next();
+            }
+            case 31->{if(press(mc,Act.HIRE,0))next();}
+            case 32->{
+                if(!aligned(mc)||age<9)return false;
+                var q=panel(mc).offer;
+                check(q.cash()==3&&q.team().dead==0&&q.team().count()==1&&q.team().armoured==0,"returned hire failed");
+                if(photo.test(mc,"rye_rehire")){mc.screen.onClose();step=24;age=0;}
+            }
+        }
+        return false;
+    }
+    private boolean cleared(VoyageBook book,long time){
+        var c=book.escorts.live(owner);
+        if(c==null||c.last!=Result.SLAIN||c.failed!=1||c.delivered!=0||c.active()||c.run!=null||
+                c.dead!=0||c.armoured!=0||c.food!=3||book.coins(owner)!=4||book.escorts.tomorrow(time)!=3)return false;
+        for(int i=0;i<=MULE;i++)if(c.hp[i]!=0||c.feet[i]!=null||i<GUARDS&&(c.issue[i]!=0||c.trips[i]!=0))return false;
+        return true;
+    }
+    void verify(ServerPlayer p){
+        var l=p.serverLevel();var b=VoyageBook.get(l);var c=b.escorts.live(owner);
+        check(p.isAlive()&&mcGone(l)&&order!=null&&actual>=18&&stage==Stage.HOME&&
+                !c.active()&&c.run==null&&choices>=(slain?3:loss?4:5)&&distance>(flee||slain?119:180),"incomplete trip");
+        if(slain)check(fallen!=null&&p!=fallen&&respawned&&pressedRespawn&&deathFrame&&l.getDifficulty()==Difficulty.NORMAL&&
+                combat&&hits==0&&!issued&&!paid&&silver==4&&choices==3&&cleared(b,l.getDayTime()),"bad slain outcome");
+        else check(loss?c.last==Result.MULE&&c.failed==1&&changedDay&&silver==3&&c.delivered==0&&
+                b.escorts.quote(l.getDayTime())==3:flee?resume!=null&&resume.done()&&combat&&c.last==Result.FLED&&c.failed==1&&silver==1:
+                safe==passed&&safe!=combat&&changedDay&&c.delivered==1&&c.last==Result.DELIVERED&&
+                (!alone||crew==0&&silver==6&&issued)&&(crew==0||arms>0)&&b.escorts.quote(l.getDayTime())==1&&b.coins(owner)==silver,"bad ending");
+        var read=VoyageBook.read(b.save(new net.minecraft.nbt.CompoundTag()));
+        check(!read.locked()&&read.coins(owner)==silver&&read.escorts.live(owner).dead==c.dead,"unreadable result");
+        if(slain)check(cleared(read,l.getDayTime()),"unreadable defeat");
+        log("ESCORT_HEALTH difficulty="+l.getDifficulty()+" least="+leastHealth+" end="+p.getHealth());
+        log("ESCORT_RESULT route="+route+" metres="+distance+" peak="+peak+" signed="+order+" silver="+silver+
+                " survivors="+crew+" dead="+dead+" injured="+seenWound+" hits="+hits+" kit="+arms+" sword="+issued+
+                " combat="+combat+" nextDay="+changedDay+" rejoin="+(resume!=null)+" inputs="+choices);
+    }
+    private boolean mcGone(net.minecraft.server.level.ServerLevel l){
+        if(order==null||l.getEntity(RoadMule.id(l,order))!=null)return false;
+        for(int i=0;i<MULE;i++)if(l.getEntity(RoadFighter.id(l,order,i))!=null)return false;
+        return true;
+    }
+}

@@ -1,7 +1,7 @@
 plugins {
     id 'net.minecraftforge.gradle' version '[6.0.24,6.2)'
 }
-version = '0.6.2'
+version = '0.7.0-alpha.34'
 group = 'cn.crownatlas'
 base { archivesName = 'crownatlas' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
@@ -10,7 +10,9 @@ def profile = project.findProperty('surveyId') ?: 'a'
 if (!(profile ==~ /[a-zA-Z0-9]+/)) throw new GradleException('Invalid profile')
 // A userdev client keeps loading classes while the player travels. A second
 // compile must never remove a first client's worldgen classes mid-flight.
-if (survey) layout.buildDirectory.set(layout.projectDirectory.dir(".localbuild/qa-bin-${profile}"))
+def slot = project.findProperty('surveySlot') ?: profile
+if (!(slot ==~ /[a-zA-Z0-9]{1,32}/)) throw new GradleException('Invalid compiler slot')
+if (survey) layout.buildDirectory.set(layout.projectDirectory.dir(".localbuild/qa-bin-${slot}"))
 minecraft {
     mappings channel: 'official', version: '1.20.1'
     runs {
@@ -21,10 +23,13 @@ minecraft {
             if(survey) {
                 // Applies only to the isolated survey client. Leave room for
                 // the desktop, Gradle and the integrated server's native data.
-                jvmArgs '-Xmx4G','-XX:ActiveProcessorCount=6'
+                // A close-up run with 5-6 chunks can share the machine with
+                // another client. Keep the full allowance for the wider atlas.
+                def near = Integer.parseInt(System.getProperty('atlas.distance','12')) <= 6
+                jvmArgs(near ? '-Xmx2160m' : '-Xmx3200m', near ? '-XX:ActiveProcessorCount=4' : '-XX:ActiveProcessorCount=6')
                 args '--width','1600','--height','900'
                 property 'atlas.smoke','true'
-                ['views','seed','distance','weave'].each { k ->
+                ['views','seed','distance','weave','film','nextWorld','drainUploads'].each { k ->
                     if (System.getProperty('atlas.'+k)) property 'atlas.'+k,System.getProperty('atlas.'+k)
                 }
             }
@@ -33,59 +38,16 @@ minecraft {
 }
 dependencies { minecraft 'net.minecraftforge:forge:1.20.1-47.4.10' }
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
-// The same measured road profiles serve every stone, timber and earth finish.
-// Generate only the tiny model bindings here. No Node runtime, texture synthesis
-// or custom OBJ loader is needed when building or starting the distributed jar.
-def pavingTable = file("tools/atelier/StreetBindings.json")
-def cliffTable = file("tools/atelier/CliffMeshes.json")
-tasks.named('processResources') {
-    inputs.file(pavingTable)
-    inputs.file(cliffTable)
-    exclude 'assets/crownatlas/models/block/street/*.json'
-    doLast {
-        def data = new groovy.json.JsonSlurper().parse(pavingTable, "UTF-8")
-        def models = new File(destinationDir, 'assets/crownatlas/models/block/street')
-        data.bindings.each { material, texture ->
-            if (!(material ==~ /[a-z0-9_]+/) || !(texture ==~ /minecraft:block\/[a-z0-9_]+/))
-                throw new GradleException("Invalid road finish: $material")
-            for (int k=1; k<=data.cuts; k++) {
-                if (!new File(models, k + '.obj').isFile()) throw new GradleException("Missing street cut $k")
-                def json = [loader:'forge:obj', model:'crownatlas:models/block/street/' + k + '.obj',
-                    automatic_culling:true, shade_quads:k<=158, flip_v:false, emissive_ambient:false,
-                    textures:[stone:texture, particle:texture]]
-                new File(models, material + '_' + k + '.json').setText(groovy.json.JsonOutput.toJson(json)+'\n','UTF-8')
-            }
-        }
-        def cuts = new groovy.json.JsonSlurper().parse(cliffTable, 'UTF-8')
-        def cliff = new File(destinationDir, 'assets/crownatlas/models/block/cliff')
-        def states = new File(destinationDir, 'assets/crownatlas/blockstates')
-        cliff.mkdirs()
-        new File(cliff, 'rock.mtl').setText(cuts.material,'UTF-8')
-        cuts.meshes.eachWithIndex { obj,k -> new File(cliff, k + '.obj').setText(obj,'UTF-8') }
-        cuts.bindings.each { material,texture ->
-            if (!(material ==~ /[a-z0-9_]+/) || !(texture ==~ /minecraft:block\/[a-z0-9_]+/))
-                throw new GradleException("Invalid cliff finish: $material")
-            cuts.meshes.eachWithIndex { obj,k ->
-                def json = [loader:'forge:obj', model:'crownatlas:models/block/cliff/' + k + '.obj',
-                    automatic_culling:true, shade_quads:false, flip_v:false, emissive_ambient:false,
-                    textures:[stone:texture, particle:texture]]
-                new File(cliff, material+'_'+k+'.json').setText(groovy.json.JsonOutput.toJson(json)+'\n','UTF-8')
-            }
-            def map = [:]
-            cuts.variants.eachWithIndex { id,k ->
-                map['facet='+k] = [model:'crownatlas:block/cliff/'+material+'_'+id.intdiv(4),y:(id%4)*90]
-            }
-            new File(states,'cliff_'+material+'.json').setText(groovy.json.JsonOutput.toJson([variants:map])+'\n','UTF-8')
-        }
-    }
-}
+apply from: 'gradle/atlas-models.gradle'
 // No Minecraft bootstrap or test classes in the distributed map.
 sourceSets {
     surveyTools {
         java.srcDir 'tools'
-        java.include 'Survey.java','Chart.java','Directory.java','CityPlates.java','SeatViews.java','DistrictViews.java','FieldViews.java','SignViews.java','StallViews.java','Wayfinder.java','AlbumFiles.java','BakeBanks.java','BakeInfill.java','LaneViews.java'
-        compileClasspath = sourceSets.main.output
-        runtimeClasspath = output + compileClasspath
+        java.include 'RoadAirCheck.java','SailingLaneCheck.java','VesselCourseCheck.java','PassageClearanceCheck.java','SeaLedgerCheck.java','PilgrimWayCheck.java','DeckMotionCheck.java','PortWorkdayCheck.java','SurveyMapCheck.java','QuayRelayCheck.java','ShipWatchCheck.java','CrewWorkCheck.java','GuestCheck.java','GuestPassageCheck.java','ShoalCheck.java','ShoalWatchCheck.java','EscortTrailCheck.java','RoadMeleeCheck.java','EscortLedgerCheck.java','PackHaltCheck.java','CounterHandsCheck.java','StallAisleCheck.java','CounterErrandCheck.java','CounterArrivalCheck.java','RationCheck.java','RationSoak.java','CounterSurveyCheck.java','ShipBearingCheck.java','BridgeGreetingCheck.java','PierCornerCheck.java','PackWorkCheck.java','PierWatchCheck.java','BridgeLaneCheck.java','SeaGlassCheck.java','ReefBreakCheck.java','HarbourWashCheck.java','ReefFootCheck.java','PackRoadCheck.java','CoastGullCheck.java','NearbyPlayersCheck.java','PackObserverCheck.java','RaidLiftCheck.java','RaidGuardCheck.java','CoastalPauseCheck.java','BlacktideCheck.java','DeckAlarmCheck.java','OffingCourseCheck.java','FairwayCheck.java','SoundingCheck.java','OffingHelmCheck.java','OffingWaterCheck.java','FairwayWaterCheck.java','ProtectionApproachCheck.java','ProtectionContractCheck.java','ProtectionCourseCheck.java','ProtectionResumeCheck.java','RaidCourseCheck.java','RaidLedgerCheck.java','RaidResumeCheck.java','BladeReachCheck.java','ThroughWayCheck.java','NorthWayCheck.java','SailmakerCheck.java','MooringHelmCheck.java','RidgePauseCheck.java','SeaEncounterCheck.java','MooringMeshCheck.java','DeckHorizonCheck.java','DeckWindCheck.java','LineReceiptCheck.java','FairwayLedgerCheck.java','SoundingLedgerCheck.java','ShoreDeliveryCheck.java','SeaOutlookCheck.java','HarbourGoodsCheck.java','FreightCheck.java','FreightLedgerCheck.java','ParcelDeckCheck.java','FreightMeshCheck.java','DeckTransitCheck.java','DeckFootCheck.java','ChandlerCheck.java','ChandlerRampCheck.java','HelmSweepCheck.java','GreenWayCheck.java','WetRoadCheck.java','LamplightCheck.java','RainBeadsCheck.java','EscortCourseCheck.java','EscortHullCheck.java','HookCastCheck.java','PortGullCheck.java','RailCourseCheck.java','RailSeaCheck.java','LanternRoadCheck.java','DeckSparCheck.java','MarketLifeCheck.java','FootTrafficCheck.java','RoadApproachCheck.java','RoadPassingCheck.java','SaltStreetCheck.java','MarketVoiceCheck.java','ShoreShiftCheck.java','StormWakeCheck.java','DeckForecastCheck.java','DeckFloorCheck.java'
+        java.include 'Survey.java','Chart.java','Directory.java','CityPlates.java','SeatViews.java','DistrictViews.java','FieldViews.java','SignViews.java','StallViews.java','Wayfinder.java','AlbumFiles.java','BakeBanks.java','BakeVillageBanks.java','BakeCoppices.java','BakeInfill.java','LaneViews.java','HarbourViews.java','PassageBook.java',
+            'SkiffLines.java','RoadSurvey.java','RoadNotesCheck.java','FenRoadCheck.java','verification/VoyageAudit.java','verification/LandfallAudit.java','verification/LakeAudit.java','verification/LegacyFleetAudit.java','verification/ShippingChart.java','SpanViews.java'
+        compileClasspath = sourceSets.main.output + sourceSets.main.compileClasspath
+        runtimeClasspath = output + sourceSets.main.output
     }
 }
 tasks.register('surveyMap',JavaExec) {
@@ -103,7 +65,45 @@ tasks.register('chartMap',JavaExec) {
     args project.file("release/${project.version}").absolutePath
     maxHeapSize = '1g'
 }
-tasks.named('check') { dependsOn 'surveyMap' }
+tasks.register('bakeVillageBanks',JavaExec) {
+    dependsOn 'surveyToolsClasses'
+    classpath = sourceSets.surveyTools.runtimeClasspath
+    mainClass = 'cn.crownatlas.BakeVillageBanks'
+    maxHeapSize = '208m'
+}
+tasks.register('shippingChart',JavaExec) {
+    dependsOn 'surveyToolsClasses'
+    classpath = sourceSets.surveyTools.runtimeClasspath
+    mainClass = 'cn.crownatlas.ShippingChart'
+    args project.file("build/reports/shipping.json").absolutePath
+    maxHeapSize = '288m'
+}
+// Per-tick geometry and stream checks run independently from the game client.
+['SailingLaneCheck','VesselCourseCheck','PassageClearanceCheck','SeaLedgerCheck','PilgrimWayCheck','DeckMotionCheck','PortWorkdayCheck','SurveyMapCheck','QuayRelayCheck','ShipWatchCheck','CrewWorkCheck','GuestCheck','GuestPassageCheck','ShoalCheck','ShoalWatchCheck','EscortTrailCheck','RoadMeleeCheck','EscortLedgerCheck','PackHaltCheck','CounterHandsCheck','StallAisleCheck','CounterErrandCheck','CounterArrivalCheck','RationCheck','RationSoak','CounterSurveyCheck','ShipBearingCheck','BridgeGreetingCheck','PierCornerCheck','PackWorkCheck','PierWatchCheck','BridgeLaneCheck','SeaGlassCheck','ReefBreakCheck','HarbourWashCheck','ReefFootCheck','PackRoadCheck','CoastGullCheck','NearbyPlayersCheck','PackObserverCheck','RaidLiftCheck','RaidGuardCheck','CoastalPauseCheck','BlacktideCheck','DeckAlarmCheck','OffingCourseCheck','FairwayCheck','SoundingCheck','OffingHelmCheck','OffingWaterCheck','FairwayWaterCheck','ProtectionApproachCheck','ProtectionContractCheck','ProtectionCourseCheck','ProtectionResumeCheck','RaidCourseCheck','RaidLedgerCheck','RaidResumeCheck','BladeReachCheck','ThroughWayCheck','NorthWayCheck','SailmakerCheck','MooringHelmCheck','RidgePauseCheck','SeaEncounterCheck','MooringMeshCheck','DeckHorizonCheck','DeckWindCheck','LineReceiptCheck','FairwayLedgerCheck','SoundingLedgerCheck','ShoreDeliveryCheck','SeaOutlookCheck','HarbourGoodsCheck','FreightCheck','FreightLedgerCheck','ParcelDeckCheck','FreightMeshCheck','DeckTransitCheck','DeckFootCheck','ChandlerCheck','ChandlerRampCheck','HelmSweepCheck','GreenWayCheck','WetRoadCheck','LamplightCheck','RainBeadsCheck','EscortCourseCheck','EscortHullCheck','HookCastCheck','PortGullCheck','RailCourseCheck','RailSeaCheck','LanternRoadCheck','DeckSparCheck','MarketLifeCheck','FootTrafficCheck','RoadApproachCheck','RoadPassingCheck','SaltStreetCheck','MarketVoiceCheck','ShoreShiftCheck','StormWakeCheck','DeckForecastCheck','DeckFloorCheck'].each { probe ->
+    tasks.register(probe.uncapitalize(),JavaExec) {
+        dependsOn 'surveyToolsClasses'
+        classpath = sourceSets.surveyTools.runtimeClasspath + sourceSets.main.compileClasspath
+        mainClass = 'cn.crownatlas.' + probe
+        maxHeapSize = '384m'
+    }
+}
+tasks.register('squadProvisionsCheck',JavaExec) {
+    dependsOn 'testClasses'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'cn.crownatlas.provisions.SquadProvisionsCheck'
+    maxHeapSize = '160m'
+    enableAssertions = true
+}
+tasks.named('check') { dependsOn 'squadProvisionsCheck' }
+tasks.register('duelistCheck',JavaExec) {
+    dependsOn 'testClasses'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'cn.crownatlas.combat.DuelistCheck'
+    maxHeapSize = '192m'
+    enableAssertions = true
+}
+tasks.register('sailingChecks') { dependsOn 'duelistCheck','sailingLaneCheck','vesselCourseCheck','passageClearanceCheck','seaLedgerCheck','deckMotionCheck','helmSweepCheck','shipWatchCheck','crewWorkCheck','guestCheck','guestPassageCheck','shoalCheck','shoalWatchCheck','escortTrailCheck','roadMeleeCheck','escortLedgerCheck','packHaltCheck','counterHandsCheck','stallAisleCheck','counterErrandCheck','counterArrivalCheck','rationCheck','counterSurveyCheck','shipBearingCheck','bridgeGreetingCheck','pierCornerCheck','packWorkCheck','pierWatchCheck','bridgeLaneCheck','seaGlassCheck','reefBreakCheck','harbourWashCheck','reefFootCheck','packRoadCheck','coastGullCheck','nearbyPlayersCheck','packObserverCheck','raidLiftCheck','raidGuardCheck','coastalPauseCheck','blacktideCheck','deckAlarmCheck','offingCourseCheck','fairwayCheck','soundingCheck','offingHelmCheck','offingWaterCheck','fairwayWaterCheck','protectionApproachCheck','protectionContractCheck','protectionCourseCheck','protectionResumeCheck','raidCourseCheck','raidLedgerCheck','raidResumeCheck','bladeReachCheck','throughWayCheck','northWayCheck','sailmakerCheck','mooringHelmCheck','ridgePauseCheck','seaEncounterCheck','mooringMeshCheck','deckHorizonCheck','deckWindCheck','lineReceiptCheck','fairwayLedgerCheck','soundingLedgerCheck','shoreDeliveryCheck','seaOutlookCheck','harbourGoodsCheck','freightCheck','freightLedgerCheck','parcelDeckCheck','freightMeshCheck','deckTransitCheck','deckFootCheck','chandlerCheck','chandlerRampCheck','railSeaCheck','railCourseCheck','escortCourseCheck','escortHullCheck','hookCastCheck','deckSparCheck','shoreShiftCheck','stormWakeCheck','deckForecastCheck','deckFloorCheck' }
+tasks.named('check') { dependsOn 'duelistCheck','surveyMap','vesselCourseCheck','seaLedgerCheck','pilgrimWayCheck','portWorkdayCheck','surveyMapCheck','quayRelayCheck','shipWatchCheck','crewWorkCheck','guestCheck','guestPassageCheck','shoalCheck','shoalWatchCheck','escortTrailCheck','roadMeleeCheck','escortLedgerCheck','packHaltCheck','counterHandsCheck','stallAisleCheck','counterErrandCheck','counterArrivalCheck','rationCheck','counterSurveyCheck','shipBearingCheck','bridgeGreetingCheck','pierCornerCheck','packWorkCheck','pierWatchCheck','bridgeLaneCheck','seaGlassCheck','reefBreakCheck','harbourWashCheck','reefFootCheck','packRoadCheck','coastGullCheck','nearbyPlayersCheck','packObserverCheck','raidLiftCheck','raidGuardCheck','coastalPauseCheck','blacktideCheck','deckAlarmCheck','offingCourseCheck','fairwayCheck','soundingCheck','offingHelmCheck','offingWaterCheck','fairwayWaterCheck','protectionApproachCheck','protectionContractCheck','protectionCourseCheck','protectionResumeCheck','raidCourseCheck','raidLedgerCheck','raidResumeCheck','bladeReachCheck','throughWayCheck','northWayCheck','sailmakerCheck','mooringHelmCheck','ridgePauseCheck','seaEncounterCheck','mooringMeshCheck','deckHorizonCheck','deckWindCheck','lineReceiptCheck','fairwayLedgerCheck','soundingLedgerCheck','shoreDeliveryCheck','seaOutlookCheck','harbourGoodsCheck','freightCheck','freightLedgerCheck','parcelDeckCheck','freightMeshCheck','deckTransitCheck','deckFootCheck','chandlerCheck','chandlerRampCheck','helmSweepCheck','greenWayCheck','wetRoadCheck','lamplightCheck','rainBeadsCheck','portGullCheck','railCourseCheck','lanternRoadCheck','deckSparCheck','marketLifeCheck','footTrafficCheck','roadApproachCheck','roadPassingCheck','saltStreetCheck','marketVoiceCheck','shoreShiftCheck','stormWakeCheck','deckForecastCheck','deckFloorCheck','escortCourseCheck','escortHullCheck','hookCastCheck' }
 jar {
     // SpurSurvey supplies the actual junction signs. Survey is in a
     // separate source set and cannot be included in the distribution.
@@ -120,6 +120,8 @@ tasks.register('printCompilePath') {
 if (survey) {
     if (gradle.startParameter.taskNames != ['runClient']) throw new GradleException("Use smokeWorld only with runClient, received ${gradle.startParameter.taskNames}")
     sourceSets.main.java.srcDir('tools/smoke')
+    // Forge groups both resource directories under one crownatlas mod id.
+    minecraft.runs.client.mods.crownatlas.source sourceSets.surveyGeometry
     if (project.hasProperty('existingAssets')) {
         def assets = project.file(project.property('existingAssets')).absolutePath
         tasks.withType(JavaExec).configureEach {

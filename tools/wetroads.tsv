@@ -1,0 +1,12 @@
+# Real weather packets. Keep each same-camera sequence together, with no walk.
+# Repeat with CrownAtlas pack enabled/disabled. Rain at a snowy or dry biome is a negative.
+sky_pave_cart_dry    -5852.5 ground 10518.5  35.56  28 6000 F1 0 40
+rain_pave_cart       -5852.5 ground 10518.5  35.56  28 6000 F1 0 124
+sky_pave_cart_damp   -5852.5 ground 10518.5  35.56  28 6000 F1 0 148
+sky_pave_cart_after  -5852.5 ground 10518.5  35.56  28 6000 F1 0 495
+sky_pave_stone_dry      58.5 ground  -263.5 -152.18 29 6000 F1 0 44
+rain_pave_stone         58.5 ground  -263.5 -152.18 29 6000 F1 0 130
+rain_pave_snow        1097.5 ground -2458.5   51.23 26 6000 F1 0 112
+rain_pave_dune        7494.5 ground  9144.5 -136.35 26 6000 F1 0 112
+rain_pave_bridge       230.5 ground     0.5  -90    27 6000 F1 0 112
+rain_pave_inn          -12.5 82.125    19.5  -90    14 6000 F1 0 112

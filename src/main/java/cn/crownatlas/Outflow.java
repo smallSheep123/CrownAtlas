@@ -69,6 +69,9 @@ final class Outflow {
             int v=v(x,z);
             return v<head||v>end?Integer.MAX_VALUE:abs(u(x,z)-center[v-head]);
         }
+        int lightOffset(int v){
+            return Tidewater.buoyGap(19,center[v+6-head]-center[v-6-head]);
+        }
         int east(int v,int cross){return x(v)+(axis==0?0:axis*cross);}
         int south(int v,int cross){return z(v)+(axis==0?-cross:0);}
         double carve(int x,int z,double land){
@@ -108,10 +111,12 @@ final class Outflow {
         List<Tidewater.Beacon> lamps=new ArrayList<>();
         for(Channel c:channels){
             // The red side is on the left when sailing out of the basin.
-            for(int v=c.head+174;v<c.end-550;v+=179){
-                if(!clear(c,v))continue;
+            for(int slot=c.head+174;slot<c.end-550;slot+=179){
+                if(!clear(c,slot))continue;
+                int v=station(c,slot);
+                if(v<0)continue;
                 for(int i=0;i<=1;i++){
-                    int u=i==0?19:-19;
+                    int u=(i==0?1:-1)*c.lightOffset(v);
                     lamps.add(new Tidewater.Beacon(c.east(v,u),c.south(v,u),i,v));
                 }
             }
@@ -122,6 +127,24 @@ final class Outflow {
             }
         }
         return lamps;
+    }
+    // At a steep bank, widening the pair can put its outside corner
+    // in a shoal. Keep both marks together and try nearby stations,
+    // downstream first. The channel cut is available before Atlas.at().
+    private static int station(Channel c,int slot){
+        if(c.lightOffset(slot)==19)return slot;
+        search:for(int i=0;i<=24;i++){
+            int v=slot+((i&1)==0?-i/2:(i+1)/2);
+            if(!clear(c,v))continue;
+            int w=c.lightOffset(v);
+            for(int u=-w;u<=w;u+=2*w){
+                int x=c.east(v,u),z=c.south(v,u);
+                for(int a=x-1;a<=x+1;a++)for(int b=z-1;b<=z+1;b++)
+                    if(c.carve(a,b,SEA+32)>=SEA-3)continue search;
+            }
+            return v;
+        }
+        return -1;
     }
     private static boolean clear(Channel c,int v){
         int x=c.x(v),z=c.z(v);

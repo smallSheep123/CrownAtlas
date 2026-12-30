@@ -56,18 +56,12 @@ final class CityForum {
     private final byte[] paving;
     private final int r,n;
     static final int ISLAND=-1, PATH=1, WAY=2, PLAZA=3;
-    CityForum(CityStreets grid){
-        this.grid=grid;
-        var c=grid.city;
-        procession=Stall.procession(c);
-        r=grid.r;n=grid.n;
-        landmark=switch(c.style){
-            case RED->"市钟楼";case RIVER->"绞盘井";case FIR->"铜尖祭亭";
-            case IRON->"锻锤";case FROST->"长明火盆";case BAY->"帆桅航灯";
-            case SAND->"叠水池";case MAPLE->"灯阁";case GRAIN->"谷物天平";
-        };
+    // The duty roster needs the same axes as the generator, without
+    // allocating the whole paving grid or solving the public footpaths.
+    static int marketGate(CityPlan c){
         // Read the completed intercity network only after Routes construction.
         // A ship landing has first claim on the trade procession.
+        if(c.port!=null)return c.market;
         int best=c.market;double value=-1000;
         for(var l:Atlas.graph.gateLegs){
             int d=-1;
@@ -79,7 +73,25 @@ final class CityForum {
             double score=WIDTH[l.type()]*5-abs(l.y0()-l.y1())*.5+(d==c.market?3:0);
             if(score>value){value=score;best=d;}
         }
-        gate=Tidewater.city(c.t.x(),c.t.z())!=null?c.market:best;
+        return best;
+    }
+    static int standOffset(CityPlan c,int gate,int index){
+        int count=c.capital()?3:c.rank==CityPlan.Rank.CITY?2:1;
+        if(index<0||index>=count)return -1;
+        int at=18+19*index+(c.t.id()%5);
+        return at<c.radius[gate]-32?at:-1;
+    }
+    CityForum(CityStreets grid){
+        this.grid=grid;
+        var c=grid.city;
+        procession=Stall.procession(c);
+        r=grid.r;n=grid.n;
+        landmark=switch(c.style){
+            case RED->"市钟楼";case RIVER->"绞盘井";case FIR->"铜尖祭亭";
+            case IRON->"锻锤";case FROST->"长明火盆";case BAY->"帆桅航灯";
+            case SAND->"叠水池";case MAPLE->"灯阁";case GRAIN->"谷物天平";
+        };
+        gate=marketGate(c);
         int shift=switch(c.style){case FIR,RED,IRON->0;case GRAIN,FROST,MAPLE->1;default->2;};
         x=shift*DX[gate];z=shift*DZ[gate];
         paving=new byte[n*n];
@@ -95,10 +107,9 @@ final class CityForum {
         }
         // Stagger market islands on a wide road. Keep at least three
         // unoccupied files to either side, including beside the last post.
-        int count=c.capital()?3:c.rank==CityPlan.Rank.CITY?2:1;
-        for(int i=0;i<count;i++){
-            int at=18+19*i+(c.t.id()%5);
-            if(at>=c.radius[gate]-32)break;
+        for(int i=0;;i++){
+            int at=standOffset(c,gate,i);
+            if(at<0)break;
             int sx=at*DX[gate],sz=at*DZ[gate];
             stands.add(new int[]{sx,sz});
             for(int a=-3;a<=3;a++)for(int b=-1;b<=1;b++)

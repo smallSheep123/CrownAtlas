@@ -3,6 +3,8 @@ package cn.crownatlas;
 import static java.lang.Math.*;
 import static cn.crownatlas.Routes.*;
 import java.util.concurrent.atomic.AtomicReferenceArray;
+import java.io.*;
+import java.util.zip.*;
 
 /** Soft cut and fill for steep valley crossings outside villages. Four
  * independent, non-overlapping sections per village. Survey each affected
@@ -16,6 +18,72 @@ final class VillageBank {
     private static final AtomicReferenceArray<short[]> surveys=new AtomicReferenceArray<>(Atlas.graph.towns.size()*4);
     private static final Object[] locks=new Object[surveys.length()];
     static { java.util.Arrays.setAll(locks,i->new Object()); }
+
+    // This cache is optional. Bump the revision if terrain or bank rules change
+    // without changing the layout. --verify also checks every delta at release.
+    static final String RESOURCE="/cn/crownatlas/villagebanks.dat";
+    private static final int MAGIC=0x56424b31; // VBK1
+    private static final byte[] ZERO=new byte[0];
+    static byte[] header()throws IOException{
+        var bytes=new ByteArrayOutputStream();
+        var out=new DataOutputStream(bytes);
+        out.writeInt(MAGIC);out.writeInt(FIRST);out.writeInt(LAST);out.writeInt(SIDE);out.writeFloat(GRADE);
+        var map=Atlas.graph;
+        out.writeInt(map.towns.size());
+        for(var t:map.towns){
+            out.writeInt(t.id());out.writeInt(t.x());out.writeInt(t.z());
+            out.writeInt(t.y());out.writeInt(t.kind());
+        }
+        // Leg and Place are numeric records, in survey order. Include their
+        // positions, heights and routing, not display names or mutable objects.
+        out.writeInt(map.legs.size());out.writeInt(map.legs.hashCode());
+        out.writeInt(map.places.size());out.writeInt(map.places.hashCode());
+        return bytes.toByteArray();
+    }
+    static byte[][] read(InputStream source)throws IOException{
+        var checked=new CheckedInputStream(new BufferedInputStream(source),new CRC32());
+        var in=new DataInputStream(checked);
+        byte[] expected=header();
+        if(!java.util.Arrays.equals(expected,in.readNBytes(expected.length)))
+            throw new IOException("Village bank layout mismatch");
+        byte[][] data=new byte[surveys.length()][];
+        for(var t:Atlas.graph.towns)if(t.kind()!=4)for(int d=0;d<4;d++){
+            int n=in.readUnsignedShort();
+            if(n>2*COUNT+128)throw new IOException("Invalid village bank length");
+            int k=t.id()*4+d;
+            data[k]=n==0?ZERO:new byte[n];
+            if(n!=0)in.readFully(data[k]);
+        }
+        int crc=(int)checked.getChecksum().getValue();
+        if(in.readInt()!=crc||in.read()!=-1)throw new IOException("Invalid village bank checksum");
+        return data;
+    }
+    static short[] unpack(byte[] profile)throws IOException{
+        if(profile.length==0)return EMPTY;
+        try(var in=new DataInputStream(new BufferedInputStream(new InflaterInputStream(new ByteArrayInputStream(profile))))){
+            short[] values=new short[COUNT];
+            for(int i=0;i<COUNT;i++)values[i]=in.readShort();
+            if(in.read()!=-1)throw new IOException("Oversized village bank");
+            return values;
+        }
+    }
+    private static class Profiles {
+        // Defer resource I/O until the first actual village strip. Publish
+        // nothing until the entire index and checksum have been validated.
+        static final byte[][] data=open();
+        private static byte[][] open(){
+            try(var input=VillageBank.class.getResourceAsStream(RESOURCE)){
+                return input==null?null:read(input);
+            }catch(IOException ex){return null;}
+        }
+    }
+    private static short[] load(Town t,int d){
+        var data=Profiles.data;
+        if(data!=null)try{
+            return unpack(data[t.id()*4+d]);
+        }catch(IOException invalid){ /* Bad compressed strip. Re-survey it below. */ }
+        return banks(t,d);
+    }
 
     private static boolean fixed(Atlas.Cell c){
         return c.water()||!c.span()&&(c.reserved()&&!c.spur()||c.spur()&&c.road());
@@ -33,7 +101,7 @@ final class VillageBank {
             var strip=surveys.get(k);
             if(strip==null)synchronized(locks[k]){
                 strip=surveys.get(k);
-                if(strip==null)surveys.set(k,strip=banks(t,d));
+                if(strip==null)surveys.set(k,strip=load(t,d));
             }
             if(strip==EMPTY)continue;
             float delta=strip[(u-FIRST)*WIDTH+v+SIDE]/64f;
@@ -49,7 +117,7 @@ final class VillageBank {
         }
         return c;
     }
-    private static short[] banks(Town t,int d){
+    static short[] banks(Town t,int d){
         float[] h=new float[COUNT],hi=new float[COUNT],lo=new float[COUNT],floor=new float[COUNT],ceil=new float[COUNT];
         boolean[] pinAt=new boolean[COUNT];
         float peak=0;int i=0;

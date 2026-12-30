@@ -1,0 +1,79 @@
+// Give only survey clients a dedicated, Gradle-managed geometry output.
+// A PNG, locale or QA source edit must not rewrite thousands of bindings.
+// The normal jar still builds all assets into the original main output.
+def splitGeometry = project.hasProperty('smokeWorld')
+if (splitGeometry) {
+    sourceSets.create('surveyGeometry') {
+        java.setSrcDirs([])
+        // Do not advertise a nonexistent classes/java/surveyGeometry path to Forge.
+        output.classesDirs.setFrom([])
+        resources {
+            setSrcDirs(['src/main/resources'])
+            include 'assets/crownatlas/models/block/street/**'
+        }
+    }
+    tasks.named('processResources') {
+        exclude 'assets/crownatlas/models/block/street/**'
+        dependsOn 'processSurveyGeometryResources'
+    }
+}
+// The same measured road profiles serve every stone, timber and earth finish.
+// Generate only the tiny model bindings here. No Node runtime, texture synthesis
+// or custom OBJ loader is needed when building or starting the distributed jar.
+def pavingTable = file("tools/atelier/StreetBindings.json")
+def cliffTable = file("tools/atelier/CliffMeshes.json")
+tasks.named(splitGeometry ? 'processSurveyGeometryResources' : 'processResources') {
+    inputs.file(pavingTable)
+    inputs.file(cliffTable)
+    exclude 'assets/crownatlas/models/block/street/*.json'
+    // Forge OBJ UVs reach the exact border of the packed block sprite.
+    // Reserve half a texel at 32 px. Keep the centre fixed, all positions
+    // unchanged, and the separate steep bank meshes (159..172) untouched.
+    filesMatching('assets/crownatlas/models/block/street/*.obj') { details ->
+        if (details.name.dropRight(4).toInteger() <= 158) {
+            filter { String line ->
+                if (!line.startsWith('vt ')) return line
+                def uv = line.split(' ')
+                return 'vt ' + (0.015625d + 0.96875d * Double.parseDouble(uv[1])) +
+                        ' ' + (0.015625d + 0.96875d * Double.parseDouble(uv[2]))
+            }
+        }
+    }
+    doLast {
+        def data = new groovy.json.JsonSlurper().parse(pavingTable, "UTF-8")
+        def models = new File(destinationDir, 'assets/crownatlas/models/block/street')
+        data.bindings.each { material, texture ->
+            if (!(material ==~ /[a-z0-9_]+/) || !(texture ==~ /minecraft:block\/[a-z0-9_]+/))
+                throw new GradleException("Invalid road finish: $material")
+            for (int k=1; k<=data.cuts; k++) {
+                if (!new File(models, k + '.obj').isFile()) throw new GradleException("Missing street cut $k")
+                def json = [loader:'forge:obj', model:'crownatlas:models/block/street/' + k + '.obj',
+                    automatic_culling:true, shade_quads:k<=158, flip_v:false, emissive_ambient:false,
+                    textures:[stone:texture, particle:texture]]
+                new File(models, material + '_' + k + '.json').setText(groovy.json.JsonOutput.toJson(json)+'\n','UTF-8')
+            }
+        }
+        def cuts = new groovy.json.JsonSlurper().parse(cliffTable, 'UTF-8')
+        def cliff = new File(destinationDir, 'assets/crownatlas/models/block/cliff')
+        def states = new File(destinationDir, 'assets/crownatlas/blockstates')
+        cliff.mkdirs()
+        states.mkdirs()
+        new File(cliff, 'rock.mtl').setText(cuts.material,'UTF-8')
+        cuts.meshes.eachWithIndex { obj,k -> new File(cliff, k + '.obj').setText(obj,'UTF-8') }
+        cuts.bindings.each { material,texture ->
+            if (!(material ==~ /[a-z0-9_]+/) || !(texture ==~ /minecraft:block\/[a-z0-9_]+/))
+                throw new GradleException("Invalid cliff finish: $material")
+            cuts.meshes.eachWithIndex { obj,k ->
+                def json = [loader:'forge:obj', model:'crownatlas:models/block/cliff/' + k + '.obj',
+                    automatic_culling:true, shade_quads:false, flip_v:false, emissive_ambient:false,
+                    textures:[stone:texture, particle:texture]]
+                new File(cliff, material+'_'+k+'.json').setText(groovy.json.JsonOutput.toJson(json)+'\n','UTF-8')
+            }
+            def map = [:]
+            cuts.variants.eachWithIndex { id,k ->
+                map['facet='+k] = [model:'crownatlas:block/cliff/'+material+'_'+id.intdiv(4),y:(id%4)*90]
+            }
+            new File(states,'cliff_'+material+'.json').setText(groovy.json.JsonOutput.toJson([variants:map])+'\n','UTF-8')
+        }
+    }
+}

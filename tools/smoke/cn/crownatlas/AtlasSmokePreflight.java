@@ -1,0 +1,115 @@
+package cn.crownatlas;
+
+import cn.crownatlas.AtlasSmokeViews.View;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Set;
+
+/** The survey's actual parser, without Forge, a world, or a Gradle daemon.
+ * Run with tools/RunSurvey.ps1 -PreflightOnly -Route NAME [-NextWorld ...].
+ * The normal in-game parser still runs before the server is created. */
+final class AtlasSmokePreflight {
+    private AtlasSmokePreflight(){}
+    // Keep the escort selectors independent of the game/Forge controllers.
+    private static final Set<String> RYE=Set.of("rye_safe","rye_battle","rye_flee","rye_loss","rye_free","rye_slain");
+    static boolean rye(String name){return RYE.contains(name);}
+    // These are standalone native salt-spawn controllers. A multi-row table
+    // instead passes through the numbered landfall inspector, which cannot
+    // interpret a command name. Do not accept a generic offing_* exemption.
+    private static final Set<String> OFFING=Set.of("offing_helm","offing_hand","offing_passage","offing_parry",
+            "offing_cover","offing_defeat","offing_crate","offing_resume");
+    private static final Set<String> HELM=Set.of("helm_salt","helm_posts","helm_abandon","helm_handoff",
+            "helm_shoal","helm_signal","helm_bindings","helm_freight","helm_passenger");
+    private static final Set<String> RATIONS=Set.of("sky_ration_walk","sky_ration_apple","rain_ration_crane",
+            "sky_ration_roof","sky_ration_closed");
+    private static void require(boolean ok,String key){
+        if(!ok)throw new IllegalArgumentException("Reserved survey tag or invalid setup: "+key);
+    }
+    private static int index(String name,String field,int first,int last){
+        require(field.matches("[0-9]+"),name);
+        int k=Integer.parseInt(field);
+        require(k>=first&&k<=last,name);
+        return k;
+    }
+    private static void suffix(String name,String stem,int first,int last){
+        if(name.startsWith(stem))index(name,name.substring(stem.length()),first,last);
+    }
+    // Names below share an existing controller or an integer-indexed fixture.
+    // Ordinary artistic camera names remain free. Never generate terrain to
+    // preflight a table. Physical access remains a separate in-game check.
+    static void tag(View v){
+        String s=v.name();
+        if(s.startsWith("rye_"))
+            require(rye(s)&&v.equals(new View(s,.5,84,64.5,AtlasSmokeViews.Height.EXACT,180,0,1500,false,0,32)),s);
+        suffix(s,"shoal_",1,8);
+        suffix(s,"boat_glow_",1,8);
+        suffix(s,"boat_home_",0,8);
+        suffix(s,"survey_",0,167);
+        suffix(s,"audit_",0,126);
+        suffix(s,"woodlot_",0,4);
+        suffix(s,"under_",0,10);
+        suffix(s,"trestle_",0,1325);
+        suffix(s,"stop_",0,1325);
+        if(!OFFING.contains(s))suffix(s,"offing_",1,27);
+        if(s.startsWith("helm_"))require(HELM.contains(s),s);
+        if(s.startsWith("rain_ration_")||s.startsWith("sky_ration_"))require(RATIONS.contains(s),s);
+        if(s.startsWith("mile_")){
+            String[] a=s.split("_",-1);
+            require(a.length==3,s);
+            for(int i=1;i<=2;i++)require(a[i].matches("-?[0-9]+")&&Math.abs((long)Integer.parseInt(a[i]))<=29_999_000,s);
+        }
+        if(s.startsWith("stall_")||s.startsWith("sky_citizens_")){
+            String[] a=s.split("_",-1);
+            int first=s.startsWith("stall_")?1:2;
+            require(a.length==first+2,s);
+            index(s,a[first],0,167);
+            index(s,a[first+1],0,first==1?2:1);
+        }
+        if(s.startsWith("sky_counter_")||s.startsWith("rain_counter_")){
+            String[] a=s.split("_",-1);
+            require(a.length==5&&!a[4].isBlank(),s);
+            index(s,a[2],0,167);index(s,a[3],0,2);
+        }
+        if(s.contains("_workday_"))require(s.matches("(sky|rain)_workday_[4-8]_(day|rain|night|loop)"),s);
+        if(s.contains("_pierrun_"))require(s.matches("(sky|rain)_pierrun_[4-8]_(lift|low|roof|ask)"),s);
+        if(s.startsWith("sky_port_")||s.startsWith("rain_port_"))require(s.matches("(sky|rain)_port_[4-8]_(day|rain|night)"),s);
+    }
+    static void plan(List<View> views){
+        int steering=0,orders=0;
+        boolean shift=false;
+        for(int i=0;i<views.size();i++){
+            String s=views.get(i).name();
+            if(rye(s)||OFFING.contains(s))require(views.size()==1,s+" requires its own world");
+            // A -Then table shares a server. A second order cannot start
+            // from an empty book, and repeating a helm journey would inherit
+            // an occupied berth and duplicate the evidence filenames.
+            if(s.equals("sky_ration_walk")||s.equals("sky_ration_apple"))orders++;
+            else if(RATIONS.contains(s))shift=true;
+            if(HELM.contains(s)&&!s.equals("helm_abandon"))steering++;
+            if(s.equals("sky_ration_roof"))
+                require(i>0&&views.get(i-1).name().equals("rain_ration_crane"),s+" needs the previous crane observer");
+            if(s.equals("helm_abandon")||s.equals("quay_release"))
+                require(i>0&&views.get(i-1).name().equals("helm_posts"),s+" must follow helm_posts");
+        }
+        require(orders<=1&&(!shift||orders==0),"use -NextWorld for separate provision routes");
+        require(steering<=1,"use -NextWorld for independent voyages");
+    }
+    public static void main(String...args)throws IOException{
+        if(args.length<1||args.length>2)throw new IllegalArgumentException("Expected TABLE.tsv [NEXT_ROUTES]");
+        Path file=Path.of(args[0]).toAbsolutePath().normalize();
+        if(!file.equals(file.toRealPath())||!Files.isRegularFile(file))throw new IOException("Redirected table "+file);
+        if(args.length==1){
+            System.out.println("SURVEY_TABLE_OK file="+file.getFileName()+" rows="+AtlasSmokeViews.read(file.toString()).size());
+            return;
+        }
+        if(args[1].isBlank())throw new IllegalArgumentException("Empty series");
+        Path scratch=file.getParent().getParent().resolve(".localbuild/atlas-qa-validation");
+        var chain=AtlasSmokeSeries.open(scratch,file.toString(),args[1],false);
+        for(int i=0;i<chain.size();i++){
+            var job=chain.get(i);
+            System.out.println("SURVEY_TABLE_OK route="+job.name()+" rows="+job.views().size());
+        }
+    }
+}

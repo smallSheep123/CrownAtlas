@@ -1,0 +1,14 @@
+# name x feetY z yaw pitch time gui walkTicks settleTicks
+# Start on the existing cargo pier at (-26,200), climb its new stair and
+# stop short of the gate. Empty berth and alongside views share the same walk.
+berth_walk_4 -8845.5 66 -14274.5 90 6 2400 F1 32 72
+berth_walk_5 3618.5 66 -11737.5 -90 6 2400 F1 32 72
+berth_walk_6 -16394.5 66 11973.5 -90 6 2400 F1 32 72
+berth_walk_7 -12278.5 66 11976.5 90 6 2400 F1 32 72
+berth_walk_8 -9706.5 66 13343.5 -90 6 2400 F1 32 72
+# Look back at the finger and hull from (+9,223) in the fairway.
+berth_side_4 -8880.5 73 -14297.5 -42.40 6 2400 F1 0 70
+berth_side_5 3653.5 73 -11760.5 42.40 6 2400 F1 0 70
+berth_side_6 -16359.5 73 11996.5 137.60 6 2400 F1 0 70
+berth_side_7 -12313.5 73 11999.5 -137.60 6 2400 F1 0 70
+berth_side_8 -9671.5 73 13366.5 137.60 6 2400 F1 0 70

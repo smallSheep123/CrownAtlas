@@ -1,6 +1,10 @@
 {
   "replace": false,
   "values": [
-    "crownatlas:main"
+    "crownatlas:main",
+    "crownatlas:salt",
+    "crownatlas:redridge",
+    "crownatlas:frost",
+    "crownatlas:reed"
   ]
 }

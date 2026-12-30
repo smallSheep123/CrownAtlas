@@ -1,0 +1,55 @@
+<section id="firstwalk" aria-labelledby="firstwalk-title">
+<span class="idx">ON FOOT　/　01—25</span>
+<h2 id="firstwalk-title">@WALK_TITLE@</h2>
+<p>@WALK_SUMMARY@　<a href="itinerary.html#land/0/158">查看沿途各段</a>　<a href="coasts.html#harbour_0">查看白帆港全景</a></p>
+<div id="road-viewer" tabindex="0" role="group" aria-label="@WALK_TITLE@">
+<figure>
+ <a id="road-full" href="photos/trek_start.jpg"><img id="road-image" src="photos/trek_start.jpg" loading="lazy" width="1600" height="900" alt="@WALK_FIRST@"></a>
+ <div id="road-keys" hidden><button type="button" id="road-prev">← 上一处</button><span id="road-number"></span><button type="button" id="road-next">下一处 →</button></div>
+ <figcaption aria-live="polite" aria-atomic="true"><b id="road-title"></b><span id="road-note"></span><div id="road-position"></div></figcaption>
+</figure>
+<nav id="road-list" aria-label="@WALK_TITLE@">
+@WALK_LIST@
+</nav>
+</div>
+</section>
+<script id="east-journal">
+(()=>{
+ const $=id=>document.getElementById('road-'+id);
+ const items=[...$('list').querySelectorAll('a')];
+ const pic=$('image'),prev=$('prev'),next=$('next');
+ let current=0;
+ function show(k,store) {
+    current=Math.max(0,Math.min(k,items.length-1));
+    const a=items[current],d=a.dataset;
+    $('full').href=pic.src=a.getAttribute('href');
+    pic.alt=$('note').textContent=d.note;
+    $('title').textContent=d.title;
+    $('position').textContent=d.where;
+    $('number').textContent=String(current+1).padStart(2,'0')+'  /  '+String(items.length).padStart(2,'0');
+    items.forEach((item,n)=>item.setAttribute('aria-current',n===current?'step':'false'));
+    prev.disabled=current===0;
+    next.disabled=current===items.length-1;
+    if(store){
+      const list=$('list');
+      const offset=a.offsetTop-list.scrollTop;
+      if(offset<0||offset+a.offsetHeight>list.clientHeight)
+        list.scrollTop=Math.max(0,a.offsetTop-list.clientHeight/2);
+    }
+ }
+ items.forEach((a,i)=>a.onclick=event=>{
+    if(event.ctrlKey||event.metaKey||event.altKey||event.shiftKey)return;
+    event.preventDefault();show(i,true);
+ });
+ prev.onclick=()=>show(current-1,true);
+ next.onclick=()=>show(current+1,true);
+ $('viewer').onkeydown=e=>{
+    if(e.ctrlKey||e.metaKey||e.altKey||e.shiftKey)return;
+    const k={ArrowLeft:current-1,ArrowRight:current+1,Home:0,End:items.length-1}[e.key];
+    if(k===undefined)return;
+    e.preventDefault();show(k,true);
+ };
+ show(0,false);
+ $('keys').hidden=false;
+})();
+</script>

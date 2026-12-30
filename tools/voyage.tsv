@@ -1,0 +1,5 @@
+# Salt Cliff, cargo pier. Only this first viewpoint uses the field camera.
+# AtlasSmokeVoyage boards on foot, then controls a real travelling vessel.
+# Name the one row voyage_board for a stationary gangway and deck check.
+# Use voyage_full.tsv and voyage_return.tsv for the two end-to-end tests.
+voyage_salt -16394.5 66 11973.5 -90 -5 morning F1 0 32

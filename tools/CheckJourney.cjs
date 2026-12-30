@@ -1,6 +1,6 @@
 // Exercise the actual local page script, including its buttons and file URLs.
 const assert=require('node:assert/strict'),vm=require('node:vm'),path=require('node:path'),fs=require('node:fs');
-const base=process.argv[2]||'release/0.6.2',preview=process.argv.includes('--preview');
+const base=process.argv[2]||'release/0.6.3',preview=process.argv.includes('--preview');
 const html=fs.readFileSync(path.join(base,'journey.html'),'utf8');
 class Element {
   value='';children=[];dataset={};style={setProperty(k,v){this[k]=v;}};

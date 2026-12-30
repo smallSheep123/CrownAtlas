@@ -1,0 +1,5 @@
+# Exposure over the real seaward face. No mock water, lamps or weather.
+sky_tideline_stones   -16414.5 67.8 12033.5 -156 10 4700 F1 0 80
+storm_tideline_dark   -16414.5 67.8 12033.5 -156 10 14600 F1 0 110
+rain_tideline_pier    -16395.5 ground 11961.5 -7 4.5 14600 F1 0 56
+sky_tideline_inn         -12.5 82.125 19.5 -90 14 3400 F1 0 48

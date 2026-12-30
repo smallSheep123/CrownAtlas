@@ -1,11 +1,15 @@
 param(
     [Parameter(Mandatory=$true)][ValidatePattern('^[0-9]{1,3}$')][string]$Batch,
     [ValidateSet(0,5,6)][int]$Reel=0,
+    [switch]$Salt,
     [Parameter(Mandatory=$true)][ValidatePattern('^[A-Za-z0-9_.-]+$')][string]$VersionFolder,
-    [string]$LibraryRoot='../../.minecraft'
+    [string]$LibraryRoot='../../.minecraft',
+    [switch]$Redridge
 )
 $ErrorActionPreference='Stop'
 $project=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).ProviderPath
+if ($Redridge -and ($Salt -or $Reel -ne 0)) {throw 'Redridge requires its own fresh world'}
+if ($Salt -and $Reel -ne 0) {throw 'A harbour probe needs a dedicated world'}
 if ($VersionFolder -in @('.','..')) {throw 'Expected a version directory name'}
 $mc=(Resolve-Path -LiteralPath $LibraryRoot).ProviderPath
 $flavor=$VersionFolder
@@ -20,31 +24,41 @@ $included = @($json.libraries|Where-Object {
 })
 $entries= @($included|ForEach-Object {Join-Path $libs $_.downloads.artifact.path})
 
-if ($json.mainClass -ne 'cpw.mods.bootstraplauncher.BootstrapLauncher' -or $json.assets -ne '5') {throw 'Unexpected local version'}
+if ($json.mainClass -ne 'cpw.mods.bootstraplauncher.BootstrapLauncher' -or $json.assets -ne '5' -or
+    'net.minecraftforge:fmlloader:1.20.1-47.4.10' -notin $json.libraries.name) {throw 'Expected Minecraft 1.20.1 with Forge 47.4.10'}
 foreach ($file in $entries) {
     $candidate=(Resolve-Path -LiteralPath $file).Path
     if (!$candidate.StartsWith($libs+'\') -or !$candidate.EndsWith('.jar')) {throw 'Bad artifact'}
 }
 $entries+=Join-Path $vroot ($flavor+'.jar')
+$build=[IO.File]::ReadAllText((Join-Path $project 'build.gradle'))
+if($build -notmatch "(?m)^version = '([0-9A-Za-z.-]+)'\s*$"){throw 'Cannot determine map version'}
+$expected=$Matches[1]
+$proof=Get-Item -LiteralPath (Join-Path $project '.localbuild/production-build/libs/atlasproof-1.0.jar')
+$inputs=@(Get-ChildItem -File -Recurse -LiteralPath (Join-Path $PSScriptRoot 'src'))
+$inputs+=Get-Item -LiteralPath (Join-Path $PSScriptRoot 'build.gradle')
+if($inputs | Where-Object LastWriteTimeUtc -gt $proof.LastWriteTimeUtc){throw 'Compile the current probe with gradlew -p tools/production build first'}
 $profile=Join-Path $project ('.localbuild/forge-proof-'+$Batch)
 if (Test-Path -LiteralPath $profile) { throw 'A new probe profile is required' }
 [void](New-Item -Path $profile -ItemType Directory)
 [void](New-Item -Path ($profile+'/mods') -ItemType Directory)
 'isolated world for the published jar'| Set-Content -Encoding ascii -Path ($profile+'/proof-only.txt')
-@('version:3465','resourcePacks:["crownatlas:wayfarer"]','incompatibleResourcePacks:[]','renderDistance:8','simulationDistance:5','lang:en_us','skipMultiplayerWarning:true','tutorialStep:none','onboardAccessibility:false')|Set-Content -Encoding ascii -Path ($profile+'/options.txt')
-$jar=Join-Path $project 'build/libs/crownatlas-0.6.2.jar'
+@('version:3465','resourcePacks:["crownatlas:wayfarer"]','incompatibleResourcePacks:[]','renderDistance:12','simulationDistance:6','lang:en_us','skipMultiplayerWarning:true','tutorialStep:none','onboardAccessibility:false')|Set-Content -Encoding ascii -Path ($profile+'/options.txt')
+$jar=Join-Path $project ("build/libs/crownatlas-$expected.jar")
 if($Reel -eq 5){
+  $expected='0.5.0'
   $jar=Join-Path $project 'release/crownatlas-0.5.0.jar'
   @('version:3465','resourcePacks:[]','incompatibleResourcePacks:[]','renderDistance:12','simulationDistance:6','lang:en_us','skipMultiplayerWarning:true','tutorialStep:none','onboardAccessibility:false')|Set-Content -Encoding ascii -Path ($profile+'/options.txt')
 }
 Copy-Item -LiteralPath $jar -Destination ($profile+'/mods')
-Copy-Item -LiteralPath (Join-Path $project '.localbuild/production-build/libs/atlasproof-1.0.jar') -Destination ($profile+'/mods')
+Copy-Item -LiteralPath $proof.FullName -Destination ($profile+'/mods')
 $hash=Get-FileHash -LiteralPath ($profile+'/mods/'+(Split-Path $jar -Leaf))
 if ($hash.Hash -ne (Get-FileHash -LiteralPath $jar).Hash) {throw 'Package copy mismatch'}
 'Production jar '+$hash.Hash
 $modulePath=@($entries|Where-Object {(Split-Path $_ -Leaf) -match '^(bootstraplauncher-|securejarhandler-|asm-|JarJarFileSystems-)'})
 if ($modulePath.Count -ne 8){throw ('bad module path '+$modulePath.Count)}
-$vm=@('-Xms512m','-Xmx4G','-XX:ActiveProcessorCount=6','-Dfile.encoding=UTF-8','-Datlas.proof=true',('-Datlas.postcards='+$Reel),'-Djava.net.preferIPv4Stack=true',
+$heap=if ($Salt) {'-Xmx2160m'} else {'-Xmx4G'}
+$vm=@('-Xms384m',$heap,'-XX:ActiveProcessorCount=5','-Dfile.encoding=UTF-8','-Datlas.proof=true',('-Datlas.expectedVersion='+$expected),('-Datlas.salt='+[bool]$Salt),('-Datlas.redridge='+[bool]$Redridge),('-Datlas.postcards='+$Reel),'-Djava.net.preferIPv4Stack=true',
      ('-DignoreList=bootstraplauncher,securejarhandler,asm-commons,asm-util,asm-analysis,asm-tree,asm,JarJarFileSystems,client-extra,fmlcore,javafmllanguage,lowcodelanguage,mclanguage,forge-,'+$flavor+'.jar'),
      '-DmergeModules=jna-5.12.1.jar,jna-platform-5.12.1.jar',('-DlibraryDirectory='+$libs),
      '-p',($modulePath -join ';'),'--add-modules','ALL-MODULE-PATH',
@@ -63,9 +77,22 @@ try{
     & java '@forge.args' *> $record
     $code=$LASTEXITCODE
     $ErrorActionPreference='Stop'
-    if ($code -ne 0 -or !(Select-String -LiteralPath $record -Pattern 'ATLAS_PROOF PASS' -Quiet)) {
+    if ($code -ne 0 -or (Select-String -LiteralPath $record -Pattern 'ATLAS_PROOF FAILED' -Quiet) -or !(Select-String -LiteralPath $record -Pattern 'ATLAS_PROOF PASS' -Quiet)) {
        Get-Content -LiteralPath $record -Tail 10
        throw 'Client probe failed'
+    }
+    if ($Salt) {
+        if (!(Select-String -LiteralPath $record -SimpleMatch 'salt=true gates=3 hull=1 crew=4 ticket=true refund=true stationaryMap=true' -Quiet)) { throw 'Incomplete harbour checks' }
+    } elseif ($Redridge) {
+        if (!(Select-String -LiteralPath $record -SimpleMatch 'redridge=true spawn=andesite north=true stationaryMap=true patrol=true gate=true shots=2' -Quiet)) {throw 'Incomplete Redridge checks'}
+        (Select-String -LiteralPath $record -SimpleMatch 'ATLAS_PROOF REDGATE').Line
+    } elseif ($Reel -ne 5) {
+        foreach ($id in 0..8) {
+            $visits=@(Select-String -LiteralPath $record -Pattern ("ATLAS_PROOF port=$id passed lanes=6 channel=2401 "))
+            if ($visits.Count -ne 1) {throw "Missing or duplicate port inspection $id"}
+            $visits[0].Line
+        }
+        if (!(Select-String -LiteralPath $record -Pattern 'ATLAS_PROOF PASS preset=cn.crownatlas.MapGenerator' -Quiet)) {throw 'Missing production checks'}
     }
     if ($Reel -ne 0 -and !(Select-String -LiteralPath $record -Pattern ('ATLAS_PROOF PASS POSTCARDS '+$Reel) -Quiet)){throw 'Incomplete camera sweep'}
     (Select-String -LiteralPath $record -Pattern 'ATLAS_PROOF PASS').Line

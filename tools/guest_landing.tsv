@@ -1,0 +1,3 @@
+# Fresh endpoint fixture only. The existing saved-trip harness skips the middle.
+# Board on foot, cast off, read a real seat, then reload 44 m before arrival.
+guest_landing -16394.5 66 11973.5 -90 -5 morning F1 0 12

@@ -1,0 +1,2 @@
+# QA-only free camera on the actual voyage. Leave particles=0 for near detail.
+rain_voyage_scope -16394.5 66 11973.5 -90 -5 morning F1 0 32

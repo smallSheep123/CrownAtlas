@@ -1,0 +1,8 @@
+# Two honest W walks. Cameras never move a resident or assign a target.
+sky_southwalk_gate    -70.5 ground -1335.5 180 0 1200 F1 224 12
+sky_southwalk_north   -70.5 ground -1386.5 180 3 2200 F1 141 12
+sky_southwalk_court   -74.5 ground -1433.5 135 4 3500 F1   0 12
+rain_southwalk_eaves  -70.5 ground -1406.5  90 5 6100 F1   0 12
+sky_southwalk_dusk    -70.5 ground -1406.5 -90 5 15400 F1  0 12
+sky_southwalk_away    -98.5 ground -1574.5 -90 5 15400 F1  0 12
+sky_southwalk_back    -70.5 ground -1386.5   0 3 15400 F1  0 12

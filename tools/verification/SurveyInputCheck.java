@@ -1,0 +1,89 @@
+package cn.crownatlas;
+import java.nio.file.*;
+import java.util.*;
+/** Compile with AtlasSmokePreflight, AtlasSmokeViews and AtlasSmokeSeries.
+ * Run cn.crownatlas.SurveyInputCheck from the project root. No world or client. */
+public final class SurveyInputCheck {
+    interface Validation {void run()throws Exception;}
+    static int rejected;
+    static void reject(Validation v,String key)throws Exception{
+        try{v.run();throw new AssertionError(key);}
+        catch(java.io.IOException|IllegalArgumentException ex){rejected++;}
+    }
+    public static void main(String[]args)throws Exception{
+        Path p=Path.of("tools").toRealPath();
+        int files=0,rows=0,errors=0;
+        try(var all=Files.newDirectoryStream(p,"*.tsv")){
+            for(var file:all){
+                try{
+                    var views=AtlasSmokeViews.read(file.toString());
+                    files++;rows+=views.size();
+                }catch(Exception ex){
+                    if(file.getFileName().toString().equals("wholetrek.tsv")&&ex.getMessage().startsWith("Use trek_white_sail alone")){
+                        System.out.println("legacy row rejected: "+file.getFileName());continue;
+                    }
+                    System.out.println(file.getFileName()+" "+ex);errors++;
+                }
+            }
+        }
+        if(errors>0)throw new AssertionError("errors="+errors);
+        String v="v 1 66 1 0 0 100 HUD 0 16",rest=v.substring(1);
+        reject(()->AtlasSmokeViews.parse(List.of("sky_ration_walk"+rest,"sky_ration_apple"+rest)),"shared purse");
+        reject(()->AtlasSmokeViews.parse(List.of("sky_ration_walk"+rest,"rain_ration_crane"+rest)),"nonempty shift purse");
+        reject(()->AtlasSmokeViews.parse(List.of("helm_shoal"+rest,"helm_salt"+rest)),"shared voyage");
+        reject(()->AtlasSmokeViews.parse(List.of("sky_ration_roof"+rest)),"missing crane shift");
+        for(String bad:new String[]{"","v 1 2 3","v 0 0 0 0 0 0 X","v Infinity 0 0 0 0 0","v NaN 0 0 0 0 0",
+                "v 0 +5000 0 0 0 0","v 30000000 0 0 0 0 0","v 0 0 0 361 0 0","v 0 0 0 0 -91 0",
+                "v 0 0 0 0 0 24000","v 0 0 0 0 0 0 HUD 3601","v 0 0 0 0 0 0 F1 0 10",
+                "v 0 0 0 0 0 0 F1 0 2401","boat_bad 1 ground 2 0 0 0 F1 40","v 0 +1 0 0 0 0 HUD 20",
+                "shoal_salt"+rest,"shoal_9"+rest,"shoal_0"+rest,"offing_fault"+rest,"offing_28"+rest,
+                "audit_127"+rest,"under_11"+rest,"sky_workday_3_day"+rest,"sky_ration_grain"+rest,
+                "stall_1_no"+rest,"sky_citizens_7_2"+rest,"boat_home_9"+rest,"sky_port_4_foo"+rest,
+                "mile_123_x"+rest,"helm_abandon"+rest,"helm_shoalz"+rest,"trek_x"+rest}){
+            reject(()->AtlasSmokeViews.parse(List.of(bad)),bad);
+        }
+        var rye="rye_safe .5 84 64.5 180 0 morning HUD 0 32";
+        for(var invalid:List.of(rye.replace("safe","guess"),rye.replace("84","85"),rye.replace("180","0"),
+                rye.replace("morning","night"),rye.replace("HUD","F1"),rye.replace("0 32","9 32"),
+                rye.replace("84","ground"),rye.replace("64.5","64.4"),rye.replace("32","12")))
+            reject(()->AtlasSmokeViews.parse(List.of(invalid)),invalid);
+        reject(()->AtlasSmokeViews.parse(List.of(v,rye)),"overlapping escort");
+        String loss=rye.replace("rye_safe","rye_loss");
+        reject(()->AtlasSmokeViews.parse(List.of(loss,rye)),"multiple escorts in one save");
+        reject(()->AtlasSmokeViews.parse(List.of(loss.replace("180","90"))),"relocated loss fixture");
+        reject(()->AtlasSmokeViews.parse(List.of(v,"V"+rest)),"dupe");
+        reject(()->AtlasSmokeViews.parse(List.of(v,"offing_helm"+rest)),"native");
+        var fake=p.getParent().resolve(".localbuild/atlas-qa-test");
+        // Use the shipped market schedule and street actors. A checkout
+        // without the preview buyer scripts must still run the full matrix.
+        String[][] paths={{"ration_walk","ration_apple,ration_shifts,marketlife"},{"helm","helm_posts,helm_bindings,helm_handoff"},
+                {"rye_safe","rye_battle,rye_flee,rye_loss"},{"rye_loss","rye_safe"},{"rye_free","rye_safe"},{"rye_slain","rye_loss"},{"rye_safe","rye_slain"},
+                {"rye_safe","rye_battle,rye_flee"},{"rye_flee","ration_walk,rye_safe"},{"helm","rye_battle,rye_safe,marketlife"},
+                {"streetfaces","shoal_salt,shoal_signal"},{"port_workday","bridge_home,greenrain"},{"voyage_escort","guest,voyage_hooks"}};
+        for(var pair:paths){
+            var route=AtlasSmokeSeries.open(fake,p.resolve(pair[0]+".tsv").toString(),pair[1],false);
+            var jobs=(pair[0]+","+pair[1]).split(",");
+            if(route.size()!=jobs.length)throw new AssertionError();
+            for(int i=0;i<jobs.length;i++){
+                var job=route.get(i);
+                if(!job.name().equals(jobs[i]))throw new AssertionError("world order");
+                if(jobs[i].startsWith("rye_")&&!job.views().equals(
+                        AtlasSmokeViews.parse(List.of(rye.replace("rye_safe",jobs[i])))))
+                    throw new AssertionError("wrong main spawn "+jobs[i]);
+            }
+        }
+        for(String s:new String[]{"ration_apple,ration_walk","../../tools/markets","shoal_salt,ration_apple,helm,guest","trek","reef_perf"})
+            reject(()->AtlasSmokeSeries.open(fake,p.resolve("ration_walk.tsv").toString(),s,false),s);
+        for(String s:List.of("rye_battle,rye_safe","rye_flee,rye_flee","rye_loss,rye_loss","rye_slain,rye_slain","rye_unknown"))
+            reject(()->AtlasSmokeSeries.open(fake,p.resolve("rye_safe.tsv").toString(),s,false),s);
+        if(!AtlasSmokeSeries.photo("rye_safe","rye_entry").equals("rye_entry"))throw new AssertionError();
+        if(!AtlasSmokeSeries.photo("helm_salt","original").equals("original"))throw new AssertionError();
+        System.setProperty("atlas.nextWorld","helm_posts");
+        var labels=new HashSet<String>();
+        for(String run:List.of("rye_safe","rye_battle","rye_flee","rye_loss","rye_free","rye_slain"))
+            for(String frame:List.of("rye_entry","rye_hired","rye_fork","rye_action","rye_result"))
+                if(!labels.add(AtlasSmokeSeries.photo(run,frame)))throw new AssertionError("shared escort photo");
+        if(AtlasSmokeSeries.photo("helm_salt","frame").equals(AtlasSmokeSeries.photo("helm_posts","frame")))throw new AssertionError();
+        System.out.printf("OK files=%d rows=%d series=%d rejected=%d%n",files,rows,paths.length,rejected);
+    }
+}

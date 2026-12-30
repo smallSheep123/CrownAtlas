@@ -18,6 +18,9 @@ final class Tidewater {
             return x+(int)Math.round(curve);
         }
         int waterZ(int v){return z+sign()*v;}
+        int lightOffset(int v){
+            return buoyGap(15,channelX(v+6)-channelX(v-6));
+        }
         double width(int v){
             return 48+12*Math.sin(v*.0043)+8*Math.sin(v*.0019)+58*fade((665-v)/200.)+
                     94*fade((v-riverMouth()+1400)/740.);
@@ -55,12 +58,18 @@ final class Tidewater {
         if(v>431)beach=mix(beach,Math.min(beach,land),fade((v-431)/109.));
         return mix(land,beach,blend);
     }
+    // The route book samples 12-block chords. Protect the normal width
+    // on slanted reaches: 7.5 half-beam, 2.13 for a diagonal buoy box,
+    // two blocks of steering room and half a block for rounding.
+    static int buoyGap(int base,int rise){
+        return Math.max(base,(int)Math.ceil(Math.hypot(12,rise)*12.13/12));
+    }
     static List<Beacon> lights(){
         List<Beacon> list=new ArrayList<>();
         for(var h:cities){
             int m=h.riverMouth();
             for(int v=446;v<m-110;v+=174){
-                int mid=h.channelX(v),z=h.waterZ(v),delta=h.sign()*15;
+                int mid=h.channelX(v),z=h.waterZ(v),delta=h.sign()*h.lightOffset(v);
                 list.add(new Beacon(mid+delta,z,0,h.style));
                 list.add(new Beacon(mid-delta,z,1,h.style));
             }

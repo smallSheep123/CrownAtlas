@@ -78,8 +78,8 @@ final class PortQuay {
     private static void mooring(Port b,int x,int v,boolean light){
         if(!b.owns(x,v))return;
         pile(b,x,v);
-        b.set(x,PIER+1,v,STRIPPED_DARK_OAK_LOG);
-        if(light){
+        b.set(x,PIER+1,v,PierLights.lime(x,v)?STRIPPED_BIRCH_LOG:STRIPPED_DARK_OAK_LOG);
+        if(light||PierLights.add(x,v)){
             b.post(x,v,PIER+2,PIER+3,SPRUCE_FENCE);
             b.set(x,PIER+4,v,LANTERN);
         }
@@ -127,48 +127,9 @@ final class PortQuay {
         b.beam(x,y,z+1,x+1,STRIPPED_SPRUCE_LOG);
     }
     static void market(Port b){
-        // Keep the middle of the quay, the stair and both mole entrances clear.
-        for(int s:BOTH){
-            int x=s*(b.style==1?22:18);
-            if(b.near(x,139,9,6))stall(b,x,139,s<0?b.dye:b.style==1?GREEN_WOOL:RED_WOOL);
-            if(b.near(s*38,141,8,7)){
-                int u=s*38;
-                crate(b,u,67,141);crate(b,u+2,67,141);crate(b,u+2,69,141);
-                crate(b,u+2,67,139);
-                for(int j=0;j<=2;j++)b.girder(u-3-j,67,137,143,SPRUCE_LOG);
-                b.girder(u-4,68,137,143,SPRUCE_LOG);
-                for(int v:new int[]{138,142})b.beam(u-5,69,v,u-3,DARK_OAK_LOG);
-            }
-            if(b.near(s*51,139,5,6))rack(b,s*51,139,s);
-            if(b.near(s*8,146,4,5)){
-                b.post(s*8,146,67,68,STONE_BRICKS);
-                b.flag(s*8,146,69,76,s,b.dye);
-            }
-        }
+        PortMarket.trade(b);
     }
-    private static void stall(Port b,int x,int z,Block cloth){
-        for(int side:BOTH){
-            b.beam(x-7,71,z+side*3,x+7,SPRUCE_LOG);
-            for(int i:BOTH){
-                b.post(x+side*6,z+i*3,67,71,STRIPPED_DARK_OAK_LOG);
-                b.set(x+side*6,67,z+i*3,STONE_BRICKS);
-            }
-            b.box(x+side*2,67,z+3,x+side*5,67,z+3,SPRUCE_PLANKS);
-            b.lamp(x+side*4,70,z+3);
-            b.box(x+side*3,68,z+3,x+side*4,68,z+3,side<0?PUMPKIN:MELON);
-        }
-        for(int i=-7;i<=7;i++)for(int j=-4;j<=4;j++){
-            int h=74-abs(j)/2;
-            b.set(x+i,h,z+j,floorMod(i,4)<2?cloth:WHITE_WOOL);
-            if(abs(j)==4&&i%2==0)b.set(x+i,h-1,z+j,cloth);
-        }
-        b.beam(x-7,73,z,x+7,SPRUCE_LOG);
-        b.girder(x-6,72,z-2,z+2,SPRUCE_LOG);
-        b.girder(x+6,72,z-2,z+2,SPRUCE_LOG);
-        crate(b,x-5,67,z-2);crate(b,x+3,67,z-2);
-        b.box(x-1,67,z-3,x+1,67,z-2,HAY_BLOCK);
-    }
-    private static void rack(Port b,int x,int z,int sign){
+    static void rack(Port b,int x,int z,int sign){
         for(int s:BOTH){
             b.post(x+4*s,z,67,72,SPRUCE_LOG);
             b.set(x+4*s,67,z,POLISHED_ANDESITE);

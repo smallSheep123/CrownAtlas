@@ -1,0 +1,5 @@
+# Fresh world. Observe the crossing, then one herbalist from rain to dawn.
+sky_lamps_pass     2113.5 ground 43.5   0 6 15500 F1 0 12
+rain_lamps_road     750.5 ground 36.5 -90 4 17500 F1 0 12
+rain_lamps_stop     785.5 70     33.5 -90 6 20500 F1 0 12
+sky_lamps_day       785.5 70     33.5 -90 6  1500 F1 0 12

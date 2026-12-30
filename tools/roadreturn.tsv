@@ -1,0 +1,3 @@
+# Fresh single-player survey only. Keep the normal spawn walk first.
+# Looking south conceals the east road and the village store until return.
+sky_roadreturn 69.5 ground 24.5 0 4 morning F1 0 12

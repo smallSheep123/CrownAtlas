@@ -1,6 +1,7 @@
 package cn.crownatlas;
 
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.Util;
 import net.minecraft.core.*;
 import net.minecraft.server.level.WorldGenRegion;
@@ -17,9 +18,20 @@ import java.util.stream.Stream;
 import static net.minecraft.world.level.block.Blocks.*;
 
 public final class MapGenerator extends ChunkGenerator {
-    static final Codec<MapGenerator> CODEC=BiomeSource.CODEC.fieldOf("biome_source")
-            .xmap(MapGenerator::new,MapGenerator::getBiomeSource).codec();
-    public MapGenerator(BiomeSource source){super(source,h->BiomeGenerationSettings.EMPTY);}
+    static final Codec<MapGenerator> CODEC=RecordCodecBuilder.create(instance->instance.group(
+            BiomeSource.CODEC.fieldOf("biome_source").forGetter(MapGenerator::getBiomeSource),
+            Codec.BOOL.optionalFieldOf("quay_start",false).forGetter(g->g.start==FirstStop.SALT),
+            Codec.BOOL.optionalFieldOf("redridge_start",false).forGetter(g->g.start==FirstStop.REDRIDGE),
+            FirstStop.CODEC.optionalFieldOf("first_stop",FirstStop.MAIN).forGetter(g->
+                    g.start==FirstStop.FROST||g.start==FirstStop.REED?g.start:FirstStop.MAIN)
+    ).apply(instance,MapGenerator::new));
+    final FirstStop start;
+    public MapGenerator(BiomeSource source){this(source,false,false,FirstStop.MAIN);}
+    private MapGenerator(BiomeSource source,boolean quayStart,boolean redridgeStart,FirstStop choice){
+        super(source,h->BiomeGenerationSettings.EMPTY);
+        // Keep the two original booleans readable and round-trip old saves.
+        start=quayStart?FirstStop.SALT:redridgeStart?FirstStop.REDRIDGE:choice;
+    }
     @Override protected Codec<? extends ChunkGenerator> codec(){return CODEC;}
     @Override public ChunkGeneratorStructureState createState(HolderLookup<StructureSet> structures,RandomState state,long seed){
         return ChunkGeneratorStructureState.createForFlat(state,seed,biomeSource,Stream.empty());
@@ -61,8 +73,11 @@ public final class MapGenerator extends ChunkGenerator {
             Painter p=new Painter(chunk);
             Surface.fill(p);
             Woodland.paint(p);
+            LakeShore.paint(p);
+            RiverBanks.paint(p);
             Waymarks.paint(p);
             OldBridge.paint(p);
+            ReedBridge.paint(p);
             var tile=Atlas.tile(p.x0,p.z0);
             for(var v:tile.places){
                 RelicVerge.paint(p,v);
@@ -75,6 +90,7 @@ public final class MapGenerator extends ChunkGenerator {
             for(var h:Tidewater.cities)if(p.intersects(h.x()-80,h.portZ()-248,h.x()+80,h.portZ()+248))
                 Port.paint(p,h.x(),h.portZ(),h.dir(),h.style());
             for(var mark:tile.lights)ChannelMarks.paint(p,mark.x(),mark.z(),mark.kind(),mark.id());
+            SeaMarks.paint(p);
             for(var t:tile.towns) {
                 int x=t.x(),z=t.z();
                 int housing=t.kind()==4?t.edge():95;
@@ -95,11 +111,17 @@ public final class MapGenerator extends ChunkGenerator {
                     Fortifications.paint(p,x,z,t.id());
                 }
             }
+            PortShore.paint(p);
             SlopingStreet.shoulders(p);
             for(var t:tile.towns){
                 if(t.kind()==4)SlopingStreet.banks(p,CityPlan.of(t));
                 else if(p.intersects(t.x()-183,t.z()-183,t.x()+183,t.z()+183))SlopingStreet.pasture(p,t);
             }
+            FenLanding.paint(p);
+            ReedLane.paint(p);
+            RidgeRefuge.paint(p);
+            PackWayhouse.paint(p);
+            RedWorkshops.paint(p);
             Heightmap.primeHeightmaps(chunk,EnumSet.of(Heightmap.Types.OCEAN_FLOOR_WG,Heightmap.Types.WORLD_SURFACE_WG));
             return chunk;
         },Util.backgroundExecutor());

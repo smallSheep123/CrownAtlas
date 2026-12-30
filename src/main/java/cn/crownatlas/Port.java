@@ -20,6 +20,7 @@ final class Port {
     private static final Direction[] SEAWARD={Direction.SOUTH,Direction.WEST,Direction.NORTH,Direction.EAST};
     private static final Block[] LIVERY={RED_WOOL,BLUE_WOOL,GREEN_WOOL,CYAN_WOOL,RED_WOOL,BLUE_WOOL};
     final Painter p;
+    final HarbourPlan plan;
     final int x1,x2,z1,z2,variant,style;
     final Direction out,in,left,right;
     final Block dye,trim;
@@ -32,6 +33,7 @@ final class Port {
     }
     private Port(Painter p,int cx,int cz,int dir,int variant){
         this.p=p;this.cx=cx;this.cz=cz;this.variant=variant;
+        plan=HarbourPlan.ALL[variant];
         style=floorMod(variant,3);
         dye=LIVERY[floorMod(variant,LIVERY.length)];
         trim=style==2?WHITE_WOOL:YELLOW_WOOL;
@@ -47,15 +49,20 @@ final class Port {
     private void build(){
         approach();
         quay();
-        waterfront(-31,116,SettlementPlan.Use.STORE,variant>=4?3:2);
-        waterfront(31,120,variant>=4?SettlementPlan.Use.LODGE:SettlementPlan.Use.FISH,variant>=4?2:1);
-        if(variant>=4)waterfront(57,113,SettlementPlan.Use.WEAVE,1);
-        if(near(-45,191,31,55))PortLight.mole(this,-1);
-        if(near(52,182,24,48))PortLight.mole(this,1);
+        if(!plan.hasSalt())waterfront(-31,116,SettlementPlan.Use.STORE,variant>=4?3:2);
+        if(variant!=0&&variant!=8)waterfront(31,120,variant>=4?SettlementPlan.Use.LODGE:SettlementPlan.Use.FISH,variant>=4?2:1);
+        if(variant>=4&&!plan.warehouse())waterfront(57,113,SettlementPlan.Use.WEAVE,1);
+        if(near(-48,199,29,49))PortLight.mole(this,-1);
+        if(near(48,199,29,49))PortLight.mole(this,1);
         if(near(0,181,40,38))PortQuay.piers(this);
         if(near(0,140,58,11))PortQuay.market(this);
         if(near(-40,192,11,27))PortShip.merchant(this);
-        if(near(39,184,10,19))PortShip.cutter(this);
+        if(near(39,184,11,23))PortShip.cutter(this);
+        HarbourWorks.build(this);
+        WaterStairs.landing(this);
+        DockNotices.paint(this);
+        PortVerge.dress(this);
+        SeaBerth.paint(this);
     }
     private void waterfront(int u,int v,SettlementPlan.Use use,int floors){
         if(!near(u,119,11,16))return;
@@ -87,7 +94,9 @@ final class Port {
         if(low<=high&&owns(u,v))p.box(x(u,v),low,z(u,v),x(u,v),high,z(u,v),b);
     }
     BlockState axis(Block b,boolean across){
-        return b.defaultBlockState().setValue(BlockStateProperties.AXIS,across?right.getAxis():out.getAxis());
+        var state=b.defaultBlockState();
+        return state.hasProperty(BlockStateProperties.AXIS)?
+                state.setValue(BlockStateProperties.AXIS,across?right.getAxis():out.getAxis()):state;
     }
     void beam(int u,int y,int v,int end,Block wood){box(u,y,v,end,y,v,axis(wood,true));}
     void girder(int u,int y,int v,int end,Block wood){box(u,y,v,u,y,end,axis(wood,false));}

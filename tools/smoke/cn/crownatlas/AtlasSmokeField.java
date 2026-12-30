@@ -126,6 +126,14 @@ final class AtlasSmokeField {
         AtlasSmokeReach.visit(level,v.name());
         AtlasSmokeMarkets.visit(level,v.name());
         AtlasSmokeStops.visit(level,v.name());
+        AtlasSmokeSpan.audit(level,v.name());
+        AtlasSmokeNets.visit(level,v.name());
+        AtlasSmokeWindows.visit(level,v);
+        AtlasSmokeLandfall.visit(level,v);
+        AtlasSmokeShoals.visit(level,v);
+        AtlasSmokeHarbour.visit(level,v.name());
+        AtlasSmokeWoods.visit(level,v.name());
+        AtlasSmokeRoadNotes.verify(level,v.name());
         var surface=ground(level,v.x(),v.z());
         double y=v.feet(surface.y);
         if(y<level.getMinBuildHeight()||y>level.getMaxBuildHeight()+384)
@@ -141,12 +149,23 @@ final class AtlasSmokeField {
         boolean flying=v.boat()||v.walk()==0&&(v.airborne()&&!support||surface.wet&&v.height()==Height.GROUND);
         if(!flying&&(wet||!support))return unavailable(v,surface,y,"no dry support");
         level.setDayTime(v.time());
+        AtlasSmokeWeather.set(level,v);
         p.setGameMode(flying?GameType.CREATIVE:GameType.ADVENTURE);
         p.getAbilities().flying=flying;
         p.onUpdateAbilities();
         p.setDeltaMovement(Vec3.ZERO);
         p.teleportTo(level,v.x(),y,v.z(),v.yaw(),v.pitch());
         p.resetFallDistance();
+        AtlasSmokeLife.visit(p,v);
+        AtlasSmokePorts.visit(p,v);
+        AtlasSmokePortWorkday.visit(p,v);
+        AtlasSmokePierWatch.visit(p,v);
+        AtlasSmokeGreen.visit(p,v);
+        AtlasSmokeLamps.visit(p,v);
+        AtlasSmokeCounters.visit(p,v);
+        AtlasSmokeMarketLife.visit(p,v);
+        AtlasSmokeFootTraffic.visit(p,v);
+        AtlasSmokeRoadBudget.visit(p,v);
         var pos=new Vec3(v.x(),y,v.z());
         log("MARK name="+v.name()+" feet="+pos+" block="+surface.block+" floor="+surface.y+" wet="+surface.wet+
                 " sky="+v.time()+" heading="+v.yaw()+" pitch="+v.pitch()+" flying="+flying+

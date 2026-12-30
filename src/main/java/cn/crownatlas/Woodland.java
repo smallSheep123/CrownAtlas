@@ -40,6 +40,7 @@ final class Woodland {
         return false;
     }
     static void paint(Painter p){
+        var gaps=Atlas.tile(p.x0,p.z0).clearings;
         for(int n=0;n<256;n++) {
             int x=p.x0+(n&15),z=p.z0+(n>>4);
             var c=p.cells[n];
@@ -75,7 +76,8 @@ final class Woodland {
                 int x=i*5+v%4,z=j*5+(v>>7)%4;
                 if(!p.intersects(x-6,z-6,x+6,z+6))continue;
                 var c=p.cell(x,z);
-                if(c.reserved()||c.spur()||c.dist()<8.2||c.water()||c.y()>253||
+                if(RidgeRefuge.leaveOpen(x,z))continue;
+                if((!gaps.isEmpty()&&ForestOpening.leaveOpen(gaps,x,z))||c.reserved()||c.spur()||c.dist()<8.2||c.water()||c.y()>253||
                    c.y()>218&&!Windbreak.possible(c)||landmarkView(x,z))continue;
                 int y=c.y(),d=c.district();
                 boolean pine=d==2||d==6||d==3;
@@ -108,9 +110,11 @@ final class Woodland {
                     case PINE -> windPine(p,x,y,z,v);
                     case JUNIPER -> thicket(p,x,y,z,v,false);
                     case SCREE -> thicket(p,x,y,z,v,true);
+                    case HEATH -> heath(p,x,y,z,v);
                     case OPEN -> {if(!timber&&y<=218&&(v/67)%19==0)rock(p,x,y,z,v);}
                 }
             }
+        if(!gaps.isEmpty())ForestOpening.paint(p,gaps);
     }
     // Low conifers on patches of shallow soil, drawn from the trunk
     // outwards. No branches suspended above the drop on the lee side.
@@ -163,6 +167,32 @@ final class Woodland {
                 if(i==0&&j==0&&q%2==0&&p.localState(u,g+2,w).isAir())
                     p.set(u,g+2,w,leaves(SPRUCE_LEAVES));
             }
+        }
+    }
+    // An irregular mat growing across, and a little way down, a rock
+    // face. Each leaf column has its own footing. In particular a chunk
+    // which only sees the fringe never has to read a neighbouring chunk.
+    private static void heath(Painter p,int x,int y,int z,int v){
+        boolean cold=y>160;
+        var conifer=leaves(SPRUCE_LEAVES);
+        var broad=leaves(cold?SPRUCE_LEAVES:OAK_LEAVES);
+        for(int dx=-2;dx<=2;dx++)for(int dz=-2;dz<=2;dz++){
+            int d=dx*dx+dz*dz;
+            if(d>5||!p.intersects(x+dx,z+dz,x+dx,z+dz))continue;
+            int i=x+dx,j=z+dz,seed=hash(3527+v,dx,dz);
+            var local=p.cell(i,j);
+            if(local.reserved()||local.road()||local.water()||local.spur()||local.quay()||
+                    local.span()||local.dist()<7||local.district()==7)continue;
+            int h=local.y(),offset=h-y;
+            if(offset< -3||offset>2||d>1&&seed%10<d||
+                    !p.localState(i,h+1,j).isAir())continue;
+            var old=p.localState(i,h,j).getBlock();
+            if(old!=STONE&&old!=ANDESITE&&old!=TUFF&&old!=COBBLED_DEEPSLATE&&
+                    old!=GRASS_BLOCK&&old!=PODZOL&&old!=MOSS_BLOCK)continue;
+            boolean crown=d==0||d<=2&&offset<=0&&seed%3==0;
+            if(seed%3!=0)p.set(i,h,j,MOSS_BLOCK);
+            p.set(i,h+1,j,cold||(seed>>9)%3!=0?conifer:broad);
+            if(crown&&p.localState(i,h+2,j).isAir())p.set(i,h+2,j,(v&1)==0?conifer:broad);
         }
     }
     private static double rootGrade(Painter p,int x,int z,Atlas.Cell c){

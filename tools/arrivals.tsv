@@ -1,0 +1,6 @@
+# Endpoint fixtures. Walk on, take a contract, quit, reopen the staged final 44 m and walk off.
+# These check the last approach and both pier orientations, not the full distances.
+arrival_4 3618.5 66 -11737.5 -90 -5 morning F1 0 32
+arrival_5 -8845.5 66 -14274.5 90 -5 morning F1 0 32
+arrival_7 -9706.5 66 13343.5 -90 -5 morning F1 0 32
+arrival_8 -12278.5 66 11976.5 90 -5 morning F1 0 32

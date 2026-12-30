@@ -18,7 +18,7 @@ public class Weaver {
     static final String A="assets/minecraft/", P=A+"textures/block/";
     final Map<String,byte[]> files=new TreeMap<>();
     static final Path ROOT=Path.of("src/main/resources/resourcepacks/wayfarer");
-    static final Path ZIP=Path.of("release/0.6.2/Atlas-Stone-and-Flax-1.1.zip");
+    static final Path ZIP=Path.of("release/0.6.3/Atlas-Stone-and-Flax-1.1.zip");
     static final Path SOURCE=Path.of("../BlockCrown/release/BlockCrown-TwilightFlax-1.1.zip");
     public static void main(String[] args)throws Exception{
         new Weaver().press();
@@ -41,6 +41,9 @@ public class Weaver {
         sign();
         earth();
         quarry();
+        stoneEdges();
+        String still=P+"water_still.png.mcmeta";
+        json(still,"{\"forge\":{\"loader\":\"crownatlas:still_water\"}}");
         rafters();
         detail();
         lamps();
@@ -54,6 +57,8 @@ public class Weaver {
                 Files.createDirectories(out.getParent());
                 byte[] b=entry.getValue();
                 if(!Files.exists(out)||!Arrays.equals(b,Files.readAllBytes(out)))Files.write(out,b);
+                // The standalone texture-only zip has no Forge sprite loader.
+                if(path.equals(still))continue;
                 ZipEntry e=new ZipEntry(path);e.setTime(1610000000000L);zip.putNextEntry(e);
                 zip.write(b);zip.closeEntry();
             }
@@ -107,6 +112,50 @@ public class Weaver {
             return light(tone,m);
         });
     }
+    // Keep grout-free calcite walls and the andesite slab's upper surface
+    // inside their own sprite when viewed obliquely. The mesh, culling,
+    // actor support height and selection of variant tiles stay unchanged.
+    void stoneEdges(){
+        json(A+"models/block/andesite_slab.json","""
+            {
+              "parent": "minecraft:block/block",
+              "textures": {
+                "stone": "minecraft:block/andesite",
+                "particle": "#stone"
+              },
+              "elements": [{
+                "from": [0, 0, 0],
+                "to": [16, 8, 16],
+                "faces": {
+                  "up":    {"texture": "#stone", "uv": [0.25, 0.25, 15.75, 15.75]},
+                  "down":  {"texture": "#stone", "cullface": "down"},
+                  "north": {"texture": "#stone", "cullface": "north"},
+                  "south": {"texture": "#stone", "cullface": "south"},
+                  "west":  {"texture": "#stone", "cullface": "west"},
+                  "east":  {"texture": "#stone", "cullface": "east"}
+                }
+              }]
+            }
+            """.stripTrailing());
+        json(A+"models/block/atlas/calcite_wall.json","""
+            {
+              "parent": "minecraft:block/block",
+              "textures": {"particle": "#all"},
+              "elements": [{
+                "from": [0, 0, 0],
+                "to": [16, 16, 16],
+                "faces": {
+                  "up": {"texture": "#all", "cullface": "up"},
+                  "down": {"texture": "#all", "cullface": "down"},
+                  "north": {"texture": "#all", "cullface": "north", "uv": [0.5, 0.5, 15.5, 15.5]},
+                  "south": {"texture": "#all", "cullface": "south", "uv": [0.5, 0.5, 15.5, 15.5]},
+                  "east": {"texture": "#all", "cullface": "east", "uv": [0.5, 0.5, 15.5, 15.5]},
+                  "west": {"texture": "#all", "cullface": "west", "uv": [0.5, 0.5, 15.5, 15.5]}
+                }
+              }]
+            }
+            """.stripTrailing());
+    }
     // A variant atlas for non-directional full cubes only. Neighbouring
     // pieces share coursing and mortar height; staggered joints cross seams.
     void series(String name,int count,java.util.function.IntFunction<Ink> paints)throws IOException{
@@ -114,7 +163,11 @@ public class Weaver {
         for(int i=0;i<count;i++){
             String tile=i==0?name:"atlas/"+name+"_"+i;
             paint(tile,paints.apply(i));
-            if(i>0)json(A+"models/block/"+tile+".json","{\"parent\":\"minecraft:block/cube_all\",\"textures\":{\"all\":\"minecraft:block/"+tile+"\"}}");
+            boolean lime=name.equals("calcite");
+            if(i>0||lime){
+                String parent=lime?"atlas/calcite_wall":"cube_all";
+                json(A+"models/block/"+tile+".json","{\"parent\":\"minecraft:block/"+parent+"\",\"textures\":{\"all\":\"minecraft:block/"+tile+"\"}}");
+            }
             list.add("{\"model\":\"minecraft:block/"+tile+"\"}");
         }
         json(A+"blockstates/"+name+".json",list.toString());

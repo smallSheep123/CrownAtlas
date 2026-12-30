@@ -1,0 +1,574 @@
+package cn.crownatlas;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.saveddata.SavedData;
+
+/** A small level ledger owns the ship. Unattended passages drop all physical
+ * bodies and stop the voyage clock. A harbour is reserved before departure. */
+final class VoyageBook extends SavedData {
+    static final int FARE=3;
+    private final ArrayList<ShipRecord> ships=new ArrayList<>();
+    private final Map<UUID,Long> purses=new HashMap<>();
+    private final Map<UUID,Long> passages=new HashMap<>();
+    long completed(UUID who){return passages.getOrDefault(who,0L);}
+    private Freight freight=Freight.open();
+    Rations rations=new Rations();
+    HarbourGoods goods=new HarbourGoods();
+    private long marketTime;
+    private boolean locked;
+    private CompoundTag unsupported;
+    QuayRelay whiteSail=new QuayRelay();
+    PackWork packWork=new PackWork();
+    EscortLedger escorts=new EscortLedger();
+    final EscortMarch march=new EscortMarch();
+    GuestPresence visitor=new GuestPresence();
+    GuestPresence sailmaker=new GuestPresence(GuestRoute.SAILMAKER);
+    GuestPresence guest(int port){
+        return switch(port){case 4,5 -> sailmaker;case 6,7 -> visitor;default -> null;};
+    }
+    VoyageBook(){}
+    static VoyageBook get(ServerLevel level){
+        return level.getDataStorage().computeIfAbsent(VoyageBook::read,VoyageBook::new,"crownatlas_voyages_v1");
+    }
+    static VoyageBook read(CompoundTag t){
+        var book=new VoyageBook();
+        book.whiteSail=QuayRelay.read(t);
+        book.packWork=PackWork.read(t);
+        try{
+            int version=EscortSave.unwrap(t,t.getInt("version"));
+            // Version 7 wraps, rather than replacing, voyage versions 1..6.
+            // A build that predates provisions will lock and preserve the ledger.
+            boolean provisioned=version==7;
+            if(provisioned!=t.contains(Rations.KEY)||provisioned!=t.contains("shipping"))
+                throw new IllegalArgumentException("unpaired provisions");
+            if(provisioned){
+                version=t.getInt("shipping");
+                if(!t.contains("shipping",Tag.TAG_INT)||version<1||version>6)
+                    throw new IllegalArgumentException("unrecognised shipping revision");
+            }
+            boolean extended=version>=4&&version<=6;
+            int base=extended?t.getInt("base"):version;
+            if(!t.contains("version",Tag.TAG_INT)||base<1||base>3||
+                    extended!=t.contains("base")||t.contains("base")&&!t.contains("base",Tag.TAG_INT)||
+                    !t.contains("purses",Tag.TAG_LIST)||!t.contains("vessels",Tag.TAG_LIST))
+                throw new IllegalArgumentException("unknown shipping ledger");
+            var coins=(ListTag)t.get("purses");
+            var vessels=(ListTag)t.get("vessels");
+            if(!coins.isEmpty()&&coins.getElementType()!=Tag.TAG_COMPOUND||
+                    !vessels.isEmpty()&&vessels.getElementType()!=Tag.TAG_COMPOUND)
+                throw new IllegalArgumentException("invalid ledger elements");
+            for(Tag a:coins){
+                var entry=(CompoundTag)a;
+                if(!entry.hasUUID("player")||!entry.contains("silver",Tag.TAG_LONG))throw new IllegalArgumentException("invalid account");
+                if(entry.contains("passages")){
+                    long count=entry.getLong("passages");
+                    if(!entry.contains("passages",Tag.TAG_LONG)||count<1||count>Long.MAX_VALUE/2)
+                        throw new IllegalArgumentException("passage count");
+                    book.passages.put(entry.getUUID("player"),count);
+                }
+                long balance=entry.getLong("silver");
+                if(balance<0||book.purses.put(entry.getUUID("player"),balance)!=null)
+                    throw new IllegalArgumentException("bad account");
+            }
+            for(Tag a:vessels){
+                var v=new ShipRecord((CompoundTag)a);
+                if(v.free()||v.job==ShipRecord.Job.PASSAGE&&!book.purses.containsKey(v.customer)||
+                        book.ships.size()>=5||book.ships.stream().anyMatch(b->b.id.equals(v.id)||
+                        b.reserved(v.stage==ShipRecord.Stage.SAILING?v.course.to():v.port())||
+                        v.stage==ShipRecord.Stage.SIGNED&&b.reserved(v.course.to())||
+                        b.customer!=null&&b.customer.equals(v.customer)))
+                    throw new IllegalArgumentException("duplicate itinerary");
+                book.ships.add(v);
+            }
+            if(version!=book.ledgerVersion(base))
+                throw new IllegalArgumentException("inconsistent ship receipts");
+            if(book.ships.stream().anyMatch(v->v.raidState!=0&&!v.protection&&book.completed(v.customer)==0))
+                throw new IllegalArgumentException("inconsistent passage history");
+            if(book.ships.stream().anyMatch(v->v.salvaged!=0&&!book.purses.containsKey(v.customer)))
+                throw new IllegalArgumentException("inconsistent line receipts");
+            if(base<3&&t.contains(HarbourGoods.KEY))
+                throw new IllegalArgumentException("unexpected dock jobs");
+            if(base>=2){
+                var manifest=FreightSave.read(t.getCompound(FreightSave.KEY));
+                if(manifest.revision==0)throw new IllegalArgumentException("uncommitted ship market");
+                for(var row:manifest.packs.entrySet()){
+                    var vessel=book.contract(row.getKey());
+                    if(!book.purses.containsKey(row.getKey())||vessel!=null&&
+                            row.getValue().size()>allowance(vessel.job))throw new IllegalArgumentException("unclaimed goods");
+                }
+                if(base==3)
+                    book.goods=HarbourGoods.read(t.getCompound(HarbourGoods.KEY),manifest);
+                book.freight=manifest;
+            }else if(t.contains(FreightSave.KEY))throw new IllegalArgumentException("ambiguous freight");
+            if(provisioned)book.rations=Rations.read(t,book,book.purses);
+            book.escorts=EscortSave.read(t,book,book.purses);
+        }catch(RuntimeException invalid){
+            book.ships.clear();book.purses.clear();book.passages.clear();
+            book.locked=true;book.unsupported=t.copy();
+            com.mojang.logging.LogUtils.getLogger().error("Cannot safely resume shipping. Leaving the original ledger untouched.",invalid);
+        }
+        if(!book.locked&&t.contains(GuestPresence.KEY)){
+            book.visitor=GuestPresence.read(t.getCompound(GuestPresence.KEY));
+            if(book.visitor!=null)book.visitor.reconcile(book);
+        }
+        if(!book.locked&&t.contains(GuestPresence.NORTH_KEY)){
+            book.sailmaker=GuestPresence.read(t.getCompound(GuestPresence.NORTH_KEY),GuestRoute.SAILMAKER);
+            if(book.sailmaker!=null)book.sailmaker.reconcile(book);
+        }
+        return book;
+    }
+    // An older build must hold this ledger intact while a sounding wage
+    // is due. Use its native version again after the last affected voyage.
+    private int ledgerVersion(int base){
+        if(ships.stream().anyMatch(v->v.sounding.pay()!=0))return 6;
+        if(ships.stream().anyMatch(v->v.raidState!=0||v.protection))return 5;
+        if(ships.stream().anyMatch(v->v.salvaged!=0))return 4;
+        return base;
+    }
+    @Override public CompoundTag save(CompoundTag t){
+        if(locked)return unsupported.copy();
+        var vessels=new ListTag();
+        for(var v:ships)if(!v.free())vessels.add(v.write());
+        var balances=new ListTag();
+        purses.forEach((player,money)->{
+            var account=new CompoundTag();
+            account.putUUID("player",player);account.putLong("silver",money);
+            if(completed(player)>0)account.putLong("passages",completed(player));
+            balances.add(account);
+        });
+        whiteSail.write(t);
+        packWork.write(t);
+        if(visitor!=null)t.put(GuestPresence.KEY,visitor.write());
+        else t.put(GuestPresence.KEY,new CompoundTag());
+        t.put(GuestPresence.NORTH_KEY,sailmaker==null?new CompoundTag():sailmaker.write());
+        // Mark the first cargo transaction as a format change. An older build
+        // will preserve this ledger instead of erasing the player's goods.
+        if(freight.revision>0)t.put(FreightSave.KEY,FreightSave.write(freight));
+        else t.remove(FreightSave.KEY);
+        if(goods.empty())t.remove(HarbourGoods.KEY);
+        else t.put(HarbourGoods.KEY,goods.write());
+        int base=goods.empty()?(freight.revision>0?2:1):3;
+        int version=ledgerVersion(base);
+        if(rations.revision()>0){
+            rations.write(t);t.putInt("shipping",version);t.putInt("version",7);
+        }else{
+            t.remove(Rations.KEY);t.remove("shipping");t.putInt("version",version);
+        }
+        if(version!=base)t.putInt("base",base);else t.remove("base");
+        t.put("vessels",vessels);t.put("purses",balances);
+        EscortSave.write(t,escorts);
+        return t;
+    }
+    boolean locked(){return locked;}
+    long coins(UUID player){return purses.getOrDefault(player,6L);}
+    void credit(UUID player,long amount){
+        if(locked||player==null)throw new IllegalStateException("shipping disabled");
+        long balance=Math.addExact(coins(player),amount);
+        if(balance<0)throw new IllegalStateException("insufficient fare");
+        purses.put(player,balance);
+        setDirty();
+    }
+    static int allowance(ShipRecord.Job job){return job==ShipRecord.Job.PASSAGE?2:1;}
+    Freight market(){return freight;}
+    Freight atMarket(long gameTime){
+        if(locked)return freight;
+        marketTime=Math.max(0,gameTime);
+        if(freight.revision==0){
+            freight=freight.atOpening(gameTime);
+            return freight;
+        }
+        var next=freight.advance(gameTime,goods::held);
+        if(next!=freight){freight=next;setDirty();}
+        return freight;
+    }
+    enum LinePay { REJECTED, FULL, PAID }
+    LinePay recover(ShipRecord v,UUID actor,SeaEncounterRoute.Site mark){
+        if(locked||v==null||actor==null||mark==null||!v.onDuty()||find(v.id)!=v||
+                !actor.equals(v.customer)||mark!=MooringPass.at(v.course))return LinePay.REJECTED;
+        int flag=1<<mark.index();
+        if((v.salvaged&flag)!=0)return LinePay.REJECTED;
+        // Keep headroom for all wages, earned independently at the pier.
+        boolean full=coins(actor)>Long.MAX_VALUE-1024;
+        if(!full)credit(actor,1);
+        v.salvaged|=flag;
+        v.revision++;
+        setDirty();
+        return full?LinePay.FULL:LinePay.PAID;
+    }
+    int hold(ShipRecord v){return v.customer==null?0:freight.stamp(v.customer);}
+    int onFoot(UUID player){return contract(player)==null?freight.stamp(player):0;}
+    Freight.Result trade(UUID who,long quote,int port,Freight.Good good,long serial,Freight.Cord cord){
+        if(locked||who==null||contract(who)!=null)return Freight.Result.AWAY;
+        if(serial==0&&rations.ticket(who)!=null&&!freight.pack(who).isEmpty())return Freight.Result.FULL;
+        var deal=freight.trade(who,coins(who),quote,port,good,serial,cord);
+        if(deal.after()!=freight){
+            if(deal.result()==Freight.Result.SOLD&&good.buyer==port){
+                for(var bale:freight.pack(who))if(bale.serial()==serial){
+                    goods.accept(port,bale,marketTime);
+                    break;
+                }
+            }
+            purses.put(who,deal.cash());
+            freight=deal.after();
+            setDirty();
+        }
+        return deal.result();
+    }
+    boolean offer(ShipRecord v){
+        if(locked||v==null||!v.free()||v.customer!=null||ships.size()>=5||
+                occupied(v.port())||find(v.id)!=null)return false;
+        ships.add(v);
+        return true;
+    }
+    boolean bookPassage(ShipRecord v,UUID who,ShipRecord.Job job,int destination){
+        if(locked||who==null||escorts.active(who)||job==null||v==null||find(v.id)!=v||!v.free()||
+                freight.pack(who).size()>allowance(job)||
+                SailingLane.between(v.port(),destination)==null||occupied(destination))return false;
+        for(var other:ships)if(who.equals(other.customer))return false;
+        if(job==ShipRecord.Job.PASSAGE){
+            if(coins(who)<FARE)return false;
+            credit(who,-FARE);
+        }
+        v.commission(who,job,destination);
+        setDirty();
+        return true;
+    }
+    boolean protect(ShipRecord v,UUID who,boolean active){
+        if(locked||who==null||v==null||find(v.id)!=v||!who.equals(v.customer)||
+                v.stage!=ShipRecord.Stage.SIGNED||!v.eligibleProtection()||v.protection==active)return false;
+        v.protection=active;
+        setDirty();
+        return true;
+    }
+    private boolean close(ShipRecord v,UUID who,ShipRecord.Stage stage){
+        if(locked||who==null||v==null||find(v.id)!=v||!who.equals(v.customer)||v.stage!=stage||
+                stage==ShipRecord.Stage.ARRIVAL&&v.load!=0)return false;
+        int amount=stage==ShipRecord.Stage.ARRIVAL?v.wage():v.job==ShipRecord.Job.PASSAGE?FARE:0;
+        if(amount>Long.MAX_VALUE-coins(who))return false;
+        if(amount!=0)credit(who,amount);
+        if(stage==ShipRecord.Stage.ARRIVAL){
+            purses.putIfAbsent(who,coins(who));
+            passages.put(who,Math.min(Long.MAX_VALUE/2,completed(who)+1));
+        }
+        v.release();
+        v.crew.guest.remember(v);
+        var guest=guest(v.port());
+        if(guest!=null&&guest.ramp!=null&&guest.ramp.hull().equals(v.id))guest.landCanceled(v);
+        setDirty();
+        return true;
+    }
+    // Terminal state and the single affected holding change in one server turn.
+    // The caller alone may clear the transient opponents after this commits.
+    int yieldCargo(ShipRecord v,UUID who){
+        if(locked||v==null||v.raidState!=1||!v.onDuty()||find(v.id)!=v||
+                who==null||!who.equals(v.customer))return -1;
+        int loss;
+        if(v.load>0){v.load--;loss=3;}
+        else{
+            loss=(int)Math.min(coins(who),2);
+            if(loss>0)credit(who,-loss);
+        }
+        v.raidState=4;
+        v.revision++;
+        setDirty();
+        return loss;
+    }
+    boolean cancel(ShipRecord v,UUID who){return close(v,who,ShipRecord.Stage.SIGNED);}
+    boolean settle(ShipRecord v,UUID who){return close(v,who,ShipRecord.Stage.ARRIVAL);}
+    ShipRecord find(UUID id){
+        for(var v:ships)if(v.id.equals(id))return v;
+        return null;
+    }
+    ShipRecord contract(UUID who){
+        if(who!=null)for(var v:ships)if(who.equals(v.customer))return v;
+        return null;
+    }
+    ShipRecord dockedJob(ServerLevel level,int port){
+        for(var v:ships)if(v.customer!=null&&v.docked()&&v.port()==port){
+            var p=level.getServer().getPlayerList().getPlayer(v.customer);
+            if(p!=null&&p.level()==level&&!p.isRemoved())return v;
+        }
+        return null;
+    }
+    boolean assigned(ServerPlayer p){return contract(p.getUUID())!=null;}
+
+    // This mutates the manifest once. A fare already used at sea or wages
+    // for unfinished work cannot be reclaimed by losing or replaying an order.
+    boolean forfeit(ShipRecord v,UUID who){
+        if(locked||v==null||who==null||contract(who)!=v||find(v.id)!=v||
+                v.stage!=ShipRecord.Stage.SAILING&&v.stage!=ShipRecord.Stage.ARRIVAL)return false;
+        boolean underway=v.onDuty();
+        if(underway){
+            ships.remove(v);
+            var guest=guest(v.course.from());
+            if(guest!=null)guest.abandon(v.id,v.run);
+        }
+        v.release();
+        v.crew.guest.remember(v);
+        var guest=guest(v.port());
+        if(guest!=null&&guest.ramp!=null&&guest.ramp.hull().equals(v.id))guest.landCanceled(v);
+        v.revision++;
+        setDirty();
+        return true;
+    }
+    private static boolean protectedDeck(ServerLevel level,ShipRecord old){
+        if(!old.onDuty())return false;
+        if(old.line.occupied())return true;
+        for(var other:level.players())
+            if(!old.owns(other)&&other.isAlive()&&aboveDeck(other,old.course))return true;
+        return false;
+    }
+    boolean canForfeit(ServerPlayer p){
+        var v=contract(p.getUUID());
+        return v!=null&&(v.onDuty()||v.stage==ShipRecord.Stage.ARRIVAL)&&
+                distant(p,p.serverLevel(),v.course)&&!protectedDeck(p.serverLevel(),v);
+    }
+    boolean endLostTrip(ServerLevel level,UUID who){
+        var v=contract(who);
+        if(v==null||protectedDeck(level,v))return false;
+        boolean underway=v.onDuty();
+        if(!forfeit(v,who))return false;
+        // A docked hull is still serving the public. Only the detached
+        // offshore hull can disappear, and only when no one relies on it.
+        if(underway)remove(level,v,level.getEntity(v.id));
+        return true;
+    }
+    boolean occupied(int port){return occupied(port,null);}
+    boolean occupied(int port,ShipRecord ignore){
+        for(var v:ships)if(v!=ignore&&v.reserved(port))return true;
+        return false;
+    }
+    private boolean departureAt(int port,double x,double z){
+        for(var v:ships)if(v.onDuty()&&v.course.from()==port&&Math.hypot(v.course.x()-x,v.course.z()-z)<112)return true;
+        return false;
+    }
+    private static boolean aboveDeck(ServerPlayer p,VesselCourse c){
+        if(p.getY()<66.98||p.getY()>69.55||p.isSpectator()||p.isPassenger()||p.getAbilities().flying)return false;
+        return ShipFrame.of(c.x(),c.z(),c.yaw()).covers(p.getX(),p.getZ(),.08);
+    }
+    private static final String FREE_DECK="crownatlas:harbour_deck";
+    // A cold remote chunk can take longer than player login. Mirror DeckReturn
+    // on the server until the real hull is tracked. Never load a chunk, move
+    // the player, change abilities, or let this bridge follow a new position.
+    private record PendingDeck(UUID ship,net.minecraft.world.phys.Vec3 feet,long start) {}
+    private final Map<UUID,PendingDeck> waiting=new HashMap<>();
+    private ShipRecord expectDeck(ServerPlayer p,ShipRecord v){
+        waiting.put(p.getUUID(),new PendingDeck(v.id,p.position(),p.serverLevel().getGameTime()));
+        return v;
+    }
+    private boolean releaseDeck(ServerLevel level,UUID id,PendingDeck pending){
+        long age=level.getGameTime()-pending.start;
+        if(age<0||age>=Voyages.DECK_WAIT||level.getEntity(pending.ship)!=null)return true;
+        var p=level.getServer().getPlayerList().getPlayer(id);
+        var v=find(pending.ship);
+        if(p==null||p.level()!=level||!p.isAlive()||p.isRemoved()||v==null||!aboveDeck(p,v.course)||
+                p.position().distanceToSqr(pending.feet)>1||Math.abs(p.getY()-pending.feet.y)>.09)return true;
+        var speed=p.getDeltaMovement();
+        if(speed.y<0)p.setDeltaMovement(speed.x,0,speed.z);
+        p.resetFallDistance();
+        return false;
+    }
+    void leaving(ServerPlayer p){
+        waiting.remove(p.getUUID());
+        var data=p.getPersistentData();
+        data.remove(FREE_DECK);
+        if(locked||!p.isAlive())return;
+        var trip=contract(p.getUUID());
+        if(trip!=null)trip.sounding.clear();
+        if(trip!=null&&trip.raidState==1){
+            trip.raid.suspend(trip);trip.course=trip.course.halt();trip.revision++;setDirty();
+        }else if(trip!=null&&trip.parkApproach()){trip.revision++;setDirty();}
+        for(var v:ships)
+            if(v.free()&&aboveDeck(p,v.course)&&p.serverLevel().getEntity(v.id) instanceof Windship body&&body.aboard(p)){
+                data.putInt(FREE_DECK,v.port());
+                break;
+            }
+    }
+    ShipRecord returning(ServerPlayer p){
+        var data=p.getPersistentData();
+        int loggedPort=data.getInt(FREE_DECK);
+        data.remove(FREE_DECK);
+        if(locked||!p.isAlive())return null;
+        for(var v:ships)if(aboveDeck(p,v.course))return expectDeck(p,v);
+        // Free ships are deliberately not persisted. A player who signs out
+        // while inspecting one still needs the same physical deck on return.
+        for(var h:Tidewater.cities){
+            int port=h.style();
+            var b=SailingLane.berth(port);
+            if(port!=loggedPort||p.distanceToSqr(b.x(),67,b.z())>15*15||occupied(port)||departureAt(port,b.x(),b.z()))continue;
+            var v=new ShipRecord(port);
+            if(aboveDeck(p,v.course)&&offer(v))return expectDeck(p,v);
+        }
+        return null;
+    }
+    private static boolean distant(ServerPlayer owner,ServerLevel level,VesselCourse c){
+        return owner.level()!=level||owner.distanceToSqr(c.x(),67,c.z())>104*104;
+    }
+    private static boolean near(ServerLevel level,double x,double z,int radius){
+        for(var p:NearbyPlayers.around(level,x,z))if(p.distanceToSqr(x,67,z)<radius*radius)return true;
+        return false;
+    }
+    static boolean gate(ServerLevel level,int port,boolean open){
+        var g=SeaBerth.gate(port);
+        if(!level.isPositionEntityTicking(g)||!level.isPositionEntityTicking(g.north())||
+                !level.isPositionEntityTicking(g.south())||!level.getBlockState(g).is(Blocks.SPRUCE_FENCE_GATE))
+            return false;
+        // A three-wide opening lines up with the clear span in the hull.
+        // Earlier survey worlds have a single centre gate. Never remove
+        // a post, pier or player-built block to convert them.
+        for(int i=-1;i<=1;i++){
+            var pos=g.offset(0,0,i);
+            var state=level.getBlockState(pos);
+            if(!state.is(Blocks.SPRUCE_FENCE_GATE))continue;
+            if(state.getValue(BlockStateProperties.OPEN)!=open&&
+                    !level.setBlock(pos,state.setValue(BlockStateProperties.OPEN,open),3))return false;
+        }
+        return true;
+    }
+    private static void remove(ServerLevel level,ShipRecord v,Entity entity){
+        v.sounding.clear();
+        v.raid.suspend(v);v.mooring.dismiss();v.fairway.dismiss();
+        v.escort.dismiss();v.guard.stop(entity instanceof Windship hull?hull:null);
+        v.line.release();
+        v.assist.clear(v.crew);
+        v.crew.dismiss(level);
+        if(entity instanceof Windship)entity.discard();
+    }
+    void tick(ServerLevel level){
+        if(locked)return;
+        long now=level.getGameTime();
+        if(!waiting.isEmpty())waiting.entrySet().removeIf(e->releaseDeck(level,e.getKey(),e.getValue()));
+        if(goods.tick(level,now))setDirty();
+        if(escorts.revision!=0&&escorts.dawn(level.getDayTime()))setDirty();
+        if(now%10==0&&!level.players().isEmpty()){
+            for(var h:Tidewater.cities){
+                int port=h.style();
+                var d=SailingLane.berth(port);
+                if(!near(level,d.x(),d.z(),82)||occupied(port)||departureAt(port,d.x(),d.z()))continue;
+                // Old worlds without a service gangway continue to work on land.
+                if(gate(level,port,false))offer(new ShipRecord(port));
+            }
+        }
+        ShipRecord ferry=null,north=null;
+        var it=ships.iterator();
+        while(it.hasNext()){
+            var v=it.next();
+            var c=v.course;
+            var actor=level.getEntity(v.id);
+            // A traveller who walks away from a signed, unlaunched sailing
+            // releases both berths and gets their fare back. Keep offline holds.
+            if(v.stage==ShipRecord.Stage.SIGNED&&now%20==0&&
+                    level.getServer().getPlayerList().getPlayer(v.customer)!=null&&
+                    distant(level.getServer().getPlayerList().getPlayer(v.customer),level,c)&&cancel(v,v.customer)){
+                v.revision++;
+                c=v.course;
+            }
+            if(!near(level,c.x(),c.z(),104)||!level.isPositionEntityTicking(BlockPos.containing(c.x(),67,c.z()))){
+                if(actor!=null||v.crew.present()||v.line.occupied()||v.mooring.visible()||v.raid.course()!=null||v.fairway.active()){
+                    remove(level,v,actor);
+                    if(v.docked())gate(level,v.port(),false);
+                }
+                if(v.free()&&!near(level,c.x(),c.z(),82))it.remove();
+                else if(v.onDuty()&&(c.speed()!=0||!c.anchor())){
+                    v.park();v.revision++;setDirty();
+                }
+                continue;
+            }
+            if(actor==null){
+                var ship=new Windship(Voyages.SHIP.get(),level);
+                ship.setUUID(v.id);ship.present(c,v.load,v.docked(),v.training(),hold(v));
+                if(!level.addFreshEntity(ship))continue;
+                actor=ship;
+            }
+            if(!(actor instanceof Windship ship))continue;
+            if(v.line.occupied())v.line.tick(level,ship);
+            else if(v.onDuty()&&!v.raid.paused(level,ship,v,this))sail(level,ship,v);
+            ship.present(v.course,v.load,v.docked(),v.training(),hold(v));
+            if(v.docked()&&(v.idle++==0||now%20==0))gate(level,v.port(),true);
+            v.crew.tick(level,ship,v);
+            v.escort.tick(level,ship,v);
+            v.guard.tick(level,ship,v,this);
+            v.assist.tick(level,this,ship,v);
+            v.mooring.tick(level,ship,v,this);
+            v.raid.tick(level,ship,v,this);
+            v.fairway.tick(level,ship,v,this);
+            v.sounding.tick(level,ship,v);
+            Voyages.presence(this,ship,v);
+            if(v.docked()&&v.port()==7)ferry=v;
+            if(v.docked()&&v.port()==5)north=v;
+        }
+        visit(level,visitor,ferry);
+        visit(level,sailmaker,north);
+    }
+    private void visit(ServerLevel level,GuestPresence visitor,ShipRecord ferry){
+        if(visitor!=null&&visitor.ramp!=null&&visitor.landCanceled(find(visitor.ramp.hull())))setDirty();
+        if(visitor!=null&&visitor.visit!=null&&visitor.visit.tick(level,visitor.arrivedTick(),ferry))setDirty();
+    }
+    private void sail(ServerLevel level,Windship ship,ShipRecord v){
+        if(!(level.getEntity(v.customer) instanceof ServerPlayer passenger)||!ship.aboard(passenger)||
+                v.heldApproach()&&(!passenger.isAlive()||passenger.isRemoved()||passenger.isSpectator())){
+            if(v.course.speed()!=0||!v.course.anchor()){
+                v.park();v.revision++;setDirty();
+            }
+            return;
+        }
+        // Both eligible jobs have an explicit RESUME button on this leg.
+        if(v.heldApproach()&&v.course.anchor())return;
+        // A relog, or a non-captain who climbs back aboard, must not be stuck
+        // with an anchor that their job has no permission to raise.
+        if(v.course.anchor()&&v.job!=ShipRecord.Job.CAPTAIN&&v.clearance==PassageClearance.Status.CLEAR){
+            v.course=v.course.order(false,2,0,false);
+            v.revision++;
+            setDirty();
+        }
+        v.sailingTicks++;
+        var c=v.course;
+        if(c.manual()){
+            var f=ship.frame();
+            if(Math.hypot(f.u(passenger.getX(),passenger.getZ()),f.v(passenger.getX(),passenger.getZ())+8)>3.6){
+                c=c.handover(false);
+                v.course=c;v.revision++;
+            }else if(c.speed()>.05&&!c.pilotage()&&v.atWheel<4800)v.atWheel++;
+        }
+        if(v.wait>0){v.wait--;return;}
+        var next=v.proposedMotion();
+        if(next==c)return;
+        var clear=PassageClearance.test(level,next);
+        if(!v.heldApproach()&&(clear==PassageClearance.Status.GROUND||clear==PassageClearance.Status.OBSTACLE)){
+            var recovery=PassageClearance.release(level,c,next);
+            if(recovery!=null){
+                next=recovery;
+                clear=PassageClearance.Status.CLEAR;
+            }
+        }
+        if(v.awaitClearance(clear)){
+            setDirty();
+            return;
+        }
+        // A skiff may have no loaded water into which it can yield. Wait
+        // without overriding the helm, then accelerate normally once clear.
+        if(!v.mooring.clear(next)){
+            if(c.speed()!=0){v.course=c.halt().order(c.manual(),c.sail(),c.rudder(),c.anchor());setDirty();}
+            return;
+        }
+        v.moved(next);
+        if(next.arrived()){
+            v.stage=ShipRecord.Stage.ARRIVAL;
+            v.revision++;v.stopDrill();v.idle=0;
+            passenger.displayClientMessage(SailText.get("landed"),true);
+        }
+        setDirty();
+    }
+}

@@ -17,7 +17,8 @@ import java.util.Locale;
  * boat_bay 2350.5 64 38.5 -90 -3 morning F1 160 100
  * A boat_ row with a positive duration starts in open water at Y=64.
  * The driver boards a fresh vanilla boat, rows, takes an end photo and
- * dismounts. Non-boat rows continue to use ordinary on-foot controls.
+ * dismounts. The single trek_white_sail row requests the entire walk from
+ * the default spawn, with the route and photos supplied by AtlasSmokeTrek.
  * Height is the player's feet, not eye height. Absolute Y is accepted as well.
  * Positive pitch looks down. Yaw 0 is south, 90 west, 180 north, -90 east.
  */
@@ -31,6 +32,8 @@ final class AtlasSmokeViews {
             case ABOVE->floor+y;
             case EXACT->y;
         };}
+        boolean trek(){return name.equals("trek_white_sail");}
+        boolean crossing(){return name.equals("boat_bell")&&walk>0;}
         boolean boat(){return name.startsWith("boat_")&&walk>0;}
         boolean airborne(){return height!=Height.GROUND&&walk==0;}
     }
@@ -66,7 +69,12 @@ final class AtlasSmokeViews {
         var path=Path.of(file).toAbsolutePath().normalize();
         if(!Files.isRegularFile(path)||Files.size(path)>262144)
             throw new IOException("Bad view file "+path);
-        return parse(Files.readAllLines(path,StandardCharsets.UTF_8));
+        var views=parse(Files.readAllLines(path,StandardCharsets.UTF_8));
+        var fileName=path.getFileName().toString();
+        if((fileName.startsWith("rye_")||AtlasSmokePreflight.rye(views.get(0).name()))&&
+                (!AtlasSmokePreflight.rye(views.get(0).name())||!fileName.equals(views.get(0).name()+".tsv")))
+            throw new IllegalArgumentException("Escort survey needs its matching standalone table");
+        return views;
     }
     static List<View> parse(List<String> lines){
         var views=new ArrayList<View>();
@@ -89,13 +97,19 @@ final class AtlasSmokeViews {
                 if(walk>0&&h==Height.ABOVE)throw new IllegalArgumentException("Walk requires ground or solid absolute Y");
                 if(walk>0&&s[0].startsWith("boat_")&&(h!=Height.EXACT||y!=64))
                     throw new IllegalArgumentException("Boat requires Y=64 at the water surface");
-                views.add(new View(s[0],x,y,z,h,yaw,pitch,sky(s[6]),s.length<=7||hide(s[7]),
-                        walk,s.length<=9?85:ticks(s[9],12,2400)));
+                var view=new View(s[0],x,y,z,h,yaw,pitch,sky(s[6]),s.length<=7||hide(s[7]),
+                        walk,s.length<=9?85:ticks(s[9],12,2400));
+                AtlasSmokePreflight.tag(view);
+                views.add(view);
             }catch(IllegalArgumentException ex){
                 throw new IllegalArgumentException("View line "+(i+1)+": "+ex.getMessage(),ex);
             }
         }
         if(views.isEmpty())throw new IllegalArgumentException("View file contains no rows");
+        for(var v:views)if(v.name().startsWith("trek_")&&
+                (!v.trek()||views.size()!=1||v.walk()!=0||v.x()!=.5||v.z()!=64.5||v.height()!=Height.GROUND))
+            throw new IllegalArgumentException("Use trek_white_sail alone at the default spawn with walkTicks=0");
+        AtlasSmokePreflight.plan(views);
         return List.copyOf(views);
     }
 }

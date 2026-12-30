@@ -1,0 +1,48 @@
+{
+  "dimensions": {
+    "minecraft:overworld": {
+      "type": "crownatlas:highlands",
+      "generator": {
+        "type": "crownatlas:terrain",
+        "first_stop": "frost",
+        "biome_source": {
+          "type": "crownatlas:districts",
+          "regions": [
+            "minecraft:meadow",
+            "minecraft:birch_forest",
+            "minecraft:old_growth_pine_taiga",
+            "minecraft:snowy_slopes",
+            "minecraft:river",
+            "minecraft:swamp",
+            "minecraft:windswept_hills",
+            "minecraft:badlands",
+            "minecraft:ocean",
+            "minecraft:forest",
+            "minecraft:beach"
+          ]
+        }
+      }
+    },
+    "minecraft:the_end": {
+      "type": "minecraft:the_end",
+      "generator": {
+        "type": "minecraft:noise",
+        "biome_source": {
+          "type": "minecraft:the_end"
+        },
+        "settings": "minecraft:end"
+      }
+    },
+    "minecraft:the_nether": {
+      "type": "minecraft:the_nether",
+      "generator": {
+        "type": "minecraft:noise",
+        "biome_source": {
+          "type": "minecraft:multi_noise",
+          "preset": "minecraft:nether"
+        },
+        "settings": "minecraft:nether"
+      }
+    }
+  }
+}

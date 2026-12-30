@@ -40,20 +40,29 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 
 /**
- * Development-only singleplayer QA. Never loads a saved game. World creation
- * goes through the normal preset registry; do not fall back to vanilla.
+ * Development-only singleplayer QA. Only the same run's authenticated scratch
+ * save may be reopened. World creation uses the normal preset registry.
  */
 @Mod.EventBusSubscriber(modid="crownatlas",value=Dist.CLIENT)
 public final class AtlasSmoke {
     private static final boolean ENABLED=Boolean.getBoolean("atlas.smoke");
     private static volatile AtlasSmoke run;
     private static boolean disabled;
-    private static final ResourceLocation PRESET=ResourceLocation.tryParse("crownatlas:main");
-    private enum Stage { TITLE, LOAD, PLAN, PLACE, LAND, BOARD, SETTLE, CAPTURE, WRITE, ARM, WALK, BRAKE, CHECK, LEAVE, CLEAR, END }
+    private final ResourceLocation presetKey;
+    private final boolean quayStart,ordinaryMap;
+    private final boolean reefPerf,ryeStart;
+    private volatile AtlasSmokeRyeRun rye;
+    private AtlasSmokeReefPerf reef;
+    private final FirstStop doorstep;
+    private int quayFrames;
+    private enum Stage { TITLE, LOAD, PLAN, TREK, ARRIVE, PLACE, LAND, BOARD, RYE, SETTLE, CAPTURE, WRITE, ARM, WALK, BRAKE, CHECK, LEAVE, CLEAR, DRAIN, END }
     static void log(String s){System.out.println("[ATLAS] "+s);}
     static void check(boolean test,String why){if(!test)throw new IllegalStateException(why);}
 
     private final Minecraft mc;
+    private final AtlasSmokeSeries series;
+    private final int job;
+    private Thread departing;
     private final long seed;
     private final int distance;
     private final String scratch="AtlasQA-"+UUID.randomUUID();
@@ -62,7 +71,9 @@ public final class AtlasSmoke {
     private final boolean auto;
     private Stage stage=Stage.TITLE;
     private int index,age,total,errors,pictures,routes,skipped,frames,settled,ready,ssFrames,stops;
+    private int hoverRetries,extraShots;
     private int lastSections=-1,steady,drained,loaded,expected;
+    private AtlasSmokeFrame shot;
     private double maxStride;
     private Vec3 previous;
     private Mark mark;
@@ -71,13 +82,19 @@ public final class AtlasSmoke {
     private volatile Class<?> generator;
     private volatile Walk walk;
     private volatile AtlasSmokeBoat boat;
+    private volatile AtlasSmokeTrek trek;
+    private AtlasSmokeLake crossing;
+    private AtlasSmokeFilm film;
     private CompletableFuture<?> reply;
     private CompletableFuture<String> image;
 
-    private AtlasSmoke(Minecraft mc,Path folder) throws IOException {
+    private AtlasSmoke(Minecraft mc,Path folder,AtlasSmokeSeries series,int job) throws IOException {
+        this.series=series;
+        this.job=job;
+        if(series!=null)log("SERIES_BEGIN route="+series.get(job).name()+" world="+scratch);
         this.mc=mc;
         seed=Long.parseLong(System.getProperty("atlas.seed","143748"));
-        distance=AtlasSmokeViews.ticks(System.getProperty("atlas.distance","10"),3,32);
+        int configured=AtlasSmokeViews.ticks(System.getProperty("atlas.distance","10"),3,32);
         Path saves=mc.getLevelSource().getBaseDir().toRealPath();
         check(saves.equals(folder.resolve("saves")),"external saves directory");
         save=saves.resolve(scratch);
@@ -86,6 +103,7 @@ public final class AtlasSmoke {
         AtlasSmokeRoof.inspect(mc);
         AtlasSmokeGrades.inspect(mc);
         AtlasSmokeCliffs.inspect(mc);
+        AtlasSmokeNets.inspect(mc);
         boolean listed=packs.getAvailableIds().contains(CrownAtlas.WEAVE);
         boolean active=packs.getSelectedIds().contains(CrownAtlas.WEAVE);
         var clay=mc.getResourceManager().getResource(ResourceLocation.tryParse("minecraft:textures/block/bricks.png"));
@@ -93,17 +111,36 @@ public final class AtlasSmoke {
         log("WEAVE available="+listed+" active="+active+" brickSource="+source);
         check(listed&&active==Boolean.getBoolean("atlas.weave")&&active==source.equals(CrownAtlas.WEAVE),
                 "optional resource pack mismatch");
-        plan=new ArrayList<>(AtlasSmokeViews.read(System.getProperty("atlas.views")));
-        auto=plan.stream().noneMatch(v->v.walk()>0);
+        plan=new ArrayList<>(series==null?AtlasSmokeViews.read(System.getProperty("atlas.views")):series.get(job).views());
+        reefPerf=AtlasSmokeReefPerf.select(folder,plan,configured,series!=null);
+        boolean shortRoad=plan.size()==1&&AtlasSmokeRoadFace.shortView(plan.get(0));
+        distance=shortRoad?5:configured;
+        quayStart=plan.size()==1&&switch(plan.get(0).name()){
+            case "coastal_pay","coastal_watch","coastal_resume","offing_helm","offing_hand","offing_passage","offing_parry","offing_cover","offing_defeat","offing_crate","offing_resume",
+                    "mooring_drift","mooring_skiff","freight_delivery","freight_pair","freight_salt","helm_posts","voyage_death","rejoin_salt","map_ground","map_history","map_voyage","crew_rejoin","hook_return" -> true;
+            default -> false;
+        };
+        ordinaryMap=plan.size()==1&&plan.get(0).name().equals("map_other");
+        doorstep=quayStart?FirstStop.SALT:plan.size()!=1?null:switch(plan.get(0).name()){
+            case "sailmaker_market","sailmaker_round" -> FirstStop.FROST;
+            case "sky_mail_street" -> FirstStop.REED;
+            default -> null;
+        };
+        presetKey=ResourceLocation.tryParse(ordinaryMap?"minecraft:normal":doorstep==null?"crownatlas:main":"crownatlas:"+doorstep.id);
+        ryeStart=plan.size()==1&&AtlasSmokePreflight.rye(plan.get(0).name());
+        auto=!ryeStart&&doorstep==null&&!ordinaryMap&&plan.stream().noneMatch(v->v.walk()>0||v.trek());
         mc.options.onboardAccessibility=false;
         mc.options.pauseOnLostFocus=false;
         mc.options.tutorialStep=TutorialSteps.NONE;
         mc.getTutorial().setStep(TutorialSteps.NONE);
         mc.options.cloudStatus().set(CloudStatus.OFF);
         mc.options.renderDistance().set(distance);
+        mc.options.simulationDistance().set(shortRoad?5:6);
+        if(ryeStart||plan.stream().anyMatch(View::trek))mc.options.autoJump().set(false);
         mc.options.setCameraType(CameraType.FIRST_PERSON);
         org.lwjgl.glfw.GLFW.glfwHideWindow(mc.getWindow().getWindow());
-        log("BEGIN world="+scratch+" seed="+seed+" preset="+PRESET+" distance="+distance+
+        log("BEGIN world="+scratch+" seed="+seed+" preset="+presetKey+" distance="+distance+
+                " simulation="+mc.options.simulationDistance().get()+" autoJump="+mc.options.autoJump().get()+
                 " table="+plan.size()+" probe="+auto+" game="+folder);
     }
     private static boolean folder(Path p){
@@ -118,15 +155,21 @@ public final class AtlasSmoke {
         check(mc.level==null&&mc.getSingleplayerServer()==null&&mc.getCurrentServer()==null,
                 "refusing to replace an active game");
         check(Files.notExists(save,LinkOption.NOFOLLOW_LINKS),"fresh directory unavailable");
-        var settings=new LevelSettings(scratch,GameType.ADVENTURE,false,Difficulty.PEACEFUL,false,
+        if(series!=null&&plan.size()==1&&AtlasSmokeVoyage.matches(plan.get(0)))
+            AtlasSmokeVoyage.fresh(mc,plan.get(0).name());
+        var mode=ryeStart&&plan.get(0).name().equals("rye_free")?GameType.SURVIVAL:GameType.ADVENTURE;
+        var difficulty=ryeStart&&(mode==GameType.SURVIVAL||plan.get(0).name().equals("rye_battle")||
+                plan.get(0).name().equals("rye_slain"))?Difficulty.NORMAL:Difficulty.PEACEFUL;
+        var settings=new LevelSettings(scratch,mode,false,difficulty,false,
                 new GameRules(),WorldDataConfiguration.DEFAULT);
         next(Stage.LOAD);
         mc.createWorldOpenFlows().createFreshLevel(scratch,settings,new WorldOptions(seed,false,false),access->{
-            var preset=access.registryOrThrow(Registries.WORLD_PRESET).get(PRESET);
-            check(preset!=null,"missing preset "+PRESET);
+            var preset=access.registryOrThrow(Registries.WORLD_PRESET).get(presetKey);
+            check(preset!=null,"missing preset "+presetKey);
             var dimensions=preset.createWorldDimensions();
             Class<?> type=dimensions.overworld().getClass();
-            check(type.getSimpleName().equals("MapGenerator"),"unexpected preset generator "+type.getName());
+            check(type.getSimpleName().equals(ordinaryMap?"NoiseBasedChunkGenerator":"MapGenerator"),
+                    "unexpected preset generator "+type.getName());
             generator=type;
             return dimensions;
         });
@@ -149,34 +192,90 @@ public final class AtlasSmoke {
         next(awaiting);
     }
     private void begin(){
+        if(doorstep!=null){
+            check(quayFrames>0,"spawn never reached the client");
+            log(doorstep.name()+"_VIEW initial="+mc.player.getYRot()+" pitch="+mc.player.getXRot()+
+                    " unsteeredFrames="+quayFrames);
+        }
         String prefix="spawn-probe";
         int k=0;
         for(var v:plan)if(v.name().startsWith(prefix))k++;
         String key=k==0?prefix:prefix+"-"+scratch.substring(8,16);
         server(Stage.PLAN,p->{
-            log("PRESET confirmed="+PRESET+" class="+generator.getName());
-            AtlasSmokeField.configure(p);
+            log("PRESET confirmed="+presetKey+" class="+generator.getName());
+            if(plan.size()!=1||!AtlasSmokeCoastal.matches(plan.get(0)))AtlasSmokeField.configure(p);
+            if(plan.size()==1&&plan.get(0).trek()){
+                trek=new AtlasSmokeTrek(p);
+                return null;
+            }
             return auto?AtlasSmokeField.nearSpawn(p,100,key):null;
         });
     }
     private void place(){
         if(index>=plan.size()){
-            check((routes>0||skipped>0)&&pictures==plan.size()-skipped+routes,"incomplete walk or photo count");
+            check((routes>0||skipped>0)&&pictures==plan.size()-skipped+routes+extraShots,"incomplete walk or photo count");
             finish();return;
         }
+        hoverRetries=0;
         View view=plan.get(index);
         mc.options.hideGui=view.hide();
         release();
-        server(Stage.LAND,p->AtlasSmokeField.place(p,view));
+        server(Stage.LAND,p->{
+            if(ryeStart)return AtlasSmokeRyeRun.origin(p,view);
+            if(ordinaryMap)return new Mark(view,p.position(),AtlasSmokeField.ground(p.serverLevel(),p.getX(),p.getZ()),false);
+            if(doorstep==null){
+                var at=AtlasSmokeField.place(p,AtlasSmokeRoadFolk.choose(p,view));
+                if(AtlasSmokeRations.matches(view))AtlasSmokeRations.begin(p,at);
+                if(AtlasSmokeCounterErrand.matches(view))AtlasSmokeCounterErrand.begin(p,at);
+                if(AtlasSmokeThrough.matches(view))AtlasSmokeThrough.begin(p,at);
+                if(AtlasSmokeNorth.matches(view))AtlasSmokeNorth.begin(p,at);
+                if(AtlasSmokeNorthGate.matches(view))AtlasSmokeNorthGate.begin(p,at);
+                if(AtlasSmokePack.matches(view))AtlasSmokePack.begin(p,at);
+                if(AtlasSmokePackTurn.matches(view))AtlasSmokePackTurn.begin(p,at);
+                if(AtlasSmokePackBay.matches(view))AtlasSmokePackBay.begin(p,at);
+                if(AtlasSmokePackWork.matches(view))AtlasSmokePackWork.begin(p,at);
+                if(AtlasSmokeSnowTrade.matches(view))AtlasSmokeSnowTrade.begin(p,at);
+                if(AtlasSmokeCounterReturn.matches(view))AtlasSmokeCounterReturn.begin(p,at,save,scratch,seed);
+                if(AtlasSmokeBridge.matches(view))AtlasSmokeBridge.begin(p,at);
+                return at;
+            }
+            var level=p.serverLevel();
+            var expected=doorstep.feet();
+            check(Math.abs(p.getYRot()-doorstep.yaw)<.5,"unexpected server yaw="+p.getYRot());
+            check(level.getSharedSpawnPos().equals(expected)&&p.blockPosition().equals(expected)&&
+                    p.position().distanceToSqr(view.x(),expected.getY(),view.z())<.01&&p.onGround()&&
+                    !p.getAbilities().flying&&p.getBlockStateOn().is(doorstep.quay()?
+                            net.minecraft.world.level.block.Blocks.SPRUCE_PLANKS:net.minecraft.world.level.block.Blocks.GRASS_BLOCK),
+                    "unexpected original start "+p.position()+" expected "+expected);
+            if(!AtlasSmokeCoastal.matches(view))level.setDayTime(view.time());
+            log(doorstep.name()+"_START original="+p.position()+" yaw="+p.getYRot()+" ground="+p.getBlockStateOn());
+            var at=new Mark(view,p.position(),AtlasSmokeField.ground(level,p.getX(),p.getZ()),false);
+            if(AtlasSmokeHistory.matches(view))AtlasSmokeHistory.begin(p,save,scratch,seed);
+            if(AtlasSmokeThrough.matches(view))AtlasSmokeThrough.begin(p,at);
+            return at;
+        });
     }
     private void release(){
         mc.options.keyUp.setDown(false);
+        mc.options.keyLeft.setDown(false);
+        mc.options.keyRight.setDown(false);
         mc.options.keyJump.setDown(false);
         mc.options.keySprint.setDown(false);
         mc.options.keyShift.setDown(false);
     }
     private void face(){
         var player=mc.player;
+        if(mark.view().name().startsWith("boat_glow_")&&player.isPassenger()){
+            // Look across the water while the hull holds its straight heading.
+            var s=LakeSpot.ALL[Integer.parseInt(mark.view().name().substring(10))-1];
+            float look=(float)-Math.toDegrees(Math.atan2(s.x+.5-player.getX(),s.z+.5-player.getZ()));
+            player.setYRot(look);player.setYHeadRot(look);
+            player.setXRot(mark.view().pitch());return;
+        }
+        if(ending&&mark.view().crossing()){
+            player.setYRot(-180);player.setYHeadRot(-180);
+            player.setXRot(9);return;
+        }
         player.setYRot(mark.view().yaw());player.setYHeadRot(mark.view().yaw());
         player.setXRot(mark.view().pitch());
     }
@@ -197,17 +296,217 @@ public final class AtlasSmoke {
         }
     }
     private void settle(){
-        if(!live())return;
+        // The driver may temporarily have no client world during a real
+        // save and rejoin. It owns recovery before any access to mc.player.
+        var escort=rye;
+        if(escort!=null){
+            if(escort.drive(mc)){
+                release();
+                server(Stage.ARRIVE,escort::verify);
+            }
+            return;
+        }
+        if(AtlasSmokeSnowTrade.matches(mark.view())){
+            if(AtlasSmokeSnowTrade.drive(mc)){
+                release();
+                server(Stage.ARRIVE,AtlasSmokeSnowTrade::arrive);
+            }
+            return;
+        }
+        if(AtlasSmokeCounterReturn.matches(mark.view())){
+            if(AtlasSmokeCounterReturn.drive(mc)){
+                release();
+                server(Stage.ARRIVE,AtlasSmokeCounterReturn::arrive);
+            }
+            return;
+        }
+        if(AtlasSmokeHistory.matches(mark.view())){
+            if(AtlasSmokeHistory.drive(mc)){
+                release();
+                server(Stage.ARRIVE,AtlasSmokeHistory::arrive);
+            }
+            return;
+        }
+        if(AtlasSmokeBridge.matches(mark.view())){
+            if(AtlasSmokeBridge.drive(mc)){
+                release();
+                server(Stage.ARRIVE,AtlasSmokeBridge::arrive);
+            }
+            return;
+        }
+        if(AtlasSmokePackWork.matches(mark.view())){
+            if(AtlasSmokePackWork.drive(mc,save,scratch,seed)){
+                release();
+                server(Stage.ARRIVE,AtlasSmokePackWork::arrive);
+            }
+            return;
+        }
+        if(AtlasSmokePackBay.matches(mark.view())){
+            if(AtlasSmokePackBay.drive(mc)){
+                release();
+                server(Stage.ARRIVE,AtlasSmokePackBay::arrive);
+            }
+            return;
+        }
+        if(AtlasSmokePackTurn.matches(mark.view())){
+            if(AtlasSmokePackTurn.drive(mc)){
+                release();
+                server(Stage.ARRIVE,AtlasSmokePackTurn::arrive);
+            }
+            return;
+        }
+        if(AtlasSmokePack.matches(mark.view())){
+            if(AtlasSmokePack.drive(mc)){
+                release();
+                server(Stage.ARRIVE,AtlasSmokePack::arrive);
+            }
+            return;
+        }
+        if(AtlasSmokeRations.matches(mark.view())){
+            if(AtlasSmokeRations.drive(mc)){
+                release();
+                server(Stage.ARRIVE,AtlasSmokeRations::arrive);
+            }
+            return;
+        }
+        if(AtlasSmokeCounterErrand.matches(mark.view())){
+            if(AtlasSmokeCounterErrand.drive(mc)){
+                release();
+                server(Stage.ARRIVE,AtlasSmokeCounterErrand::arrive);
+            }
+            return;
+        }
+        if(AtlasSmokeNorthGate.matches(mark.view())){
+            if(AtlasSmokeNorthGate.drive(mc)){
+                release();
+                server(Stage.ARRIVE,AtlasSmokeNorthGate::arrive);
+            }
+            return;
+        }
+        if(AtlasSmokeNorth.matches(mark.view())){
+            if(AtlasSmokeNorth.drive(mc)){
+                release();
+                server(Stage.ARRIVE,AtlasSmokeNorth::arrive);
+            }
+            return;
+        }
+        if(AtlasSmokeThrough.matches(mark.view())){
+            if(AtlasSmokeThrough.drive(mc)){
+                release();
+                server(Stage.ARRIVE,AtlasSmokeThrough::arrive);
+            }
+            return;
+        }
+        if(AtlasSmokeRidgeHerb.matches(mark.view())){
+            if(AtlasSmokeRidgeHerb.drive(mc,mark)){
+                release();
+                server(Stage.ARRIVE,AtlasSmokeRidgeHerb::arrive);
+            }
+            return;
+        }
+        if(AtlasSmokeRoadFace.matches(mark.view())){
+            if(AtlasSmokeRoadFace.drive(mc,mark)){
+                release();
+                server(Stage.ARRIVE,AtlasSmokeRoadFace::arrive);
+            }
+            return;
+        }
+        if(AtlasSmokeRoadReturn.waiting(mc,mark,save,scratch,seed))return;
+        if(AtlasSmokeRelay.matches(mark.view())){
+            if(AtlasSmokeRelay.drive(mc,mark,save,scratch,seed)){
+                release();
+                server(Stage.ARRIVE,AtlasSmokeRelay::arrive);
+            }
+            return;
+        }
+        if(AtlasSmokeMap.matches(mark.view())){
+            if(AtlasSmokeMap.drive(mc,mark,save,scratch,seed)){
+                release();
+                server(Stage.ARRIVE,AtlasSmokeMap::arrive);
+            }
+            return;
+        }
+        if(AtlasSmokeSaltStreet.matches(mark.view())){
+            if(AtlasSmokeSaltStreet.drive(mc,mark)){
+                release();
+                server(Stage.ARRIVE,AtlasSmokeSaltStreet::arrive);
+            }
+            return;
+        }
+        if(AtlasSmokeCoastal.matches(mark.view())){
+            if(AtlasSmokeCoastal.drive(mc,mark.view(),save,scratch,seed)){
+                release();
+                server(Stage.ARRIVE,AtlasSmokeCoastal::arrive);
+            }
+            return;
+        }
+        if(AtlasSmokeRejoin.matches(mark.view())){
+            if(AtlasSmokeRejoin.drive(mc,mark,save,scratch,seed)){
+                release();
+                server(Stage.ARRIVE,AtlasSmokeRejoin::arrive);
+            }
+            return;
+        }
+        if(AtlasSmokeCounters.dialogue(mc,mark.view()))return;
+        if(AtlasSmokeSight.viewing(mc,mark.view()))return;
+        if(AtlasSmokeMarketLife.dialogue(mc,mark.view()))return;
+        if(AtlasSmokePierWatch.dialogue(mc,mark.view()))return;
+        if(AtlasSmokeTalk.settle(mc,mark.view()))return;
+        if(AtlasSmokeHelm.matches(mark.view())){
+            if(AtlasSmokeHelm.drive(mc,mark)){
+                release();
+                server(Stage.ARRIVE,AtlasSmokeHelm::arrive);
+            }
+            return;
+        }
+        // The rescue driver signs on as captain and uses the
+        // boarding line through the same non-pausing panel as the helm.
+        if(AtlasSmokeRescue.matches(mark.view())){
+            if(mc.player==null||mc.level==null||mc.getOverlay()!=null)return;
+            if(AtlasSmokeRescue.drive(mc,mark)){
+                release();
+                server(Stage.ARRIVE,AtlasSmokeRescue::arrive);
+            }
+            return;
+        }
+        if(!live()&&!((AtlasSmokeEscort.matches(mark.view().name())&&mc.screen instanceof SailClientPanel||
+                mark.view().name().equals("voyage_guest")&&mc.screen instanceof TravellerClient.Conversation)&&
+                mc.player!=null&&mc.level!=null&&mc.getOverlay()==null&&!mc.isPaused()))return;
+        if(AtlasSmokeVoyage.matches(mark.view())){
+            if(AtlasSmokeVoyage.drive(mc,mark)){
+                release();
+                server(Stage.ARRIVE,AtlasSmokeVoyage::arrive);
+            }
+            return;
+        }
         face();
         int sections=mc.levelRenderer.countRenderedChunks();
         int effective=mc.options.getEffectiveRenderDistance();
         if(age%10==1)coverage();
         var p=mc.player;
         boolean place=ending||(boat==null?p.position().distanceToSqr(mark.position())<.04:
-                p.position().subtract(mark.position()).horizontalDistance()<.6);
+                boat.atLaunch(p));
         boolean flight=boat!=null?boat.aboard(p)&&!p.getAbilities().flying:
                 mark.flying()?p.getAbilities().flying:p.onGround()&&!p.getAbilities().flying;
         if(boat!=null)check(age<200||flight,"lost boat before screenshot");
+        // On the first FREE CAMERA one late spawn/ground packet can clear
+        // creative flight. Re-establish only the unrecorded, static camera.
+        // Never recover a walk, rowing run or measured arrival.
+        if(age>80&&boat==null&&!ending&&mark.flying()&&mark.view().walk()==0&&(!place||!flight)){
+            check(++hoverRetries<=2,"static camera lost flight "+mark.view().name());
+            var fixed=mark;
+            log("CAMERA_RETRY view="+fixed.view().name()+" retry="+hoverRetries);
+            server(Stage.LAND,player->{
+                var at=fixed.position();
+                player.teleportTo(player.serverLevel(),at.x,at.y,at.z,fixed.view().yaw(),fixed.view().pitch());
+                player.setDeltaMovement(Vec3.ZERO);
+                player.getAbilities().flying=true;
+                player.onUpdateAbilities();
+                player.resetFallDistance();
+                return fixed;
+            });
+            return;
+        }
         long sun=Math.floorMod(mc.level.getDayTime(),24000L);
         // The frozen-time packet encodes 0 ticks as -1, which becomes 1 on the client.
         boolean sky=sun==mark.view().time()||mark.view().time()==0&&sun==1;
@@ -216,7 +515,12 @@ public final class AtlasSmoke {
                 " flight="+p.getAbilities().flying+" sky="+mc.level.getDayTime()+" radius="+effective+
                 " chunks="+loaded+"/"+expected+" sections="+sections+" stable="+steady+" ready="+ready+
                 " idle="+drained+" "+mc.levelRenderer.getChunkStatistics());
-        if(!place||!flight||!sky||!full||sections<1){
+        if(!place||!flight||!sky||!full||sections<1||!AtlasSmokeWeather.ready(mc,mark.view())||
+                !AtlasSmokeLife.ready(mark.view())||!AtlasSmokePorts.ready(mark.view())||!AtlasSmokePortWorkday.ready(mark.view())||
+                !AtlasSmokeRoadBudget.ready(mc,mark.view())||
+                !AtlasSmokeFootTraffic.ready(mark.view())||!AtlasSmokeStreetViews.ready(mc,mark.view().name())||
+                !AtlasSmokeCounters.ready(mc,mark.view())||
+                !AtlasSmokeMarketLife.ready(mc,mark.view())||!AtlasSmokeLamps.ready(mc,mark.view())||!AtlasSmokeGreen.ready(mc,mark.view())||!AtlasSmokeRoadFolk.ready(mc,mark.view())){
             ready=steady=drained=0;ssFrames=frames;return;
         }
         if(mark.view().boat()&&boat==null){
@@ -230,29 +534,60 @@ public final class AtlasSmoke {
         if(++ready==1)mc.levelRenderer.needsUpdate();
         if(Math.abs(lastSections-sections)<=Math.max(2,sections/500))steady++;else steady=0;
         lastSections=sections;
+        if(!reefPerf)shot.sample(mc.levelRenderer,age,frames-ssFrames,ready,settled,steady,
+                !ending&&boat==null&&mark.view().walk()==0);
         drained=mc.levelRenderer.hasRenderedAllChunks()?drained+1:0;
         if(ready<settled||frames-ssFrames<10)return;
         if(steady<12||drained<5){
+            if(reefPerf&&AtlasSmokeReefPerf.target(mark.view()))return;
             // Animated fluids may keep scheduling small updates. Limit the
             // additional wait to ten seconds and flag this frame for review.
             if(ready<settled+200)return;
-            log("RENDER_REVIEW view="+mark.view().name()+" stable="+steady+" idle="+drained+
+            if(reefPerf||shot.review())log("RENDER_REVIEW view="+mark.view().name()+" stable="+steady+" idle="+drained+
                     " "+mc.levelRenderer.getChunkStatistics());
         }
+        if(!reefPerf)shot.gate(age,steady<12||drained<5);
         check(mc.options.getCloudsType()==CloudStatus.OFF,"cloud rendering reenabled");
-        if(!ending)AtlasSmokeCliffs.exposure(mc,mark.view().name());
+        if(!ending){
+            if(!AtlasSmokePortGulls.framed(mark.view().name()))return;
+            if(!AtlasSmokeCounters.framed(mc,mark.view()))return;
+            if(!AtlasSmokeSight.framed(mc,mark.view()))return;
+            if(!AtlasSmokePierWatch.framed(mc,mark.view()))return;
+            AtlasSmokeCliffs.exposure(mc,mark.view().name());
+            AtlasSmokeRoadNotes.width(mark.view().name());
+            AtlasSmokeWeather.inspect(mc,mark.view());
+        }
         log("READY view="+mark.view().name()+" xyz="+p.position()+" time="+mc.level.getDayTime()+
                 " F1="+mc.options.hideGui+" radius="+effective+" clouds=OFF chunks="+loaded+"/"+expected+
                 " rendered="+sections+" waited="+age+" fps="+mc.getFps()+" idle="+drained);
+        if(reefPerf&&AtlasSmokeReefPerf.target(mark.view())){
+            coverage();
+            check(loaded==113&&expected==113,"incomplete initial reef");
+            reef=new AtlasSmokeReefPerf(mc,scratch,seed,steady,drained);
+        }
+        if(!reefPerf)shot.accepted(age,total);
+        if(ryeStart){
+            server(Stage.RYE,serverPlayer->new AtlasSmokeRyeRun(serverPlayer,mark,save,scratch,seed));
+            return;
+        }
         next(Stage.CAPTURE);
     }
     private void waitForScene(boolean end){
+        if(!reefPerf)shot=new AtlasSmokeFrame();
         ending=end;ready=steady=drained=expected=loaded=0;ssFrames=frames;lastSections=-1;
         settled=end?32:mark.view().settle();
         next(Stage.SETTLE);
     }
     private void render(){
         frames++;
+        if(film!=null&&live()&&ours()&&(stage==Stage.TREK||mark!=null&&mark.view().crossing()))
+            film.sample(mc,stage.name());
+        if(stage==Stage.TREK&&trek!=null&&live()&&ours()){trek.render(mc);return;}
+        if(stage==Stage.WALK&&crossing!=null&&live()&&ours()){crossing.render(mc);return;}
+        if(stage==Stage.CAPTURE&&reef!=null){
+            if(!reef.frame())return;
+            reef=null;
+        }
         if(stage!=Stage.CAPTURE||!live()||!ours())return;
         String name="atlas-"+mark.view().name()+(ending?"-end":"");
         var folder=mc.gameDirectory.toPath().resolve("screenshots").toAbsolutePath().normalize();
@@ -262,6 +597,7 @@ public final class AtlasSmoke {
             file=folder.resolve(name+"-"+scratch.substring(8,16)+"-"+index+".png");
         check(Files.notExists(file,LinkOption.NOFOLLOW_LINKS),"screenshot already exists "+file);
         image=new CompletableFuture<>();
+        if(!reefPerf)shot.snapped(total);
         next(Stage.WRITE);
         Screenshot.grab(mc.gameDirectory,file.getFileName().toString(),mc.getMainRenderTarget(),
                 message->image.complete(message.getString()));
@@ -272,6 +608,7 @@ public final class AtlasSmoke {
         check(Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS)&&Files.size(file)>100,
                 "screenshot failed "+message);
         pictures++;
+        if(!reefPerf)log(shot.report(mark.view().name(),ending,total));
         log("SHOT view="+mark.view().name()+" end="+ending+" file="+file);
         if(!ending&&mark.view().walk()>0){
             var start=mark;
@@ -289,6 +626,11 @@ public final class AtlasSmoke {
         var p=mc.player;
         double shift=p.position().subtract(previous).horizontalDistance();
         maxStride=Math.max(maxStride,shift);previous=p.position();
+        if(mark.view().crossing()){
+            if(crossing==null)crossing=new AtlasSmokeLake();
+            if(crossing.drive(mc)){release();crossing=null;next(Stage.BRAKE);}
+            return;
+        }
         if(age>mark.view().walk()){
             release();next(Stage.BRAKE);return;
         }
@@ -299,7 +641,20 @@ public final class AtlasSmoke {
     }
     private void tick() throws IOException {
         age++;total++;
-        check(age<7200+(stage==Stage.SETTLE?settled:0),"timeout "+stage+" row="+index+" screen="+mc.screen);
+        check(age<(mark!=null&&(AtlasSmokeVoyage.matches(mark.view())||AtlasSmokeCoastalPay.matches(mark.view()))?160000:ryeStart&&stage==Stage.SETTLE?9000:stage==Stage.TREK||crossing!=null?18000:7200)+(stage==Stage.SETTLE?settled:0),"timeout "+stage+" row="+index+" screen="+mc.screen);
+        if(stage==Stage.DRAIN){
+            if(departing.isAlive()||mc.getSingleplayerServer()!=null||mc.level!=null||
+                    mc.player!=null||mc.getOverlay()!=null)return;
+            check(mc.screen instanceof TitleScreen&&mc.getCurrentServer()==null,"not at the independent world boundary");
+            var home=mc.gameDirectory.toPath().toAbsolutePath().normalize();
+            check(folder(home)&&home.equals(home.toRealPath())&&save.equals(home.resolve("saves").resolve(scratch))&&
+                    save.equals(save.toRealPath())&&Files.isRegularFile(save.resolve("level.dat"),LinkOption.NOFOLLOW_LINKS)&&
+                    Files.isRegularFile(save.resolve("session.lock"),LinkOption.NOFOLLOW_LINKS)&&
+                    !net.minecraft.util.DirectoryLock.isLocked(save),"previous scratch world is not cleanly closed");
+            log("SERIES_CLOSED world="+scratch);
+            run=new AtlasSmoke(mc,home,series,job+1);
+            return;
+        }
         if(stage==Stage.TITLE){
             if(mc.screen instanceof AccessibilityOnboardingScreen)mc.setScreen(new TitleScreen());
             if(age>=35&&mc.screen instanceof TitleScreen&&mc.getOverlay()==null)world();
@@ -311,10 +666,49 @@ public final class AtlasSmoke {
         if(reply!=null&&!reply.isDone())return;
         switch(stage){
             case LOAD->{
+                // Check every frame at the actual pier before any survey walk,
+                // camera placement, or controller can rotate the player.
+                if(doorstep!=null&&mc.player!=null&&doorstep.feet().equals(mc.player.blockPosition())){
+                    check(Math.abs(mc.player.getYRot()-doorstep.yaw)<.5,
+                            "unexpected unsteered client yaw="+mc.player.getYRot()+" frame="+quayFrames);
+                    quayFrames++;
+                }
                 if(live()&&mc.player.tickCount>=100)begin();
                 else if(age%200==0)log("LOADING age="+age+" screen="+mc.screen);
             }
-            case PLAN->{if(auto)plan.add(0,(View)reply.join());else reply.join();next(Stage.PLACE);}
+            case PLAN->{
+                var initial=reply.join();
+                if(Boolean.getBoolean("atlas.film")){
+                    check(trek!=null||plan.size()==1&&plan.get(0).crossing(),"unexpected film route");
+                    film=new AtlasSmokeFilm(mc);
+                }
+                if(trek==null&&auto)plan.add(0,(View)initial);
+                next(trek==null?Stage.PLACE:Stage.TREK);
+            }
+            case TREK->{
+                if(trek.drive(mc)){
+                    release();
+                    server(Stage.ARRIVE,trek::arrive);
+                }
+            }
+            case ARRIVE->{
+                // A continuous spawn trek owns its whole world. Individual
+                // ship/interaction rows must not swallow later survey rows.
+                int count=(Integer)reply.join();
+                rye=null;
+                check(count>=1,"missing survey evidence");
+                pictures+=count;
+                extraShots+=count-2;
+                routes++;
+                if(trek!=null){
+                    trek=null;
+                    finish();
+                }else{
+                    log("ROW_DONE row="+(index+1)+" view="+mark.view().name());
+                    index++;
+                    next(Stage.PLACE);
+                }
+            }
             case PLACE->place();
             case LAND->{
                 mark=(Mark)reply.join();
@@ -326,7 +720,17 @@ public final class AtlasSmoke {
                 }
             }
             case BOARD->{boat=(AtlasSmokeBoat)reply.join();waitForScene(false);}
+            case RYE->{rye=(AtlasSmokeRyeRun)reply.join();next(Stage.SETTLE);}
             case SETTLE->settle();
+            case CAPTURE->{
+                if(reef!=null){
+                    reef.tick();
+                    if(age%20==1){
+                        coverage();
+                        check(loaded==113&&expected==113,"reef lost a chunk");
+                    }
+                }
+            }
             case WRITE->saved();
             case ARM->{reply.join();previous=mc.player.position();maxStride=0;stops=0;next(Stage.WALK);}
             case WALK->drive();
@@ -351,6 +755,7 @@ public final class AtlasSmoke {
                 if(mc.player.isPassenger())mc.options.keyShift.setDown(true);
                 else{
                     release();
+                    if((mark.view().name().startsWith("boat_home_")||mark.view().crossing())&&age<14)return;
                     server(Stage.CLEAR,p->{boat.leave(p);return true;});
                 }
             }
@@ -359,10 +764,24 @@ public final class AtlasSmoke {
         }
     }
     private void finish(){
-        next(Stage.END);disabled=true;
+        if(film!=null){film.finish();film=null;}
+        next(Stage.END);
         release();
         log("ATLAS_END errors="+errors+" world="+scratch+" views="+plan.size()+" walks="+routes+
                 " shots="+pictures+" ticks="+total+" skipped="+skipped);
+        if(series!=null&&errors==0&&skipped==0){
+            if(job+1<series.size()){
+                check(ours()&&live()&&mc.isLocalServer()&&mc.getCurrentServer()==null,"unsafe series disconnect");
+                departing=mc.getSingleplayerServer().getRunningThread();
+                mc.level.disconnect();
+                mc.clearLevel();
+                mc.setScreen(new TitleScreen());
+                next(Stage.DRAIN);
+                return;
+            }
+            log("SERIES_END worlds="+series.size());
+        }
+        disabled=true;
         mc.stop();
     }
     private static void fail(Minecraft mc,Throwable error){
@@ -373,13 +792,31 @@ public final class AtlasSmoke {
         if((mc.level==null&&mc.getSingleplayerServer()==null)||(run!=null&&run.ours()))mc.stop();
     }
     @SubscribeEvent(priority=EventPriority.LOWEST)
+    public static void escortDeath(net.minecraftforge.event.entity.living.LivingDeathEvent e){
+        var current=run;
+        var escort=current==null?null:current.rye;
+        if(ENABLED&&!disabled&&escort!=null&&!e.isCanceled()&&e.getEntity() instanceof ServerPlayer p&&
+                e.getSource().getDirectEntity() instanceof RoadFighter f&&e.getSource().getEntity()==f)
+            escort.fallen(p,f);
+    }
+    @SubscribeEvent(priority=EventPriority.LOWEST)
     public static void playerTick(TickEvent.PlayerTickEvent e){
         if(!ENABLED||e.phase!=TickEvent.Phase.END||!(e.player instanceof ServerPlayer))return;
         var current=run;
+        var escort=current==null?null:current.rye;
+        if(escort!=null&&!disabled)escort.sample((ServerPlayer)e.player);
         var measure=current==null?null:current.walk;
         if(measure!=null&&e.player==measure.walker)measure.step();
+        var journey=current==null?null:current.trek;
+        if(journey!=null)journey.record((ServerPlayer)e.player);
         var voyage=current==null?null:current.boat;
         if(voyage!=null)voyage.step((ServerPlayer)e.player);
+    }
+    @SubscribeEvent
+    public static void tickCost(TickEvent.ServerTickEvent e){
+        if(!ENABLED||disabled||run==null)return;
+        var journey=run.trek;
+        if(journey!=null)journey.tick(e.phase==TickEvent.Phase.START);
     }
     @SubscribeEvent(priority=EventPriority.LOWEST)
     public static void renderTick(TickEvent.RenderTickEvent e){
@@ -397,7 +834,10 @@ public final class AtlasSmoke {
                         mc.getSingleplayerServer()!=null||mc.getCurrentServer()!=null){
                     disabled=true;log("REFUSED smoke must start in an isolated .localbuild/atlas-qa directory");return;
                 }
-                run=new AtlasSmoke(mc,location.toRealPath());
+                var home=location.toRealPath();
+                var series=AtlasSmokeSeries.open(home,System.getProperty("atlas.views"),
+                        System.getProperty("atlas.nextWorld"),Boolean.getBoolean("atlas.film"));
+                run=new AtlasSmoke(mc,home,series,0);
             }
             run.tick();
         }catch(IOException|RuntimeException|AssertionError ex){fail(mc,ex);}

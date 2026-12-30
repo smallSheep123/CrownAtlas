@@ -1,0 +1,6 @@
+# The cold approach admits the craftspeople where they ordinarily begin.
+sky_counter_2_0_lane    -45.5 ground -1553.5 180 3 2400 F1 0 12
+# North of the forge, looking across the arm on the far side of the face.
+sky_counter_2_1_frames  -41.2 ground -1530.6 180 2 3100 F1 0 12
+# View just above the near copper pan. Only the observer floats.
+sky_counter_2_2_frames  -41.7 160.34 -1504.8  0 4 4200 F1 0 12

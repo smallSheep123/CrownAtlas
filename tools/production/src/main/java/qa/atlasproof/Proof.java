@@ -23,6 +23,8 @@ import java.util.concurrent.CompletableFuture;
 public class Proof {
     private static final int reel=Integer.getInteger("atlas.postcards",0);
     private static int stage,age;
+    private static final boolean SALT=Boolean.getBoolean("atlas.salt");
+    private static final boolean REDRIDGE=Boolean.getBoolean("atlas.redridge");
     private static String world;
     private static CompletableFuture<String> result;
     private static void verify(boolean v,String message){
@@ -31,9 +33,91 @@ public class Proof {
     private static String key(ServerLevel level, BlockPos p){
         return BuiltInRegistries.BLOCK.getKey(level.getBlockState(p).getBlock()).toString();
     }
+    // Fixed references from the atlas. The proof mod has no compile-time
+    // dependency on the map, so it cannot echo a broken generation formula.
+    private static void board(ServerLevel level,int x,int y,int z,String name,int distance){
+        var p=new BlockPos(x,y,z);
+        var entity=level.getBlockEntity(p);
+        verify(entity instanceof net.minecraft.world.level.block.entity.SignBlockEntity,"missing notice "+p);
+        var sign=(net.minecraft.world.level.block.entity.SignBlockEntity)entity;
+        var text=sign.getFrontText();
+        verify(sign.isWaxed()&&text.hasGlowingText()&&text.getMessage(1,false).getString().equals(name)
+                &&text.getMessage(2,false).getString().equals(distance+"格"),"wrong notice "+p);
+    }
+    // Independent samples of the four new coastal profiles, from the
+    // published JAR. The samples include fittings on two separate islands.
+    private static void offshore(ServerLevel level){
+        var pile=new BlockPos(-8837,91,-16554);
+        var roof=new BlockPos(-16585,81,14377);
+        var tackle=new BlockPos(-16584,88,14386);
+        var lip=new BlockPos(21611,103,-2078);
+        var sill=new BlockPos(12466,85,-1822);
+        verify(key(level,pile).equals("minecraft:cobblestone"),"lost cairn "+pile);
+        verify(key(level,roof).equals("minecraft:oak_planks")&&key(level,tackle).equals("minecraft:chain"),
+                "lost salt hoist "+roof+" "+tackle);
+        for(var outcrop:new BlockPos[]{lip,sill}){
+            String id=key(level,outcrop);
+            verify(id.matches("minecraft:(blackstone|smooth_basalt|basalt)"),"bad lava rock "+outcrop+" "+id);
+            for(int y=62;y<=outcrop.getY();y++){
+                var here=new BlockPos(outcrop.getX(),y,outcrop.getZ());
+                verify(!level.getBlockState(here).isAir()&&level.getFluidState(here).isEmpty(),"floating rock "+here);
+            }
+        }
+        for(int z=-2109;z<=-2081;z++){
+            var sea=new BlockPos(21630,63,z);
+            verify(level.getFluidState(sea).isSource()&&level.getBlockState(sea.above()).isAir(),"closed breach "+sea);
+        }
+        System.out.println("ATLAS_PROOF landfall=4 caldera=clear");
+    }
+    private static void crossings(ServerLevel level){
+        // Main openings from the printed route book. Inspect actual runtime
+        // blocks without linking to RiverSpan, Surface or Atlas.
+        for(var xz:new int[][]{{6344,-3574},{5745,-4845},{6033,-10437},{6686,-13000},
+                {5718,2637},{5174,5815},{5491,8311},{5388,10366},{9345,-2232},{13086,-1818},{16444,-1637}}){
+            var p=new BlockPos(xz[0],64,xz[1]);
+            for(int i=1;i<=4;i++)verify(level.getFluidState(p.below(i)).isSource(),"no draft at "+p);
+            for(int i=0;i<16;i++)verify(level.getBlockState(p.above(i)).isAir(),"low beam at "+p);
+            int beam=16;
+            while(beam<200&&level.getBlockState(p.above(beam)).isAir())beam++;
+            verify(beam<200,"missing bridge "+p);
+        }
+        int nets=0;
+        for(int z=-637;z<=-635;z++)for(int y=64;y<=79;y++)
+            if(key(level,new BlockPos(2307,y,z)).equals("crownatlas:drying_net"))nets++;
+        verify(nets==6,"incomplete net on west shore "+nets);
+        System.out.println("ATLAS_PROOF crossings=11 air=16 draft=4 netPanels="+nets);
+    }
+    private static void shoreline(ServerLevel level){
+        board(level,37,98,-242,"← 青禾村",146);
+        board(level,37,98,-244,"白桦驿 →",492);
+        board(level,43,138,-1232,"← 赤脊城",188);
+        board(level,43,138,-1230,"白桦驿 →",424);
+        board(level,386,80,7,"← 青禾村",283);
+        board(level,388,80,7,"苇湾 →",323);
+        board(level,4264,180,-5600,"← 高堰城",768);
+        board(level,4264,180,-5602,"白尖塔城 →",1268);
+        for(var t:new int[][]{{2349,53,1,0},{5005,-3118,0,1},{9341,-485,-1,0},{6565,2338,0,-1},
+                {-8857,-14254,0,-1},{3629,-11717,0,-1},{-16384,11952,0,1},{-12290,11955,0,1},{-9696,13322,0,1}}){
+            var step=new BlockPos(t[0],64,t[1]);
+            verify(key(level,step).equals("minecraft:dark_oak_slab"),"missing landing "+step);
+            var launch=step.offset(t[2]*2,0,t[3]*2);
+            verify(level.getBlockState(launch).isAir()&&level.getBlockState(launch.above()).isAir()
+                    &&level.getFluidState(launch.below()).isSource(),"blocked slip "+launch);
+        }
+        for(var t:new int[][]{{6128,79,-4259},{5868,76,3456},{5868,73,3450},
+                {10348,72,-1613},{10354,76,-1613},{10360,72,-1613}}){
+            var pos=new BlockPos(t[0],t[1],t[2]);
+            verify(key(level,pos).equals("minecraft:ochre_froglight"),"unlit signal "+pos);
+            verify(key(level,pos.above(3)).equals("minecraft:waxed_cut_copper"),"missing lamp cap "+pos);
+        }
+        System.out.println("ATLAS_PROOF shore boards=8 slips=9 lights=6");
+    }
     static String read(ServerLevel level){
         String generator=level.getChunkSource().getGenerator().getClass().getName();
         verify(generator.equals("cn.crownatlas.MapGenerator"),"Unexpected generator "+generator);
+        shoreline(level);
+        crossings(level);
+        offshore(level);
         int signs=0,paving=0,roofs=0;
         for(var pos:new int[][]{{-51,167,-1550},{-134,168,-1555},{-32,163,-1504},{-105,169,-1559},{-101,172,-1577}}){
             String id=key(level,new BlockPos(pos[0],pos[1],pos[2]));
@@ -77,7 +161,7 @@ public class Proof {
         if(e.phase!=TickEvent.Phase.END||!Boolean.getBoolean("atlas.proof")||stage==3)return;
         var mc=Minecraft.getInstance();
         try{
-            verify(++age<(reel==0?2500:22000),"timeout at "+stage);
+            verify(++age<(reel==0?6000:22000),"timeout at "+stage);
             if(age==1||age%70==0)System.out.println("ATLAS_PROOF progress "+age+" stage="+stage+" screen="+(mc.screen!=null?mc.screen.getClass().getName()+" "+mc.screen.getTitle().getString():"none")+" overlay="+mc.getOverlay());
             if(stage==0){
                 if(mc.screen instanceof AccessibilityOnboardingScreen&&Files.isRegularFile(mc.gameDirectory.toPath().resolve("proof-only.txt")))mc.setScreen(new TitleScreen());
@@ -93,7 +177,7 @@ public class Proof {
                 mc.options.pauseOnLostFocus=false;
                 stage=1;
                 mc.createWorldOpenFlows().createFreshLevel(world,set,new WorldOptions(143748L,false,false),a->{
-                    var p=a.registryOrThrow(Registries.WORLD_PRESET).get(ResourceLocation.tryParse("crownatlas:main"));
+                    var p=a.registryOrThrow(Registries.WORLD_PRESET).get(ResourceLocation.tryParse(REDRIDGE?"crownatlas:redridge":SALT?"crownatlas:salt":"crownatlas:main"));
                     verify(p!=null,"missing preset");
                     return p.createWorldDimensions();
                 });
@@ -105,8 +189,30 @@ public class Proof {
                 verify(texture.equals(reel==5?"vanilla":"crownatlas:wayfarer"),"unexpected pack "+texture);
                 System.out.println("ATLAS_PROOF client pack="+texture);
                 if(reel==5){stage=4;return;}
+                var installed=net.minecraftforge.fml.ModList.get().getModContainerById("crownatlas")
+                        .orElseThrow().getModInfo().getVersion().toString();
+                verify(installed.equals(System.getProperty("atlas.expectedVersion")),"wrong map version "+installed);
+                verify(mc.options.renderDistance().get()==12&&mc.options.simulationDistance().get()==6,
+                        "expected render distance 12 and simulation distance 6");
+                System.out.println("ATLAS_PROOF map="+installed+" seed=143748 render=12 simulation=6");
+                if(SALT||REDRIDGE){stage=7;return;}
                 stage=2;
                 result=CompletableFuture.supplyAsync(()->read(host.overworld()),host);
+                // Keep each port on the integrated server's thread. The production
+                // probe never teleports or switches game mode to load the quays.
+                for(int i=0;i<9;i++){
+                    final int id=i;
+                    result=result.thenApplyAsync(summary->{
+                        HarbourProof.inspect(host.overworld(),id);
+                        return summary;
+                    },host);
+                }
+            }else if(stage==7){
+                String evidence=REDRIDGE?RedridgeProof.tick(mc):SaltProof.tick(mc);
+                if(evidence==null)return;
+                System.out.println("ATLAS_PROOF PASS "+evidence);
+                stage=3;
+                mc.stop();
             }else if(stage==2&&result.isDone()){
                 String evidence=result.join();
                 System.out.println("ATLAS_PROOF PASS "+evidence);

@@ -5,7 +5,10 @@ import java.util.*;
 
 /** Run without a game. Tracks exact road columns including segment boundaries. */
 public final class Survey {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
+        BakeVillageBanks.main("--verify");
+        BakeCoppices.main("--verify");
+        surveyPassages();
         var network=Atlas.graph;
         var connected=new HashSet<Integer>();
         connected.add(0);
@@ -176,6 +179,16 @@ public final class Survey {
         if(towns==0||walkways==0||decks==0||shoulders==0)throw new AssertionError("No village approaches");
         System.out.printf(Locale.ROOT,"Rural approaches: %d settlements, %d boundary pairs max %.3f, %d verge pairs max %.3f, %d road pairs max %.3f, %d trestle columns%n",
                 towns,n,ground,shoulders,verge,decks,road,walkways);
+    }
+    private static void surveyPassages() throws Exception {
+        RoadNotesCheck.main();
+        RoadSurvey.main("6bcde3f01cbce3e5");
+        FenRoadCheck.main();
+        RoadAirCheck.main();
+        VoyageAudit.main(new String[]{"tools/seatrials.tsv","tools/shoals.tsv"});
+        SkiffLines.main(new String[0]);
+        LegacyFleetAudit.main(new String[0]);
+        LandfallAudit.main(new String[0]);
     }
     private static void surveyNeighbourhoods(){
         LaneViews.verify();
@@ -542,7 +555,7 @@ public final class Survey {
                 for(int u=-Outflow.FAIRWAY;u<=Outflow.FAIRWAY;u++){
                     int x=c.east(v,u),z=c.south(v,u);
                     var cell=Atlas.at(x,z);
-                    if(cell.bed()>59||cell.road()&&(!cell.span()||cell.y()<68)||cell.reserved()||cell.spur()||
+                    if(cell.bed()>59||cell.road()&&(!cell.span()||RiverSpan.air(x,z,cell)<RiverSpan.AIR)||cell.reserved()||cell.spur()||
                             Outflow.distance(x,z)!=Math.abs(u))
                         throw new AssertionError("blocked outlet "+c.name+" "+x+","+z+" "+cell);
                     if(u==0){
@@ -558,6 +571,7 @@ public final class Survey {
             checkWater(b.x(),b.z());
             if(Outflow.distance(b.x(),b.z())<=Outflow.FAIRWAY+4)throw new AssertionError("light inside fairway "+b);
         }
+        if(crossings!=11||Atlas.graph.spans.size()!=crossings)throw new AssertionError("Uncertified water crossing");
         System.out.println("Lake to ocean: "+Outflow.channels.length+" rivers, "+crossings+" bridges, "+
                 lights.size()+" lights, "+samples+" soundings");
     }

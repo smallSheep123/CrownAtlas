@@ -1,0 +1,6 @@
+# Fresh survey, independent of pilgrim.tsv. Face away until both people arrive.
+sky_pilgrim_meet    2119.5 ground 46.5   0 6 morning F1 0 12
+rain_pilgrim_cover   820.5 ground 34.5  90 5 noon    F1 0 12
+sky_pilgrim_night    820.5 ground 34.5  90 5 15500   F1 0 12
+# The two opposing couriers who previously locked shoulders on the hill.
+sky_pilgrim_rise    1182.5 ground 49.5   0 5 morning F1 0 12

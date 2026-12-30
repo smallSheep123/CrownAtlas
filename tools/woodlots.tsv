@@ -1,0 +1,14 @@
+# Ground observers on the actual eastbound road, with nearby work sites in view.
+reed_edge 929.5 ground 38.5 -90.0 1.8 2180 F1 0 70
+reed_back 951.5 ground 38.5 89.0 2.5 9375 F1 0 70
+woodlot_0 1214.5 ground 41.5 -56.7 -5.8 7490 F1 0 72
+woodlot_1 1396.5 ground 26.5 -137.0 -5.5 3820 F1 0 72
+woodlot_2 1611.5 ground 40.5 -35.6 5.5 8170 F1 0 72
+woodlot_3 1795.5 ground 56.5 -128.0 3.0 6520 F1 0 72
+green_road 1783.5 ground 57.5 -90 2 9228 F1 0 75
+woodlot_4 2377.5 ground -1847.5 118.6 -2.0 7390 F1 0 72
+oak_low 1220.5 ground 41.5 -145.0 -25 8470 F1 0 70
+oak_high 1797.5 ground 56.5 -57.0 -11 6310 F1 0 70
+sail_in 2266.5 ground 38.5 -90.00 -3.00 8640 F1 0 64
+sail_quay 2310.5 ground 38.5 -82.00 -6.00 8640 F1 0 64
+sail_fold 2315.5 ground 38.5 -51.00 -10.00 8640 F1 0 64

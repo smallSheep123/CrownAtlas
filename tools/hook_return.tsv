@@ -1,0 +1,3 @@
+# Real Salt Cliff spawn, board as watch, sail 325 m, clear the first hook and reload.
+# The first reload is untouched. Only the second closed-save window stages the last 44 m.
+hook_return -16394.5 66 11973.5 -90 0 morning hud 0 32

@@ -1,0 +1,11 @@
+# Same body before and after each reveal. The first look ends on a solid block.
+rain_mlook_ridge_block 1595.5 ground 84.5 174 -23 5000 HUD 0 18
+rain_mlook_ridge_open  1593.5 ground 80.5 180 -16 5000 HUD 0 18
+rain_mlook_ridge_back  1593.5 ground 80.5   0   1 5000 HUD 0 18
+rain_mlook_ridge_again 1595.5 ground 84.5 174 -23 5000 HUD 0 18
+rain_mlook_wall_block   -13.5 ground -1535.5 107 -8 5000 HUD 0 18
+rain_mlook_wall_open    -35.5 ground -1531.5 -169 -9 5000 HUD 0 18
+rain_mlook_bank_block 2323.5 ground 75.5 139 -6 5000 HUD 0 18
+rain_mlook_bank_open  2319.5 ground 69.5 135  2 5000 HUD 0 18
+rain_mlook_bank_back  2319.5 ground 69.5 -45  2 5000 HUD 0 18
+rain_mlook_away_leave  104.5 ground -1.5  90  4 5000 HUD 0 18

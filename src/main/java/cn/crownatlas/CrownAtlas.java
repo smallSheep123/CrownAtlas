@@ -1,7 +1,6 @@
 package cn.crownatlas;
 
 import com.mojang.serialization.Codec;
-import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.PathPackResources;
@@ -35,9 +34,16 @@ public final class CrownAtlas {
         SlopingStreet.register(bus);
         CliffFace.register(bus);
         ShopBoard.register(bus);
+        DryingNet.register(bus);
+        Travellers.register(bus);
+        RoadCompany.register(bus);
+        MinecraftForge.EVENT_BUS.addListener(net.minecraftforge.eventbus.api.EventPriority.LOWEST,EscortMarch::death);
+        Voyages.register(bus);
+        SurveyWalk.register();
         biomes.register(bus);
         bus.addListener(CrownAtlas::packs);
         MinecraftForge.EVENT_BUS.addListener(CrownAtlas::spawn);
+        MinecraftForge.EVENT_BUS.addListener(CrownAtlas::initialFacing);
     }
 
     // Kept outside the mod's assets tree: existing profiles keep their art
@@ -55,10 +61,25 @@ public final class CrownAtlas {
         });
     }
 
+    // Vanilla's first login can reset yaw to zero. Set the facing in the
+    // original packet only. Never write the player's position or respawn.
+    private static void initialFacing(net.minecraftforge.event.OnDatapackSyncEvent event){
+        var p=event.getPlayer();
+        if(p==null||!(p.serverLevel().getChunkSource().getGenerator() instanceof MapGenerator map))return;
+        var start=map.start;
+        if(!p.blockPosition().equals(start.feet())||
+                p.getPersistentData().getBoolean(start.seen()))return;
+        var stats=p.getStats();
+        if(stats.getValue(net.minecraft.stats.Stats.CUSTOM.get(net.minecraft.stats.Stats.PLAY_TIME))!=0||
+                stats.getValue(net.minecraft.stats.Stats.CUSTOM.get(net.minecraft.stats.Stats.LEAVE_GAME))!=0)return;
+        p.setYRot(start.yaw);p.setYHeadRot(start.yaw);p.setYBodyRot(start.yaw);
+        p.getPersistentData().putBoolean(start.seen(),true);
+    }
+
     private static void spawn(LevelEvent.CreateSpawnPosition event) {
         if (event.getLevel() instanceof ServerLevel level
-                && level.getChunkSource().getGenerator() instanceof MapGenerator) {
-            level.setDefaultSpawnPos(new BlockPos(0, Atlas.at(0,64).y()+1,64), 180);
+                && level.getChunkSource().getGenerator() instanceof MapGenerator generator) {
+            level.setDefaultSpawnPos(generator.start.feet(),generator.start.yaw);
             level.getGameRules().getRule(GameRules.RULE_SPAWN_RADIUS).set(0,level.getServer());
             event.setCanceled(true);
         }
