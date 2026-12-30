@@ -29,7 +29,7 @@ final class FreightWire {
         }
         return 0;
     }
-    record Choice(int id,UUID actor,int session,long token,int row,Cord cord){}
+    record Choice(int id,UUID actor,int session,long token,int row,Cord cord,CarrierDesk.Action action){}
     record Line(Good good,long serial,Cord cord,int unit,int left,int rumour){
         boolean buying(){return serial==0;}
         void write(FriendlyByteBuf b){
@@ -39,11 +39,16 @@ final class FreightWire {
             return new Line(b.readEnum(Good.class),b.readVarLong(),b.readEnum(Cord.class),b.readVarInt(),b.readVarInt(),b.readVarInt());
         }
     }
-    record View(int id,UUID actor,int session,long token,int port,long cash,Result result,List<Line> rows){
+    record View(int id,UUID actor,int session,long token,int port,long cash,Result result,List<Line> rows,
+                CarrierDesk.Page page){
+        View(int id,UUID actor,int session,long token,int port,long cash,Result result,List<Line> rows){
+            this(id,actor,session,token,port,cash,result,rows,CarrierDesk.EMPTY);
+        }
         void write(FriendlyByteBuf b){
             b.writeVarInt(id).writeUUID(actor).writeVarInt(session).writeVarLong(token)
                     .writeVarInt(port).writeVarLong(cash).writeEnum(result).writeVarInt(rows.size());
             for(var line:rows)line.write(b);
+            page.write(b);
         }
         static View read(FriendlyByteBuf b){
             int id=b.readVarInt();UUID uuid=b.readUUID();int session=b.readVarInt();long token=b.readVarLong();
@@ -52,10 +57,10 @@ final class FreightWire {
             if(n<0||n>4)throw new IllegalArgumentException("cargo rows");
             var items=new ArrayList<Line>(n);
             for(int i=0;i<n;i++)items.add(Line.read(b));
-            return new View(id,uuid,session,token,port,cash,result,List.copyOf(items));
+            return new View(id,uuid,session,token,port,cash,result,List.copyOf(items),CarrierDesk.Page.read(b));
         }
     }
-    private record Quote(View view,long revision,long expires){}
+    private record Quote(View view,long revision,long dispatch,long expires){}
     record Pack(int id,UUID player,int stamp){}
     private static long next;
     private static final Map<ServerPlayer,Quote> quotes=new WeakHashMap<>();
@@ -94,33 +99,44 @@ final class FreightWire {
         }
         var market=book.atMarket(now);
         Result result=Result.OPEN;
-        if(request.token!=0||request.row!=-1){
-            result=Result.STALE;
+        var response=CarrierDesk.Reply.NONE;
+        if(request.action!=CarrierDesk.Action.REFRESH&&(request.action!=CarrierDesk.Action.TRADE||
+                request.token!=0||request.row!=-1)){
+            boolean direct=request.action==CarrierDesk.Action.TRADE;
+            if(direct)result=Result.STALE;
+            else response=CarrierDesk.Reply.CHANGED;
             if(receipt!=null&&now<receipt.expires&&market.revision==receipt.revision){
                 var view=receipt.view;
                 if(request.id==view.id&&request.actor.equals(view.actor)&&request.session==view.session&&
-                        view.port==port&&view.token==request.token&&request.row>=0&&request.row<view.rows.size()&&
-                        view.cash==book.coins(who)){
-                    var row=view.rows.get(request.row);
-                    result=book.trade(who,receipt.revision,port,row.good,row.serial,request.cord);
+                        view.port==port&&view.token==request.token&&view.cash==book.coins(who)){
+                    if(direct&&request.row>=0&&request.row<view.rows.size()){
+                        var row=view.rows.get(request.row);
+                        result=book.trade(who,receipt.revision,port,row.good,row.serial,request.cord);
+                    }else if(!direct){
+                        response=CarrierDesk.issue(book,who,view,receipt.dispatch,request.action,request.row,now);
+                    }
                     market=book.market();
                     sync(p);
                 }
             }
         }
         if(++next<=0)next=1;
-        var view=new View(request.id,request.actor,request.session,next,port,book.coins(who),result,lines(market,who,port));
-        quotes.put(p,new Quote(view,market.revision,now+1200));
+        var page=CarrierDesk.Page.of(book,who,book.travelTime(now),response);
+        var view=new View(request.id,request.actor,request.session,next,port,book.coins(who),result,lines(market,who,port),page);
+        quotes.put(p,new Quote(view,market.revision,book.consignment.revision(),now+1200));
         respond(p,view);
     }
     private static void respond(ServerPlayer p,View view){
         wire.send(PacketDistributor.PLAYER.with(()->p),view);
     }
     static void ask(Wayfarer w,int session){
-        wire.sendToServer(new Choice(w.getId(),w.getUUID(),session,0,-1,Cord.RED));
+        wire.sendToServer(new Choice(w.getId(),w.getUUID(),session,0,-1,Cord.RED,CarrierDesk.Action.TRADE));
     }
     static void choose(View v,int row,Cord cord){
-        wire.sendToServer(new Choice(v.id,v.actor,v.session,v.token,row,cord));
+        wire.sendToServer(new Choice(v.id,v.actor,v.session,v.token,row,cord,CarrierDesk.Action.TRADE));
+    }
+    static void dispatch(View v,CarrierDesk.Action op,int row){
+        wire.sendToServer(new Choice(v.id,v.actor,v.session,v.token,row,Cord.RED,op));
     }
     private static int stamp(ServerPlayer p){
         var level=p.serverLevel();
@@ -148,8 +164,8 @@ final class FreightWire {
     static void register(SimpleChannel c){
         wire=c;
         c.registerMessage(5,Choice.class,(m,b)->b.writeVarInt(m.id).writeUUID(m.actor).writeVarInt(m.session)
-                        .writeVarLong(m.token).writeVarInt(m.row).writeEnum(m.cord),
-                b->new Choice(b.readVarInt(),b.readUUID(),b.readVarInt(),b.readVarLong(),b.readVarInt(),b.readEnum(Cord.class)),
+                        .writeVarLong(m.token).writeVarInt(m.row).writeEnum(m.cord).writeEnum(m.action),
+                b->new Choice(b.readVarInt(),b.readUUID(),b.readVarInt(),b.readVarLong(),b.readVarInt(),b.readEnum(Cord.class),b.readEnum(CarrierDesk.Action.class)),
                 (m,s)->{
                     var ctx=s.get();var p=ctx.getSender();
                     if(p!=null)ctx.enqueueWork(()->answer(p,m));

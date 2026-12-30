@@ -165,6 +165,18 @@ public final class Windship extends Entity {
         motion.reset(getX(),getZ(),getYRot());
         position(getX(),getZ(),getYRot(),false);
     }
+    // The source chunk can stop ticking as soon as the passenger moves.
+    // Waiting for a tick there to apply a distant lerp can strand the hull
+    // permanently. Rebase the matching client hull, never carry a bystander.
+    void arrival(BerthWire.Dawn msg){
+        if(!level().isClientSide()||isRemoved()||getId()!=msg.entity()||!getUUID().equals(msg.ship()))return;
+        entityData.set(HEADING,msg.yaw());
+        entityData.set(OPEN,(byte)msg.side());
+        if(msg.side()!=0)entityData.set(DRIVE,(byte)0);
+        motion.reset(msg.hullX(),msg.hullZ(),msg.yaw());
+        position(msg.hullX(),msg.hullZ(),msg.yaw(),false);
+        setOldPosAndRot();
+    }
     @Override public void lerpTo(double x,double y,double z,float yaw,float pitch,int ticks,boolean teleport){
         motion.accept(x,z);
     }

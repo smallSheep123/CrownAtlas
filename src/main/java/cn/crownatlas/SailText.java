@@ -15,6 +15,7 @@ final class SailText {
             case STRAIGHT->"straight";case HOLD->"hold";case RESUME->"resume";case LOOKOUT->"lookout";
             case REPAIR->"repair";case DRILL->"training";case RETIRE->"retire";case SETTLE->"pay";
             case CEDE->"pursuit.escape";
+            case REST_EVENT->"berth.next";case REST_PORT->"berth.port";case WAKE->"berth.wake";
             case PROTECT->"watchCoast.take";case PLAIN->"watchCoast.drop";
             case ESCORT->"escort.begin";case RECALL->"escort.end";case UNHOOK->"escort.grab";
             case CANCEL->"cancel";case RESCUE->"rescue";case ABANDON->"abandon";default->"openChart";

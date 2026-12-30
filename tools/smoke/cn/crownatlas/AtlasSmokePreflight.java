@@ -43,6 +43,8 @@ final class AtlasSmokePreflight {
         String s=v.name();
         if(s.startsWith("rye_"))
             require(rye(s)&&v.equals(new View(s,.5,84,64.5,AtlasSmokeViews.Height.EXACT,180,0,1500,false,0,32)),s);
+        if(s.equals("berth_block")||s.equals("berth_salt")||s.equals("berth_risk")||s.equals("berth_rejoin")||s.equals("bill_salt"))
+            require(v.equals(new View(s,-16394.5,66,11973.5,AtlasSmokeViews.Height.EXACT,-90,0,1500,false,0,32)),s);
         suffix(s,"shoal_",1,8);
         suffix(s,"boat_glow_",1,8);
         suffix(s,"boat_home_",0,8);
@@ -81,7 +83,7 @@ final class AtlasSmokePreflight {
         boolean shift=false;
         for(int i=0;i<views.size();i++){
             String s=views.get(i).name();
-            if(rye(s)||OFFING.contains(s))require(views.size()==1,s+" requires its own world");
+            if(rye(s)||OFFING.contains(s)||s.equals("berth_block")||s.equals("berth_salt")||s.equals("berth_risk")||s.equals("berth_rejoin")||s.equals("bill_salt"))require(views.size()==1,s+" requires its own world");
             // A -Then table shares a server. A second order cannot start
             // from an empty book, and repeating a helm journey would inherit
             // an occupied berth and duplicate the evidence filenames.

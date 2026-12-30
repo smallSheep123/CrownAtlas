@@ -53,6 +53,12 @@ final class RaidRun {
     static void tell(ServerPlayer p,String msg,Object... values){
         if(p!=null)p.displayClientMessage(Component.translatable("journey.crownatlas.pursuit."+msg,values),true);
     }
+    static int draw(ShipRecord v,long sailed,int at){
+        if(at<0||!v.protection&&sailed<1)return 0;
+        int roll=java.util.Objects.hash(v.id,v.run,v.customer,sailed,at);
+        if(!v.protection&&sailed>1&&floorMod(roll,10)>=3+v.load/2)return 0;
+        return 1+floorMod(roll/11,3);
+    }
     private void candidate(ServerLevel level,Windship hull,ShipRecord v,VoyageBook book){
         if(v.raidState!=0||!v.onDuty())return;
         var c=v.course;
@@ -70,14 +76,12 @@ final class RaidRun {
         long sailed=book.completed(v.customer);
         // Unless the player volunteers, keep the first crossing quiet, introduce on the next,
         // then fewer pursuers for lightly laden vessels. Same roll on reload.
-        if(!v.protection&&sailed<1)return;
-        int roll=java.util.Objects.hash(v.id,v.run,v.customer,sailed,at);
-        if(!v.protection&&sailed>1&&floorMod(roll,10)>=3+v.load/2)return;
+        int company=draw(v,sailed,at);
+        if(company==0)return;
         var probe=new EscortWater(level,hull);
         var plan=OffingCourse.begin(c,sailed+1,true,v.protection,StormWake.bearing(level.getGameTime()),
                 StormWake.squall(level.getRainLevel(1),level.getThunderLevel(1)),q->probe.clear(q,null));
         if(plan==null)return;
-        int company=1+floorMod(roll/11,3);
         if(!materialize(level,hull,v,company,probe,plan))return;
         v.raidState=1;phase=SIGHT;ship.pursue(boat,side()*phase,0);
         refresh(p,hull,v,book);tell(p,"sail");

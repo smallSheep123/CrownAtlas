@@ -73,21 +73,41 @@ final class HarbourGoods {
         double du=Math.max(0,Math.max(-50-u,u-31)),dv=Math.max(0,Math.max(135-v,v-206));
         return du*du+dv*dv>=120*120;
     }
+    private static final int PULSE=40;
+    static boolean unattended(ServerLevel level,int port){
+        for(var viewer:level.players())
+            if(!clear(HarbourPlan.ALL[port],viewer.getX(),viewer.getZ()))return false;
+        return level.getEntity(Wayfarer.stableId(level,"harbour/"+port))==null;
+    }
     /** No block lookups, tickets, entity placement or scans outside a pending port.
      * A newly loaded level always gets a grace interval before resolving a job. */
     boolean tick(ServerLevel level,long now){
-        if(empty()||now%40!=0)return false;
+        if(empty()||now%PULSE!=0)return false;
         boolean updated=false;
-        for(int p=FIRST;p<FIRST+PORTS;p++){
-            if(first(p)==null)continue;
-            boolean absent=true;
-            for(var viewer:level.players())if(!clear(HarbourPlan.ALL[p],viewer.getX(),viewer.getZ())){
-                absent=false;break;
-            }
-            if(absent&&level.getEntity(Wayfarer.stableId(level,"harbour/"+p))!=null)absent=false;
-            updated|=distant(p,now,absent);
-        }
+        for(int p=FIRST;p<FIRST+PORTS;p++)
+            if(first(p)!=null)updated|=distant(p,now,unattended(level,p));
         return updated;
+    }
+    /** Replay (from, through] at the same 40-tick boundaries. Jump straight
+     * to the first possible hand-off, never loop over ticks or empty pulses.
+     * The caller splits at sales so new lots cannot unload before acceptance. */
+    void passage(long from,long through,java.util.function.IntPredicate unattended){
+        long last=through-through%PULSE;
+        if(empty()||last<=from)return;
+        long first=from-from%PULSE+PULSE;
+        for(int p=FIRST;p<FIRST+PORTS;p++){
+            var pier=piers[p-FIRST];
+            if(pier.lots.isEmpty())continue;
+            if(!unattended.test(p)){pier.away=-1;continue;}
+            if(pier.away<0||pier.away>first)pier.away=first;
+            while(!pier.lots.isEmpty()){
+                long accepted=pier.lots.getFirst().accepted();
+                if(last-pier.away<GRACE||last-accepted<ABSENT)break;
+                long eligible=Math.max(first,Math.max(pier.away+GRACE,accepted+ABSENT));
+                long pulse=eligible+Math.floorMod(-eligible,PULSE);
+                if(!distant(p,pulse,true))break;
+            }
+        }
     }
     boolean distant(int port,long now,boolean absent){
         var pier=piers[port-FIRST];var first=pier.lots.peekFirst();

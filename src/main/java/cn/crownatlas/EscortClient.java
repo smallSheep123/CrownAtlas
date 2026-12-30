@@ -78,7 +78,7 @@ public final class EscortClient {
             actor=a;
         }
         if(mc.screen instanceof Panel ui&&ui.actor==actor&&v.session()==ui.offer.session()){
-            ui.offer=v;ui.sending=0;ui.confirm=false;ui.rebuild();
+            ui.offer=v;ui.sending=0;ui.confirm=false;ui.age=0;ui.journal=false;ui.rebuild();
         }else if(mc.screen==null)mc.setScreen(new Panel(v,actor));
         else if(actor!=null)Travellers.close(actor,v.session());
     }
@@ -151,6 +151,41 @@ public final class EscortClient {
             if(!b.active)b.setTooltip(net.minecraft.client.gui.components.Tooltip.create(msg("funds")));
             choices.add(addRenderableWidget(b));
         }
+        private boolean journal;
+        private void readOnly(){
+            int at=x+9;
+            addRenderableWidget(new TravellerClient.Reply(at,actionLine,w-18,msg("back"),b->{
+                journal=false;rebuild();
+            }));
+        }
+        private void bill(GuiGraphics g,CarrierDesk.Slip slip,boolean older,int top){
+            if(slip==null)return;
+            int left=x+12,span=w-24;
+            g.fill(left-4,top-3,x+w-8,top+12,0xffcfb582);
+            var name=CarrierDesk.msg(older?"report":"tracking").copy().append("    ")
+                    .append(CarrierDesk.msg("heading",CarrierDesk.label(slip.good()),
+                            SailText.port(slip.good().home),SailText.port(slip.good().buyer)));
+            fit(g,name,left,top,span,INK);
+            fit(g,slip.summary(age),left,top+16,span,GREEN);
+            if(slip.stage()==Consignment.Stage.PAID){
+                fit(g,slip.costs(),left,top+29,span,INK);
+                fit(g,slip.receipt(offer.cash()),left,top+42,span,INK);
+            }else if(!older){
+                if(slip.stage()==Consignment.Stage.BACK&&slip.price()>0)
+                    fit(g,slip.costs(),left,top+29,span,INK);
+                else if(slip.stage()==Consignment.Stage.OUT||slip.stage()==Consignment.Stage.BACK)
+                    fit(g,CarrierDesk.msg("watch"),left,top+29,span,INK);
+            }
+        }
+        private void ledger(GuiGraphics g,int mx,int my,float dt){
+            var page=offer.cargo();
+            fit(g,CarrierDesk.msg("header"),x+10,y+8,w-140,GOLD);
+            var purse=msg("purse",offer.cash());
+            g.drawString(font,purse,x+w-font.width(purse)-10,y+8,GOLD,false);
+            bill(g,page.active(),false,header+9);
+            bill(g,page.report(),true,header+9+(page.active()!=null?min(84,(actionLine-header-10)/2):0));
+            super.render(g,mx,my,dt);
+        }
         private record Option(Act act,Component label){}
         @Override protected void init(){
             choices.clear();
@@ -162,6 +197,12 @@ public final class EscortClient {
             row=max(20,min(24,(h-126)/3));
             lower=first+row*3;actionLine=y+h-24;
             var c=offer.team();var at=offer.place();
+            if(journal){readOnly();return;}
+            if(actor==null&&offer.cargo().present()&&!confirm){
+                addRenderableWidget(new TravellerClient.Reply(x+w-97,lower+2,88,CarrierDesk.msg("show"),b->{
+                    if(sending==0){journal=true;rebuild();}
+                }));
+            }
             var opts=new ArrayList<Option>();
             if(confirm)opts.add(new Option(Act.ABORT,msg("confirm")));
             else{
@@ -253,6 +294,7 @@ public final class EscortClient {
             g.fill(x,y,x+w,y+h,0xffc69d62);
             g.fill(x+2,y+2,x+w-2,y+h-2,0xff352519);
             g.fill(x+4,header-2,x+w-4,actionLine-2,0xffead5a7);
+            if(journal){ledger(g,mx,my,dt);return;}
             info(g);
             int start=x+6+(w>=390?side:0);
             for(int i=0;i<GUARDS;i++){
@@ -272,7 +314,7 @@ public final class EscortClient {
                     fit(g,details,left,top+row-10,room,c.withdrawn(i)?RED:GREEN);
                 }else fit(g,hired?name.copy().append("    ").append(status):name,left,top+row/2-4,room,hired?RED:INK);
             }
-            int room=w-(offer.place()!=Place.FIELD&&!c.active()?128:18);
+            int room=w-(offer.place()!=Place.FIELD&&!c.active()?128:actor==null&&offer.cargo().present()?110:18);
             fit(g,msg("family",c.delivered,c.failed,c.dead),x+10,lower+3,room,INK);
             fit(g,msg("foodPrice",offer.cost(),offer.tomorrow()),x+10,lower+15,room,GREEN);
             var trend=msg(offer.cost()<2?"reliefTag":offer.cost()>2?"shortageTag":"normalTag");

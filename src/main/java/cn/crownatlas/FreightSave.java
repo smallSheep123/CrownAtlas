@@ -18,9 +18,16 @@ final class FreightSave {
     private FreightSave(){}
     static CompoundTag write(Freight f){
         CompoundTag t=new CompoundTag();
-        // Keep the original format when no buyer is awaiting a new order.
+        // Older readers must not treat a held parcel as missing stock.
+        if(!f.custody.isEmpty()){
+            var held=new ListTag();
+            f.custody.forEach((owner,bale)->{
+                var item=lot(bale);item.putUUID("player",owner);held.add(item);
+            });
+            t.put("custody",held);
+        }
         // Older readers must preserve an unfamiliar live order, not erase it.
-        t.putInt("version",f.orders.isEmpty()?1:2);t.putLong("revision",f.revision);t.putLong("period",f.period);
+        t.putInt("version",!f.custody.isEmpty()?3:f.orders.isEmpty()?1:2);t.putLong("revision",f.revision);t.putLong("period",f.period);
         if(!f.orders.isEmpty()){
             var orders=new ListTag();
             for(var g:GOODS){
@@ -46,18 +53,23 @@ final class FreightSave {
             var owner=new CompoundTag();
             owner.putUUID("player",e.getKey());
             ListTag lots=new ListTag();
-            for(var b:e.getValue()){
-                var lot=new CompoundTag();
-                lot.putLong("serial",b.serial());
-                lot.putString("good",b.good().name());
-                lot.putString("cord",b.cord().name());
-                lot.putInt("rumour",b.rumour());
-                lots.add(lot);
-            }
+            for(var b:e.getValue())lots.add(lot(b));
             owner.put("lots",lots);owners.add(owner);
         }
         t.put("carriers",owners);
         return t;
+    }
+    static CompoundTag lot(Bale b){
+        var t=new CompoundTag();
+        t.putLong("serial",b.serial());t.putString("good",b.good().name());
+        t.putString("cord",b.cord().name());t.putInt("rumour",b.rumour());
+        return t;
+    }
+    static Bale lot(CompoundTag item){
+        if(!item.contains("serial",Tag.TAG_LONG)||!item.contains("rumour",Tag.TAG_INT))
+            throw new IllegalArgumentException("missing cargo details");
+        return new Bale(item.getLong("serial"),Good.valueOf(item.getString("good")),
+                Cord.valueOf(item.getString("cord")),item.getInt("rumour"));
     }
     private static ListTag list(CompoundTag tag,String key){
         if(!(tag.get(key) instanceof ListTag items)||!items.isEmpty()&&items.getElementType()!=Tag.TAG_COMPOUND)
@@ -66,11 +78,11 @@ final class FreightSave {
     }
     static Freight read(CompoundTag t){
         int version=t.getInt("version");
-        if(!t.contains("version",Tag.TAG_INT)||(version!=1&&version!=2)||
+        if(!t.contains("version",Tag.TAG_INT)||version<1||version>3||
                 !t.contains("revision",Tag.TAG_LONG)||!t.contains("period",Tag.TAG_LONG)||
-                t.contains("orders")!=(version==2))throw new IllegalArgumentException("unknown freight record");
+                t.contains("custody")!=(version==3)||version!=3&&t.contains("orders")!=(version==2))throw new IllegalArgumentException("unknown freight record");
         var orders=new EnumMap<Good,Order>(Good.class);
-        if(version==2){
+        if(t.contains("orders")){
             var rows=list(t,"orders");
             if(rows.isEmpty()||rows.size()>GOODS.length)throw new IllegalArgumentException("order count");
             for(var row:rows){
@@ -96,14 +108,19 @@ final class FreightSave {
             var lots=list(owner,"lots");
             var goods=new ArrayList<Bale>(2);
             if(!owner.hasUUID("player")||lots.size()<1||lots.size()>2)throw new IllegalArgumentException("carrier");
-            for(var part:lots){
-                var item=(CompoundTag)part;
-                if(!item.contains("serial",Tag.TAG_LONG)||!item.contains("rumour",Tag.TAG_INT))throw new IllegalArgumentException("serial");
-                goods.add(new Bale(item.getLong("serial"),Good.valueOf(item.getString("good")),
-                        Cord.valueOf(item.getString("cord")),item.getInt("rumour")));
-            }
+            for(var part:lots)goods.add(lot((CompoundTag)part));
             if(people.put(owner.getUUID("player"),goods)!=null)throw new IllegalArgumentException("duplicate owner");
         }
-        return Freight.restore(t.getLong("revision"),t.getLong("period"),tally,people,orders);
+        var held=new HashMap<UUID,Bale>();
+        if(version==3){
+            var rows=list(t,"custody");
+            if(rows.isEmpty()||rows.size()>GOODS.length*QUANTITY)throw new IllegalArgumentException("held count");
+            for(var tag:rows){
+                var row=(CompoundTag)tag;
+                if(row.size()!=5||!row.hasUUID("player")||held.put(row.getUUID("player"),lot(row))!=null)
+                    throw new IllegalArgumentException("duplicate held owner");
+            }
+        }
+        return Freight.restore(t.getLong("revision"),t.getLong("period"),tally,people,orders,held);
     }
 }

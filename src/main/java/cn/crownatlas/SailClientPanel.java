@@ -95,6 +95,7 @@ final class SailClientPanel extends Screen {
             }
             case SAILING -> {
                 group(rows,1,CEDE);
+                group(rows,2,REST_EVENT,REST_PORT,WAKE);
                 if(state.drill())group(rows,2,RETIRE,HOLD,RESUME);
                 else {
                     group(rows,2,HELM,RELEASE,HOLD,RESUME);
@@ -150,7 +151,9 @@ final class SailClientPanel extends Screen {
                 var label=order==SETTLE&&state.job()==ShipRecord.Job.PASSAGE?get("finish"):action(order);
                 if(order.destination()!=0)label=get("next").copy().append("  →  ").append(label);
                 var button=addRenderableWidget(new TravellerClient.Reply(bx,top,bw,label,
-                        b->SailClient.choose(state,order)));
+                        b->{
+                            if(SailClient.choose(state,order)&&(order==REST_EVENT||order==REST_PORT||order==WAKE))onClose();
+                        }));
                 String help=switch(order){
                     case LOAD,UNLOAD -> "helpLoad";
                     case LOOKOUT -> "helpLook";
@@ -159,6 +162,7 @@ final class SailClientPanel extends Screen {
                     case DRILL -> "hitHint";
                     case ESCORT -> "escort.help";
                     case CEDE -> "pursuit.cost";
+                    case REST_EVENT,REST_PORT -> "berth.rest";
                     default -> "";
                 };
                 if(!help.isEmpty())button.setTooltip(Tooltip.create(get(help)));
@@ -334,13 +338,17 @@ final class SailClientPanel extends Screen {
         int ruleY=y+(compact?64:87);
         g.fill(left,ruleY,right,ruleY+1,EDGE);
         String tip=SailClient.notice();
+        if(state.danger())tip="berth.mark";
         if(tip.equals("atWheel"))tip="helmHint";
         if(tip.isEmpty())tip=state.stage()!=ShipRecord.Stage.BERTH&&!state.owner()?"busyShip":
                 state.drill()?"hitHint":switch(state.stage()){
             case BERTH -> state.options()==0?"noOrders":state.has(PASSAGE)&&state.balance()<VoyageBook.FARE?"fareShort":"startJob";
-            case SIGNED -> state.job()==ShipRecord.Job.PASSAGE?"passageReady":
+            case SIGNED -> state.job()==ShipRecord.Job.PASSAGE?
+                    (minecraft.hasSingleplayerServer()&&!minecraft.getSingleplayerServer().isPublished()?"berth.ready":"passageReady"):
                     state.has(LOAD)?"helpLoad":state.load()==6?"fullHold":"waiting";
-            case SAILING -> state.anchor()?"holding":state.job()==ShipRecord.Job.PASSAGE?"passageAtSea":
+            case SAILING -> state.anchor()?"holding":state.job()==ShipRecord.Job.PASSAGE?
+                    (state.danger()?"berth.mark":state.has(WAKE)?"berth.wait":state.has(REST_PORT)?"berth.rest":
+                    !minecraft.hasSingleplayerServer()||minecraft.getSingleplayerServer().isPublished()?"berth.shared":"berth.locate"):
                     SailClientHelm.enabled(state)?"helmHint":state.pilotage()?"pilot.title":"deck.post";
             case ARRIVAL -> state.has(UNLOAD)?"jobSaved":"landed";
         };

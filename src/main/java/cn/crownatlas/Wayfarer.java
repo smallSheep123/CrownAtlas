@@ -98,6 +98,15 @@ public final class Wayfarer extends PathfinderMob {
     float brace(float age){
         return foot==null?0:foot.brace(age-tickCount);
     }
+    void arrival(Windship ship){
+        long sample=entityData.get(FOOT);
+        if(level().isClientSide()&&sample!=0&&DeckFoot.vessel(sample)==ship.getId()&&
+                identity().startsWith("deck/")&&!isRemoved()){
+            foot=null;
+            followDeck();
+            setOldPosAndRot();
+        }
+    }
     private void followDeck(){
         long sample=entityData.get(FOOT);
         if(sample==0||!(level().getEntity(DeckFoot.vessel(sample)) instanceof Windship ship)||ship.isRemoved()){

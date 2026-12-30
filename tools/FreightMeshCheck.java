@@ -47,7 +47,21 @@ public final class FreightMeshCheck {
         }
         require(ShipFrame.parcelZ(1)-ShipFrame.parcelZ(0)>2*ShipFrame.PARCEL_V,"deck overlap");
         require(near<=210&&far<=72&&FreightMesh.HARNESS.length<=42,"mesh budget");
-        for(var f:NEAR)require(f.argb()==(0xff000000|f.tone()*0x10101),"hull tint changed");
+        // Only the six faces of the dyed blanket may tint the near hull.
+        // In particular the next face, the brass edge and the deck are neutral.
+        int blue=0;
+        for(var f:NEAR){
+            int tone=f.tone();
+            if(f.argb()==(0xff000000|tone*0x10101))continue;
+            require(f.argb()==(0xff000000|(0x35*tone/255<<16)|(0x7b*tone/255<<8)|0xb2*tone/255),
+                    "unexpected dye on hull");
+            for(var v:new Vertex[]{f.a(),f.b(),f.c(),f.d()})
+                require(v.x()>=-3.19f&&v.x()<=-2.21f&&v.z()>=-7.13f&&v.z()<=-5.66f&&
+                        v.y()>=.015f&&v.y()<=.033f,"bedroll tint outside berth");
+            blue++;
+        }
+        require(blue==6,"blue blanket missing");
+        for(var f:FAR)require(f.argb()==(0xff000000|f.tone()*0x10101),"far hull tint changed");
         System.out.println("FREIGHT_MESH_OK variants="+shapes.size()+" slots=2048 nearMax="+near+
                 " farMax="+far+" harness="+FreightMesh.HARNESS.length);
     }

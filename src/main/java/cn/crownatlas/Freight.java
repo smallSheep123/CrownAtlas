@@ -60,6 +60,8 @@ final class Freight {
     final long revision,period;
     private final Account[] counters;
     final Map<UUID,List<Bale>> packs;
+    // Separate ownership lane. It never enters hand/ship capacity, stamps or offers.
+    final Map<UUID,Bale> custody;
     private static int ix(Good g,int port){
         if(!port(port))throw new IllegalArgumentException("not a trading port");
         return g.ordinal()*PORTS+port-FIRST;
@@ -82,17 +84,22 @@ final class Freight {
         var counters=new Account[GOODS.length*PORTS];
         for(var g:GOODS)for(int i=FIRST;i<FIRST+PORTS;i++)
             counters[ix(g,i)]=i==g.home?new Account(QUANTITY,QUANTITY,0):new Account(0,QUANTITY,CASH);
-        return new Freight(0,0,counters,Map.of(),Map.of());
+        return new Freight(0,0,counters,Map.of(),Map.of(),Map.of());
     }
-    private Freight(long revision,long period,Account[] counters,Map<UUID,List<Bale>> packs,Map<Good,Order> orders){
+    private Freight(long revision,long period,Account[] counters,Map<UUID,List<Bale>> packs,Map<Good,Order> orders,Map<UUID,Bale> custody){
         this.orders=orders;
+        this.custody=custody;
         this.revision=revision;
         this.period=period;
         this.counters=counters;
         this.packs=packs;
     }
     static Freight restore(long revision,long period,Account[] bins,Map<UUID,List<Bale>> packs,Map<Good,Order> orders){
-        if(revision<0||revision>LIMIT||period<0||period>Long.MAX_VALUE/TURN||
+        return restore(revision,period,bins,packs,orders,Map.of());
+    }
+    static Freight restore(long revision,long period,Account[] bins,Map<UUID,List<Bale>> packs,
+                           Map<Good,Order> orders,Map<UUID,Bale> custody){
+        if(revision<0||revision>LIMIT-custody.size()||period<0||period>Long.MAX_VALUE/TURN||
                 bins.length!=GOODS.length*PORTS)throw new IllegalArgumentException("bad port records");
         var ids=new HashSet<Long>();
         int[] totals=new int[GOODS.length];
@@ -105,6 +112,10 @@ final class Freight {
                 totals[bale.good.ordinal()]++;
             }
             dry.put(e.getKey(),goods);
+        }
+        for(var bale:custody.values()){
+            if(!ids.add(bale.serial)||bale.serial>=revision)throw new IllegalArgumentException("duplicate or unsigned cargo");
+            totals[bale.good.ordinal()]++;
         }
         for(var g:GOODS){
             for(int i=FIRST;i<FIRST+PORTS;i++){
@@ -122,7 +133,7 @@ final class Freight {
                     (o.cleared?o.opened==period:bins[ix(g,g.buyer)].units()==0))
                 throw new IllegalArgumentException("invalid buyer order");
         });
-        return new Freight(revision,period,bins.clone(),Map.copyOf(dry),Map.copyOf(orders));
+        return new Freight(revision,period,bins.clone(),Map.copyOf(dry),Map.copyOf(orders),Map.copyOf(custody));
     }
 
     // Local households consume at most one lot of each import per half day
@@ -130,13 +141,13 @@ final class Freight {
     // producer. No turnover of goods currently on someone's back or aboard.
     Freight atOpening(long gameTime){
         if(revision!=0||gameTime/TURN<=period)return this;
-        return new Freight(0,gameTime/TURN,counters,packs,orders);
+        return new Freight(0,gameTime/TURN,counters,packs,orders,custody);
     }
     @FunctionalInterface interface Reserved {int held(Good good,int port);}
     Freight advance(long gameTime){return advance(gameTime,(g,p)->0);}
     Freight advance(long gameTime,Reserved deliveries){
         long next=gameTime/TURN;
-        if(next<=period||revision>=LIMIT)return this;
+        if(next<=period||revision>=LIMIT-custody.size())return this;
         long elapsed=Math.min(QUANTITY,next-period);
         var revised=counters.clone();
         var active=new EnumMap<Good,Order>(Good.class);
@@ -159,7 +170,7 @@ final class Freight {
                 active.put(g,order);
             }
         }
-        return new Freight(revision+1,next,revised,packs,Map.copyOf(active));
+        return new Freight(revision+1,next,revised,packs,Map.copyOf(active),custody);
     }
     int price(Good g,int port){
         if(port==g.home)return g.cost-1;
@@ -184,14 +195,39 @@ final class Freight {
         }
         return new Offer(g,port,accept,bid,0);
     }
+    // Reserve one final transfer for each held bale even at the revision cap.
+    Freight transfer(UUID owner,Bale bale,boolean handIn){
+        var row=new java.util.ArrayList<>(pack(owner));
+        var held=new HashMap<>(custody);
+        if(handIn){
+            if(revision>LIMIT-held.size()-2||held.putIfAbsent(owner,bale)!=null||!row.remove(bale))return this;
+        }else{
+            if(row.size()>=2||!held.remove(owner,bale))return this;
+            row.add(bale);
+        }
+        var changed=new HashMap<>(packs);
+        if(row.isEmpty())changed.remove(owner);else changed.put(owner,List.copyOf(row));
+        return new Freight(revision+1,period,counters,Map.copyOf(changed),orders,Map.copyOf(held));
+    }
+    // Use the ordinary bid and ledger. The carrier has one real owner's lot
+    // and collects its proceeds; the owner's purse is credited only on return.
+    Proposal consign(UUID who,Bale lot){
+        if(!lot.equals(custody.get(who))||price(lot.good,lot.good.buyer)<=lot.good.cost)
+            return new Proposal(this,0,Result.WAIT);
+        return trade(who,0,revision,lot.good.buyer,lot.good,lot.serial,lot.cord,lot);
+    }
+
     // The server selects the price, physical stop, actor, purse and capacity.
     // A positive parcel serial selects an exact sale. Zero requests a purchase.
     Proposal trade(UUID player,long cash,long expected,int port,Good g,long serial,Cord cord){
+        return trade(player,cash,expected,port,g,serial,cord,null);
+    }
+    private Proposal trade(UUID player,long cash,long expected,int port,Good g,long serial,Cord cord,Bale delegated){
         Objects.requireNonNull(player);Objects.requireNonNull(g);Objects.requireNonNull(cord);
-        if(expected!=revision||revision>=LIMIT||serial<0||cash<0)return new Proposal(this,cash,Result.STALE);
+        if(expected!=revision||revision>=LIMIT-(delegated==null?custody.size():0)||serial<0||cash<0)return new Proposal(this,cash,Result.STALE);
         boolean buy=serial==0;
         if(!port(port)||buy&&port!=g.home)return new Proposal(this,cash,Result.AWAY);
-        var pack=pack(player);
+        var pack=delegated==null?pack(player):List.of(delegated);
         if(buy&&pack.size()>=2)return new Proposal(this,cash,Result.FULL);
         Bale selected=null;int copies=0;
         for(var b:pack)if(b.good==g){
@@ -217,7 +253,12 @@ final class Freight {
         changed[ix(g,source)]=result.source();
         changed[ix(g,destination)]=result.destination();
         var carried=new HashMap<>(packs);
-        if(buy){
+        var waiting=custody;
+        if(delegated!=null){
+            var held=new HashMap<>(custody);
+            held.remove(player);
+            waiting=Map.copyOf(held);
+        }else if(buy){
             var b=new Bale(revision+1,g,cord,price(g,g.buyer));
             carried.put(player,pack.isEmpty()?List.of(b):List.of(pack.get(0),b));
         }else if(pack.size()==1)carried.remove(player);
@@ -230,7 +271,7 @@ final class Freight {
             opened.put(g,new Order(period,false));
             active=Map.copyOf(opened);
         }
-        return new Proposal(new Freight(result.revision(),period,changed,Map.copyOf(carried),active),result.cart().coins(),
+        return new Proposal(new Freight(result.revision(),period,changed,Map.copyOf(carried),active,waiting),result.cart().coins(),
                 buy?Result.BOUGHT:port==g.home?Result.RETURNED:Result.SOLD);
     }
 }

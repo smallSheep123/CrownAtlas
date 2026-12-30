@@ -80,6 +80,7 @@ public final class TravellerClient {
         private final Rations.Offer ration;
         private boolean smallPack;
         private FreightClient counter;
+        FreightWire.View freight(){return counter==null?null:counter.snapshot();}
         private int askedPrices;
         void counter(FreightWire.View view){
             if(actor.getId()!=view.id()||!actor.getUUID().equals(view.actor())||session!=view.session()||
@@ -159,8 +160,10 @@ public final class TravellerClient {
                 portrait=Math.min(131,Math.max(68,w-295));
                 h=Math.min(counter.height(),height-12);
                 x=(width-w)/2;y=height-h-Math.max(6,(height-h)/7);
+                // A button can switch to a different leaf between tick and
+                // draw. Install the new font, bounds and controls together.
                 counter.init(font,x+portrait+10,y,w-portrait-19,h,b->addRenderableWidget(b),
-                        ()->reflow=true,this::onClose);
+                        this::rebuildWidgets,this::onClose);
                 return;
             }
             smallPack=escort!=null&&height<210||ration!=null&&height<230;

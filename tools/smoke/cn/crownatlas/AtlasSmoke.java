@@ -116,7 +116,7 @@ public final class AtlasSmoke {
         boolean shortRoad=plan.size()==1&&AtlasSmokeRoadFace.shortView(plan.get(0));
         distance=shortRoad?5:configured;
         quayStart=plan.size()==1&&switch(plan.get(0).name()){
-            case "coastal_pay","coastal_watch","coastal_resume","offing_helm","offing_hand","offing_passage","offing_parry","offing_cover","offing_defeat","offing_crate","offing_resume",
+            case "berth_block","bill_salt","berth_salt","berth_risk","berth_rejoin","coastal_pay","coastal_watch","coastal_resume","offing_helm","offing_hand","offing_passage","offing_parry","offing_cover","offing_defeat","offing_crate","offing_resume",
                     "mooring_drift","mooring_skiff","freight_delivery","freight_pair","freight_salt","helm_posts","voyage_death","rejoin_salt","map_ground","map_history","map_voyage","crew_rejoin","hook_return" -> true;
             default -> false;
         };
@@ -203,7 +203,8 @@ public final class AtlasSmoke {
         String key=k==0?prefix:prefix+"-"+scratch.substring(8,16);
         server(Stage.PLAN,p->{
             log("PRESET confirmed="+presetKey+" class="+generator.getName());
-            if(plan.size()!=1||!AtlasSmokeCoastal.matches(plan.get(0)))AtlasSmokeField.configure(p);
+            if(plan.size()!=1||!AtlasSmokeCoastal.matches(plan.get(0))&&!AtlasSmokeBerth.matches(plan.get(0))&&
+                    !plan.get(0).name().equals("bill_salt")&&!plan.get(0).name().equals("berth_block"))AtlasSmokeField.configure(p);
             if(plan.size()==1&&plan.get(0).trek()){
                 trek=new AtlasSmokeTrek(p);
                 return null;
@@ -247,7 +248,8 @@ public final class AtlasSmoke {
                     !p.getAbilities().flying&&p.getBlockStateOn().is(doorstep.quay()?
                             net.minecraft.world.level.block.Blocks.SPRUCE_PLANKS:net.minecraft.world.level.block.Blocks.GRASS_BLOCK),
                     "unexpected original start "+p.position()+" expected "+expected);
-            if(!AtlasSmokeCoastal.matches(view))level.setDayTime(view.time());
+            if(!AtlasSmokeCoastal.matches(view)&&!AtlasSmokeBerth.matches(view)&&!view.name().equals("bill_salt")&&
+                    !view.name().equals("berth_block"))level.setDayTime(view.time());
             log(doorstep.name()+"_START original="+p.position()+" yaw="+p.getYRot()+" ground="+p.getBlockStateOn());
             var at=new Mark(view,p.position(),AtlasSmokeField.ground(level,p.getX(),p.getZ()),false);
             if(AtlasSmokeHistory.matches(view))AtlasSmokeHistory.begin(p,save,scratch,seed);
@@ -295,7 +297,19 @@ public final class AtlasSmoke {
             if(mc.level.getChunkSource().getChunk(chunk.x+i,chunk.z+j,ChunkStatus.FULL,false)!=null)loaded++;
         }
     }
+    private AtlasSmokeBill bill;
     private void settle(){
+        if(mark.view().name().equals("bill_salt")){
+            if(bill==null){
+                if(!live()||!mc.player.onGround())return;
+                bill=new AtlasSmokeBill(mc,save,scratch,seed);
+            }
+            if(bill.drive(mc)){
+                release();
+                server(Stage.ARRIVE,bill::verify);
+            }
+            return;
+        }
         // The driver may temporarily have no client world during a real
         // save and rejoin. It owns recovery before any access to mc.player.
         var escort=rye;
@@ -430,6 +444,20 @@ public final class AtlasSmoke {
             if(AtlasSmokeSaltStreet.drive(mc,mark)){
                 release();
                 server(Stage.ARRIVE,AtlasSmokeSaltStreet::arrive);
+            }
+            return;
+        }
+        if(mark.view().name().equals("berth_block")){
+            if(AtlasSmokeBerthBlock.drive(mc,save,scratch,seed)){
+                release();
+                server(Stage.ARRIVE,AtlasSmokeBerthBlock::arrive);
+            }
+            return;
+        }
+        if(AtlasSmokeBerth.matches(mark.view())){
+            if(AtlasSmokeBerth.drive(mc,mark.view(),save,scratch,seed)){
+                release();
+                server(Stage.ARRIVE,AtlasSmokeBerth::arrive);
             }
             return;
         }

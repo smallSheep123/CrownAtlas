@@ -38,7 +38,7 @@ final class Voyages {
             EntityType.Builder.<MooringTarget>of(MooringTarget::new,MobCategory.MISC)
                     .sized(1.5f,2).clientTrackingRange(8).updateInterval(2).noSave().noSummon().fireImmune()
                     .build("crownatlas:mooring_target"));
-    private static final String VERSION="10";
+    private static final String VERSION="12";
     private static final SimpleChannel SAIL=NetworkRegistry.newSimpleChannel(
             ResourceLocation.tryParse("crownatlas:sailing"),()->VERSION,VERSION::equals,VERSION::equals);
     private record Request(int id,UUID uuid,SailOrder action,long revision){}
@@ -52,6 +52,7 @@ final class Voyages {
         RaidFight.register(SAIL);
         QuayRelease.register(SAIL);
         SoundingWire.register(SAIL);
+        BerthWire.register(SAIL);
         MinecraftForge.EVENT_BUS.addListener(Voyages::strike);
         MinecraftForge.EVENT_BUS.addListener(Voyages::returning);
         MinecraftForge.EVENT_BUS.addListener(Voyages::leaving);
@@ -211,6 +212,7 @@ final class Voyages {
         }
         if(v.escort.active())return RECALL.bit()|(v.guard.cast.hanging()?UNHOOK.bit():0);
         if(v.raid.underway())return v.raid.boarding()?0:menu;
+        if(v.job==ShipRecord.Job.PASSAGE)return menu|book.rest.choices(p,ship,v,book);
         if(v.job==ShipRecord.Job.WATCH&&!v.training()&&!v.mooring.visible()&&EscortCourse.cruising(v.course))menu|=ESCORT.bit();
         if(v.job!=ShipRecord.Job.PASSAGE){
             if((v.stations&1)==0)menu|=LOOKOUT.bit();
@@ -232,7 +234,8 @@ final class Voyages {
                 c.from(),c.to(),v.load,v.delivered,book.coins(p.getUUID()),v.wage(),(int)Math.ceil(v.remaining()),
                 (float)c.speed()*20,c.yaw(),c.manual(),c.pilotage(),c.anchor(),c.sail(),v.owns(p),v.training(),
                 v.guardHits,v.hostileHits,choices(p,ship,v,book),message,open,v.assist.view(v,ship,p),v.owns(p)?v.guard.wage():0,
-                v.owns(p)&&v.protection,v.owns(p)&&v.guardingCoast(),v.owns(p)?v.protectionPay():0));
+                v.owns(p)&&v.protection,v.owns(p)&&v.guardingCoast(),v.owns(p)?v.protectionPay():0,
+                v.owns(p)&&BerthPassage.alert(v,book)));
     }
     static void order(ServerPlayer p,Windship ship,SailOrder op,long revision,boolean show){
         if(!p.isAlive()||p.isSpectator()||p.level()!=ship.level()||ship.isRemoved()||
@@ -281,6 +284,8 @@ final class Voyages {
             case HELM -> "atWheel";
             case HOLD -> "hold";
             case CAST -> "underway";
+            case REST_EVENT,REST_PORT -> "berth.wait";
+            case WAKE -> "berth.stop";
             case PROTECT -> "watchCoast.accept";
             case PLAIN -> "watchCoast.canceled";
             default -> "";
@@ -309,6 +314,7 @@ final class Voyages {
             case CANCEL -> {
                 if(!book.cancel(v,p.getUUID()))return "inUse";
             }
+            case REST_EVENT,REST_PORT,WAKE -> {return book.rest.request(p,ship,v,book,op);}
             case PROTECT,PLAIN -> {if(!book.protect(v,p.getUUID(),op==PROTECT))return "inUse";}
             case CAST -> {
                 if(v.line.occupied())return "blocker";

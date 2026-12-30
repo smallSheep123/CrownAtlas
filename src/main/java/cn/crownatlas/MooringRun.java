@@ -80,7 +80,7 @@ final class MooringRun {
     boolean clear(VesselCourse next){
         return !visible()||MooringPass.clear(next,target.getX(),target.getZ());
     }
-    private static boolean water(ServerLevel level,double px,double pz,boolean fishing){
+    static boolean water(ServerLevel level,double px,double pz,boolean fishing){
         int d=fishing?3:2,x0=Mth.floor(px)-d,z0=Mth.floor(pz)-d,x1=x0+2*d,z1=z0+2*d;
         var b=new BlockPos.MutableBlockPos();
         // Read only resident columns on both sides of a chunk seam.

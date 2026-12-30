@@ -38,17 +38,28 @@ final class FreightClient {
     static int colour(Cord cord){return COLORS[cord.ordinal()];}
     private FreightWire.View view;
     private Cord selected=Cord.RED;
+    private CarrierPanel carrier;
+    FreightWire.View snapshot(){return view;}
+    void send(CarrierDesk.Action action,int row){
+        if(waiting())return;
+        sent=60;
+        FreightWire.dispatch(view,action,row);
+    }
     private int sent;
     private int x,y,w,h,step,verb,buttons,count,margin;
     private int slots(){
         // Keep controls anchored when one or both slots are sold or filled.
         return view.port()==7?4:3;
     }
-    int height(){return 103+35*slots();}
+    int height(){return carrier==null?103+35*slots():224;}
     private Font font;
-    void update(FreightWire.View v){view=v;sent=0;}
+    void update(FreightWire.View v){
+        view=v;sent=0;
+        if(v.token()==0)carrier=null;
+        if(carrier!=null)carrier.update();
+    }
     boolean waiting(){return sent>0;}
-    boolean tick(){return sent>0&&--sent==0;}
+    boolean tick(){return (carrier!=null&&carrier.tick())||sent>0&&--sent==0;}
     private void button(Consumer<TravellerClient.Reply> add,int at,int top,int width,Component text,Runnable use,boolean enabled){
         var b=new TravellerClient.Reply(at,top,width,text,ignored->use.run());
         b.active=enabled;
@@ -56,6 +67,18 @@ final class FreightClient {
     }
     void init(Font face,int left,int top,int width,int height,Consumer<TravellerClient.Reply> add,Runnable redraw,Runnable close){
         font=face;x=left;y=top;w=width;h=height;
+        if(carrier!=null){
+            carrier.init(face,x,y,w,h,add,redraw,()->{carrier=null;redraw.run();},close);
+            return;
+        }
+        if(view.token()!=0){
+            int mid=Math.min(91,w/3);
+            button(add,x+(w-mid)/2,y+26,mid,CarrierDesk.msg("open"),()->{
+                carrier=new CarrierPanel(this);
+                carrier.update();
+                redraw.run();
+            },!waiting());
+        }
         buttons=top+h-26;
         step=Math.min(35,(buttons-y-75)/slots());
         margin=w>216?30:23;
@@ -116,14 +139,15 @@ final class FreightClient {
         buffers.endBatch(WindshipRenderer.SHEET);
     }
     void render(GuiGraphics g,int mx,int my){
+        if(carrier!=null){carrier.render(g);return;}
         var cash=msg("purse",view.cash());
         int purse=Math.min(w/2,font.width(cash));
         line(g,msg("here",SailText.port(view.port())),x,y+10,w-purse-5,HONEY);
         line(g,cash,x+w-purse,y+10,purse,INK);
         g.fill(x,y+24,x+w,y+25,IRON);
-        line(g,msg("title"),x,y+31,w/2,INK);
+        line(g,msg("title"),x,y+31,w/3-2,INK);
         var total=msg("pack",count,2);
-        line(g,total,x+w-Math.min(w/2,font.width(total)),y+31,w/2,GREEN);
+        line(g,total,x+w-Math.min(w/3-1,font.width(total)),y+31,w/3-1,GREEN);
         Component hover=null;
         int n=0;
         for(var item:view.rows()){

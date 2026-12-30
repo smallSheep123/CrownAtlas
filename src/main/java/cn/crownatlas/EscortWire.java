@@ -20,7 +20,7 @@ final class EscortWire {
     private record Inspect(){}
     private record Choose(long token,Act act,int index){}
     record View(long token,int actor,UUID npc,int session,Place place,long cash,int cost,int tomorrow,
-                long day,Company team,Component message){}
+                long day,Company team,Component message,CarrierDesk.Page cargo){}
     private record Quote(long token,int actor,UUID npc,int session,Place place,long revision,
                          long cash,int cost,long day,long until){}
     record Hint(Stage stage,boolean waiting,boolean paused,int distance,int hp,int count,int morale){}
@@ -73,6 +73,7 @@ final class EscortWire {
         b.writeFloat(c.hp[MULE]);
         for(int i=0;i<GUARDS;i++){b.writeFloat(c.hp[i]);b.writeVarInt(c.issue[i]);b.writeVarInt(c.trips[i]);}
         b.writeNullable(m.message,(buf,cpt)->buf.writeComponent(cpt));
+        m.cargo.write(b);
     }
     private static View read(FriendlyByteBuf b){
         long token=b.readLong();int actor=b.readVarInt();var npc=b.readUUID();int session=b.readVarInt();
@@ -84,7 +85,7 @@ final class EscortWire {
         c.food=b.readUnsignedByte();c.morale=b.readUnsignedByte();c.armoured=b.readUnsignedByte();c.falling=b.readUnsignedByte();
         c.woods=b.readBoolean();c.paused=b.readBoolean();c.guard=b.readBoolean();c.hp[MULE]=b.readFloat();
         for(int i=0;i<GUARDS;i++){c.hp[i]=b.readFloat();c.issue[i]=b.readVarInt();c.trips[i]=b.readVarInt();}
-        return new View(token,actor,npc,session,place,silver,cost,next,day,c,b.readNullable(FriendlyByteBuf::readComponent));
+        return new View(token,actor,npc,session,place,silver,cost,next,day,c,b.readNullable(FriendlyByteBuf::readComponent),CarrierDesk.Page.read(b));
     }
     static void status(ServerPlayer p,Company c,boolean waiting){
         int left=(int)Math.ceil(EscortTrail.route(c.woods).length()-c.metres);
@@ -122,7 +123,8 @@ final class EscortWire {
                 ledger.quote(clock),ledger.day(clock),l.getGameTime()+880);
         prompts.put(p,q);
         wire.send(PacketDistributor.PLAYER.with(()->p),new View(token,q.actor,q.npc,q.session,place,
-                q.cash,q.cost,ledger.tomorrow(clock),q.day,team,message));
+                q.cash,q.cost,ledger.tomorrow(clock),q.day,team,message,
+                CarrierDesk.Page.of(book,p.getUUID(),book.travelTime(l.getGameTime()),CarrierDesk.Reply.NONE)));
     }
     private static void accept(ServerPlayer p,Choose m){
         var q=prompts.get(p);

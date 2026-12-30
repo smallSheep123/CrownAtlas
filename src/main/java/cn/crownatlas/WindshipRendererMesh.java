@@ -115,6 +115,21 @@ final class WindshipRendererMesh {
             box(FIR,x1-.085,.23,z1-.085,x2+.085,1,z2+.085);
         }
     }
+    // A bedroll on the open starboard deck, centred at (-2.70,-6.65).
+    // Soft layers stay within a carpet's height, clear of the wheel and cargo.
+    private void bedroll(){
+        box(CANVAS,-3.20,.003,-7.65,-2.20,.016,-5.65);
+        dye=0x357bb2;
+        box(CANVAS,-3.19,.015,-7.13,-2.21,.033,-5.66);
+        dye=0xffffff;
+        top(CANVAS,-3.19,-2.21,.037,-5.92,-5.88);
+        top(GOLD,-3.19,-2.21,.037,-5.84,-5.76);
+        // Turned-down linen and a small bolster at the stern end.
+        box(CANVAS,-3.20,.032,-7.14,-2.20,.049,-6.98);
+        box(CANVAS,-3.07,.015,-7.58,-2.33,.058,-7.23);
+        for(double x:new double[]{-3.00,-2.44})
+            top(PAINT,x,x+.04,.062,-7.58,-7.23);
+    }
     private static Face[] ship(boolean far){
         var h=new WindshipRendererMesh();
         // Floors are one surface only. No plates protrude into the aisle.
@@ -145,6 +160,7 @@ final class WindshipRendererMesh {
         h.box(DARK,-.6,-5,-9.8,.6,-4.93,9.8);
         h.top(COMPASS,-.94,.94,.009,7.06,8.94);
         h.top(GRATE,-1.15,1.15,.009,-1.35,1.35);
+        if(!far)h.bedroll();
         // Flush brass corners on the planks mark the six cargo footprints
         // even when the vessel is empty. They never project into the aisle.
         if(!far)for(int i=0;i<6;i++){

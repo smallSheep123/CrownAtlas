@@ -27,12 +27,16 @@ final class VoyageBook extends SavedData {
     Rations rations=new Rations();
     HarbourGoods goods=new HarbourGoods();
     private long marketTime;
+    long elapsed;
+    Consignment consignment=new Consignment();
+    private final ArrayList<Consignment.Entry> mail=new ArrayList<>();
     private boolean locked;
     private CompoundTag unsupported;
     QuayRelay whiteSail=new QuayRelay();
     PackWork packWork=new PackWork();
     EscortLedger escorts=new EscortLedger();
     final EscortMarch march=new EscortMarch();
+    final BerthPassage rest=new BerthPassage();
     GuestPresence visitor=new GuestPresence();
     GuestPresence sailmaker=new GuestPresence(GuestRoute.SAILMAKER);
     GuestPresence guest(int port){
@@ -47,7 +51,7 @@ final class VoyageBook extends SavedData {
         book.whiteSail=QuayRelay.read(t);
         book.packWork=PackWork.read(t);
         try{
-            int version=EscortSave.unwrap(t,t.getInt("version"));
+            int version=EscortSave.unwrap(t,TravelTime.unwrap(t,book));
             // Version 7 wraps, rather than replacing, voyage versions 1..6.
             // A build that predates provisions will lock and preserve the ledger.
             boolean provisioned=version==7;
@@ -114,6 +118,10 @@ final class VoyageBook extends SavedData {
             }else if(t.contains(FreightSave.KEY))throw new IllegalArgumentException("ambiguous freight");
             if(provisioned)book.rations=Rations.read(t,book,book.purses);
             book.escorts=EscortSave.read(t,book,book.purses);
+            book.consignment=ConsignmentSave.read(t,book.freight,book.goods,book.purses);
+            TravelTime.verify(t,book.consignment);
+            if(t.contains(ConsignmentSave.KEY)!=book.consignment.used())
+                throw new IllegalArgumentException("invalid carrier receipts");
         }catch(RuntimeException invalid){
             book.ships.clear();book.purses.clear();book.passages.clear();
             book.locked=true;book.unsupported=t.copy();
@@ -169,6 +177,7 @@ final class VoyageBook extends SavedData {
         if(version!=base)t.putInt("base",base);else t.remove("base");
         t.put("vessels",vessels);t.put("purses",balances);
         EscortSave.write(t,escorts);
+        TravelTime.wrap(t,this);
         return t;
     }
     boolean locked(){return locked;}
@@ -182,9 +191,77 @@ final class VoyageBook extends SavedData {
     }
     static int allowance(ShipRecord.Job job){return job==ShipRecord.Job.PASSAGE?2:1;}
     Freight market(){return freight;}
-    Freight atMarket(long gameTime){
+    long travelTime(long real){return TravelTime.effective(real,elapsed);}
+    /** One commit point for the unplayed part of a verified one-player journey.
+     * The raw server tick never moves and is never supplied by a network packet. */
+    void advancePassage(ServerLevel level,int ticks){
+        if(ticks<1||ticks>96000||locked||VoyageBook.get(level)!=this||
+                elapsed>Freight.LIMIT-ticks||level.getDayTime()>Long.MAX_VALUE-ticks||
+                level.getGameTime()>Long.MAX_VALUE-elapsed-ticks)
+            throw new IllegalStateException("invalid passage time");
+        long start=travelTime(level.getGameTime());
+        elapsed+=ticks;
+        level.setDayTime(level.getDayTime()+ticks);
+        passageMarket(level.getGameTime(),start,p->HarbourGoods.unattended(level,p));
+        if(escorts.revision!=0)escorts.dawn(level.getDayTime());
+        setDirty();
+    }
+    /** Match goods.tick then due at each affected time. A return and a
+     * later bid can cross in one rest. No simulated world ticks or entities. */
+    void passageMarket(long real,long start,java.util.function.IntPredicate unattended){
+        long end=travelTime(real);
+        if(locked||end<=start)return;
+        if(consignment.next()>end){
+            goods.passage(start,end,unattended);
+        }else{
+            var stops=new java.util.TreeSet<Long>();
+            for(var e:consignment.entries()){
+                boolean out=e.stage()==Consignment.Stage.OUT;
+                if(out&&e.arrival()>start&&e.arrival()<=end)stops.add(e.arrival());
+                if((out||e.stage()==Consignment.Stage.BACK)&&e.back()>start&&e.back()<=end)stops.add(e.back());
+            }
+            // Only a port with work is queried, at most once in this tick.
+            var vacancy=new java.util.HashMap<Integer,Boolean>();
+            java.util.function.IntPredicate vacant=p->vacancy.computeIfAbsent(p,unattended::test);
+            for(long at:stops){
+                goods.passage(start,at,vacant);
+                due(at);
+                start=at;
+            }
+            goods.passage(start,end,vacant);
+        }
+        atMarket(real);
+    }
+    /** Always receive the raw server clock here. Settle any crossed sale/return
+     * before looking at today's price, including a trip ending while off site. */
+    private void due(long now){
+        if(locked||now<consignment.next())return;
+        long before=consignment.revision();
+        var next=consignment.advance(this,freight,now,mail::add);
+        if(next!=freight||before!=consignment.revision()){
+            freight=next;
+            setDirty();
+        }
+    }
+    boolean consign(UUID who,int port,CarrierDesk.Action action,long item,long revision,long now){
+        if(locked||contract(who)!=null)return false;
+        var prior=consignment.revision();
+        if(revision!=prior)return false;
+        freight=switch(action){
+            case SIGN -> consignment.sign(this,freight,who,port,item,revision,now);
+            case CANCEL -> consignment.cancel(this,freight,who,port,item,revision,now);
+            case TAKE -> consignment.claim(this,freight,who,port,item,revision,now);
+            default -> freight;
+        };
+        if(prior==consignment.revision())return false;
+        setDirty();
+        return true;
+    }
+    Freight atMarket(long real){
         if(locked)return freight;
-        marketTime=Math.max(0,gameTime);
+        long gameTime=travelTime(real);
+        due(gameTime);
+        marketTime=gameTime;
         if(freight.revision==0){
             freight=freight.atOpening(gameTime);
             return freight;
@@ -381,6 +458,7 @@ final class VoyageBook extends SavedData {
         return false;
     }
     void leaving(ServerPlayer p){
+        rest.disconnect(p);
         waiting.remove(p.getUUID());
         var data=p.getPersistentData();
         data.remove(FREE_DECK);
@@ -448,9 +526,16 @@ final class VoyageBook extends SavedData {
     }
     void tick(ServerLevel level){
         if(locked)return;
+        rest.validate(level);
         long now=level.getGameTime();
         if(!waiting.isEmpty())waiting.entrySet().removeIf(e->releaseDeck(level,e.getKey(),e.getValue()));
-        if(goods.tick(level,now))setDirty();
+        long travel=travelTime(now);
+        if(goods.tick(level,travel))setDirty();
+        due(travel);
+        if(!mail.isEmpty()){
+            for(var entry:mail)CarrierDesk.notify(level,entry);
+            mail.clear();
+        }
         if(escorts.revision!=0&&escorts.dawn(level.getDayTime()))setDirty();
         if(now%10==0&&!level.players().isEmpty()){
             for(var h:Tidewater.cities){
@@ -494,7 +579,7 @@ final class VoyageBook extends SavedData {
             }
             if(!(actor instanceof Windship ship))continue;
             if(v.line.occupied())v.line.tick(level,ship);
-            else if(v.onDuty()&&!v.raid.paused(level,ship,v,this))sail(level,ship,v);
+            else if(v.onDuty()&&!rest.tick(level,ship,v,this)&&!v.raid.paused(level,ship,v,this))sail(level,ship,v);
             ship.present(v.course,v.load,v.docked(),v.training(),hold(v));
             if(v.docked()&&(v.idle++==0||now%20==0))gate(level,v.port(),true);
             v.crew.tick(level,ship,v);

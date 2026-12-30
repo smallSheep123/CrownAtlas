@@ -319,6 +319,7 @@ public final class SailClient {
         if(pressed&&!boardHeld&&mc.screen==null){
             if(show){
                 if(canRescue())choose(state,RESCUE);
+                else if(state!=null&&state.has(WAKE))choose(state,WAKE);
                 else open(vessel);
             }else if(ashore()&&!berth.armed())mc.setScreen(new SailClientPanel(berth));
         }
@@ -372,6 +373,13 @@ public final class SailClient {
         var mc=Minecraft.getInstance();
         if(mc.player==null||mc.screen!=null||mc.options.hideGui||mc.options.renderDebug)return;
         GuiGraphics g=event.getGuiGraphics();
+        if(show&&state!=null&&state.has(WAKE)&&current(state)){
+            int mid=g.guiWidth()/2,top=g.guiHeight()/2;
+            g.fillGradient(0,0,g.guiWidth(),g.guiHeight(),0xec09151c,0xe319252a);
+            g.drawCenteredString(mc.font,get("berth.wait"),mid,top-11,0xfff7d594);
+            g.drawCenteredString(mc.font,BerthPassage.text("rise",Keys.BOARD.getTranslatedKeyMessage()),mid,top+6,0xffeee4cf);
+            return;
+        }
         if(!show&&!ashore()){
             if(clock<haulingUntil){
                 var line=get("rescueProgress");
@@ -388,7 +396,7 @@ public final class SailClient {
         }
         var font=mc.font;
         var key=Keys.BOARD.getTranslatedKeyMessage();
-        var prompt=get(!show?"outstandingVoyage":canRescue()?"rescue":"openChart");
+        var prompt=get(!show?"outstandingVoyage":canRescue()?"rescue":state!=null&&state.has(REST_EVENT)?"berth.button":"openChart");
         int x=7,y=7,k=font.width(key)+8,right=x+k+font.width(prompt)+12;
         g.fill(x,y,right,y+15,0xc1191b19);
         g.fill(x,y,x+k,y+15,0xd53c5048);
