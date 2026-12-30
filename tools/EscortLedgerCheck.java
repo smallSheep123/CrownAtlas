@@ -390,8 +390,33 @@ public final class EscortLedgerCheck {
             corrupt(data,t->rows(t).getCompound(0).getCompound("at6").putDouble("z",999));
         }finally{logger.getContext().getConfiguration().getLoggerConfig(logger.getName()).removeFilter(filter);}
     }
+    private static void lastHire()throws IOException{
+        var b=new VoyageBook();
+        ok(b,FARM,HIRE,0);
+        var c=b.escorts.live(A);
+        check(c.drop(0),"missing recruit");
+        c.issue[0]=100_000_000;c.issue[1]=99_999_999;c.dead=c.issue[0]+c.issue[1];
+        b.escorts.revision=c.revision=4L*c.dead;
+        b=again(b);c=b.escorts.live(A);
+        check(!EscortLedger.permitted(c,FARM,HIRE,0)&&EscortLedger.permitted(c,FARM,HIRE,1),
+                "exhausted slot hid the next recruit");
+        act(b,A,FARM,HIRE,0,CHANGED);
+        ok(b,FARM,HIRE,1);
+        b=again(b);c=b.escorts.live(A);
+        check(c.issue[1]==100_000_000&&c.drop(1)&&b.coins(A)==4,"last hire");
+        act(b,A,FARM,HIRE,1,CHANGED);
+        long limit=Long.MAX_VALUE/2;
+        b.escorts.revision=limit;
+        act(b,A,FARM,HIRE,2,CHANGED);
+        b.escorts.revision=limit-1;c.revision=limit;
+        act(b,A,FARM,HIRE,2,CHANGED);
+        c.revision=limit-1;
+        ok(b,FARM,HIRE,2);
+        b=again(b);
+        check(b.escorts.live(A).issue[2]==1&&b.coins(A)==3,"last valid revision");
+    }
     public static void main(String[] args)throws IOException{
-        routes();losses();shared();mixedLedger();spoils();malformed();
+        routes();losses();shared();mixedLedger();spoils();malformed();lastHire();
         System.out.printf("ESCORT_LEDGER_OK routes=2 pay=9/6 prices=1/2/3 checks=%d binary=%d locked=%d%n",checks,reads,locked);
     }
 }

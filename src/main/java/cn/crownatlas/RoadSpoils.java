@@ -42,6 +42,7 @@ record RoadSpoils(UUID owner,UUID run,long attempt) {
         var c=b.escorts.live(who);
         if(c==null||shown==null||!shown.equals(offer(c,player))||place!=Place.FIELD||
                 !act.salvage()||i!=0||c.revision!=revision||cash!=b.coins(who))return Answer.CHANGED;
+        if(!EscortCapacity.optional(b.escorts,c))return Answer.CHANGED;
         if(!near)return Answer.DISTANT;
         if(!room)return Answer.PACK_FULL;
         var stamp=new CompoundTag();

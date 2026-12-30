@@ -40,7 +40,7 @@ final class AtlasSmokeRyeLoot {
         for(var stack:bag.items)if(bow(stack))return true;
         return false;
     }
-    private void stamp(CompoundTag player){
+    void stamp(CompoundTag player){
         var record=player.getCompound(Player.PERSISTED_NBT_TAG).getCompound("crownatlas:road_spoils");
         check(record.getInt("v")==1&&owner.equals(record.getUUID("owner"))&&run.equals(record.getUUID("run"))&&
                 record.getLong("attempt")==1,"missing or different salvage receipt");
@@ -104,7 +104,7 @@ final class AtlasSmokeRyeLoot {
         for(var w:ui.children())if(w instanceof Button b&&b.visible&&b.getMessage().getString().equals(label))return b;
         return null;
     }
-    private static void select(EscortClient.Panel ui,String key){
+    static void select(EscortClient.Panel ui,String key){
         var b=find(ui,key);
         check(b!=null&&b.active,"missing option "+key);
         int x=b.getX()+b.getWidth()/2,y=b.getY()+b.getHeight()/2;

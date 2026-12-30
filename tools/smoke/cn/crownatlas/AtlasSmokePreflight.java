@@ -13,7 +13,7 @@ import java.util.Set;
 final class AtlasSmokePreflight {
     private AtlasSmokePreflight(){}
     // Keep the escort selectors independent of the game/Forge controllers.
-    private static final Set<String> RYE=Set.of("rye_rearm","rye_safe","rye_battle","rye_flee","rye_loss","rye_free","rye_slain","rye_bow","rye_guard","rye_lane","rye_mail","rye_loot");
+    private static final Set<String> RYE=Set.of("rye_rearm","rye_safe","rye_battle","rye_flee","rye_loss","rye_free","rye_slain","rye_bow","rye_guard","rye_lane","rye_mail","rye_loot","rye_use");
     static boolean rye(String name){return RYE.contains(name);}
     // These are standalone native salt-spawn controllers. A multi-row table
     // instead passes through the numbered landfall inspector, which cannot

@@ -38,7 +38,7 @@ final class AtlasSmokeRyeRun {
                 p.position().distanceToSqr(view.x(),view.y(),view.z())<.0001&&p.onGround()&&
                 !p.isPassenger()&&!p.getAbilities().flying&&!p.getAbilities().mayfly&&
                 p.gameMode.getGameModeForPlayer()==((view.name().equals("rye_free")||view.name().equals("rye_mail")||
-                        view.name().equals("rye_loot"))?GameType.SURVIVAL:GameType.ADVENTURE),"wrong main spawn "+p.position());
+                        view.name().equals("rye_loot")||view.name().equals("rye_use"))?GameType.SURVIVAL:GameType.ADVENTURE),"wrong main spawn "+p.position());
     }
     static Mark origin(ServerPlayer p,View view){
         checkOrigin(p,view);

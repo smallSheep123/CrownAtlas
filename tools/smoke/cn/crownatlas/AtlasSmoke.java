@@ -158,7 +158,7 @@ public final class AtlasSmoke {
         if(series!=null&&plan.size()==1&&AtlasSmokeVoyage.matches(plan.get(0)))
             AtlasSmokeVoyage.fresh(mc,plan.get(0).name());
         var mode=ryeStart&&(plan.get(0).name().equals("rye_free")||plan.get(0).name().equals("rye_mail")||
-                plan.get(0).name().equals("rye_loot"))?GameType.SURVIVAL:GameType.ADVENTURE;
+                plan.get(0).name().equals("rye_loot")||plan.get(0).name().equals("rye_use"))?GameType.SURVIVAL:GameType.ADVENTURE;
         var difficulty=ryeStart&&(mode==GameType.SURVIVAL||plan.get(0).name().equals("rye_battle")||
                 plan.get(0).name().equals("rye_slain")||plan.get(0).name().equals("rye_bow")||
                 plan.get(0).name().equals("rye_rearm")||plan.get(0).name().equals("rye_guard")||

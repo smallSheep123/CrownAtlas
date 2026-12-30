@@ -36,7 +36,7 @@ public final class AtlasSmokeRyeBow {
     private final Set<UUID> shots=new HashSet<>(),strikes=new HashSet<>(),enemy=new HashSet<>();
     private float damage;
     private boolean gotBow,sawArcher,sawBlade,friendly,fullDraw;
-    private int leastArrows=12;
+    private int leastArrows=12,combatShots;
     private int page,timer,slot=-1,cooldown,holding,releases,vigorLow=101,vigorHigh=-1;
     private boolean drawing,capturing,drawn;
 
@@ -56,6 +56,10 @@ public final class AtlasSmokeRyeBow {
         double speed=shot.getDeltaMovement().length();
         if(shooter instanceof ServerPlayer p&&a.owner.equals(p.getUUID())&&p.getMainHandItem().is(Items.BOW)){
             if(!a.shots.add(shot.getUUID()))return;
+            // Letting go of the test use key can loose the last arrow after
+            // the victory transition. Count that projectile, but not as an attack in combat.
+            var c=VoyageBook.get(p.serverLevel()).escorts.live(p.getUUID());
+            if(c!=null&&a.run.equals(c.run)&&c.stage==Stage.FIGHT)a.combatShots++;
             a.fullDraw|=speed>2.5;
             log("RYE_ARROW player="+p.getUUID()+" shot="+shot.getUUID()+" speed="+speed+" at="+shot.position());
         }else if(shooter instanceof RoadFighter f&&a.ours(f)&&f.slot()==4&&a.enemy.add(shot.getUUID()))
@@ -243,6 +247,13 @@ public final class AtlasSmokeRyeBow {
         check(owner.equals(p.getUUID())&&order.equals(run)&&gotBow&&sawBlade&&sawArcher&&
                 picked&&drawn&&releases>0&&fullDraw&&leastArrows<12&&!friendly&&vigorHigh>=0&&
                 (damage>0||vigorLow<vigorHigh)&&RoadVigor.rank(p)==1,"archery not demonstrated "+stats()+" rank="+RoadVigor.rank(p));
+        var inventory=p.getInventory();
+        var bow=inventory.items.stream().filter(i->i.is(Items.BOW)).findFirst().orElseThrow();
+        int left=inventory.countItem(Items.ARROW);
+        check(inventory.countItem(Items.BOW)==1&&combatShots>0&&shots.size()==bow.getDamageValue()&&
+                left>=12-shots.size(),"bow wear or missing arrows");
+        log("RYE_BOW_AMMO run="+run+" combat="+combatShots+" other="+(shots.size()-combatShots)+
+                " remaining="+left+" wear="+bow.getDamageValue()+" aimReleases="+releases);
         active=null;
         log("RYE_BOW_OK "+stats()+" rank=1 silver=9 friendly=false");
     }
