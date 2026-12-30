@@ -7,6 +7,8 @@ import java.util.UUID;
 import java.util.function.BiPredicate;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.language.I18n;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.Items;
@@ -20,9 +22,9 @@ import static cn.crownatlas.EscortLedger.Act.*;
  * No actor, progress, input result, time, wallet or player location is injected. */
 final class AtlasSmokeCompany {
     private enum Leg { TRAIL,ROAD,ROSTER,STAND,GATE,LOOK,INN,GREET,INVITE,LEAVE,WALK,TURN,SAVE,
-        RETURN,PART,WAIT,REVISIT,AGAIN,END }
+        RETURN,BEARING,FAREWELL,PART,WAIT,REVISIT,AGAIN,UNTRACKED,END }
     private static final List<String> EXTRA=List.of("regional_company_roster","regional_company_invite",
-            "regional_company_walking","regional_company_part","regional_company_again");
+            "regional_company_walking","regional_company_bearing","regional_company_part","regional_company_again");
     private static final List<Routes.Point> ROAD=RegionalRoads.at(0,Routes.N).line().stream()
             .dropWhile(p->p.z()>-481).takeWhile(p->p.z()>-750).toList();
     private static final double[][] EXIT={{71.5,-562.5},{68.5,-558.5}};
@@ -38,6 +40,7 @@ final class AtlasSmokeCompany {
     private Vec3 previous;
     private int age,index;
     private boolean ordered;
+    private String bearing;
     private AtlasSmokeFreeMarchSave reload;
 
     AtlasSmokeCompany(ServerPlayer p){
@@ -211,9 +214,9 @@ final class AtlasSmokeCompany {
                 if(!(mc.screen instanceof CompanionClient ui)||age<16)break;
                 check(guest.equals(ui.offer.npc())&&ui.offer.choice()==(leg==Leg.PART?PART:INVITE),
                         "incorrect meeting choice "+ui.offer.choice());
-                if(!photo.test(mc,EXTRA.get(leg==Leg.INVITE?1:leg==Leg.PART?3:4)))break;
+                if(!photo.test(mc,EXTRA.get(leg==Leg.INVITE?1:leg==Leg.PART?4:5)))break;
                 AtlasSmokeHunt.press(ui,leg==Leg.AGAIN?ui.cancel:ui.confirm);
-                next(leg==Leg.INVITE?Leg.LEAVE:leg==Leg.PART?Leg.WAIT:Leg.END);
+                next(leg==Leg.INVITE?Leg.LEAVE:leg==Leg.PART?Leg.WAIT:Leg.UNTRACKED);
             }
             case LEAVE->{if(joined&&age>16&&mc.screen==null)next(Leg.WALK);}
             case WALK->{if(move(mc,-83.5,-777.5))next(Leg.TURN);}
@@ -222,7 +225,31 @@ final class AtlasSmokeCompany {
                 reload=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,false);
                 next(Leg.SAVE);
             }
-            case RETURN->{if(returned&&age>20&&talk(mc,w))next(Leg.PART);}
+            case RETURN->{if(returned&&age>20&&w!=null)next(Leg.BEARING);}
+            case BEARING,UNTRACKED->{
+                if(age<14)break;
+                k(mc,age);
+                if(!(mc.screen instanceof EscortClient.Panel ui)||age<27)break;
+                check(ui.offer.place()==EscortLedger.Place.FIELD&&!ui.offer.following()&&
+                        ui.offer.team().count()==1&&ui.offer.cash()==1,"wrong travel ledger");
+                var note=ui.offer.message();
+                String key=note!=null&&note.getContents() instanceof TranslatableContents t?t.getKey():"";
+                if(leg==Leg.UNTRACKED){
+                    check(parted&&!key.startsWith("journey.crownatlas.companion."),"still tracking after farewell");
+                    log("COMPANY_UNTRACKED parted=true");
+                    ui.onClose();next(Leg.END);break;
+                }
+                var expected=CompanionBearing.note(p.position(),traveller,false);
+                check((key.equals("journey.crownatlas.companion.near")||key.equals("journey.crownatlas.companion.far")||
+                        key.equals("journey.crownatlas.companion.level"))&&I18n.exists(key)&&expected!=null&&
+                        !note.getString().isBlank()&&note.getString().equals(expected.getString()),
+                        "missing or inaccurate companion bearing after login "+note+" expected "+expected);
+                if(!photo.test(mc,EXTRA.get(3)))break;
+                bearing=key;
+                log("COMPANY_BEARING key="+bearing+" distance="+p.position().distanceTo(traveller));
+                ui.onClose();next(Leg.FAREWELL);
+            }
+            case FAREWELL->{if(age>12&&talk(mc,w))next(Leg.PART);}
             case WAIT->{if(parted&&age>30&&mc.screen==null)next(Leg.REVISIT);}
             case REVISIT->{if(talk(mc,w))next(Leg.AGAIN);}
             case END->{return age>=36&&mc.screen==null;}
@@ -233,7 +260,7 @@ final class AtlasSmokeCompany {
     void verify(ServerPlayer p,double walked,int hits){
         var l=p.serverLevel();
         check(leg==Leg.END&&samples>500&&ready&&contact&&hp>0&&gathered==0&&
-                joined&&parted&&returned&&reload.done()&&together>=5&&
+                joined&&parted&&returned&&reload.done()&&together>=5&&bearing!=null&&
                 Companion.get(l).pact().equals(new CompanionPact(null,2))&&
                 l.getEntity(guest) instanceof Wayfarer w&&w.isAlive()&&!w.busy()&&p.distanceToSqr(w)<=25&&
                 VoyageBook.get(l).coins(owner)==1,"incomplete company proof, traveller walked "+together);
