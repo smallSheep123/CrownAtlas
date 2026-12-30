@@ -119,8 +119,10 @@ function Assert-SurveyRegional {
             @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_stride .* mode=SURVIVAL ').Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] REGIONAL_STRIDE_OK ').Count -ne 1) {throw 'Incomplete continuous party walk'}
     } elseif ($Name -eq 'regional_company') {
-        if (($order -join ',') -cne 'regional_hunt_armed,regional_hunt_turn,regional_hunt_trail,regional_hunt_shelter,regional_hunt_bench,regional_hunt_meal,regional_hunt_scout,regional_hunt_fight,regional_hunt_ready,regional_hunt_done,regional_company_roster,regional_company_invite,regional_company_walking,regional_company_part,regional_company_again' -or
+        if (($order -join ',') -cne 'regional_hunt_armed,regional_hunt_turn,regional_hunt_trail,regional_hunt_shelter,regional_hunt_bench,regional_hunt_meal,regional_hunt_scout,regional_hunt_fight,regional_hunt_ready,regional_hunt_done,regional_company_roster,regional_company_invite,regional_company_walking,regional_company_bearing,regional_company_part,regional_company_again' -or
             @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_company .* mode=SURVIVAL ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] COMPANY_BEARING key=journey\.crownatlas\.companion\.(near|far|level) distance=').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] COMPANY_UNTRACKED parted=true( |$)').Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] REGIONAL_COMPANY_OK hires=1 enemies=1 arrows=12 silver=1 rejoin=true parted=true( |$)').Count -ne 1) {throw 'Incomplete companion journey'}
     } elseif ($Name -eq 'regional_hunt') {
         if (($order -join ',') -cne 'regional_hunt_armed,regional_hunt_turn,regional_hunt_trail,regional_hunt_shelter,regional_hunt_bench,regional_hunt_meal,regional_hunt_scout,regional_hunt_fight,regional_hunt_ready,regional_hunt_done' -or
