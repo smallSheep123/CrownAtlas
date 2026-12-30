@@ -20,6 +20,7 @@ final class RoadFolk extends SavedData {
     private static final String KEY="crownatlas_road_folk_v1";
     private final Walker[] people=new Walker[ThroughWay.NUMBER+1];
     private CompoundTag unsupported;
+    private final BridgeWalk bridge=new BridgeWalk();
     private int live,peak,created,retired,maxProbes,maxScans;
 
     /** Transient, per-level counts. No entities, timers or diagnostics in saves. */
@@ -44,11 +45,16 @@ final class RoadFolk extends SavedData {
         long time=level.getGameTime();
         int probes=0,scans=0;
         group.live=0;
+        // Already known western walkers only. Never query a chunk for traffic.
+        for(int i=PilgrimWay.COUNT;i<group.people.length;i++){
+            var body=group.people[i].body;
+            group.bridge.track(i,body==null?null:body.get(),group.people[i].east);
+        }
         for(var person:group.people){
             if(person.body==null&&(empty||!person.approach.due(time,person.number)))continue;
             var before=person.body;
             person.gait.probes=person.gait.scans=0;
-            if(person.tick(level,time))group.setDirty();
+            if(person.tick(level,time,group.bridge))group.setDirty();
             if(before!=person.body){
                 if(before!=null)group.retired++;
                 if(person.body!=null)group.created++;
@@ -149,7 +155,7 @@ final class RoadFolk extends SavedData {
                 if(pause!=null||at.y>60&&at.y<320&&hypot(place.x()-at.x,place.z()-at.z)<7)position=at;
             }
         }
-        boolean tick(ServerLevel level,long now){
+        boolean tick(ServerLevel level,long now,BridgeWalk bridge){
             var npc=body==null?null:body.get();
             if(npc==null||npc.isRemoved()){
                 body=null;
@@ -248,7 +254,8 @@ final class RoadFolk extends SavedData {
                 }
                 next+=east?1:-1;
             }
-            if(!gait.travel(level,npc,road.point(next))){
+            boolean guided=number>=PilgrimWay.COUNT&&bridge.advance(level,number,npc,gait,east,road.point(next));
+            if(!guided&&!gait.travel(level,npc,road.point(next))){
                 gait.stop(npc);
                 blocked=20+number*3;
                 return true;

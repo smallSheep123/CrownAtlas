@@ -46,5 +46,14 @@ public final class PackMule extends Mule {
     @Override public boolean removeWhenFarAway(double d){return false;}
     @Override protected boolean shouldDropLoot(){return false;}
     @Override public boolean shouldDropExperience(){return false;}
-    @Override public InteractionResult mobInteract(Player player,InteractionHand hand){return InteractionResult.FAIL;}
+    @Override public InteractionResult mobInteract(Player player,InteractionHand hand){
+        // On a narrow bridge the helper trails the mule. Call back to the
+        // actual handler instead of walking through the bags to reach him.
+        if(hand==InteractionHand.MAIN_HAND&&player.getMainHandItem().isEmpty()&&
+                player instanceof net.minecraft.server.level.ServerPlayer p&&p.distanceToSqr(this)<9&&
+                p.hasLineOfSight(this)&&level().getEntity(handler()) instanceof Wayfarer actor&&
+                PackRoad.GUIDE.equals(actor.identity())&&VoyageBook.get(p.serverLevel()).packWork.mayCall(p.getUUID()))
+            return actor.mobInteract(player,hand);
+        return InteractionResult.FAIL;
+    }
 }

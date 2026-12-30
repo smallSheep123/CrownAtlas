@@ -15,6 +15,7 @@ import static cn.crownatlas.Wayfarer.Role.*;
 final class WayfarerModel extends HumanoidModel<Wayfarer> {
     private final WayfarerTailor tailor;
     private final RainWrap weather;
+    private final PierWatchGear rounds;
     private final RedWorkGear guild;
     private final SouthWalkGear south;
     private final ChandlerGear chandler;
@@ -28,6 +29,7 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         super(root);
         tailor=new WayfarerTailor(head,body);
         weather=new RainWrap(root);
+        rounds=new PierWatchGear(root);
         guild=new RedWorkGear(root);
         south=new SouthWalkGear(root);
         chandler=new ChandlerGear(root);
@@ -117,6 +119,7 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         ChandlerGear.define(root);
         SailmakerGear.define(root);
         SaltWorkGear.define(root);
+        PierWatchGear.define(root);
         return LayerDefinition.create(mesh,128,128);
     }
     private void dress(Wayfarer.Role job,int n,boolean bare,boolean shirt,boolean boots){
@@ -260,7 +263,19 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
             belt.visible&=city==MarketLife.Job.PORTER||city==MarketLife.Job.FLETCHER||city==MarketLife.Job.SCRIBE;
             leftCuff.visible=rightCuff.visible=false;
         }
+        int lamp=PierWatch.port(npc.identity());
+        if(lamp!=0){
+            tailor.select(job,npc.variant(),false,false);
+            pack.visible=roll.visible=hood.visible=false;
+        }
         boolean rainCap=weather.set(npc,pack.visible,t,speed);
+        if(lamp!=0){
+            boolean bare=npc.getItemBySlot(EquipmentSlot.HEAD).isEmpty()&&!rainCap;
+            bonnet.visible=bare&&(lamp==4||lamp==6);
+            scarf.visible=bare&&lamp==5;
+            locks.visible=bare&&lamp==7;
+        }
+        rounds.select(npc,lamp,rainCap);
         guild.select(npc,city,rainCap);
         south.select(npc,passer,rainCap);
         chandler.select(npc,guest&&GuestRoute.CHANDLER.knows(npc.identity()),rainCap);

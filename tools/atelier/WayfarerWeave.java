@@ -89,7 +89,15 @@ public final class WayfarerWeave {
     private static final Person CHANDLER=new Person(
             new Dyes("chandler",0xc98a65,0x47322b,0x524b39,0xc8b58f,0x75606a,0x4b4140,0xb99655,0),
             Brow.LEVEL,"7433332332233467",2,false);
+    private static final Person[] WATCHERS={
+        new Person(new Dyes("pierlamp",0xbe8b68,0xb8b09d,0x47666b,0xb4ad94,0x2f4a3c,0x9fbfc2,0x49372f,2),Brow.GREY,"9643335643234568",1,true),
+        new Person(new Dyes("pierlamp",0xb97656,0x342423,0x70472d,0xc4b493,0x6a403a,0x8e3b3a,0x943f3a,0),Brow.LEVEL,"7633222344334589",2,false),
+        new Person(new Dyes("pierlamp",0xb76c47,0x6f4329,0x496250,0xd8d2c0,0x975a35,0xc3995d,0xb68a4c,4),Brow.LOW,"8554422333224677",1,true),
+        new Person(new Dyes("pierlamp",0xe0a378,0x954926,0x427470,0xe3c798,0x2e5f7a,0xc99545,0x30536b,0),Brow.ARCH,"8665432223445579",2,false),
+        new Person(new Dyes("pierlamp",0xd29769,0x49322a,0x5b452f,0xb09261,0x583131,0xb9812f,0x4c3026,1),Brow.HIGH,"8643332332233458",1,false)
+    };
     private static Person person(String role,int index){
+        if(role.equals("pierlamp"))return WATCHERS[index];
         if(role.equals("sailmaker"))return SAILMAKER;
         if(role.equals("chandler"))return CHANDLER;
         if(role.equals("salter"))return COAST[0];
@@ -626,8 +634,126 @@ public final class WayfarerWeave {
             throw new IllegalStateException("Missing PNG writer");
     }
 
+    // Five working silhouettes. Dyed bands stay small and legible by a lamp.
+    private void rounds(int port,Person person){
+        var d=person.dyes;
+        int skin=d.skin,coat=d.coat,hair=d.hair,trim=d.trim;
+        int hide=port==8?0x412b25:port==7?0x74402a:0x6a422e;
+        int collar=switch(port){case 4->0xa0977e;case 5->trim;case 6->0x67432b;case 8->0x80442f;default->coat;};
+        weave(0,32,32,19,port==6?0x574734:shift(coat,-21));
+        weave(32,32,48,32,coat);
+        weave(80,32,32,15,coat);
+        weave(80,47,32,7,d.linen);
+        weave(0,64,80,40,d.hat);
+        weave(84,64,80,40,shift(coat,-17));
+        weave(168,64,80,40,hair);
+        weave(84,144,80,40,port==4?0x94765b:port==5?0x6c292d:port==6?0x77512e:trim);
+        weave(172,104,26,20,hide);
+        weave(172,144,13,9,0xba8241);
+        bar(174,146,3,1,0xf3ce79);
+        weave(168,224,32,12,port==4?0xa09176:hide);
+        stripe(168,232,32,port==5?d.linen:trim);
+        weave(208,224,32,16,port==5?0x99866c:shift(hide,-15));
+        bar(208,238,32,2,0x302722);
+        for(int i=0;i<4;i++){
+            bar(43+i,40+i,10-2*i,1,d.linen);
+            put(42+i,40+i,trim);put(53-i,40+i,trim);
+        }
+        for(int i:new int[]{40,54})bar(i,47,2,14,shift(coat,-14));
+        bar(47,44,2,19,shift(coat,-25));
+        for(int y=46;y<63;y+=4)bar(48,y,1,1,BRASS);
+        stripe(32,62,48,shift(trim,-19));
+        // Dedicated patches for the fur, braid, flat cap, straw and lanyard.
+        weave(124,32,80,28,collar);
+        weave(0,104,72,40,shift(coat,-9));
+        weave(164,0,64,24,port==6?d.hat:port==7?hair:d.trim);
+        weave(228,0,24,24,port==7?0xb87e33:hide);
+        weave(124,0,40,28,port==7?0xc39558:trim);
+        switch(port){
+            case 4 -> {
+                // Weathered, silver sideburns and untidy square beard.
+                bar(18,27,1,3,shift(hair,-23));bar(29,27,1,3,hair);
+                for(int x=18;x<30;x++)bar(x,30+(x%4==0?1:0),1,x%4==0?1:2,shift(hair,x%3*11-14));
+                bar(20,28,3,1,hair);bar(25,28,3,1,hair);
+                for(int x=126;x<199;x+=4){
+                    int n=2+(x/4)%4;
+                    bar(x,43,2,n,0x766552);put(x+1,42,0xcab98f);
+                }
+                for(int y=233;y<238;y+=2)stitch(208,y,32,0xb18f61);
+                bar(41,44,14,1,trim);
+                for(int x=43;x<54;x+=3)bar(x,60,1,2,trim);
+            }
+            case 5 -> {
+                // Slanting scarf, limestone cuffs and deep vertical pleats.
+                bar(17,26,3,1,0x9a573d);bar(28,26,3,1,0x9a573d);
+                bar(22,29,4,1,0x7e3430);put(26,28,0x7e3430);
+                bar(17,20,1,4,hair);bar(30,19,1,3,hair);
+                for(int x=40;x<=55;x++){
+                    int y=40+(55-x)/2;
+                    bar(x,y,1,4,trim);put(x,y+3,0xc58365);
+                }
+                for(int x=2;x<32;x+=4)bar(x,34,1,16,0x442d2b);
+                stitch(0,83,64,d.linen);stitch(84,161,64,0xd5b081);
+                stripe(168,229,32,shift(d.linen,-29));
+            }
+            case 6 -> {
+                // Rolled sleeves, salt-stiff leather apron and copper rivets.
+                bar(22,26,4,1,0xbf6042);bar(23,27,2,1,0x8d442d);
+                for(int x:new int[]{17,28})bar(x,27,3,1,0xba583a);
+                weave(80,34,32,15,d.linen);stripe(80,47,32,0x9c8b70);
+                weave(80,50,32,4,skin);weave(0,224,28,24,hide);
+                for(int y:new int[]{230,232})bar(5,y,8,1,0x936448);
+                for(int x:new int[]{42,52}){bar(x,40,2,9,hide);put(x,44,BRASS);}
+                for(int y=1;y<22;y+=3)stitch(164,y,64,0xe1b576);
+                for(int x=209;x<239;x+=4)bar(x,235+x%3,2,1,0xb5a781);
+            }
+            case 7 -> {
+                // Freckles, copper side plait, deck cord, short blue jacket.
+                for(int x:new int[]{17,18,20,21,25,27,29,30})put(x,26+(x*5)%3,0xb46a49);
+                bar(22,29,4,1,0x93462f);put(21,28,0xa2583e);
+                bar(16,20,2,6,hair);bar(30,20,2,3,hair);
+                bar(168,81,64,2,trim);stitch(168,81,64,0xf0cb86);
+                for(int y=0;y<22;y+=4){
+                    stitch(164,y,60,0xc76e38);stitch(165,y+2,60,0x75351e);
+                    stitch(124,y+1,40,0x95613c);
+                }
+                for(int i=0;i<15;i++){
+                    bar(40+i,40+i,2,3,hide);
+                    put(40+i,41+i,0xaa7953);
+                }
+                stripe(80,46,32,trim);
+                weave(0,32,32,17,0x52443a);
+            }
+            case 8 -> {
+                // Square collar, paired clasps and polished high boots.
+                bar(23,25,1,3,0xe3a979);bar(25,26,1,2,0xa86446);
+                put(24,27,0x874831);bar(21,28,6,1,shift(hair,-3));
+                for(int x:new int[]{44,51})bar(x,44,1,18,trim);
+                for(int y=46;y<57;y+=4){
+                    bar(45,y,6,1,0x986031);put(46,y,BRASS);put(50,y,BRASS);
+                }
+                stripe(124,43,80,trim);bar(208,232,32,1,0x96684a);
+                for(int x=210;x<240;x+=8)bar(x,233,1,5,0x694836);
+            }
+        }
+        // A narrow reflected edge on the lantern side.
+        bar(31,26,1,2,shift(skin,12));bar(55,51,1,5,shift(coat,12));
+        bar(95,49,1,5,shift(d.linen,12));
+    }
+    private static void writeRound(int p)throws Exception{
+        var chart=new WayfarerWeave(9600+17*p);
+        var person=WATCHERS[p-4];
+        chart.face(person.dyes,p-4);chart.suit(person.dyes,p-4);
+        chart.rounds(p,person);
+        if(!ImageIO.write(chart.img,"png",DIR.resolve("pierlamp"+p+".png").toFile()))
+            throw new IllegalStateException("Missing PNG writer");
+    }
+
     public static void main(String[] args)throws Exception{
         Files.createDirectories(DIR);
+        boolean lampsOnly=args.length==1&&args[0].equals("--pierlamp");
+        if(args.length==0||lampsOnly)for(int p=4;p<=8;p++)writeRound(p);
+        if(lampsOnly)return;
         boolean coastOnly=args.length==1&&args[0].equals("--saltstreet");
         if(args.length==0||coastOnly)for(int i=0;i<COAST.length;i++)writeCoast(i);
         if(coastOnly)return;

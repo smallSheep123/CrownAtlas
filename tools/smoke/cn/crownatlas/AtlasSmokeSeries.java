@@ -41,6 +41,8 @@ final class AtlasSmokeSeries {
             case "pack_west" -> "sky_pack_pass sky_pack_away sky_pack_span";
             case "pack_turn" -> "sky_bale_turn";
             case "pack_talk" -> "sky_bale_talk";
+            case "bridge_out" -> "sky_hurdle_east";
+            case "bridge_home" -> "sky_hurdle_west";
             case "voyage" -> "voyage_salt";
             case "voyage_rain" -> "rain_voyage_salt";
             case "voyage_board","voyage_haul","voyage_passage","voyage_watch","voyage_drift" -> route;

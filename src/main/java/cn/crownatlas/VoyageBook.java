@@ -29,6 +29,7 @@ final class VoyageBook extends SavedData {
     private boolean locked;
     private CompoundTag unsupported;
     QuayRelay whiteSail=new QuayRelay();
+    PackWork packWork=new PackWork();
     GuestPresence visitor=new GuestPresence();
     GuestPresence sailmaker=new GuestPresence(GuestRoute.SAILMAKER);
     GuestPresence guest(int port){
@@ -41,6 +42,7 @@ final class VoyageBook extends SavedData {
     static VoyageBook read(CompoundTag t){
         var book=new VoyageBook();
         book.whiteSail=QuayRelay.read(t);
+        book.packWork=PackWork.read(t);
         try{
             boolean recovered=t.getInt("version")==4,intercept=t.getInt("version")==5;
             int base=recovered||intercept?t.getInt("base"):t.getInt("version");
@@ -123,6 +125,7 @@ final class VoyageBook extends SavedData {
             balances.add(account);
         });
         whiteSail.write(t);
+        packWork.write(t);
         if(visitor!=null)t.put(GuestPresence.KEY,visitor.write());
         else t.put(GuestPresence.KEY,new CompoundTag());
         t.put(GuestPresence.NORTH_KEY,sailmaker==null?new CompoundTag():sailmaker.write());
