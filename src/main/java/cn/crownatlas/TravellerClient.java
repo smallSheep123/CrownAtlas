@@ -139,7 +139,7 @@ public final class TravellerClient {
             x=(width-w)/2;
             y=height-h-Math.max(8,(height-h)/7);
             String local=GreenWay.ask(actor.identity());
-            if(ShipGuest.is(actor.identity()))local="guest."+ShipGuest.voice(actor.identity())+"question";
+            if(ShipGuest.is(actor.identity()))local=GuestRoute.forActor(actor.identity()).stem+"."+ShipGuest.voice(actor.identity())+"question";
             var city=MarketLife.job(actor.identity());
             if(city!=null)local=city.stem+".question";
             var errand=FootTraffic.job(actor.identity());

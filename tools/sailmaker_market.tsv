@@ -1,0 +1,3 @@
+# Use a fresh validation world. Board the northern sailing from the real pier.
+# The existing closed-save endpoint fixture skips the middle, never the walk.
+sailmaker_market -8845.5 66 -14274.5 90 -5 morning F1 0 12

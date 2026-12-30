@@ -18,6 +18,7 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
     private final RedWorkGear guild;
     private final SouthWalkGear south;
     private final ChandlerGear chandler;
+    private final SailmakerGear sailor;
     private final SaltWorkGear salt;
     float parcelLift(){return parcel.y;}
     private final ModelPart parcel,lids,voice,locks,cap,hood,helmet,scarf,roll,pack,
@@ -30,6 +31,7 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         guild=new RedWorkGear(root);
         south=new SouthWalkGear(root);
         chandler=new ChandlerGear(root);
+        sailor=new SailmakerGear(root);
         salt=new SaltWorkGear(root);
         parcel=body.getChild("parcel");
         lids=head.getChild("lids");voice=head.getChild("voice");
@@ -113,6 +115,7 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         RedWorkGear.define(root);
         SouthWalkGear.define(root);
         ChandlerGear.define(root);
+        SailmakerGear.define(root);
         SaltWorkGear.define(root);
         return LayerDefinition.create(mesh,128,128);
     }
@@ -156,6 +159,7 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         guild.move(this,npc,age);
         south.move(this,npc,age);
         chandler.move(this,npc,age);
+        sailor.move(this,npc,age);
         salt.move(this,npc,age);
         if(RoadLanternLayer.carried(npc))RoadLanternLayer.pose(this,npc,stride,speed,age);
     }
@@ -244,7 +248,8 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         boolean rainCap=weather.set(npc,pack.visible,t,speed);
         guild.select(npc,city,rainCap);
         south.select(npc,passer,rainCap);
-        chandler.select(npc,guest,rainCap);
+        chandler.select(npc,guest&&GuestRoute.CHANDLER.knows(npc.identity()),rainCap);
+        sailor.select(npc,guest&&GuestRoute.SAILMAKER.knows(npc.identity()),rainCap);
         salt.select(npc,coast,rainCap);
         if(rainCap){
             cap.visible=hood.visible=scarf.visible=bonnet.visible=false;

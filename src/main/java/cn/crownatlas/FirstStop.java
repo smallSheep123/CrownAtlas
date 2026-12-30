@@ -1,0 +1,28 @@
+package cn.crownatlas;
+
+import com.mojang.serialization.Codec;
+import net.minecraft.core.BlockPos;
+import net.minecraft.util.StringRepresentable;
+
+/** New-world starting points share terrain, route data and the entire simulation. */
+enum FirstStop implements StringRepresentable {
+    MAIN("main",180), SALT("salt",-90), REDRIDGE("redridge",180),
+    FROST("frost",90), REED("reed",110);
+
+    static final Codec<FirstStop> CODEC=StringRepresentable.fromEnum(FirstStop::values);
+    final String id;
+    final float yaw;
+    FirstStop(String id,float yaw){this.id=id;this.yaw=yaw;}
+    @Override public String getSerializedName(){return id;}
+    boolean quay(){return this==SALT||this==FROST;}
+    String seen(){return "crownatlas:"+(this==SALT?"quay":id)+"_seen";}
+    BlockPos feet(){
+        return switch(this){
+            case MAIN -> new BlockPos(0,Atlas.at(0,64).y()+1,64);
+            case SALT -> SeaBerth.start();
+            case REDRIDGE -> new BlockPos(-71,152,-1336);
+            case FROST -> new BlockPos(-8846,66,-14275);
+            case REED -> new BlockPos(746,70,42);
+        };
+    }
+}

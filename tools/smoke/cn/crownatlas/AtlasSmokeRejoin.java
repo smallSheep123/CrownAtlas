@@ -44,6 +44,7 @@ public final class AtlasSmokeRejoin {
     private static volatile AtlasSmokeRejoin active;
     static boolean matches(View v){
         if(AtlasSmokeMooring.matches(v.name()))return true;
+        if(v.name().equals("sailmaker_market")||v.name().equals("sailmaker_home")||v.name().equals("sailmaker_round"))return true;
         if(v.name().equals("freight_delivery")||v.name().equals("freight_pair")||v.name().equals("freight_salt")||v.name().equals("guest_market")||v.name().equals("guest_round"))return true;
         return v.name().equals("guest_home")||v.name().equals("guest_landing")||v.name().equals("hook_return")||v.name().equals("rejoin_salt")||v.name().equals("voyage_death")||
                 v.name().equals("map_voyage")||v.name().equals("crew_rejoin")||
@@ -117,25 +118,27 @@ public final class AtlasSmokeRejoin {
     private boolean acceptedPreset;
 
     private AtlasSmokeRejoin(Minecraft mc,Path save,String scratch,long seed,String test) throws IOException{
-        home=test.equals("guest_home");
+        boolean north=test.startsWith("sailmaker_");
+        var craft=north?GuestRoute.SAILMAKER:GuestRoute.CHANDLER;
+        home=test.equals("guest_home")||test.equals("sailmaker_home");
         mooring=AtlasSmokeMooring.matches(test)?new AtlasSmokeMooring(test):null;
-        round=test.equals("guest_round")?new AtlasSmokeChandlerReturn():null;
-        market=round!=null||test.equals("guest_market")?new AtlasSmokeChandler():null;
-        guest=home||test.equals("guest_landing")||market!=null?new GuestProbe(home):null;
+        round=test.equals("guest_round")||test.equals("sailmaker_round")?new AtlasSmokeChandlerReturn(craft):null;
+        market=round!=null||test.equals("guest_market")||test.equals("sailmaker_market")?new AtlasSmokeChandler(craft):null;
+        guest=home||test.equals("guest_landing")||market!=null?new GuestProbe(home,craft):null;
         pair=test.equals("freight_pair")?new AtlasSmokeReturnCargo():null;
         boolean follow=test.equals("freight_delivery");
         freight=follow||pair!=null||test.equals("freight_salt")?new AtlasSmokeFreight(follow):null;
-        int endpoint=guest==null&&freight==null?AtlasSmokeArrival.destination(test):home?6:7;
+        int endpoint=guest==null&&freight==null?AtlasSmokeArrival.destination(test):home?craft.home:craft.market;
         hook=test.equals("hook_return")?new AtlasSmokeHookReturn():null;
         haul=test.equals("haul_landing")?new AtlasSmokeHaulLanding():null;
         death=test.equals("voyage_death")?new AtlasSmokeDeath():null;
         chart=test.equals("map_voyage")?new AtlasSmokeMapVoyage():null;
         work=test.equals("crew_rejoin")||test.equals("crew_landing")?new AtlasSmokeCrew():null;
         crewProbe=work==null?null:new ShipWatchProbe();
-        arrival=guest!=null||freight!=null?new AtlasSmokeArrival(13-endpoint,endpoint,false,null):
+        arrival=guest!=null||freight!=null?new AtlasSmokeArrival(craft.other(endpoint),endpoint,false,null):
                 endpoint==0?null:new AtlasSmokeArrival(endpoint,work!=null,haul);
         study=AtlasSmokeDeckStudy.matches(test)?new AtlasSmokeDeckStudy(test):null;
-        from=study!=null||home?7:arrival==null||guest!=null||freight!=null?6:AtlasSmokeArrival.origin(endpoint);
+        from=study!=null||home?craft.market:arrival==null||guest!=null||freight!=null?craft.home:AtlasSmokeArrival.origin(endpoint);
         to=study!=null?8:arrival==null?7:endpoint;
         this.save=save;this.scratch=scratch;this.seed=seed;
         owner=mc.player.getUUID();hp=mc.player.getHealth();
@@ -214,7 +217,7 @@ public final class AtlasSmokeRejoin {
                 &&entry.getInt("load")==(study!=null||hook!=null?0:1)&&savedProgress>=(arrival==null&&study==null?130:4)&&abs(savedProgress-progress)<5
                 &&abs(savedPlayer.y-67)<.02,"wrong saved voyage "+entry);
         if(hook!=null)hook.disk(ledger,entry,player);
-        if(guest!=null)check(GuestWalk.fromSeat(entry.getInt(home?"twinPassenger":"saltPassenger"))!=null,
+        if(guest!=null)check(GuestWalk.fromSeat(entry.getInt(GuestRoute.at(from).seat(from)))!=null,
                 "missing real passenger seat");
         if(mooring!=null||arrival!=null||study!=null||hook!=null&&hook.endpoint()){
             if(mooring!=null)mooring.prepare(entry,player);

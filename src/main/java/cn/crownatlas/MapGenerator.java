@@ -20,15 +20,17 @@ import static net.minecraft.world.level.block.Blocks.*;
 public final class MapGenerator extends ChunkGenerator {
     static final Codec<MapGenerator> CODEC=RecordCodecBuilder.create(instance->instance.group(
             BiomeSource.CODEC.fieldOf("biome_source").forGetter(MapGenerator::getBiomeSource),
-            Codec.BOOL.optionalFieldOf("quay_start",false).forGetter(g->g.quayStart),
-            Codec.BOOL.optionalFieldOf("redridge_start",false).forGetter(g->g.redridgeStart)
+            Codec.BOOL.optionalFieldOf("quay_start",false).forGetter(g->g.start==FirstStop.SALT),
+            Codec.BOOL.optionalFieldOf("redridge_start",false).forGetter(g->g.start==FirstStop.REDRIDGE),
+            FirstStop.CODEC.optionalFieldOf("first_stop",FirstStop.MAIN).forGetter(g->
+                    g.start==FirstStop.FROST||g.start==FirstStop.REED?g.start:FirstStop.MAIN)
     ).apply(instance,MapGenerator::new));
-    final boolean quayStart,redridgeStart;
-    public MapGenerator(BiomeSource source){this(source,false,false);}
-    private MapGenerator(BiomeSource source,boolean quayStart,boolean redridgeStart){
+    final FirstStop start;
+    public MapGenerator(BiomeSource source){this(source,false,false,FirstStop.MAIN);}
+    private MapGenerator(BiomeSource source,boolean quayStart,boolean redridgeStart,FirstStop choice){
         super(source,h->BiomeGenerationSettings.EMPTY);
-        this.quayStart=quayStart;
-        this.redridgeStart=redridgeStart&&!quayStart;
+        // Keep the two original booleans readable and round-trip old saves.
+        start=quayStart?FirstStop.SALT:redridgeStart?FirstStop.REDRIDGE:choice;
     }
     @Override protected Codec<? extends ChunkGenerator> codec(){return CODEC;}
     @Override public ChunkGeneratorStructureState createState(HolderLookup<StructureSet> structures,RandomState state,long seed){

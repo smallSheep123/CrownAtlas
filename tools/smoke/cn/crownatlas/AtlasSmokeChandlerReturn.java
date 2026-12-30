@@ -9,13 +9,22 @@ import net.minecraft.world.phys.Vec3;
 import static cn.crownatlas.AtlasSmoke.*;
 import static java.lang.Math.*;
 
-/** Only guest_round, after all arrival and exchange checks. Advance the
+/** Only guest_round or sailmaker_round, after all arrival and exchange checks. Advance the
  * calendar, never the actor, the player or the course. The same passenger
  * must wait for a signed sailing, then walk back out on cancellation. */
 final class AtlasSmokeChandlerReturn {
-    private static final HarbourPlan H=HarbourPlan.ALL[7];
-    private static final double[][] ROUTE={{18,145},{13,147},{1,147},{1,168},{-26,168},{-26,190},
-            {-26.5,199.40},{-14,199.40}};
+    private final GuestRoute route;
+    private final HarbourPlan H;
+    private final double[][] ROUTE;
+    private boolean pastDoor;
+
+    AtlasSmokeChandlerReturn(){this(GuestRoute.CHANDLER);}
+    AtlasSmokeChandlerReturn(GuestRoute route){
+        this.route=route;H=HarbourPlan.ALL[route.market];
+        ROUTE=route==GuestRoute.CHANDLER
+                ?new double[][]{{18,145},{13,147},{1,147},{1,168},{-26,168},{-26,190},{-26.5,199.40},{-14,199.40}}
+                :new double[][]{{-20,145},{-11,147},{1,147},{1,168},{-26,168},{-26,190},{-26.5,199.40},{-14,199.40}};
+    }
     private static final String[] SHOTS={"guest_homebound","guest_waiting","guest_canceled"};
     private volatile UUID id;
     private UUID vessel;
@@ -31,13 +40,13 @@ final class AtlasSmokeChandlerReturn {
     boolean active(){return id!=null;}
     void start(ServerPlayer p,Wayfarer body,int photos,UUID hull){
         var book=VoyageBook.get(p.serverLevel());
-        check(body!=null&&ShipGuest.SHOP.equals(body.identity())&&book.visitor.visit.way.node()==0&&
+        check(body!=null&&route.shop.equals(body.identity())&&book.guest(route.home).visit.way.node()==0&&
                 book.find(hull)!=null&&book.find(hull).free(),"invalid return fixture");
         at=body.position();past=p.position();money=book.coins(p.getUUID());
         guest=body;base=photos;vessel=hull;id=body.getUUID();
         log("GUEST_ROUND_START shop="+at+" coins="+money+" guest="+id+" hull="+vessel);
     }
-    private static Vec3 goal(int step){
+    private Vec3 goal(int step){
         var a=ROUTE[step];
         return new Vec3(H.x+.5+H.ux*a[0],a[1]<150?67:66,H.z+.5+H.vz*a[1]);
     }
@@ -49,11 +58,11 @@ final class AtlasSmokeChandlerReturn {
     void sample(ServerPlayer p){
         var level=p.serverLevel();var book=VoyageBook.get(level);
         check(++ticks<3500&&level.getEntity(id)==guest&&GuestProbe.guest(guest)&&guest.isAlive()&&
-                !guest.isPassenger()&&book.visitor!=null&&book.visitor.city()==7&&!book.visitor.sailing()&&
+                !guest.isPassenger()&&book.guest(route.home)!=null&&book.guest(route.home).city()==route.market&&!book.guest(route.home).sailing()&&
                 book.coins(p.getUUID())==money-(signed&&!refunded?VoyageBook.FARE:0),
                 "identity, visit or wallet changed");
         var trip=book.find(vessel);
-        check(trip!=null&&trip.docked()&&trip.port()==7&&trip.course.to()==6&&
+        check(trip!=null&&trip.docked()&&trip.port()==route.market&&trip.course.to()==route.home&&
                 level.getEntity(vessel) instanceof Windship,"lost home service");
         var ship=(Windship)level.getEntity(vessel);
         var pos=guest.position();double stride=pos.subtract(at).horizontalDistance();
@@ -69,10 +78,10 @@ final class AtlasSmokeChandlerReturn {
             for(var e:level.getAllEntities())if(e instanceof Wayfarer other&&GuestProbe.guest(other))n++;
             check(n==1,"duplicate passenger on return");
         }
-        var local=book.visitor.visit;
+        var local=book.guest(route.home).visit;
         if(!tomorrow){
-            check(ShipGuest.SHOP.equals(guest.identity())&&local!=null&&local.way.node()==0&&
-                    !ChandlerWay.due(level.getDayTime(),book.visitor.arrivedTick()),"walked off early");
+            check(route.shop.equals(guest.identity())&&local!=null&&local.way.node()==0&&
+                    !ChandlerWay.due(level.getDayTime(),book.guest(route.home).arrivedTick()),"walked off early");
             if(p.distanceToSqr(goal(0))<1.1&&p.onGround()){
                 long date=level.getDayTime();
                 level.setDayTime(date+GuestPresence.VISIT);
@@ -81,7 +90,7 @@ final class AtlasSmokeChandlerReturn {
             }
         }else if(!signed){
             check(local!=null&&!ship.aboard(guest)&&!trip.crew.guest.seated()&&trip.free(),"unsigned boarding");
-            if(ShipGuest.PIER.equals(guest.identity()))returning=true;
+            if(route.pier.equals(guest.identity()))returning=true;
             // Descending, the heel can still touch the low tread after
             // the centre of the traveller has crossed into the next block.
             if(!stair&&guest.getY()==66.5&&guest.onGround()){
@@ -114,13 +123,13 @@ final class AtlasSmokeChandlerReturn {
                 if(refunded)exited=true;else entered=true;
             }
             if(!refunded&&trip.crew.guest.seated()&&ship.aboard(guest)&&u<=3.02){
-                check(entered&&local==null&&ShipGuest.HOME.equals(guest.identity()),"wrong return seat");
+                check(entered&&local==null&&route.back.equals(guest.identity()),"wrong return seat");
                 aboard=true;
                 order(p,ship,trip,SailOrder.CANCEL);
                 check(book.coins(p.getUUID())==money&&trip.free(),"refund or berth lost");
                 refunded=true;log("GUEST_REFUND whileAboard=true coins="+money+" feet="+pos);
             }else if(refunded&&local!=null){
-                check(exited&&ShipGuest.BANK.equals(guest.identity())&&!trip.crew.guest.seated()&&
+                check(exited&&route.bank.equals(guest.identity())&&!trip.crew.guest.seated()&&
                         !ship.aboard(guest)&&trip.free(),"did not walk off the canceled sailing");
                 if(u>12&&abs(pos.y-66)<.01&&++ashore>=45)missed=true;
             }
@@ -136,13 +145,14 @@ final class AtlasSmokeChandlerReturn {
         check(w!=null&&ShipGuest.is(w.identity()),"missing return visitor");
         double u=(w.getX()-H.x-.5)*H.ux,v=(w.getZ()-H.z-.5)*H.vz;
         while(index<ROUTE.length&&goal(index).subtract(p.position()).horizontalDistance()<.45)index++;
+        if(returning&&(route==GuestRoute.CHANDLER?u<14:u> -12))pastDoor=true;
         boolean snap=switch(views){
-            case 0 -> returning&&u<14&&v>145;
+            case 0 -> pastDoor&&v>145;
             case 1 -> waiting&&index>=7;
             case 2 -> missed;
             default -> false;
         };
-        boolean walk=index<ROUTE.length&&(index==0||waiting||returning&&u<14&&p.distanceToSqr(w)>4.5*4.5);
+        boolean walk=index<ROUTE.length&&(index==0||waiting||pastDoor&&p.distanceToSqr(w)>4.5*4.5);
         Vec3 aim=walk&&!snap&&!taking?goal(index):w.position();
         Vec3 d=aim.subtract(p.position());float yaw=(float)toDegrees(atan2(-d.x,d.z));
         float facing=Mth.approachDegrees(p.getYRot(),yaw,16);

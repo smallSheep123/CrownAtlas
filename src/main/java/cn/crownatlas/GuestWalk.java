@@ -2,7 +2,7 @@ package cn.crownatlas;
 
 import static java.lang.Math.*;
 
-/** One through passenger on the salt berth. Only metres in the ship or
+/** One through passenger on a working berth. Only metres in the ship or
  * gangway frame. A booked destination never grants any player privileges. */
 final class GuestWalk {
     enum Phase { BOARD, DECK, LEAVE, MISSED, LANDED, END }
@@ -13,7 +13,7 @@ final class GuestWalk {
     private Phase phase=Phase.BOARD;
     private int linger,age;
     private int exitLane=-1;
-    void berth(int arrival){exitLane=arrival==6?1:-1;}
+    void berth(int arrival){exitLane=(arrival&1)==0?1:-1;}
     private boolean turningBack;
     void withdraw(){
         if(phase==Phase.BOARD)phase=Phase.MISSED;
@@ -49,8 +49,8 @@ final class GuestWalk {
     // The open gate is centred five metres from the hull centre.
     // Transfer only when the entire body is clear on the dock side.
     boolean beyondGate(int origin){
-        return origin==6&&(phase==Phase.LEAVE||phase==Phase.LANDED)&&u()>=5.5||
-                origin==7&&phase==Phase.MISSED&&u()<=-5.5;
+        return (origin==6||origin==4)&&(phase==Phase.LEAVE||phase==Phase.LANDED)&&u()>=5.5||
+                (origin==7||origin==5)&&phase==Phase.MISSED&&u()<=-5.5;
     }
     void clear(){lane.clear();}
     void avoid(double u,double v){lane.avoid(u,v);}
@@ -77,7 +77,7 @@ final class GuestWalk {
         double next=u()+x*stride,b=v()+z*stride;
         if(lane.free(feet,next,b)){feet.u=next;feet.v=b;}
     }
-    /** here/there mean physically secured at 6/7 respectively. A closed
+    /** here/there mean physically secured at origin/destination. A closed
      * gate is never treated as a walking surface. */
     void tick(boolean here,boolean there,boolean departing,boolean gate,
               boolean reserve,boolean busy,boolean wet,boolean nearLand,int flank){

@@ -1,7 +1,6 @@
 package cn.crownatlas;
 
 import com.mojang.serialization.Codec;
-import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.PathPackResources;
@@ -42,7 +41,7 @@ public final class CrownAtlas {
         biomes.register(bus);
         bus.addListener(CrownAtlas::packs);
         MinecraftForge.EVENT_BUS.addListener(CrownAtlas::spawn);
-        MinecraftForge.EVENT_BUS.addListener(CrownAtlas::redridgeFacing);
+        MinecraftForge.EVENT_BUS.addListener(CrownAtlas::initialFacing);
     }
 
     // Kept outside the mod's assets tree: existing profiles keep their art
@@ -60,30 +59,25 @@ public final class CrownAtlas {
         });
     }
 
-    // Unroofed andesite on the southern approach, before the arch.
-    private static final BlockPos REDRIDGE=new BlockPos(-71,152,-1336);
-
-    // ServerPlayer.fudgeSpawnLocation uses a zero yaw in 1.20.1.
-    // Preserve the chosen heading in the first login packet only. Position
-    // remains entirely in vanilla's hands, including all future respawns.
-    private static void redridgeFacing(net.minecraftforge.event.OnDatapackSyncEvent event){
+    // Vanilla's first login can reset yaw to zero. Set the facing in the
+    // original packet only. Never write the player's position or respawn.
+    private static void initialFacing(net.minecraftforge.event.OnDatapackSyncEvent event){
         var p=event.getPlayer();
-        if(p==null||!(p.serverLevel().getChunkSource().getGenerator() instanceof MapGenerator map)||
-                !map.redridgeStart||!p.blockPosition().equals(REDRIDGE)||
-                p.getPersistentData().getBoolean("crownatlas:redridge_seen"))return;
+        if(p==null||!(p.serverLevel().getChunkSource().getGenerator() instanceof MapGenerator map))return;
+        var start=map.start;
+        if(start==FirstStop.MAIN||!p.blockPosition().equals(start.feet())||
+                p.getPersistentData().getBoolean(start.seen()))return;
         var stats=p.getStats();
         if(stats.getValue(net.minecraft.stats.Stats.CUSTOM.get(net.minecraft.stats.Stats.PLAY_TIME))!=0||
                 stats.getValue(net.minecraft.stats.Stats.CUSTOM.get(net.minecraft.stats.Stats.LEAVE_GAME))!=0)return;
-        p.setYRot(180);p.setYHeadRot(180);p.setYBodyRot(180);
-        p.getPersistentData().putBoolean("crownatlas:redridge_seen",true);
+        p.setYRot(start.yaw);p.setYHeadRot(start.yaw);p.setYBodyRot(start.yaw);
+        p.getPersistentData().putBoolean(start.seen(),true);
     }
 
     private static void spawn(LevelEvent.CreateSpawnPosition event) {
         if (event.getLevel() instanceof ServerLevel level
                 && level.getChunkSource().getGenerator() instanceof MapGenerator generator) {
-            if(generator.quayStart)level.setDefaultSpawnPos(SeaBerth.start(),-90);
-            else if(generator.redridgeStart)level.setDefaultSpawnPos(REDRIDGE,180);
-            else level.setDefaultSpawnPos(new BlockPos(0, Atlas.at(0,64).y()+1,64), 180);
+            level.setDefaultSpawnPos(generator.start.feet(),generator.start.yaw);
             level.getGameRules().getRule(GameRules.RULE_SPAWN_RADIUS).set(0,level.getServer());
             event.setCanceled(true);
         }

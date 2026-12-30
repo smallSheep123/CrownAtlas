@@ -83,10 +83,14 @@ public final class WayfarerWeave {
         new Person(new Dyes("factor",0xeac1a3,0xb98f61,0x486473,0xeee5d5,0x718894,0x3f8f98,0x536873,0),
                 Brow.ARCH,"8744321223344568",2,false)
     };
+    private static final Person SAILMAKER=new Person(
+            new Dyes("sailmaker",0xbe8966,0x76655b,0x495f66,0xbfa981,0x2c4154,0x516777,0x564f4c,2),
+            Brow.GREY,"7543333443433457",1,true);
     private static final Person CHANDLER=new Person(
             new Dyes("chandler",0xc98a65,0x47322b,0x524b39,0xc8b58f,0x75606a,0x4b4140,0xb99655,0),
             Brow.LEVEL,"7433332332233467",2,false);
     private static Person person(String role,int index){
+        if(role.equals("sailmaker"))return SAILMAKER;
         if(role.equals("chandler"))return CHANDLER;
         if(role.equals("salter"))return COAST[0];
         if(role.equals("factor"))return COAST[1];
@@ -600,6 +604,20 @@ public final class WayfarerWeave {
             put(p[0],p[1]+1,0xe2cb96);
         }
     }
+    private static void writeSailmaker()throws Exception{
+        var chart=new WayfarerWeave(4405);
+        var d=SAILMAKER.dyes;
+        chart.face(d,0);chart.suit(d,0);
+        for(int x:new int[]{17,28}){
+            chart.bar(x,26,3,1,shift(d.skin,12));
+            chart.bar(x,27,2,1,shift(d.skin,-21));
+        }
+        chart.weave(168,144,84,40,0xad633e);
+        chart.bar(170,147,12,1,0xe59663);
+        for(int x=90;x<157;x+=7)chart.bar(x,111,4,1,0x897556);
+        if(!ImageIO.write(chart.img,"png",DIR.resolve("sailmaker.png").toFile()))
+            throw new IllegalStateException("Missing PNG writer");
+    }
     private static void writeChandler()throws Exception{
         var chart=new WayfarerWeave(3163);
         var d=CHANDLER.dyes;
@@ -613,6 +631,9 @@ public final class WayfarerWeave {
         boolean coastOnly=args.length==1&&args[0].equals("--saltstreet");
         if(args.length==0||coastOnly)for(int i=0;i<COAST.length;i++)writeCoast(i);
         if(coastOnly)return;
+        boolean sailOnly=args.length==1&&args[0].equals("--sailmaker");
+        if(args.length==0||sailOnly)writeSailmaker();
+        if(sailOnly)return;
         boolean guestOnly=args.length==1&&args[0].equals("--chandler");
         if(args.length==0||guestOnly)writeChandler();
         if(guestOnly)return;

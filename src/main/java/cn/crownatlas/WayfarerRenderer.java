@@ -22,6 +22,8 @@ public final class WayfarerRenderer extends HumanoidMobRenderer<Wayfarer,Wayfare
             "crownatlas","textures/entity/wayfarer/salter.png");
     private static final ResourceLocation FACTOR=ResourceLocation.fromNamespaceAndPath(
             "crownatlas","textures/entity/wayfarer/factor.png");
+    private static final ResourceLocation SAILMAKER=ResourceLocation.fromNamespaceAndPath(
+            "crownatlas","textures/entity/wayfarer/sailmaker.png");
     private static final ResourceLocation CHANDLER=ResourceLocation.fromNamespaceAndPath(
             "crownatlas","textures/entity/wayfarer/chandler.png");
     private static final ResourceLocation[] SOUTH=new ResourceLocation[FootTraffic.Purpose.values().length];
@@ -65,7 +67,8 @@ public final class WayfarerRenderer extends HumanoidMobRenderer<Wayfarer,Wayfare
         return RoadLanternLayer.carried(actor)?Math.max(8,light):light;
     }
     @Override public ResourceLocation getTextureLocation(Wayfarer npc){
-        if(ShipGuest.is(npc.identity()))return CHANDLER;
+        if(GuestRoute.SAILMAKER.knows(npc.identity()))return SAILMAKER;
+        if(GuestRoute.CHANDLER.knows(npc.identity()))return CHANDLER;
         if(SaltStreet.SALTER.equals(npc.identity()))return SALTER;
         if(SaltStreet.FACTOR.equals(npc.identity()))return FACTOR;
         var guild=MarketLife.job(npc.identity());
@@ -84,7 +87,11 @@ public final class WayfarerRenderer extends HumanoidMobRenderer<Wayfarer,Wayfare
             pose.scale(.875f,.965f,.921f);
             return;
         }
-        if(ShipGuest.is(npc.identity())){
+        if(GuestRoute.SAILMAKER.knows(npc.identity())){
+            pose.scale(GuestRoute.NORTH_WIDTH,.955f,.984f);
+            return;
+        }
+        if(GuestRoute.CHANDLER.knows(npc.identity())){
             pose.scale(.909f,.924f,.92f);
             return;
         }
