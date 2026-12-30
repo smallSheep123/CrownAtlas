@@ -109,7 +109,7 @@ final class ShipGuest {
         float yaw=Mth.approachDegrees(w.getYRot(),heading+mirror()*(float)path.yaw,15);
         w.setYRot(yaw);w.setYBodyRot(yaw);w.setYHeadRot(yaw);
         w.setXRot(Mth.approachDegrees(w.getXRot(),(float)path.pitch,4));
-        w.setActivity(path.walking?Wayfarer.Activity.WALK:Wayfarer.Activity.IDLE);
+        w.setActivity(path.walking?Wayfarer.Activity.WALK:path.sheltered()?Wayfarer.Activity.SHELTER:Wayfarer.Activity.IDLE);
     }
     void tick(ServerLevel level,Windship ship,ShipRecord trip,double[] u,double[] v){
         if(path==null){
@@ -195,6 +195,7 @@ final class ShipGuest {
             path.avoid(side*a,b);
         }
         if(!present()&&!path.room())return;
+        path.lookOut(trip.crew.alarm(),side);
         path.tick(here,there,!route&&!there&&!here,gate,reserve,waiting||present()&&actor.busy(),level.isRaining(),
                 trip.onDuty()&&trip.remaining()<60,trip.escort.side()*side);
         if(path.ended()){dismiss();return;}

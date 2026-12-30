@@ -111,7 +111,8 @@ public final class AtlasSmoke {
         boolean shortRoad=plan.size()==1&&AtlasSmokeRoadFace.shortView(plan.get(0));
         distance=shortRoad?5:configured;
         quayStart=plan.size()==1&&switch(plan.get(0).name()){
-            case "mooring_squall","mooring_drift","mooring_skiff","freight_delivery","freight_pair","freight_salt","helm_posts","voyage_death","rejoin_salt","map_ground","map_voyage","crew_rejoin","hook_return" -> true;
+            case "coastal_pay","coastal_watch","coastal_resume","offing_helm","offing_hand","offing_passage","offing_parry","offing_defeat","offing_crate","offing_resume",
+                    "mooring_drift","mooring_skiff","freight_delivery","freight_pair","freight_salt","helm_posts","voyage_death","rejoin_salt","map_ground","map_voyage","crew_rejoin","hook_return" -> true;
             default -> false;
         };
         ordinaryMap=plan.size()==1&&plan.get(0).name().equals("map_other");
@@ -191,7 +192,7 @@ public final class AtlasSmoke {
         String key=k==0?prefix:prefix+"-"+scratch.substring(8,16);
         server(Stage.PLAN,p->{
             log("PRESET confirmed="+presetKey+" class="+generator.getName());
-            AtlasSmokeField.configure(p);
+            if(plan.size()!=1||!AtlasSmokeCoastal.matches(plan.get(0)))AtlasSmokeField.configure(p);
             if(plan.size()==1&&plan.get(0).trek()){
                 trek=new AtlasSmokeTrek(p);
                 return null;
@@ -223,7 +224,7 @@ public final class AtlasSmoke {
                     !p.getAbilities().flying&&p.getBlockStateOn().is(doorstep.quay()?
                             net.minecraft.world.level.block.Blocks.SPRUCE_PLANKS:net.minecraft.world.level.block.Blocks.GRASS_BLOCK),
                     "unexpected original start "+p.position()+" expected "+expected);
-            level.setDayTime(view.time());
+            if(!AtlasSmokeCoastal.matches(view))level.setDayTime(view.time());
             log(doorstep.name()+"_START original="+p.position()+" yaw="+p.getYRot()+" ground="+p.getBlockStateOn());
             var at=new Mark(view,p.position(),AtlasSmokeField.ground(level,p.getX(),p.getZ()),false);
             if(AtlasSmokeThrough.matches(view))AtlasSmokeThrough.begin(p,at);
@@ -311,6 +312,13 @@ public final class AtlasSmoke {
             if(AtlasSmokeSaltStreet.drive(mc,mark)){
                 release();
                 server(Stage.ARRIVE,AtlasSmokeSaltStreet::arrive);
+            }
+            return;
+        }
+        if(AtlasSmokeCoastal.matches(mark.view())){
+            if(AtlasSmokeCoastal.drive(mc,mark.view(),save,scratch,seed)){
+                release();
+                server(Stage.ARRIVE,AtlasSmokeCoastal::arrive);
             }
             return;
         }
@@ -484,7 +492,7 @@ public final class AtlasSmoke {
     }
     private void tick() throws IOException {
         age++;total++;
-        check(age<(mark!=null&&AtlasSmokeVoyage.matches(mark.view())?160000:stage==Stage.TREK||crossing!=null?18000:7200)+(stage==Stage.SETTLE?settled:0),"timeout "+stage+" row="+index+" screen="+mc.screen);
+        check(age<(mark!=null&&(AtlasSmokeVoyage.matches(mark.view())||AtlasSmokeCoastalPay.matches(mark.view()))?160000:stage==Stage.TREK||crossing!=null?18000:7200)+(stage==Stage.SETTLE?settled:0),"timeout "+stage+" row="+index+" screen="+mc.screen);
         if(stage==Stage.DRAIN){
             if(departing.isAlive()||mc.getSingleplayerServer()!=null||mc.level!=null||
                     mc.player!=null||mc.getOverlay()!=null)return;

@@ -166,7 +166,7 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
     private void practice(Wayfarer.Activity action,float breath){
         // The wooden sword keeps the same lead foot, including after a
         // deflection. An opening is the only pose with the point lowered.
-        if(action!=Wayfarer.Activity.FIGHT){
+        if(action!=Wayfarer.Activity.FIGHT&&action!=Wayfarer.Activity.WALK){
             rightLeg.xRot=-.21f;
             leftLeg.xRot=.19f;
             rightLeg.yRot=-.14f;
@@ -206,10 +206,10 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         var job=npc.role();
         var action=npc.activity();
         int key=npc.identity().hashCode();
-        boolean casting=job==RAIDER&&npc.identity().startsWith("deck/escort/");
-        boolean spar=job==RAIDER&&npc.identity().endsWith("/4")&&npc.identity().startsWith("deck/")&&
-                !npc.identity().startsWith("deck/escort/");
-        boolean glass=job==WATCH&&npc.getMainHandItem().is(net.minecraft.world.item.Items.SPYGLASS);
+        boolean raid=BlacktideLayer.company(npc)!=0;
+        boolean casting=job==RAIDER&&(npc.identity().startsWith("deck/escort/")||raid&&!npc.onWindship());
+        boolean spar=job==RAIDER&&!casting&&(raid||npc.identity().endsWith("/4")&&npc.identity().startsWith("deck/"));
+        boolean glass=(job==WATCH||job==MATE)&&npc.getMainHandItem().is(net.minecraft.world.item.Items.SPYGLASS);
         head.zRot=0;
         body.yRot=body.zRot=0;
         crouching=npc.isCrouching();
@@ -233,6 +233,10 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         dress(job,npc.variant(),npc.getItemBySlot(EquipmentSlot.HEAD).isEmpty(),
                 npc.getItemBySlot(EquipmentSlot.CHEST).isEmpty(),
                 npc.getItemBySlot(EquipmentSlot.FEET).isEmpty());
+        if(raid){
+            tailor.select(job,npc.variant(),false,false);
+            scarf.visible=locks.visible=rightShoulder.visible=belt.visible=false;
+        }
         float t=age+(key&127),breath=Mth.sin(t*.083f);
         var city=MarketLife.job(npc.identity());
         var passer=FootTraffic.job(npc.identity());
@@ -287,6 +291,7 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         if(npc.isDeadOrDying()||npc.isSwimming())return;
         if((passer!=null||coast!=null)&&(action==Wayfarer.Activity.WORK||action==Wayfarer.Activity.WALK))return;
         if(casting){
+            if(raid&&BlacktideLayer.move(this,npc,age,breath))return;
             CutterPose.apply(this,action,npc.actingFor(age),breath);
             return;
         }

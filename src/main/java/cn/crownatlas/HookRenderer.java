@@ -17,6 +17,8 @@ import static cn.crownatlas.WindshipRendererMesh.*;
 final class HookRenderer {
     private HookRenderer(){}
     static void render(Windship ship,PoseStack stack,VertexConsumer out,float partial,int light){
+        if(ship.ladder()!=0)
+            RaidLadder.draw(ship,ship.rival(),stack,out,partial,light,ship.ladder()/24f);
         int image=ship.hook();
         if(image==0)return;
         double t=travel(image,partial),side=Math.signum(image);
@@ -41,7 +43,7 @@ final class HookRenderer {
         stack.translate(x*side,y,z);
         stack.mulPose(Axis.YP.rotationDegrees(side>0?0:180));
         stack.mulPose(Axis.ZP.rotationDegrees((float)(-240*(1-t))));
-        WindshipRenderer.draw(out,stack,light,PADDED_HOOK);
+        WindshipRenderer.draw(out,stack,light,ship.alert()!=0?RaidKit.HOOK:PADDED_HOOK);
         stack.popPose();
     }
     private static boolean ready(Minecraft mc,Windship ship,SailState s){
@@ -56,7 +58,7 @@ final class HookRenderer {
         return true;
     }
     static void prompt(GuiGraphics g,Minecraft mc,Windship ship,SailState s){
-        if(!ready(mc,ship,s))return;
+        if(!ready(mc,ship,s)||ship.alert()!=0)return;
         Component tip=mc.player.getMainHandItem().isEmpty()?
                 Component.translatable("journey.crownatlas.escort.target",mc.options.keyUse.getTranslatedKeyMessage()):
                 SailText.get("escort.occupied");

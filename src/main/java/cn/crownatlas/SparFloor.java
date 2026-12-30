@@ -100,6 +100,7 @@ final class SparFloor {
         return true;
     }
     boolean open(double a,double b){return open(x,z,a,b);}
+    boolean towards(double a,double b){return move(a,b,.12);}
     boolean shift(double side,double radial){
         len=retry=0;
         double dx=px-x,dz=pz-z;

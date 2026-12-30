@@ -72,16 +72,29 @@ public final class WorkingHands {
     @SubscribeEvent(priority=EventPriority.LOW)
     public static void render(RenderHandEvent e){
         var state=SailClient.workView();
-        if(state==null||state.ticks()==0||state.task()==NONE)return;
         var mc=Minecraft.getInstance();
         var player=mc.player;
+        boolean job=state!=null&&state.ticks()>0&&state.task()!=NONE;
+        float lift=job?0:RaidClient.bareGuard(player,e.getPartialTick());
+        if(!job&&lift<=0)return;
         if(player==null||mc.getCameraEntity()!=player||!mc.options.getCameraType().isFirstPerson()
                 ||player.isInvisible()||player.isUsingItem()||player.isSleeping()
                 ||!player.getMainHandItem().isEmpty()||!player.getOffhandItem().isEmpty()
                 ||!e.getItemStack().isEmpty()
                 ||!(mc.getEntityRenderDispatcher().getRenderer(player) instanceof PlayerRenderer renderer))return;
         e.setCanceled(true);
-        if(e.getHand()==InteractionHand.MAIN_HAND)
+        if(e.getHand()!=InteractionHand.MAIN_HAND)return;
+        if(job){
             rig(e,renderer,player,state.task(),CrewClient.progress(state,e.getPartialTick()));
+            return;
+        }
+        // The lead forearm rises higher. Leave a sightline down the centre
+        // for the opponent's sword and the player's own counter.
+        int lead=player.getMainArm()==net.minecraft.world.entity.HumanoidArm.RIGHT?-1:1;
+        for(int side=-1;side<=1;side+=2){
+            boolean forward=side==lead;
+            grip(e,renderer,player,side,side*(.39-.17*lift),-.37+(forward?.26:.19)*lift,
+                    -.46-(forward?.17:.08)*lift,.41f+.36f*lift);
+        }
     }
 }

@@ -8,6 +8,7 @@ import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
@@ -20,8 +21,8 @@ import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
 import static java.lang.Math.*;
 
-/** One real hull and one ordinary Wayfarer. The NPC rides at a standing
- * station, using vanilla passenger replication. The skiff has no player seat. */
+/** Real passenger entities at fixed stations. The training cutter has one
+ * standing post. The attack boat also has two benches and no player seat. */
 final class EscortBoat extends Entity {
     private static final DeferredRegister<EntityType<?>> TYPES=DeferredRegister.create(ForgeRegistries.ENTITY_TYPES,"crownatlas");
     static final RegistryObject<EntityType<EscortBoat>> TYPE=TYPES.register("escort_cutter",()->
@@ -32,6 +33,7 @@ final class EscortBoat extends Entity {
     private static final EntityDataAccessor<Byte> SIDE=SynchedEntityData.defineId(EscortBoat.class,EntityDataSerializers.BYTE);
     private static final EntityDataAccessor<Float> YAW=SynchedEntityData.defineId(EscortBoat.class,EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Byte> TRIM=SynchedEntityData.defineId(EscortBoat.class,EntityDataSerializers.BYTE);
+    private static final EntityDataAccessor<Byte> COMPANY=SynchedEntityData.defineId(EscortBoat.class,EntityDataSerializers.BYTE);
     private final EscortLines hull=new EscortLines();
     private final Section[] parts=new Section[EscortLines.STRIPS+1];
     private ShipFrame frame;
@@ -74,7 +76,12 @@ final class EscortBoat extends Entity {
     @Override public boolean isPickable(){return false;}
     @Override public boolean shouldRiderSit(){return false;}
     @Override protected boolean canAddPassenger(Entity e){
-        return !isVehicle()&&e instanceof Wayfarer w&&w.role()==Wayfarer.Role.RAIDER&&w.identity().startsWith("deck/escort/");
+        if(!(e instanceof Wayfarer w)||w.role()!=Wayfarer.Role.RAIDER)return false;
+        if(company()==0)return !isVehicle()&&w.identity().startsWith("deck/escort/");
+        if(RaidSeats.company(w.identity())!=company())return false;
+        int row=RaidSeats.row(w.identity());
+        for(var seated:getPassengers())if(seated instanceof Wayfarer a&&RaidSeats.row(a.identity())==row)return false;
+        return true;
     }
     @Override protected void addAdditionalSaveData(CompoundTag tag){}
     @Override protected void readAdditionalSaveData(CompoundTag tag){}
@@ -82,18 +89,53 @@ final class EscortBoat extends Entity {
         entityData.define(SIDE,(byte)1);
         entityData.define(YAW,0f);
         entityData.define(TRIM,(byte)100);
+        entityData.define(COMPANY,(byte)0);
     }
     @Override public AABB getBoundingBoxForCulling(){return new AABB(getX()-5,62,getZ()-5,getX()+5,72,getZ()+5);}
     @Override public boolean shouldRenderAtSqrDistance(double d){return d<128*128;}
     int side(){return entityData.get(SIDE);}
+    int company(){return entityData.get(COMPANY);}
+    void company(int value){
+        if(value<0||value>3)throw new IllegalArgumentException("cutter company");
+        entityData.set(COMPANY,(byte)value);
+    }
     float trim(float partial){return previousCloth+(cloth-previousCloth)*partial;}
     int missedFrames(){return missed;}
-    void actor(Wayfarer value){rider=value;positionRider(value);}
+    boolean board(Wayfarer value){
+        if(company()==0||value.isPassenger()||!canAddPassenger(value)||!value.startRiding(this,true))return false;
+        if(RaidSeats.row(value.identity())==0)rider=value;
+        positionRider(value);
+        return true;
+    }
+    void detach(Wayfarer value){
+        if(rider==value)rider=null;
+        if(value!=null&&value.getVehicle()==this)value.stopRiding();
+    }
+    void actor(Wayfarer value){
+        if(value==null){detach(rider);return;}
+        rider=value;
+        positionRider(value);
+    }
+    @Override public Vec3 getDismountLocationForPassenger(LivingEntity passenger){
+        if(company()!=0&&passenger instanceof Wayfarer)return passenger.position();
+        return super.getDismountLocationForPassenger(passenger);
+    }
     ShipFrame frame(){return frame!=null?frame:ShipFrame.of(getX(),getZ(),getYRot());}
-    double stationX(){return frame().wx(-side()*.52,1.2);}
-    double stationZ(){return frame().wz(-side()*.52,1.2);}
+    double stationX(){return frame().wx(RaidSeats.u(side(),0),RaidSeats.v(0));}
+    double stationZ(){return frame().wz(RaidSeats.u(side(),0),RaidSeats.v(0));}
     @Override protected void positionRider(Entity passenger,MoveFunction move){
-        if(hasPassenger(passenger))move.accept(passenger,stationX(),EscortCourse.DECK,stationZ());
+        if(!hasPassenger(passenger))return;
+        if(company()!=0&&passenger instanceof Wayfarer actor){
+            int row=RaidSeats.row(actor.identity());
+            if(row!=0){
+                float yaw=getYRot()+180;
+                actor.setYRot(yaw);actor.setYBodyRot(yaw);actor.setYHeadRot(yaw);
+                double u=RaidSeats.u(side(),row),v=RaidSeats.v(row);
+                move.accept(actor,frame().wx(u,v),EscortCourse.DECK,frame().wz(u,v));
+                return;
+            }
+        }
+        move.accept(passenger,stationX(),EscortCourse.DECK,stationZ());
     }
     void begin(EscortCourse.Pose pose,int side){
         entityData.set(SIDE,(byte)side);
@@ -108,7 +150,7 @@ final class EscortBoat extends Entity {
             default->100;
         });
         place(pose.x(),pose.z(),pose.yaw());
-        if(rider!=null)positionRider(rider);
+        for(var actor:getPassengers())positionRider(actor);
     }
     private void place(double x,double z,float yaw){
         setPos(x,EscortCourse.DECK,z);setYRot(yaw);
@@ -151,8 +193,15 @@ final class EscortBoat extends Entity {
                 if(abs(angle)>2.4)rate=min(rate,2.4/abs(angle));
             }
             place(x+dx*rate,z+dz*rate,(float)(yaw+angle*rate));
-        }else if(level().getGameTime()-lastTick>4||rider==null||rider.getVehicle()!=this){
-            if(rider!=null&&!rider.isRemoved())rider.discard();
+        }else if(level().getGameTime()-lastTick>4||company()==0&&(rider==null||rider.getVehicle()!=this)){
+            if(company()==0){
+                if(rider!=null&&!rider.isRemoved())rider.discard();
+            }else{
+                // Only still-seated raiders belong to a stale cutter. A
+                // boarder in transfer or on the merchant ship is independent.
+                for(var actor:getPassengers())if(actor instanceof Wayfarer w&&w.getVehicle()==this&&
+                        RaidSeats.company(w.identity())==company())w.discard();
+            }
             discard();
         }
         setDeltaMovement(Vec3.ZERO);

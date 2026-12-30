@@ -29,7 +29,7 @@ public final class DeckReturn {
         vessel=msg.ship();
         origin=new Vec3(msg.x(),msg.y(),msg.z());
         awaiting=new WeakReference<>(player);
-        until=player.tickCount+140;
+        until=player.tickCount+Voyages.DECK_WAIT;
         atOrigin=false;
     }
     @SubscribeEvent(priority=EventPriority.HIGHEST)

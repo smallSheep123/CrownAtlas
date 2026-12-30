@@ -31,6 +31,7 @@ final class CrewWork {
     private int credits,elapsed,section;
     private long since;
     private Task task=NONE;
+    boolean assigned(){return elapsed>0;}
     int pay(){return Integer.bitCount(credits);}
     private boolean paid(int slot){return (credits&(1<<slot))!=0;}
     private static int section(ShipRecord v){
@@ -63,7 +64,7 @@ final class CrewWork {
     }
     void reset(DeckHands crew){clear(crew);credits=0;section=0;}
     private boolean free(ShipRecord v){
-        return v.onDuty()&&v.job!=ShipRecord.Job.PASSAGE&&!v.training()&&!v.escort.active()&&!v.course.manual()&&
+        return v.onDuty()&&!v.guardingCoast()&&v.raidState!=1&&v.job!=ShipRecord.Job.PASSAGE&&!v.training()&&!v.escort.active()&&!v.course.manual()&&
                 !v.course.anchor()&&(v.clearance==PassageClearance.Status.CLEAR||
                 elapsed>0&&v.clearance==PassageClearance.Status.UNLOADED);
     }
