@@ -8,7 +8,8 @@ param(
     [string]$Assets='../../.minecraft/assets',
     [ValidatePattern('^[a-z0-9_]+$')][string]$Then,
     [ValidatePattern('^[a-z0-9_]+(,[a-z0-9_]+){0,2}$')][string]$NextWorld,
-    [switch]$Timings
+    [switch]$Timings,
+    [switch]$DrainUploads
 )
 # Independent ForgeGradle output is important when two clients are open.
 $ErrorActionPreference='Stop'
@@ -89,6 +90,7 @@ try {
         $safe+='roadface','roadface_short'
         $safe+='weather','seasample','streetseam','whitewalls','portbreeze','gull_coast','tideline','reef_slope'
         $safe+='pack_west','pack_turn','pack_talk','pier_watch','pier_watch_outer'
+        $safe+='bridge_out','bridge_home'
         $safe+='voyage','voyage_board','voyage_haul','voyage_passage','voyage_watch','voyage_drift','voyage_rain'
         if (@($jobs | Select-Object -Unique).Count -ne $jobs.Count) {throw 'Duplicate route'}
         foreach ($job in $jobs) {
@@ -142,6 +144,7 @@ try {
     # Optional per-task measurements, including the local MCP config check.
     $measure=@()
     if ($Timings) {$measure+='--profile'}
+    if ($DrainUploads) {$measure+='-Datlas.drainUploads=true'}
     $started=[datetime]::UtcNow
     # Let the child exit before evaluating stderr. Warnings go in the report.
     $ErrorActionPreference='Continue'
@@ -190,6 +193,13 @@ try {
             # Require the relevant controller to have finished inside this
             # world's own log section. No result can satisfy the next job.
             if ($label.StartsWith('voyage')) {Assert-SurveyVoyage $label $section $dest}
+            if ($label -in 'bridge_out','bridge_home') {
+                $east=if ($label -eq 'bridge_out') {'true'} else {'false'}
+                if (@($section -cmatch "^\[ATLAS\] BRIDGE_BEGIN east=$east clockOnly=true ").Count -ne 1 -or
+                    @($section -cmatch '^\[ATLAS\] BRIDGE_OK ').Count -ne 1) {
+                    throw "Incomplete bridge crossing for $label in $log"
+                }
+            }
             if (($label -eq 'pier_watch' -and @($section -cmatch '^\[ATLAS\] PIER_PASS ').Count -ne 7) -or
                 ($label -eq 'pier_watch_outer' -and @($section -cmatch '^\[ATLAS\] PIER_PASS ').Count -ne 6) -or
                 ($label -eq 'pack_west' -and @($section -cmatch '^\[ATLAS\] PACK_END row=').Count -ne 3) -or

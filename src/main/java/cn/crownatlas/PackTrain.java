@@ -23,7 +23,7 @@ final class PackTrain extends SavedData {
     private Wayfarer guide;
     private PackMule mule;
     private List<Mob> walkers=List.of();
-    private long anchor,retry;
+    private long anchor,retry,laps;
     private final PackRoad.Passing passing=new PackRoad.Passing();
     private int shoulder,scan;
     private boolean fresh,turningBack;
@@ -32,12 +32,31 @@ final class PackTrain extends SavedData {
     private PackTrain(){clock=new PackRoad.Clock();}
     private PackTrain(CompoundTag tag){
         clock=PackRoad.Clock.read(tag);
+        laps=tag.getLong("laps");
         if(clock==null)unsupported=tag.copy();
-        else{anchor=tag.getLong("time");fresh=true;}
+        else{
+            anchor=tag.getLong("time");fresh=true;
+            if(tag.contains("laps")&&(!tag.contains("laps",net.minecraft.nbt.Tag.TAG_LONG)||
+                    laps<0||laps>1+anchor/PackRoad.period()))unsupported=tag.copy();
+        }
     }
     @Override public CompoundTag save(CompoundTag t){
         if(unsupported!=null)return unsupported.copy();
-        t.merge(clock.write(anchor));return t;
+        t.merge(clock.write(anchor));
+        if(laps>0)t.putLong("laps",laps);
+        return t;
+    }
+    static PackTrain present(ServerLevel level){
+        var train=level.getDataStorage().get(PackTrain::new,KEY);
+        return train!=null&&train.guide!=null&&train.guide.isAlive()&&train.mule.isAlive()?train:null;
+    }
+    Wayfarer actor(){return guide;}
+    int phase(){return clock.phase;}
+    long leg(){return laps*2+(clock.phase<PackRoad.back()?1:2);}
+    int marker(){return (int)Math.round(guide.getX()*100);}
+    boolean moving(){return clock.now().moving();}
+    boolean near(net.minecraft.server.level.ServerPlayer p){
+        return guide.distanceToSqr(p)<=100||mule.distanceToSqr(p)<=100;
     }
     static Budget budget(ServerLevel level){
         PackTrain p=level.getDataStorage().get(PackTrain::new,KEY);
@@ -45,10 +64,12 @@ final class PackTrain extends SavedData {
     }
     static void tick(ServerLevel level){
         var train=level.getDataStorage().computeIfAbsent(PackTrain::new,PackTrain::new,KEY);
-        if(train.clock==null)return;
+        if(train.unsupported!=null)return;
         long time=level.getGameTime();
         if(train.guide!=null){
+            int before=train.clock.phase;
             if(!train.active(level))train.clear(time);
+            if(train.clock.phase<before)train.laps++;
             train.anchor=time;train.setDirty();
         }else if(!level.players().isEmpty()&&time>=train.retry&&train.window.due(time,0)){
             train.appear(level,time);
@@ -110,7 +131,11 @@ final class PackTrain extends SavedData {
         if(!level.addFreshEntity(g))return;
         if(!level.addFreshEntity(m)){g.discard();return;}
         guide=g;mule=m;visits++;fresh=false;
-        if(!resume)clock.dormant(elapsed);
+        if(!resume){
+            int period=PackRoad.period();
+            laps+=elapsed/period+(elapsed%period+clock.phase>=period?1:0);
+            clock.dormant(elapsed);
+        }
         shoulder=clock.side();
         anchor=time;retry=0;setDirty();
     }

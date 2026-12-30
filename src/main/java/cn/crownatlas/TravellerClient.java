@@ -30,7 +30,7 @@ public final class TravellerClient {
         var mc=Minecraft.getInstance();
         if(mc.level==null||mc.player==null||!(mc.level.getEntity(hello.id()) instanceof Wayfarer actor)||
                 !actor.getUUID().equals(hello.uuid()))return;
-        if(mc.screen==null)mc.setScreen(new Conversation(actor,hello.session(),hello.offer()));
+        if(mc.screen==null)mc.setScreen(new Conversation(actor,hello.session(),hello.offer(),hello.pack()));
         else Travellers.close(actor,hello.session());
     }
 
@@ -74,7 +74,9 @@ public final class TravellerClient {
         private int optionTop,scroll,overflow;
         private final int session;
         private final WhiteSailRelay.Offer offer;
-        private final Component note;
+        private final Component note,opening;
+        private final PackWork.Offer escort;
+        private boolean smallPack;
         private FreightClient counter;
         private int askedPrices;
         void counter(FreightWire.View view){
@@ -87,16 +89,32 @@ public final class TravellerClient {
             counter.update(view);reflow=false;
             rebuildWidgets();
         }
-        Conversation(Wayfarer actor,int session,WhiteSailRelay.Offer offer){
+        Conversation(Wayfarer actor,int session,WhiteSailRelay.Offer offer,PackWork.Offer escort){
             super(actor.line("name"));
             this.actor=actor;
             this.session=session;
             this.offer=offer;
-            note=offer==null?null:WhiteSailClient.line(offer.action()==WhiteSailRelay.Action.RETURN
-                    ?"carrying":actor.role()==Wayfarer.Role.PORTER?"porter":"offer",offer.kind());
+            this.escort=escort;
+            if(escort!=null&&escort.choice()==PackWork.Choice.TAKE){
+                // TAKE carries the full PackWork range from the server. The
+                // spoken price and separate walking instruction stay in sync.
+                var parts=PackWorkWire.text("offer",PackWork.PRICE,escort.remaining()).getString().split("\n",2);
+                opening=Component.literal(parts[0]);
+                note=parts.length==2?Component.literal(parts[1]):null;
+            }else if(escort!=null){
+                // ready is a roadside prompt, never a line spoken by Walter.
+                boolean settling=escort.choice()==PackWork.Choice.CLAIM;
+                opening=settling?PackWorkWire.text("settling",PackWork.PRICE):PackWorkWire.text("checking");
+                note=settling?null:PackWorkWire.text("progress",escort.remaining());
+            }else{
+                opening=null;
+                note=offer==null?null:WhiteSailClient.line(offer.action()==WhiteSailRelay.Action.RETURN
+                        ?"carrying":actor.role()==Wayfarer.Role.PORTER?"porter":"offer",offer.kind());
+            }
             var city=MarketLife.job(actor.identity());
             if(city!=null)saying=MarketLife.opening(city,actor);
-            if(actor.harbour()!=0||FootTraffic.job(actor.identity())!=null||ShipGuest.is(actor.identity())||SaltStreet.job(actor.identity())!=null){
+            if(actor.harbour()!=0||FootTraffic.job(actor.identity())!=null||ShipGuest.is(actor.identity())||
+                    SaltStreet.job(actor.identity())!=null||PierWatch.port(actor.identity())!=0){
                 if(actor.level().isRaining())saying="rain";
                 else if(actor.level().isNight())saying="night";
             }
@@ -132,13 +150,14 @@ public final class TravellerClient {
                         ()->reflow=true,this::onClose);
                 return;
             }
-            w=Math.min(offer==null?402:446,width-20);
-            portrait=w/3;
+            smallPack=escort!=null&&height<210;
+            w=Math.min(offer==null&&escort==null?402:446,width-(smallPack?10:20));
+            portrait=smallPack?Math.min(72,w/4):w/3;
             int column=w-portrait-26;
-            int extra=offer==null?0:font.wordWrapHeight(note,column)+35;
-            h=Math.min(154+extra+(FreightWire.port(actor)==0?0:22),height-16);
+            int extra=note==null?0:font.wordWrapHeight(note,column)+35;
+            h=Math.min(154+extra+(FreightWire.port(actor)==0?0:22),height-(smallPack?8:16));
             x=(width-w)/2;
-            y=height-h-Math.max(8,(height-h)/7);
+            y=height-h-Math.max(smallPack?4:8,(height-h)/7);
             String local=GreenWay.ask(actor.identity());
             if(ShipGuest.is(actor.identity()))local=GuestRoute.forActor(actor.identity()).stem+"."+ShipGuest.voice(actor.identity())+"question";
             var city=MarketLife.job(actor.identity());
@@ -147,6 +166,8 @@ public final class TravellerClient {
             if(errand!=null)local=errand.stem+".question";
             var coast=SaltStreet.job(actor.identity());
             if(coast!=null)local=coast.stem()+".question";
+            int lamp=PierWatch.port(actor.identity());
+            if(lamp!=0)local="pierlamp."+lamp+".question";
             String ask=local!=null?local:actor.harbour()!=0?actor.portJob()+".question":switch(actor.role()){
                 case NETTER -> "askPort";
                 case PORTER -> "askReed";
@@ -160,7 +181,16 @@ public final class TravellerClient {
             var level=actor.level();
             String third=level.isRaining()?"rain":level.isNight()?"night":null;
             int gap=4,half=(available-gap)/2;
-            optionTop=y+h-(answered?26:48);
+            int bottom=y+h-(smallPack?22:26),questionY=bottom-(smallPack?20:22);
+            optionTop=answered?bottom:questionY;
+            if(escort!=null){
+                optionTop-=smallPack?20:22;
+                var label=PackWorkWire.text(escort.choice().name().toLowerCase(java.util.Locale.ROOT));
+                addRenderableWidget(new Reply(a,optionTop,available,label,b->{
+                    b.active=false;
+                    PackWorkWire.choose(actor,session,escort);onClose();
+                }));
+            }
             if(offer!=null){
                 optionTop-=22;
                 String verb=offer.action()==WhiteSailRelay.Action.TAKE?"take":"return";
@@ -178,12 +208,12 @@ public final class TravellerClient {
                 }));
                 prices.active=askedPrices==0;
             }
-            if(!answered)choice(ask,"talk",a,y+h-48,available);
+            if(!answered)choice(ask,"talk",a,questionY,available);
             if(third!=null&&!smallTalk){
                 if(saying.equals(third))smallTalk=true;
-                else choice(third.equals("rain")?"weatherTalk":"nightTalk",third,a,y+h-26,half);
+                else choice(third.equals("rain")?"weatherTalk":"nightTalk",third,a,bottom,half);
             }
-            choice("stop",null,a+available-half,y+h-26,half);
+            choice("stop",null,a+available-half,bottom,half);
         }
         private void choice(String key,String action,int x,int y,int w){
             addRenderableWidget(new Reply(x,y,w,text(key),b->{
@@ -226,23 +256,26 @@ public final class TravellerClient {
                 return;
             }
             int left=x+portrait+13,right=x+w-13;
-            g.drawString(font,title,left,y+14,0xfff4d49a,false);
+            int titleY=y+(smallPack?7:14),rule=y+(smallPack?20:30);
+            g.drawString(font,title,left,titleY,0xfff4d49a,false);
             var trade=actor.role()==Wayfarer.Role.MATE&&SailClient.commanding(actor)
                     ?text("officerOnDuty"):actor.line("title");
             if(font.width(title)+font.width(trade)<right-left-8)
-                g.drawString(font,trade,right-font.width(trade),y+14,0xffb7bbaa,false);
-            g.fill(left,y+30,right,y+31,0xff715c40);
-            Component line=actor.line(saying);
+                g.drawString(font,trade,right-font.width(trade),titleY,0xffb7bbaa,false);
+            g.fill(left,rule,right,rule+1,0xff715c40);
+            Component line=opening!=null&&asked==null?opening:actor.line(saying);
             if(saying.equals("talk")&&actor.role()==Wayfarer.Role.FOREMAN)
                 line=Component.translatable("journey.crownatlas.foreman.to"+(4+actor.variant()),
                         SailClient.Keys.BOARD.getTranslatedKeyMessage());
             // The last question becomes a short, quiet header above the answer.
             // Keep the trade and exit controls fixed even at large GUI scales.
-            int top=y+39,width=right-left,room=Math.max(1,optionTop-6-top);
+            int top=rule+(smallPack?5:9),width=right-left,room=Math.max(1,optionTop-6-top);
             Component question=asked==null?null:text(asked);
             int prompt=question==null?0:font.wordWrapHeight(question,width)+7;
             int lines=font.wordWrapHeight(line,width);
-            int block=prompt+lines+(note==null?0:font.wordWrapHeight(note,width)+14);
+            // Asking for directions does not sign up for the proposed walk.
+            Component detail=escort!=null&&escort.choice()==PackWork.Choice.TAKE&&question!=null?null:note;
+            int block=prompt+lines+(detail==null?0:font.wordWrapHeight(detail,width)+14);
             overflow=Math.max(0,block-room);
             scroll=Math.min(scroll,overflow);
             g.enableScissor(left,top,right,top+room);
@@ -252,10 +285,10 @@ public final class TravellerClient {
                 at+=prompt;
             }
             g.drawWordWrap(font,line,left,at,width,0xfff0e9d8);
-            if(note!=null){
+            if(detail!=null){
                 at+=lines+7;
                 g.fill(left,at,right,at+1,0xff715c40);
-                g.drawWordWrap(font,note,left,at+7,width,0xffefcc8f);
+                g.drawWordWrap(font,detail,left,at+7,width,0xffefcc8f);
             }
             g.disableScissor();
             if(overflow>0){

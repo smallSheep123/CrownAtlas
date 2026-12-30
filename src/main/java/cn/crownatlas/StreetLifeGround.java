@@ -53,6 +53,7 @@ final class StreetLifeGround {
     void stop(Wayfarer mob){
         peer=visitor=-1;glance=0;
         around=after=previous=null;
+        bypass=null;cornerRetry=0;
         stalled=retry=yieldTicks=0;
         mob.getNavigation().stop();
         mob.getMoveControl().setWantedPosition(mob.getX(),mob.getY(),mob.getZ(),0);
@@ -201,6 +202,102 @@ final class StreetLifeGround {
         return false;
     }
 
+    private Vec3[] bypass;
+    private int bypassIndex,cornerRetry;
+    boolean turning(){return bypass!=null;}
+
+    // Query nearby bodies only for an actual obstruction. Both an occupied
+    // landing and a person midway along either strip matter.
+    private static PierCorner.Free deck(ServerLevel level,Wayfarer walker,Vec3 pivot){
+        var box=new AABB(pivot,pivot).inflate(4.8,2,4.8);
+        var bodies=level.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class,box,
+                e->e!=walker&&e.isAlive()&&!e.isSpectator()&&e.getY()<pivot.y+1.9&&e.getBoundingBox().maxY>pivot.y);
+        PierCorner.Floor floor=(x,z)->{
+            var base=new BlockPos(x,Mth.floor(pivot.y)-1,z);
+            if(!level.isPositionEntityTicking(base))return false;
+            var chunk=level.getChunkSource().getChunkNow(x>>4,z>>4);
+            if(chunk==null)return false;
+            var block=chunk.getBlockState(base);
+            return block.getFluidState().isEmpty()&&block.isCollisionShapeFullBlock(level,base)&&
+                    chunk.getBlockState(base.above()).isAir()&&chunk.getBlockState(base.above(2)).isAir();
+        };
+        return (a,b)->{
+            for(var body:bodies)if(PierCorner.touches(a,b,body.getX(),body.getZ(),.39+body.getBbWidth()*.5))return false;
+            return PierCorner.supported(a,b,floor);
+        };
+    }
+    private void holdCorner(Wayfarer walker){
+        stalled=yieldTicks=glance=0;
+        retry=1;
+        walker.setActivity(Wayfarer.Activity.IDLE);
+        walker.getMoveControl().setWantedPosition(walker.getX(),walker.getY(),walker.getZ(),0);
+    }
+    PierCorner.Result roundCorner(ServerLevel level,Wayfarer walker,StreetLifeRoutes.Stop bend,StreetLifeRoutes.Stop exit){
+        if(around!=null)return PierCorner.Result.NORMAL;
+        if(cornerRetry>0){
+            cornerRetry--;
+            holdCorner(walker);
+            return PierCorner.Result.ACTIVE;
+        }
+        if(bypass==null&&walker.distanceToSqr(bend.x()+.5,bend.y(),bend.z()+.5)>12.25)return PierCorner.Result.NORMAL;
+        var at=walker.position();
+        var pivot=new Vec3(bend.x()+.5,bend.y(),bend.z()+.5);
+        if(bypass==null){
+            boolean taken=false;
+            for(var p:NearbyPlayers.around(level,pivot.x,pivot.z)){
+                if(!p.isSpectator()&&Math.abs(p.getY()-pivot.y)<1.65&&
+                        p.position().subtract(pivot).horizontalDistanceSqr()<.81){taken=true;break;}
+            }
+            if(!taken)return PierCorner.Result.NORMAL;
+            // Let the last stride settle before measuring the width of
+            // the turn. Its momentum can exceed a tenth of one plank.
+            if(walker.getDeltaMovement().horizontalDistance()>.016){
+                holdCorner(walker);
+                return PierCorner.Result.ACTIVE;
+            }
+        }
+        var free=deck(level,walker,pivot);
+        if(bypass==null){
+            var next=new Vec3(exit.x()+.5,exit.y(),exit.z()+.5);
+            bypass=PierCorner.route(at,pivot,next,free);
+            bypassIndex=0;
+        }
+        // Reconfirm occupancy and full support before each step. Do not
+        // advance the logical node until the detour has physically landed.
+        if(bypass==null||Math.abs(at.y-pivot.y)>.01||!walker.onGround()||
+                !free.clear(at,bypass[bypassIndex])){
+            holdCorner(walker);
+            // If another walker comes through, plan again from our real
+            // position. A blocked route never consumes a timetable node.
+            bypass=null;
+            cornerRetry=4;
+            return PierCorner.Result.ACTIVE;
+        }
+        stalled=yieldTicks=glance=0;
+        retry=1;
+        Vec3 target=bypass[bypassIndex];
+        Vec3 delta=target.subtract(at);
+        double distance=delta.horizontalDistance();
+        if(distance<.105){
+            holdCorner(walker);
+            if(++bypassIndex<bypass.length)return PierCorner.Result.ACTIVE;
+            bypass=null;
+            return PierCorner.Result.THROUGH;
+        }
+        float yaw=(float)Math.toDegrees(Math.atan2(-delta.x,delta.z));
+        if(Math.abs(Mth.wrapDegrees(walker.getYRot()-yaw))>22){
+            holdCorner(walker);
+            walker.setYRot(Mth.approachDegrees(walker.getYRot(),yaw,24));
+        }else{
+            walker.setActivity(Wayfarer.Activity.WALK);
+            // Brake before turning: ground acceleration scales with the
+            // square of the modifier and the last step carries friction.
+            double pace=Math.min(PierWatch.pace(level.isRaining()),Math.sqrt(distance*2.05));
+            walker.getMoveControl().setWantedPosition(target.x,at.y,target.z,pace);
+        }
+        return PierCorner.Result.ACTIVE;
+    }
+
     // False asks the schedule to backtrack after sustained obstruction.
     boolean advance(ServerLevel level,Wayfarer mob,StreetLifeRoutes.Stop stop,boolean urgent){
         // The two waiting places are clear of the single-file ramp.
@@ -214,6 +311,7 @@ final class StreetLifeGround {
         // final approach local so a sidestep never overshoots a shop door.
         double x=stop.x()+.5,z=stop.z()+.5;
         boolean through=(FootTraffic.job(mob.identity())!=null||SaltStreet.job(mob.identity())!=null||
+                PierWatch.port(mob.identity())!=0||
                 ShipGuest.street(mob.identity())&&!ChandlerWay.ramp(stop))&&
                 (around!=null||mob.distanceToSqr(x,mob.getY(),z)>12);
         return advance(level,mob,x,z,urgent,through,false,false);
@@ -241,7 +339,11 @@ final class StreetLifeGround {
             peer=-1;glance=0;
             int passing=traveller?meeting(level,here,heading):0;
             boolean visitorAhead=traveller?passing!=0:blocked(level,here,heading,road?3:diff.length());
-            if((narrow||mob.shoreBundle()!=0)&&(visitorAhead||pedestrian(level,mob,heading,narrow?Math.min(2.95,diff.length()+.35):2.95))){
+            if(!road&&visitorAhead&&PierWatch.port(mob.identity())!=0){
+                // Wait instead of repeatedly circling a lamp occupied by a player.
+                yieldTicks=5;
+                stalled=0;
+            }else if((narrow||mob.shoreBundle()!=0)&&(visitorAhead||pedestrian(level,mob,heading,narrow?Math.min(2.95,diff.length()+.35):2.95))){
                 // Do not swing a load off the plank or into the counter.
                 // Retry this leg as soon as the passer-by has cleared it.
                 yieldTicks=5;
@@ -255,7 +357,8 @@ final class StreetLifeGround {
                 // player is deliberate. Keep retrying the same leg while
                 // occupied. A missing floor still counts as a real stall.
                 if(visitor&&!road&&visitorAhead)stalled=0;
-                boolean street=FootTraffic.job(mob.identity())!=null||SaltStreet.job(mob.identity())!=null||visitor;
+                boolean street=FootTraffic.job(mob.identity())!=null||SaltStreet.job(mob.identity())!=null||
+                        PierWatch.port(mob.identity())!=0||visitor;
                 if(visitor&&!road||!sidestep(level,here,heading,1.35,street,passing)&&
                         !(street&&sidestep(level,here,heading,1.02,true,0))){
                     if(road)yieldTicks=5;
@@ -289,6 +392,7 @@ final class StreetLifeGround {
             double pace=switch(mob.role()){
                 case COURIER -> .82;
                 case HERB -> .56;
+                case TRAVELLER -> PierWatch.port(mob.identity())==0?.72:PierWatch.pace(level.isRaining());
                 default -> .72;
             };
             mob.getMoveControl().setWantedPosition(point.x,here.y,point.z,urgent?1.16:pace);

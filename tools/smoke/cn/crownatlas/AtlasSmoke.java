@@ -72,6 +72,7 @@ public final class AtlasSmoke {
     private int index,age,total,errors,pictures,routes,skipped,frames,settled,ready,ssFrames,stops;
     private int hoverRetries,extraShots;
     private int lastSections=-1,steady,drained,loaded,expected;
+    private AtlasSmokeFrame shot;
     private double maxStride;
     private Vec3 previous;
     private Mark mark;
@@ -219,6 +220,8 @@ public final class AtlasSmoke {
                 if(AtlasSmokeThrough.matches(view))AtlasSmokeThrough.begin(p,at);
                 if(AtlasSmokePack.matches(view))AtlasSmokePack.begin(p,at);
                 if(AtlasSmokePackTurn.matches(view))AtlasSmokePackTurn.begin(p,at);
+                if(AtlasSmokePackWork.matches(view))AtlasSmokePackWork.begin(p,at);
+                if(AtlasSmokeBridge.matches(view))AtlasSmokeBridge.begin(p,at);
                 return at;
             }
             var level=p.serverLevel();
@@ -277,6 +280,20 @@ public final class AtlasSmoke {
         }
     }
     private void settle(){
+        if(AtlasSmokeBridge.matches(mark.view())){
+            if(AtlasSmokeBridge.drive(mc)){
+                release();
+                server(Stage.ARRIVE,AtlasSmokeBridge::arrive);
+            }
+            return;
+        }
+        if(AtlasSmokePackWork.matches(mark.view())){
+            if(AtlasSmokePackWork.drive(mc,save,scratch,seed)){
+                release();
+                server(Stage.ARRIVE,AtlasSmokePackWork::arrive);
+            }
+            return;
+        }
         if(AtlasSmokePackTurn.matches(mark.view())){
             if(AtlasSmokePackTurn.drive(mc)){
                 release();
@@ -349,6 +366,7 @@ public final class AtlasSmoke {
             return;
         }
         if(AtlasSmokeMarketLife.dialogue(mc,mark.view()))return;
+        if(AtlasSmokePierWatch.dialogue(mc,mark.view()))return;
         if(AtlasSmokeTalk.settle(mc,mark.view()))return;
         if(AtlasSmokeHelm.matches(mark.view())){
             if(AtlasSmokeHelm.drive(mc,mark)){
@@ -428,6 +446,8 @@ public final class AtlasSmoke {
         if(++ready==1)mc.levelRenderer.needsUpdate();
         if(Math.abs(lastSections-sections)<=Math.max(2,sections/500))steady++;else steady=0;
         lastSections=sections;
+        if(!reefPerf)shot.sample(mc.levelRenderer,age,frames-ssFrames,ready,settled,steady,
+                !ending&&boat==null&&mark.view().walk()==0);
         drained=mc.levelRenderer.hasRenderedAllChunks()?drained+1:0;
         if(ready<settled||frames-ssFrames<10)return;
         if(steady<12||drained<5){
@@ -435,12 +455,14 @@ public final class AtlasSmoke {
             // Animated fluids may keep scheduling small updates. Limit the
             // additional wait to ten seconds and flag this frame for review.
             if(ready<settled+200)return;
-            log("RENDER_REVIEW view="+mark.view().name()+" stable="+steady+" idle="+drained+
+            if(reefPerf||shot.review())log("RENDER_REVIEW view="+mark.view().name()+" stable="+steady+" idle="+drained+
                     " "+mc.levelRenderer.getChunkStatistics());
         }
+        if(!reefPerf)shot.gate(age,steady<12||drained<5);
         check(mc.options.getCloudsType()==CloudStatus.OFF,"cloud rendering reenabled");
         if(!ending){
             if(!AtlasSmokePortGulls.framed(mark.view().name()))return;
+            if(!AtlasSmokePierWatch.framed(mc,mark.view()))return;
             AtlasSmokeCliffs.exposure(mc,mark.view().name());
             AtlasSmokeRoadNotes.width(mark.view().name());
             AtlasSmokeWeather.inspect(mc,mark.view());
@@ -453,9 +475,11 @@ public final class AtlasSmoke {
             check(loaded==113&&expected==113,"incomplete initial reef");
             reef=new AtlasSmokeReefPerf(mc,scratch,seed,steady,drained);
         }
+        if(!reefPerf)shot.accepted(age,total);
         next(Stage.CAPTURE);
     }
     private void waitForScene(boolean end){
+        if(!reefPerf)shot=new AtlasSmokeFrame();
         ending=end;ready=steady=drained=expected=loaded=0;ssFrames=frames;lastSections=-1;
         settled=end?32:mark.view().settle();
         next(Stage.SETTLE);
@@ -479,6 +503,7 @@ public final class AtlasSmoke {
             file=folder.resolve(name+"-"+scratch.substring(8,16)+"-"+index+".png");
         check(Files.notExists(file,LinkOption.NOFOLLOW_LINKS),"screenshot already exists "+file);
         image=new CompletableFuture<>();
+        if(!reefPerf)shot.snapped(total);
         next(Stage.WRITE);
         Screenshot.grab(mc.gameDirectory,file.getFileName().toString(),mc.getMainRenderTarget(),
                 message->image.complete(message.getString()));
@@ -489,6 +514,7 @@ public final class AtlasSmoke {
         check(Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS)&&Files.size(file)>100,
                 "screenshot failed "+message);
         pictures++;
+        if(!reefPerf)log(shot.report(mark.view().name(),ending,total));
         log("SHOT view="+mark.view().name()+" end="+ending+" file="+file);
         if(!ending&&mark.view().walk()>0){
             var start=mark;

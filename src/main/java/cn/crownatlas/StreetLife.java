@@ -25,7 +25,7 @@ final class StreetLife extends SavedData {
         var village=GreenWay.locals();
         var market=MarketLife.workers();
         var visitors=FootTraffic.routes();
-        var people=new Resident[3+ports.length+workday.length+village.length+market.length+visitors.length+2];
+        var people=new Resident[3+ports.length+workday.length+village.length+market.length+visitors.length+2+PierWatch.ROUNDS.length];
         people[0]=new Resident(NETS);
         people[1]=new Resident(QUAY);
         people[2]=new Resident(RIDGE);
@@ -36,7 +36,8 @@ final class StreetLife extends SavedData {
         for(var r:market)people[at++]=new Resident(r);
         for(var r:visitors)people[at++]=new Resident(r);
         people[at++]=new Resident(salt(SaltStreet.PAN));
-        people[at]=new Resident(salt(SaltStreet.CRANE));
+        people[at++]=new Resident(salt(SaltStreet.CRANE));
+        for(var patrol:PierWatch.ROUNDS)people[at++]=new Resident(patrol.route());
         return people;
     }
     private final Resident[] people=roster();
@@ -97,6 +98,7 @@ final class StreetLife extends SavedData {
         final Route route;
         final int slot;
         final MarketLife.Job duty;
+        final PierWatch.Round patrol;
         final ShoreHaul shore;
         final StreetLifeGround gait=new StreetLifeGround();
         UUID uuid;
@@ -111,7 +113,8 @@ final class StreetLife extends SavedData {
             errand=FootTraffic.job(route.id());
             this.route=route;
             duty=MarketLife.job(route.id());
-            slot=duty!=null?duty.slot:errand!=null?errand.slot:0;
+            patrol=PierWatch.round(route.id());
+            slot=patrol!=null?2+3*(patrol.port()-4):duty!=null?duty.slot:errand!=null?errand.slot:0;
             shore=ShoreHaul.forRoute(route);
             goal=route.outward();
         }
@@ -158,6 +161,9 @@ final class StreetLife extends SavedData {
         Shift shift(ServerLevel level){
             if(level.getGameTime()<fleeUntil)return Shift.DANGER;
             long clock=Math.floorMod(level.getDayTime(),24000);
+            // Preserve the old ledger's active (DAY) and resting (NIGHT)
+            // states. The lamp watch works the opposite hours.
+            if(patrol!=null)return PierWatch.duty(clock,level.isRaining())?Shift.DAY:Shift.NIGHT;
             if(duty==null?clock>=12500&&clock<23000:duty.closed(clock))return Shift.NIGHT;
             return level.isRaining()?Shift.RAIN:Shift.DAY;
         }
@@ -178,7 +184,7 @@ final class StreetLife extends SavedData {
                 var retired=body==null?null:body.get();
                 body=null;
                 if(retired!=null&&!retired.isRemoved())retired.discard();
-                return !level.players().isEmpty()&&now>=absentUntil&&(duty!=null||errand!=null||now%20==0)&&restore(level);
+                return !level.players().isEmpty()&&now>=absentUntil&&(duty!=null||errand!=null||patrol!=null||now%20==0)&&restore(level);
             }
             if(!(entity instanceof Wayfarer mob)||!route.id().equals(mob.identity()))return false;
             if(!mob.isAlive()){
@@ -221,7 +227,7 @@ final class StreetLife extends SavedData {
                     case NIGHT -> route.night();
                     case RAIN -> 0;
                     case DANGER -> node==0?route.outward():0;
-                    case DAY -> route.dayGoal(node);
+                    case DAY -> nextWork();
                 };
                 if(route.next(node,goal)!=leg)leg=node;
                 wait=0;yielding=false;
@@ -256,11 +262,20 @@ final class StreetLife extends SavedData {
             if(hauler&&shift!=Shift.DAY&&(!salt||shift==Shift.DANGER))mob.setHauling(false);
             Stop target=route.stops()[leg];
             boolean reached=close(mob,target);
+            // A passer-by may stand on an unmarked turn indefinitely.
+            // Cut the corner on foot only after checking the whole detour.
+            // Never count an occupied light or a rest stop as inspected.
+            if(patrol!=null&&(!reached||gait.turning())&&node!=leg&&leg!=goal&&leg!=0&&!patrol.path()[leg].inspect()){
+                int onward=route.next(leg,goal);
+                var turn=gait.roundCorner(level,mob,target,route.stops()[onward]);
+                if(turn==PierCorner.Result.ACTIVE)return true;
+                reached=turn==PierCorner.Result.THROUGH;
+            }
             if(reached){
                 if(node!=leg){
                     node=leg;
                     if(route==QUAY&&node==route.outward())WhiteSailRelay.porter(level,mob,node);
-                    if(node==goal)wait=duty==null?route.pause(node):duty.pause(node);
+                    if(node==goal)wait=pause(level);
                 }
                 if(yielding&&wait>0){
                     mob.setActivity(IDLE);wait--;
@@ -268,6 +283,9 @@ final class StreetLife extends SavedData {
                 }
                 yielding=false;
                 if(node==goal){
+                    // A pre-lighting world, a missing post or an unavailable
+                    // neighbour is never an invitation to work in thin air.
+                    if(patrol!=null&&shift==Shift.DAY&&node!=0&&wait>0&&!patrol.lit(level,node))wait=0;
                     if(destination>=0){
                         if(shore.handoff(level,mob,gait,target)){
                             goal=0;wait=0;
@@ -285,7 +303,7 @@ final class StreetLife extends SavedData {
                         if(wait>0)wait--;
                         return wait>0||now%20==0;
                     }
-                    goal=route.dayGoal(node);
+                    goal=nextWork();
                 }
                 if(route==QUAY&&node==0&&shift==Shift.DAY&&goal==route.outward())
                     WhiteSailRelay.porter(level,mob,node);
@@ -308,6 +326,11 @@ final class StreetLife extends SavedData {
             return true;
         }
 
+        private int nextWork(){return patrol==null?route.dayGoal(node):patrol.next(node);}
+        private int pause(ServerLevel level){
+            if(patrol!=null)return PierWatch.pause(node,level.isRaining());
+            return duty==null?route.pause(node):duty.pause(node);
+        }
         private static boolean close(Wayfarer mob,Stop to){
             double dx=mob.getX()-to.x()-.5,dz=mob.getZ()-to.z()-.5;
             return dx*dx+dz*dz<.13&&Math.abs(mob.getY()-to.y())<1.1;
@@ -319,7 +342,8 @@ final class StreetLife extends SavedData {
                 case RAIN -> SHELTER;
                 case NIGHT -> duty==MarketLife.Job.WATCH?GUARD:REST;
                 case DANGER -> IDLE;
-                case DAY -> duty==null?route.atWork(node):duty.atWork(node);
+                case DAY -> patrol!=null?(node!=0?WORK:level.isRaining()?SHELTER:IDLE):
+                        duty==null?route.atWork(node):duty.atWork(node);
             });
             if(duty!=null&&mob.activity()==WORK&&duty.beat()>0&&wait%duty.beat()==12)
                 mob.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
@@ -375,7 +399,10 @@ final class StreetLife extends SavedData {
                 shift=shift(level);
                 goal=shift==Shift.DAY&&origin==0?route.outward():origin;
                 wait=origin==0?0:route.pause(origin);
-                if(duty!=null&&shift==Shift.DAY){
+                if(patrol!=null&&shift==Shift.DAY){
+                    goal=origin==0?nextWork():origin;
+                    wait=origin==0?0:pause(level);
+                }else if(duty!=null&&shift==Shift.DAY){
                     goal=origin;
                     wait=origin==0?duty.first:duty.pause(origin);
                 }else if(errand!=null&&shift==Shift.DAY){

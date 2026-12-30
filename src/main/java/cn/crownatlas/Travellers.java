@@ -47,10 +47,10 @@ final class Travellers {
             EntityType.Builder.<PackMule>of(PackMule::new,MobCategory.MISC)
                     .sized(1.3964844f,1.6f).clientTrackingRange(6).updateInterval(2).noSave().noSummon()
                     .build("crownatlas:pack_mule"));
-    private static final String VERSION="5";
+    private static final String VERSION="6";
     private static final SimpleChannel WIRE=NetworkRegistry.newSimpleChannel(
             ResourceLocation.tryParse("crownatlas:journey"),()->VERSION,VERSION::equals,VERSION::equals);
-    record Hello(int id,UUID uuid,int session,WhiteSailRelay.Offer offer){}
+    record Hello(int id,UUID uuid,int session,WhiteSailRelay.Offer offer,PackWork.Offer pack){}
     private record Bye(int id,UUID uuid,int session){}
 
     static void register(IEventBus bus){
@@ -60,8 +60,9 @@ final class Travellers {
         WIRE.registerMessage(0,Hello.class,(msg,buf)->{
                     buf.writeVarInt(msg.id).writeUUID(msg.uuid).writeVarInt(msg.session);
                     buf.writeNullable(msg.offer,WhiteSailWire::writeOffer);
+                    buf.writeNullable(msg.pack,PackWorkWire::write);
                 },buf->new Hello(buf.readVarInt(),buf.readUUID(),buf.readVarInt(),
-                        buf.readNullable(WhiteSailWire::readOffer)),(msg,source)->{
+                        buf.readNullable(WhiteSailWire::readOffer),buf.readNullable(PackWorkWire::read)),(msg,source)->{
                     var ctx=source.get();
                     ctx.enqueueWork(()->TravellerClient.open(msg));
                     ctx.setPacketHandled(true);
@@ -80,11 +81,12 @@ final class Travellers {
                 },Optional.of(NetworkDirection.PLAY_TO_SERVER));
         WhiteSailWire.register(WIRE);
         FreightWire.register(WIRE);
+        PackWorkWire.register(WIRE);
     }
     static void open(ServerPlayer player,Wayfarer actor){
         FreightWire.release(player);
         WIRE.send(PacketDistributor.PLAYER.with(()->player),new Hello(actor.getId(),actor.getUUID(),actor.conversation(),
-                WhiteSailRelay.view(player,actor)));
+                WhiteSailRelay.view(player,actor),PackWorkWire.view(player,actor)));
     }
     static void close(Wayfarer actor,int session){WIRE.sendToServer(new Bye(actor.getId(),actor.getUUID(),session));}
     private static void attributes(EntityAttributeCreationEvent event){
@@ -96,7 +98,9 @@ final class Travellers {
                 !(level.getChunkSource().getGenerator() instanceof MapGenerator))return;
         try(var observers=NearbyPlayers.open(level)){
             population(level);
-            VoyageBook.get(level).tick(level);
+            var book=VoyageBook.get(level);
+            PackWorkWire.sample(level,book);
+            book.tick(level);
         }
     }
 }

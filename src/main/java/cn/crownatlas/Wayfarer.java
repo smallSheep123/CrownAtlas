@@ -165,7 +165,7 @@ public final class Wayfarer extends PathfinderMob {
             case NETTER -> value==Activity.WORK?Items.SHEARS:value==Activity.WALK?Items.STRING:Items.AIR;
             case PORTER -> harbour()==0&&!identity().equals(GreenWay.GREEN)&&!identity().equals(PackRoad.GUIDE)
                     &&(value==Activity.WORK||value==Activity.WALK)?Items.CHEST:Items.AIR;
-            case TRAVELLER -> value==Activity.WALK?Items.STICK:Items.AIR;
+            case TRAVELLER -> value==Activity.WALK&&PierWatch.port(identity())==0?Items.STICK:Items.AIR;
             case FOREMAN -> !hauling()&&(value==Activity.WORK||value==Activity.WALK)?Items.WRITABLE_BOOK:Items.AIR;
             case COURIER -> value==Activity.WORK?Items.PAPER:value==Activity.WALK?Items.LEATHER:Items.AIR;
             case HERB -> value==Activity.WORK?Items.CORNFLOWER:value==Activity.WALK?Items.STICK:Items.AIR;
@@ -193,6 +193,8 @@ public final class Wayfarer extends PathfinderMob {
     String portJob(){return role()==Role.NETTER?"netshop":"quayload";}
     Component line(String field){
         String local=identity();
+        int lamp=PierWatch.port(local);
+        if(lamp!=0)return Component.translatable("journey.crownatlas.pierlamp."+lamp+"."+field);
         if(local.startsWith("deck/raid/"))return Component.translatable("journey.crownatlas.pursuit.pirate");
         if(local.startsWith("deck/adrift/"))return Component.translatable("journey.crownatlas.rope.sailor");
         var coast=SaltStreet.job(local);
@@ -300,9 +302,18 @@ public final class Wayfarer extends PathfinderMob {
                 return InteractionResult.FAIL;
             }
             if(busy())return InteractionResult.CONSUME;
+            int limit=20*45;
+            if(PackRoad.GUIDE.equals(identity())){
+                var work=VoyageBook.get(visitor.serverLevel()).packWork;
+                if(!work.brief(visitor.getUUID(),level().getGameTime())){
+                    visitor.displayClientMessage(Component.translatable("journey.crownatlas.inUse"),true);
+                    return InteractionResult.FAIL;
+                }
+                if(work.busyFor(visitor.getUUID()))limit=20*12;
+            }
             before=activity();session++;
             speaker=visitor.getUUID();
-            talkUntil=tickCount+20*45;
+            talkUntil=tickCount+limit;
             getNavigation().stop();
             setActivity(Activity.TALK);
             Travellers.open(visitor,this);

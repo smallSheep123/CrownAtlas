@@ -26,9 +26,12 @@ public final class WayfarerRenderer extends HumanoidMobRenderer<Wayfarer,Wayfare
             "crownatlas","textures/entity/wayfarer/sailmaker.png");
     private static final ResourceLocation CHANDLER=ResourceLocation.fromNamespaceAndPath(
             "crownatlas","textures/entity/wayfarer/chandler.png");
+    private static final ResourceLocation[] ROUND=new ResourceLocation[5];
     private static final ResourceLocation[] SOUTH=new ResourceLocation[FootTraffic.Purpose.values().length];
     private static final ResourceLocation[] RIDGE=new ResourceLocation[MarketLife.Job.values().length];
     static {
+        for(int p=4;p<=8;p++)ROUND[p-4]=ResourceLocation.fromNamespaceAndPath(
+                "crownatlas","textures/entity/wayfarer/pierlamp"+p+".png");
         for(int n=0;n<SOUTH.length;n++)SOUTH[n]=ResourceLocation.fromNamespaceAndPath(
                 "crownatlas","textures/entity/wayfarer/southwalk"+n+".png");
         for(int n=0;n<RIDGE.length;n++)RIDGE[n]=ResourceLocation.fromNamespaceAndPath(
@@ -72,6 +75,8 @@ public final class WayfarerRenderer extends HumanoidMobRenderer<Wayfarer,Wayfare
         return RoadLanternLayer.carried(actor)?Math.max(8,light):light;
     }
     @Override public ResourceLocation getTextureLocation(Wayfarer npc){
+        int lamp=PierWatch.port(npc.identity());
+        if(lamp!=0)return ROUND[lamp-4];
         if(GuestRoute.SAILMAKER.knows(npc.identity()))return SAILMAKER;
         if(GuestRoute.CHANDLER.knows(npc.identity()))return CHANDLER;
         if(SaltStreet.SALTER.equals(npc.identity()))return SALTER;
@@ -84,6 +89,17 @@ public final class WayfarerRenderer extends HumanoidMobRenderer<Wayfarer,Wayfare
         return row[row.length==2?npc.identity().hashCode()&1:npc.variant()];
     }
     @Override protected void scale(Wayfarer npc,PoseStack pose,float partialTick){
+        int lamp=PierWatch.port(npc.identity());
+        if(lamp!=0){
+            switch(lamp){
+                case 4 -> pose.scale(1.026f,.932f,.982f);
+                case 5 -> pose.scale(.883f,.966f,.921f);
+                case 6 -> pose.scale(1.041f,.974f,1.008f);
+                case 7 -> pose.scale(.893f,.901f,.918f);
+                case 8 -> pose.scale(.953f,.978f,.958f);
+            }
+            return;
+        }
         if(SaltStreet.SALTER.equals(npc.identity())){
             pose.scale(1.039f,.939f,.984f);
             return;
