@@ -14,7 +14,7 @@ final class AtlasSmokePortGulls {
     private AtlasSmokePortGulls(){}
     // Resolve read-only probes once. No game hook, simulated bird pose,
     // camera movement or animation clock change is needed for a shot.
-    private static Field field(Class<?> type,String name){
+    static Field field(Class<?> type,String name){
         try{
             Field f=type.getDeclaredField(name);
             f.setAccessible(true);return f;
@@ -24,7 +24,7 @@ final class AtlasSmokePortGulls {
             SIGHT=field(PortGullClient.class,"sight"),OPACITY=field(PortGullClient.class,"opacity");
     private static final Class<?> GULL=FLOCK.getType().getComponentType();
     private static final Field BIRD=field(GULL,"bird"),POSE=field(GULL,"frame"),CLEAR=field(GULL,"clear");
-    private static Object read(Object owner,Field f){
+    static Object read(Object owner,Field f){
         try{return f.get(owner);}catch(IllegalAccessException ex){throw new IllegalStateException(ex);}
     }
     private static String previous="";
@@ -34,6 +34,8 @@ final class AtlasSmokePortGulls {
     /** Call in AtlasSmoke.settle after the ordinary render/idle checks and
      * before AtlasSmokeWeather.inspect. Do not restart the settle counter. */
     static boolean framed(String name){
+        if(name.contains("_coast_"))return AtlasSmokeCoast.framed(name,
+                read(null,PORT)!=null&&(boolean)read(null,SIGHT)&&(double)read(null,OPACITY)>.6);
         int id=switch(name){
             case "sky_gull_salt","sky_gull_lift" -> PortGulls.WEST;
             case "sky_gull_inner","sky_gull_fish" -> PortGulls.FISHER;

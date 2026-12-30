@@ -78,8 +78,8 @@ final class PortQuay {
     private static void mooring(Port b,int x,int v,boolean light){
         if(!b.owns(x,v))return;
         pile(b,x,v);
-        b.set(x,PIER+1,v,STRIPPED_DARK_OAK_LOG);
-        if(light){
+        b.set(x,PIER+1,v,PierLights.lime(x,v)?STRIPPED_BIRCH_LOG:STRIPPED_DARK_OAK_LOG);
+        if(light||PierLights.add(x,v)){
             b.post(x,v,PIER+2,PIER+3,SPRUCE_FENCE);
             b.set(x,PIER+4,v,LANTERN);
         }

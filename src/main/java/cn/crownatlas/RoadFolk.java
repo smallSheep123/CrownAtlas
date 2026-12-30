@@ -77,7 +77,7 @@ final class RoadFolk extends SavedData {
         return root;
     }
     private static boolean near(ServerLevel level,double x,double z,int range){
-        for(var p:level.players())if(!p.isSpectator()){
+        for(var p:NearbyPlayers.around(level,x,z))if(!p.isSpectator()){
             double tx=x-p.getX(),tz=z-p.getZ();
             if(tx*tx+tz*tz<=range*range)return true;
         }
@@ -269,7 +269,7 @@ final class RoadFolk extends SavedData {
             var spot=branch==null?at:branch.at();
             double x=resume?position.x:spot.x(),z=resume?position.z:spot.z();
             double nearest=Double.POSITIVE_INFINITY,spectator=Double.POSITIVE_INFINITY;
-            for(var p:level.players()){
+            for(var p:NearbyPlayers.around(level,x,z)){
                 double dx=p.getX()-x,dz=p.getZ()-z,d2=dx*dx+dz*dz;
                 if(p.isSpectator())spectator=min(spectator,d2);
                 else nearest=min(nearest,d2);

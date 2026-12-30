@@ -59,7 +59,7 @@ final class RidgePause {
         var feet=gait.probe(level,mat.x(),137,mat.z());
         if(feet==null||abs(feet.y-137)>.2||level.canSeeSky(BlockPos.containing(feet).above())||occupied(level))
             return null;
-        for(var p:level.players())if(!p.isSpectator()&&p.distanceToSqr(feet)<1.2)return null;
+        for(var p:NearbyPlayers.around(level,feet.x,feet.z))if(!p.isSpectator()&&p.distanceToSqr(feet)<1.2)return null;
         gait.stop(mob);
         return new RidgePause(0);
     }

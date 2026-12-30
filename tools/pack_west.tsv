@@ -1,0 +1,4 @@
+# Only the observer's normal survey markers change. Fresh world, distance 6.
+sky_pack_pass   378.5 ground 10.5  0 8 morning F1 0 12
+sky_pack_away    -0.5 ground 15.5  0 8 morning F1 0 12
+sky_pack_span   410.5 ground 26.5  0 8 morning F1 0 12

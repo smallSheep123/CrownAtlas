@@ -35,6 +35,7 @@ final class Travellers {
         }else attended.add(level);
         StreetLife.tick(level);
         RoadFolk.tick(level);
+        PackTrain.tick(level);
     }
     private Travellers(){}
     private static final DeferredRegister<EntityType<?>> TYPES=DeferredRegister.create(ForgeRegistries.ENTITY_TYPES,"crownatlas");
@@ -42,6 +43,10 @@ final class Travellers {
             EntityType.Builder.<Wayfarer>of(Wayfarer::new,MobCategory.MISC)
                     .sized(.6f,1.83f).clientTrackingRange(6).updateInterval(2).noSave().noSummon()
                     .build("crownatlas:wayfarer"));
+    static final RegistryObject<EntityType<PackMule>> PACK=TYPES.register("pack_mule",()->
+            EntityType.Builder.<PackMule>of(PackMule::new,MobCategory.MISC)
+                    .sized(1.3964844f,1.6f).clientTrackingRange(6).updateInterval(2).noSave().noSummon()
+                    .build("crownatlas:pack_mule"));
     private static final String VERSION="5";
     private static final SimpleChannel WIRE=NetworkRegistry.newSimpleChannel(
             ResourceLocation.tryParse("crownatlas:journey"),()->VERSION,VERSION::equals,VERSION::equals);
@@ -82,11 +87,16 @@ final class Travellers {
                 WhiteSailRelay.view(player,actor)));
     }
     static void close(Wayfarer actor,int session){WIRE.sendToServer(new Bye(actor.getId(),actor.getUUID(),session));}
-    private static void attributes(EntityAttributeCreationEvent event){event.put(ACTOR.get(),Wayfarer.stats());}
+    private static void attributes(EntityAttributeCreationEvent event){
+        event.put(ACTOR.get(),Wayfarer.stats());
+        event.put(PACK.get(),PackMule.createBaseChestedHorseAttributes().build());
+    }
     private static void endTick(TickEvent.LevelTickEvent event){
         if(event.phase!=TickEvent.Phase.END||!(event.level instanceof ServerLevel level)||
                 !(level.getChunkSource().getGenerator() instanceof MapGenerator))return;
-        population(level);
-        VoyageBook.get(level).tick(level);
+        try(var observers=NearbyPlayers.open(level)){
+            population(level);
+            VoyageBook.get(level).tick(level);
+        }
     }
 }

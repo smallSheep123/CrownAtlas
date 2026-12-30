@@ -33,6 +33,7 @@ public final class RoadWeather {
     private static int age;
     private static BlockPos last;
     private static RoadAir air;
+    static float coast(ClientLevel level){return level==world?sea:0;}
 
     private static void sample(ClientLevel level,BlockPos eye,boolean fresh){
         float low=0,coast=0,ice=0,weight=0;

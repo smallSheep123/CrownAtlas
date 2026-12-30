@@ -1,0 +1,12 @@
+# West tip of the salt works, then the same pass from three survey cameras.
+# The helpers wait for a natural flight; no entities, clock edits or weather shortcuts.
+sky_coast_cap      -16405.5  ground 12009.5   -76    18.5  3900 F1 0 42
+sky_coast_bank     -16390.5  67.4   12042.5   163     1    3900 F1 0 22
+sky_coast_skim     -16410.5  64.8   12040.5  -169    15    3900 F1 0 20
+sky_coast_feed     -16418.5  64.1   12033.5  -128    17    3900 F1 0 20
+# Y=67 on the survey line of 6 -> 7, 44 m before passing the bird rock.
+# This is a fixed deck-height survey, not a passage or a simulated hull.
+sky_coast_reef     -12258.66 67     16852.97  153    -3.5   3400 F1 0 52
+storm_coast_post   -12288.5  70     16786.5    53.1  15.5   3400 F1 0 42
+sky_coast_night    -12288.5  70     16786.5    53.1  15.5  17000 F1 0 36
+sky_coast_return   -16395.5  ground 11967.5  -123.69  6.1   3400 F1 0 42

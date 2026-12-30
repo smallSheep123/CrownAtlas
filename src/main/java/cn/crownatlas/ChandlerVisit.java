@@ -38,7 +38,7 @@ final class ChandlerVisit {
         body=w;gait.stop(w);return true;
     }
     private static boolean near(ServerLevel level,Vec3 at){
-        for(var p:level.players())if(p.distanceToSqr(at)<104*104)return true;
+        for(var p:NearbyPlayers.around(level,at.x,at.z))if(p.distanceToSqr(at)<104*104)return true;
         return false;
     }
     // Returns true only for a changed, saveable itinerary. No pathfinder,

@@ -71,11 +71,9 @@ final class StreetLife extends SavedData {
         if(!data.supported)return;
         long slot=level.getGameTime()%20;
         for(var resident:data.people){
-            if(empty&&resident.body==null)continue;
-            // Spread dormant shopfronts across one second. Only one is
-            // considered on its slot; unobserved locations never need a chunk.
-            if(resident.duty!=null&&resident.body==null&&slot!=resident.duty.slot)continue;
-            if(resident.errand!=null&&resident.body==null&&slot!=resident.errand.slot)continue;
+            // An absent ordinary resident can only restore on slot zero.
+            // Avoid nineteen UUID lookups per second without shifting spawns.
+            if(resident.body==null&&(empty||slot!=resident.slot))continue;
             if(resident.tick(level))data.setDirty();
         }
     }
@@ -97,6 +95,7 @@ final class StreetLife extends SavedData {
     private static final class Resident {
         final FootTraffic.Purpose errand;
         final Route route;
+        final int slot;
         final MarketLife.Job duty;
         final ShoreHaul shore;
         final StreetLifeGround gait=new StreetLifeGround();
@@ -112,6 +111,7 @@ final class StreetLife extends SavedData {
             errand=FootTraffic.job(route.id());
             this.route=route;
             duty=MarketLife.job(route.id());
+            slot=duty!=null?duty.slot:errand!=null?errand.slot:0;
             shore=ShoreHaul.forRoute(route);
             goal=route.outward();
         }
@@ -163,7 +163,7 @@ final class StreetLife extends SavedData {
         }
 
         private static boolean near(ServerLevel level,Vec3 at,int radius){
-            for(var viewer:level.players())if(viewer.distanceToSqr(at)<radius*radius)return true;
+            for(var viewer:NearbyPlayers.around(level,at.x,at.z))if(viewer.distanceToSqr(at)<radius*radius)return true;
             return false;
         }
 
@@ -331,7 +331,7 @@ final class StreetLife extends SavedData {
             // A short glance at someone passing by, without turning the
             // whole body, tracking through walls or interrupting work.
             if((shift==Shift.RAIN||mob.activity()==GUARD)&&Math.floorMod(mob.tickCount+route.id().hashCode(),95)<28){
-                for(var player:level.players())if(!player.isSpectator()&&player.distanceToSqr(mob)<49
+                for(var player:NearbyPlayers.around(level,mob.getX(),mob.getZ()))if(!player.isSpectator()&&player.distanceToSqr(mob)<49
                         &&mob.hasLineOfSight(player)){
                     mob.getLookControl().setLookAt(player,12,10);
                     return;

@@ -1008,5 +1008,13 @@
   "journey.crownatlas.pursuit.readyRail": "Hooks are coming, move to %s and get ready",
   "journey.crownatlas.pursuit.align": "Hook is down, move in and aim at the %s hook",
   "journey.crownatlas.pursuit.cutTimed": "Lined up, press %s to cut the grapple rope",
-  "journey.crownatlas.watchCoast.parked": "Escort paused at anchor, hit Resume and watch the stern"
+  "journey.crownatlas.watchCoast.parked": "Escort paused at anchor, hit Resume and watch the stern",
+  "journey.crownatlas.muleteer.name": "Walter",
+  "journey.crownatlas.muleteer.title": "Muleteer",
+  "journey.crownatlas.muleteer.greet": "Steady, Grayear. Passing through? What is it?",
+  "journey.crownatlas.muleteer.talk": "Keep to the center of the long timber bridge and cross single file rather than squeezing past. I always lead Grayear straight down the middle, it's steadier that way.",
+  "journey.crownatlas.muleteer.rain": "Rain makes the planks slick, so don't rush the bridge and make sure each step holds.",
+  "journey.crownatlas.muleteer.night": "It's hard to see the boards and edges after dark, so carry a lantern before crossing.",
+  "journey.crownatlas.askMuleWay": "Best way across the timber bridge between Greenfields and Reed Bay?",
+  "journey.crownatlas.mule.name": "Grayear"
 }

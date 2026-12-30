@@ -13,13 +13,19 @@ final class SeaOutlookPainter {
         var s=SeaOutlook.chunk(p.x0>>4,p.z0>>4);
         if(s==null)return;
         var plan=SeaOutlookPlan.of(s);
-        for(int x=max(p.x0,s.x()-R);x<=min(p.x0+15,s.x()+R);x++)
-            for(int z=max(p.z0,s.z()-R);z<=min(p.z0+15,s.z()+R);z++){
-                int col=column(s.u(x,z),s.v(x,z));
+        int reach=ReefFoot.REACH;
+        var foot=ReefFoot.of(s);
+        for(int x=max(p.x0,s.x()-reach);x<=min(p.x0+15,s.x()+reach);x++)
+            for(int z=max(p.z0,s.z()-reach);z<=min(p.z0+15,s.z()+reach);z++){
+                int u=s.u(x,z),v=s.v(x,z),index=ReefFoot.column(u,v);
                 var cell=p.cell(x,z);
                 if(!cell.water()||cell.road()||cell.reserved()||cell.span()||cell.quay()||cell.spur())continue;
+                int top=foot.top(index,cell.bed());
+                if(top>cell.bed())p.solid(x,cell.bed()+1,top,z,block(foot.rock(index)));
+                if(abs(u)>R||abs(v)>R)continue;
+                int col=column(u,v);
                 var base=plan.get(col,BOTTOM);
-                if(base!=Tile.SKIP)p.solid(x,cell.bed()+1,SEA+BOTTOM-1,z,block(base));
+                if(base!=Tile.SKIP&&top<SEA+BOTTOM-1)p.solid(x,top+1,SEA+BOTTOM-1,z,block(base));
                 for(int y=max(BOTTOM,cell.bed()+1-SEA);y<=TOP;y++){
                     var tile=plan.get(col,y);
                     if(tile!=Tile.SKIP)p.set(x,y+SEA,z,block(tile));

@@ -42,7 +42,7 @@ final class PortGulls {
     static boolean inSails(double x,double z,double y){
         return abs(x)<8.15&&abs(z)<13.8&&y<87;
     }
-    private static double curve(double a,double b,double c,double d,double f,double slope1,double slope2){
+    static double curve(double a,double b,double c,double d,double f,double slope1,double slope2){
         return b+(c-b)*f*f*(3-2*f)+f*(1-f)*((1-f)*slope1*(c-a)-f*slope2*(d-b));
     }
 
@@ -73,9 +73,11 @@ final class PortGulls {
             rest=id==GLIDER?0:id==WEST?178+seed%47:105+seed%53;
         }
         boolean perched(){return rest>0;}
-        void step(boolean depart,boolean nearFeet){
+        void step(boolean depart,boolean nearFeet){step(depart,nearFeet,false);}
+        void step(boolean depart,boolean nearFeet,boolean stay){
             alarm+=max(-.012,min(.031,(depart?1:0)-alarm));
             if(perched()){
+                if(stay)return;
                 if(nearFeet||depart)rest=min(rest,10);
                 rest--;
                 facing=max(smooth((rest-75)/65.),facing-.1);

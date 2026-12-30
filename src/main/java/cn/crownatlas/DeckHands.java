@@ -81,7 +81,7 @@ final class DeckHands {
         floor.scene(trip.load,px,pz,ship.parcelMask());
         for(int i=0;i<4;i++)floor.avoid(x[i],z[i]);
         guest.avoid(floor);
-        for(var other:level.players())if(other!=player&&!other.isSpectator()&&ship.aboard(other))
+        for(var other:NearbyPlayers.around(level,f.x(),f.z()))if(other!=player&&!other.isSpectator()&&ship.aboard(other))
             floor.avoid(f.u(other.getX(),other.getZ()),f.v(other.getX(),other.getZ()));
         if(fresh){
             if(!spar.place(px,pz)){spar=null;return false;}
@@ -141,7 +141,7 @@ final class DeckHands {
         watch.parcels(ship.parcelMask());
         watch.clearVisitors();
         guest.avoid(watch);
-        for(var p:level.players())if(ship.aboard(p))
+        for(var p:NearbyPlayers.around(level,f.x(),f.z()))if(ship.aboard(p))
             watch.avoid(f.u(p.getX(),p.getZ()),f.v(p.getX(),p.getZ()));
         if(trip.training())watch.avoid(x[4],z[4]);
         for(int i=0;i<4;i++){

@@ -1,0 +1,14 @@
+# Same exposed roost from the sailing line, reverse, dawn, dark and below.
+sky_reef_flank     -12258.66 67     16852.97  153    -3.5 3400 F1 0 56
+sky_reef_bow       -12263.5  67     16787.5    79    12   4500 F1 0 34
+sky_reef_south     -12332.5  67     16785.5   -79     7   1100 F1 0 36
+sky_reef_ribs      -12302.5  67     16743.5    -6    11  10700 F1 0 36
+storm_reef_near    -12281.5 65.2 16789.5   75    12  3700 F1 0 32
+sky_reef_depth     -12279.5  53     16802.5   123    11   4400 F1 0 52
+sky_reef_dark      -12258.66 67     16852.97  153    -3.5 16100 F1 0 36
+sky_reef_lens      -16281.5  67     17212.5     1    -6  12300 F1 0 44
+sky_reef_pass      -13373.5  67     17230.5   180    10   4500 F1 0 40
+sky_reef_west      -12346.5 67 16793.5 -90 8 12400 F1 0 52
+sky_reef_late      -12241.5 67 16793.5  90 8 11830 F1 0 52
+storm_reef_wet     -12263.5 67 16787.5  79 8  4500 F1 0 56
+sky_reef_astern    -12241.5 67 16793.5  90 8 13000 F1 0 32
