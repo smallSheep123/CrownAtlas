@@ -13,6 +13,8 @@ final class RoadEffort {
     private static final String KEY="crownatlas:road_vigor";
     static final Policy RULES=new Policy(Owner.LOCAL,100,20,8,4,2);
     private static final int MAX_RANK=3;
+    // The reader reserves Long.MAX_VALUE for invalid saves. Never issue that receipt.
+    private static final long MAX_RECEIPT=Long.MAX_VALUE-1;
     private final CompoundTag bout;
     final UUID run;
     private CombatStamina bar;
@@ -66,7 +68,7 @@ final class RoadEffort {
             long seq=old.getLong("seq");
             strides=old.getInt("steps");
             if(points<0||points>RULES.capacity()||delay<0||delay>RULES.delay()||
-                    seq<0||seq==Long.MAX_VALUE||strides<0||strides>=RULES.swing()){
+                    seq<0||seq>MAX_RECEIPT||strides<0||strides>=RULES.swing()){
                 points=0;delay=RULES.delay();seq=0;strides=0;bout.remove("hit");
             }
             bar=new CombatStamina(owner,life,RULES,now,seq,points,delay);
@@ -91,7 +93,7 @@ final class RoadEffort {
         if(bar.points()!=previous.points()||bar.delayLeft()!=previous.delayLeft())write();
     }
     private boolean spend(Use use){
-        if(bar.processed()==Long.MAX_VALUE)return false;
+        if(bar.processed()>=MAX_RECEIPT)return false;
         var result=bar.attempt(new Attempt(bar.actor(),bar.life(),bar.processed()+1,bar.tick(),use));
         bar=result.after();
         write();
@@ -100,7 +102,7 @@ final class RoadEffort {
     // Sprint accrues one point of effort per moving tick. Settle in whole
     // swings so frequent taps spend the same as one continuous sprint.
     void sprint(){
-        if(stepped==tick())return;
+        if(stepped==tick()||bar.processed()>=MAX_RECEIPT)return;
         stepped=tick();
         if(++strides==RULES.swing()){
             strides=0;spend(Use.SWING);

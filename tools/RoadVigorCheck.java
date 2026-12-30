@@ -90,6 +90,45 @@ public final class RoadVigorCheck {
         check(bar.points()==100&&bar.hit(10,full,0)==4.5f,"flight adopted recovered strength");
         check(RoadEffort.award(profile,RUN,true)==0,"woods reward");
     }
+    // The last writable attempt can be a swing, shield contact, shot or sprint.
+    // Reattaching must preserve a qualifying hit, even after a refused charge.
+    private static void lastReceipt()throws Exception{
+        long last=Long.MAX_VALUE-1;
+        for(int use=0;use<4;use++){
+            var root=new CompoundTag();
+            var profile=RoadEffort.profile(root,A,true);
+            new RoadEffort(A,RUN,profile,0);
+            var tag=profile.getCompound("fight");
+            tag.putLong("seq",last-1);
+            tag.putInt("steps",19);
+            var bar=new RoadEffort(A,RUN,profile,1);
+            bar.hit(5,true,0);
+            switch(use){
+                case 0->check(bar.swing()&&bar.swing(),"last swing");
+                case 1->check(bar.shield(B,5)==5&&bar.shield(B,5)==5,"last contact");
+                case 2->check(bar.release(),"last shot");
+                case 3->{bar.sprint();bar.sprint();}
+            }
+            int balance=use==1?92:80;
+            check(bar.points()==balance&&tag.getLong("seq")==last,"missed last charge");
+            bar.advance(2,true);
+            var before=tag.copy();
+            check(!bar.swing()&&!bar.release()&&bar.shield(OTHER,5)==2,"paid beyond last receipt");
+            bar.sprint();
+            check(tag.equals(before)&&bar.points()==balance,"terminal attempt mutated the fight");
+            profile=RoadEffort.profile(roundTrip(root),A,false);
+            bar=new RoadEffort(A,RUN,profile,9000);
+            check(bar.points()==balance&&!bar.swing()&&profile.getCompound("fight").equals(before),
+                    "terminal receipt changed on rejoin");
+            check(RoadEffort.award(profile,RUN,false)==1&&RoadEffort.award(profile,RUN,false)==0,
+                    "lost or duplicate credit");
+        }
+        var profile=RoadEffort.profile(new CompoundTag(),A,true);
+        new RoadEffort(A,RUN,profile,0).hit(5,true,0);
+        profile.getCompound("fight").putLong("seq",Long.MAX_VALUE);
+        var bad=new RoadEffort(A,RUN,profile,1);
+        check(bad.points()==0&&RoadEffort.award(profile,RUN,false)==0,"accepted an invalid receipt");
+    }
     private static void training()throws Exception{
         var otherWorld=new CompoundTag();
         var world=new CompoundTag();
@@ -127,7 +166,7 @@ public final class RoadVigorCheck {
         check(RoadEffort.rank(RoadEffort.profile(otherWorld,A,true))==0,"rank copied between worlds");
     }
     public static void main(String[] args)throws Exception{
-        blade();block();bowAndRun();training();
+        blade();block();bowAndRun();lastReceipt();training();
         System.out.printf("ROAD_VIGOR_OK checks=%d binary=%d cap=3 maxGain=12%% hits=45%% shield=40%%%n",checks,reloads);
     }
 }
