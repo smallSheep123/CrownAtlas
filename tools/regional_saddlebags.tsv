@@ -1,0 +1,3 @@
+# Disposable QA fixture. Earn the horse by delivery, then seed two salt bales via the port ledger.
+# The four test silver buy only these bales. No walk to the port or visit to a port merchant is claimed.
+regional_saddlebags 0.5 84 64.5 180 0 morning HUD 0 32

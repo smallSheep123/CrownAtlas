@@ -90,7 +90,8 @@ final class AtlasSmokeFreeMarchSave {
         trip.mount=Objects.requireNonNull(horse);
         return trip;
     }
-    private record Snapshot(CompoundTag roster,long silver,CompoundTag camp){}
+    private record Snapshot(CompoundTag roster,long silver,CompoundTag camp,
+                            List<Freight.Bale> hand,List<Freight.Bale> panniers){}
     private Snapshot observed(VoyageBook b,RoadCamp camp){
         var c=b.escorts.live(owner);
         check(!b.locked()&&c!=null&&c.stage==Stage.HOME&&c.run==null&&c.failed==0&&
@@ -100,7 +101,9 @@ final class AtlasSmokeFreeMarchSave {
                 mount.equals(b.mounts.owned(owner)),"missing delivery, charge or horse deed");
         var root=new CompoundTag();
         EscortSave.write(root,b.escorts);
-        return new Snapshot(root.getCompound(EscortSave.KEY),b.coins(owner),camp.save(new CompoundTag()));
+        return new Snapshot(root.getCompound(EscortSave.KEY),b.coins(owner),camp.save(new CompoundTag()),
+                mount==null?List.of():List.copyOf(b.market().pack(owner)),
+                mount==null?List.of():List.copyOf(b.market().pack(mount)));
     }
     private boolean inspect(MinecraftServer s,boolean back){
         if(audit==null)audit=CompletableFuture.supplyAsync(()->{
@@ -150,7 +153,10 @@ final class AtlasSmokeFreeMarchSave {
         var file=save.resolve("data/crownatlas_green_picket.dat");
         var camp=Files.notExists(file)?new RoadCamp():RoadCamp.read(
                 NbtIo.readCompressed(file.toFile()).getCompound("data"));
-        check(observed(VoyageBook.read(raw),camp).equals(before),"disk roster or camp disagrees with server");
+        var disk=observed(VoyageBook.read(raw),camp);
+        check(disk.equals(before),"disk roster, camp or saddle cargo disagrees with server");
+        if(!disk.panniers().isEmpty())log("BAGS_DISK hand="+disk.hand().size()+" horse="+disk.panniers().size()+
+                " serial="+disk.panniers().get(0).serial());
         log((mount==null?label:"SADDLE_")+"DISK world="+scratch+" silver="+before.silver()+" sentries="+camp.count()+" feet="+feet);
     }
     boolean rejoin(Minecraft mc){

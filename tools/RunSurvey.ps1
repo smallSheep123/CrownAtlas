@@ -80,14 +80,29 @@ function Assert-SurveyRegional {
             @($Section -cmatch '^\[ATLAS\] REGIONAL_COACH_OK rides=3 arrivals=2 shift=1 silver=2 ').Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] COACH_CHANGE from=1 here=0 next=2 gap=240').Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] COACH_TICKET ').Count -ne 3) {throw 'Incomplete coach journey'}
-    } elseif ($Name -eq 'regional_saddle') {
-        if (($order -join ',') -cne 'regional_saddle_paid,regional_saddle_quote,regional_saddle_bought,regional_saddle_ride,regional_saddle_park,regional_saddle_rejoin' -or
-            @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_saddle .* mode=SURVIVAL ').Count -ne 1 -or
+    } elseif ($Name -in 'regional_saddle','regional_saddlebags') {
+        $bags=$Name -eq 'regional_saddlebags'
+        $expected=if ($bags) {
+            'regional_saddle_paid,regional_saddle_quote,regional_saddle_bought,regional_bags_hand,regional_bags_loaded,regional_saddle_ride,regional_saddle_park,regional_saddle_rejoin,regional_bags_restored,regional_bags_taken'
+        } else {'regional_saddle_paid,regional_saddle_quote,regional_saddle_bought,regional_saddle_ride,regional_saddle_park,regional_saddle_rejoin'}
+        $outcome=$Name.ToUpperInvariant()+'_OK'
+        if (($order -join ',') -cne $expected -or
+            @($Section -cmatch "^\[ATLAS\] REGIONAL_SPAWN route=$Name .* mode=SURVIVAL ").Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] SADDLE_EARN start=6 pay=6 silver=12 ').Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] SADDLE_CANCEL silver=12 ').Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] SADDLE_DISK world=.* silver=0 ').Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] SADDLE_LOGIN world=.* silver=0 ').Count -ne 1 -or
-            @($Section -cmatch '^\[ATLAS\] REGIONAL_SADDLE_OK deliveries=1 cost=12 silver=0 riding=true dismounted=true same=true rejoin=true ').Count -ne 1) {throw 'Incomplete horse purchase and ride'}
+            @($Section -cmatch "^\[ATLAS\] $outcome deliveries=1 cost=12 silver=0 riding=true dismounted=true same=true rejoin=true ").Count -ne 1) {throw 'Incomplete horse purchase and ride'}
+        $cargo=@($Section -cmatch '^\[ATLAS\] BAGS_')
+        if ($bags) {
+            if ($cargo.Count -ne 5 -or $cargo[0] -cnotmatch '^\[ATLAS\] BAGS_FIXTURE source=portLedger visitedPort=false credit=4 spent=4 silver=0 grams=22000 red=([1-9]\d*) blue=([1-9]\d*)$' -or
+                $Matches[1] -eq $Matches[2]) {throw 'Missing or ambiguous test cargo'}
+            $serial=$Matches[2]
+            if ($cargo[1] -cne "[ATLAS] BAGS_LOAD hand=1 horse=1 grams=11000 serial=$serial" -or
+                $cargo[2] -cne "[ATLAS] BAGS_DISK hand=1 horse=1 serial=$serial" -or
+                $cargo[3] -cnotmatch "^\[ATLAS\] BAGS_REJOIN hand=1 horse=1 grams=11000 serial=$serial riddenTicks=[1-9]\d*$" -or
+                $cargo[4] -cne "[ATLAS] BAGS_UNLOAD hand=2 horse=0 grams=22000 serial=$serial") {throw 'Incomplete saddle manifest journey'}
+        } elseif ($cargo.Count) {throw 'Unexpected test goods on ordinary ride'}
     } elseif ($Name -eq 'regional_west') {
         if (($order -join ',') -cne 'regional_west_desk,regional_west_road,regional_west_stone,regional_west_transfer,regional_west_highland,regional_west_wharf' -or
             @($Section -cmatch '^\[ATLAS\] REGIONAL_WEST_OK rides=2 arrivals=2 silver=0 ').Count -ne 1 -or
@@ -625,7 +640,7 @@ try {
         'helm','helm_posts','helm_bindings','helm_handoff','shoal_salt','shoal_signal'
     $rye='rye_rearm','rye_safe','rye_battle','rye_flee','rye_loss','rye_free','rye_slain','rye_bow','rye_guard','rye_lane','rye_mail','rye_loot','rye_use'
     $regional='regional_map','regional_coach','regional_block','regional_west','regional_load','regional_charter','regional_wild','regional_inn','regional_picket','regional_guide','regional_shops','regional_day','regional_patrol','regional_march','regional_hunt','regional_company','regional_stride'
-    $regional+='regional_saddle'
+    $regional+='regional_saddle','regional_saddlebags'
     if ($Then -and ($Then -in $regional -or $Route -in $regional)) {throw 'Use -NextWorld for independent regional journeys'}
     if ($Then -and ($Then -in $rye -or $Route -in $rye)) {throw 'Use -NextWorld for independent escort worlds'}
     $jobs=@($Route)
