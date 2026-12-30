@@ -1,3 +1,5 @@
+> **开发已暂停。此分支保存 .50 住宅候选，暂勿用于个人存档。** 可玩版停在 [.49](https://github.com/smallSheep123/CrownAtlas/tree/a6924d65dec56900af426606176e0390cae0f953)。[12 月 30 日收工记录](docs/close-2026-12-30.md) 列出了存档风险和各分支进度。以下指南对应 .49。
+
 # 山河行记 0.7.0-alpha.49　苇湾沉水墓室
 
 [累计版本手记](docs/playable-versions.md)　[苇湾沉水墓室](docs/reed-vault.md)　[长桥巡兵和马背指路](docs/bridge-patrol.md)　[白桦驿铁匠铺](docs/birch-forge.md)　[马背驿运](docs/land-trade.md)　[长桥商队与粮价](docs/bridge-road.md)　[买马与驮货](docs/north-stable.md)　[居民作息](docs/village-day.md)　[陆战反击](docs/road-riposte.md)
