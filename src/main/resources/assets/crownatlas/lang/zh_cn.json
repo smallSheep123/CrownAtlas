@@ -1985,5 +1985,18 @@
   "journey.crownatlas.companion.invite": "邀请同行",
   "journey.crownatlas.companion.part": "就此分别",
   "journey.crownatlas.companion.cancel": "取消",
-  "journey.crownatlas.companion.close": "关闭"
+  "journey.crownatlas.companion.close": "关闭",
+  "journey.crownatlas.companion.near": "旅伴就在你身边，距离你 %s 格。",
+  "journey.crownatlas.companion.far": "旅伴最后停在%s方向%s格处，你可以回去接他。",
+  "journey.crownatlas.companion.level": "旅伴就在附近但高度不同，你需要留意上下层的路。",
+  "journey.crownatlas.companion.station": "你上车后旅伴会留在原地，目前距离你 %s 格。",
+  "journey.crownatlas.companion.help": "你按 %s 键能查看旅伴位置，马车不载旅伴。",
+  "journey.crownatlas.companion.n": "北",
+  "journey.crownatlas.companion.ne": "东北",
+  "journey.crownatlas.companion.e": "东",
+  "journey.crownatlas.companion.se": "东南",
+  "journey.crownatlas.companion.s": "南",
+  "journey.crownatlas.companion.sw": "西南",
+  "journey.crownatlas.companion.w": "西",
+  "journey.crownatlas.companion.nw": "西北"
 }

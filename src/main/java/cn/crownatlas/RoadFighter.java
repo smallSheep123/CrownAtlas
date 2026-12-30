@@ -47,6 +47,7 @@ public final class RoadFighter extends PathfinderMob {
     private static final String SERVICE_NAME="crownatlas.guard_service";
     private UUID run,owner;
     private final RoadFooting feet;
+    private final GuardLane lane=new GuardLane();
     private RoadMelee melee;
     private RoadArcher archer;
     private RoadWatch post;
@@ -249,6 +250,26 @@ public final class RoadFighter extends PathfinderMob {
     private static LastSight.Life life(LivingEntity e){
         return new LastSight.Life(e.getUUID(),1+Integer.toUnsignedLong(e.getId()));
     }
+    // Try a short, grounded shoulder step only after a normal combat order
+    // against a mutually visible opponent. Never redirect an attack, cancel
+    // a shield response, or clear a lane by walking through another body.
+    private void makeRoom(ServerLevel level,ServerPlayer player,LivingEntity enemy,
+                          long now,float yaw,RoadMelee.Act act){
+        if(raider()||act.locked()||act.swing()||!onGround()||isInWaterOrBubble()||
+                player.isBlocking()||!GuardLane.available(slot(),act.pose(),act.intent(),
+                        melee.tired(),effort().recovering()))return;
+        Vec3 look=player.getLookAngle();
+        double offset=GuardLane.offset(look.x,look.y,look.z,getX()-player.getX(),getY()-player.getY(),
+                getZ()-player.getZ(),enemy.getX()-player.getX(),enemy.getY()-player.getY(),
+                enemy.getZ()-player.getZ());
+        if(!lane.needed(now,offset)||!RoadFooting.loaded(level,player.position(),enemy.position(),1)||
+                !RoadFooting.loaded(level,position(),position(),2)||!player.hasLineOfSight(enemy))return;
+        // The original order has already been installed in MoveControl.
+        // ways() only probes, so a narrow bridge keeps the original step.
+        var safe=feet.ways(position().add(look.x,0,look.z),false,true,false);
+        var move=lane.choose(now,slot(),offset,safe);
+        if(move!=Intent.WAIT)feet.act(move,yaw);
+    }
     // One local memory per ambusher. An old observation permits a walk to
     // that point only. Never sample the target's new feet through cover.
     private Vec3 lost(ServerLevel l,long now,Vec3 station){
@@ -312,6 +333,7 @@ public final class RoadFighter extends PathfinderMob {
         if(!act.locked())face(enemy,yaw);
         if(act.swing())cut(enemy);
         feet.act(act.intent(),yaw);
+        makeRoom(level,player,enemy,now,yaw,act);
     }
     @Override public void onRemovedFromWorld(){
         if(archer!=null)archer.detach();

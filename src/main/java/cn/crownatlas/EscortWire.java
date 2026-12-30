@@ -131,6 +131,10 @@ final class EscortWire {
             if(claim!=null)salvage=byFire(p)?4:3;
         }
         var buyback=place!=Place.FIELD&&RoadResale.trading(p)?RoadResale.find(team,p.getInventory().items):null;
+        // Reuse the existing snapshot line. Contract directions, post-combat
+        // rewards and action feedback have priority over a travel update.
+        if(message==null&&place==Place.FIELD&&!team.active()&&salvage==0)
+            message=CompanionBearing.read(p);
         long token=ThreadLocalRandom.current().nextLong(1,Long.MAX_VALUE),clock=l.getDayTime();
         var q=new Quote(token,w==null?-1:w.getId(),w==null?new UUID(0,0):w.getUUID(),
                 w==null?0:w.conversation(),place,team.revision,book.coins(p.getUUID()),

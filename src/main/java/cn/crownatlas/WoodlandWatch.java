@@ -1,5 +1,6 @@
 package cn.crownatlas;
 
+import cn.crownatlas.combat.Duelist.Pose;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import java.util.WeakHashMap;
@@ -24,6 +25,7 @@ final class WoodlandWatch {
     // Accessed on the level thread only. Values hold no world, player or entity.
     private static final WeakHashMap<ServerLevel,WoodlandWatch> active=new WeakHashMap<>();
     private final UUID owner,run,body;
+    private final Press press=new Press();
     private Vec3 home;
     private long alarm,retry,grace;
     private boolean returning;
@@ -96,6 +98,24 @@ final class WoodlandWatch {
         return post2>=0&&post2<=(now<alarm?16*16:10*10)&&guard2>=0&&
                 guard2<=RoadMelee.PURSUIT*RoadMelee.PURSUIT;
     }
+    // One brief advance per exchange. No replay of unused steps after a
+    // break in sight, a dodge or a stagger. The blade still belongs to
+    // RoadMelee, including its last five ticks of locked commitment.
+    static final class Press {
+        private long start=-1,last=-1;
+        boolean step(long now,Pose pose,int age,double gap,boolean exposedSwing,boolean blocking){
+            if(now<0||now<=last||blocking)return false;
+            // Match the road picket. A visible, unguarded swing at the
+            // edge of player reach also lets the sentry close while open.
+            if(pose==Pose.OPEN){
+                if(!RoadFlank.press(gap,false)&&!(exposedSwing&&gap>2.5&&gap<=3.2))return false;
+            }else if(pose!=Pose.WINDUP||!RoadFlank.stepIn(age,gap))return false;
+            if(start<0||now-start>=24)start=now;
+            else if(now-start>=6||now!=last+1)return false;
+            last=now;
+            return true;
+        }
+    }
     private RoadFighter current(ServerLevel l){
         return l.getEntity(body) instanceof RoadFighter f&&f.slot()==SLOT&&run.equals(f.run())&&
                 owner.equals(f.owner())?f:null;
@@ -151,8 +171,27 @@ final class WoodlandWatch {
         boolean contact=!p.isCreative()&&engage(p.distanceToSqr(POST),p.distanceToSqr(f),now,grace,alarm)&&
                 RoadFooting.loaded(l,f.position(),p.position(),1)&&f.hasLineOfSight(p);
         if(contact)alarm=now+80;
-        var target=VoyageBook.get(l).march.free.target(p,f,contact);
+        var book=VoyageBook.get(l);
+        var target=book.march.free.target(p,f,contact);
         f.order(p,home,target,false);
+        if(contact&&target==p&&!book.escorts.active(owner)&&!book.march.free.accompanied(p))
+            press(l,p,f,now);
+    }
+    private void press(ServerLevel level,ServerPlayer p,RoadFighter f,long now){
+        if(!f.onGround()||f.isInWaterOrBubble()||f.isUsingItem()||f.retreating()||
+                f.effort().tired()||f.effort().recovering()||!f.canAttack(p)||
+                !(f.getMoveControl() instanceof RoadFooting feet))return;
+        double dx=p.getX()-f.getX(),dz=p.getZ()-f.getZ(),gap=Math.hypot(dx,dz);
+        if(!RoadMelee.inArc(dx,dz,f.getYRot(),.72)||Math.abs(p.getY()-f.getY())>1.25||
+                !press.step(now,f.pose(),(int)f.ageInPose(f.tickCount),gap,p.swinging,p.isBlocking()))return;
+        // Same local footing as RoadFlankOrders, with no climbing or
+        // jumping during the extra step. A bad landing keeps the old order.
+        double k=.83/gap;
+        var leg=f.position().add(k*dx,0,k*dz);
+        if(!RoadFooting.loaded(level,f.position(),leg,2))return;
+        var at=StreetLifeGround.footing(level,leg.x,leg.y,leg.z);
+        if(at==null||Math.abs(at.y-leg.y)>.601||!level.isPositionEntityTicking(BlockPos.containing(at)))return;
+        feet.walk(at,1.08,(float)Math.toDegrees(Math.atan2(-dx,dz)));
     }
     private RoadFighter spawn(ServerLevel l,ServerPlayer p,float hp){
         // Only a known survivor may take the outer ring if the player

@@ -1,5 +1,6 @@
 package cn.crownatlas;
 
+import cn.crownatlas.combat.Duelist.Pose;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -67,7 +68,31 @@ public final class WoodlandWatchCheck {
         }
         check(engage(9,9,now+40,now+40,0)&&!engage(289,9,now+2,now+40,now+80),"rest/leash");
     }
+    private static void pressure(){
+        var press=new Press();
+        for(int t=0;t<96;t++){
+            check(press.step(t,Pose.OPEN,0,2.3,false,false)==(t%24<6),"unbounded press");
+            check(!press.step(t,Pose.OPEN,0,2.3,false,false),"repeat order");
+        }
+        for(int age=-1;age<=16;age++){
+            check(new Press().step(60,Pose.WINDUP,age,2.4,true,false)==(age>=0&&age<4),
+                    "moved through locked finish");
+            check(!new Press().step(60,Pose.WINDUP,age,2.4,true,true),"walked through a guard");
+            check(!new Press().step(60,Pose.RECOVERY,age,2.4,true,false),"walked during recovery");
+        }
+        var interrupted=new Press();
+        check(interrupted.step(15,Pose.OPEN,0,1.8,false,false),"stationary contact");
+        check(!interrupted.step(16,Pose.OPEN,0,1.8,false,true)&&
+                !interrupted.step(17,Pose.OPEN,0,1.8,false,false),"resumed broken advance");
+        check(interrupted.step(39,Pose.OPEN,0,2.9,true,false),"ignored exposed swing");
+        for(double gap:new double[]{-1,0,1.32,3.201,Double.NaN,Double.POSITIVE_INFINITY})
+            check(!new Press().step(0,Pose.OPEN,0,gap,true,false),"invalid press range");
+        check(!new Press().step(0,Pose.OPEN,0,2.9,false,false),"advanced on an idle player out of reach");
+        check(!new Press().step(0,Pose.GUARD,0,1.8,true,false),"abandoned guard");
+        check(!new Press().step(0,Pose.WINDUP,0,2.9,true,false),"extended a committed attack");
+    }
     public static void main(String[] args)throws Exception{
+        pressure();
         var root=new CompoundTag();
         check(health(root,OWNER)==20&&root.isEmpty(),"scouting writes data");
         for(float h:new float[]{0,7,20,25,-1,Float.NaN,Float.POSITIVE_INFINITY})

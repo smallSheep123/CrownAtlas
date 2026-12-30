@@ -1987,5 +1987,18 @@
   "journey.crownatlas.companion.invite": "Invite",
   "journey.crownatlas.companion.part": "Part ways",
   "journey.crownatlas.companion.cancel": "Cancel",
-  "journey.crownatlas.companion.close": "Close"
+  "journey.crownatlas.companion.close": "Close",
+  "journey.crownatlas.companion.near": "Your companion is right beside you, %s blocks away.",
+  "journey.crownatlas.companion.far": "He was last %s, %s blocks away. You can go get him.",
+  "journey.crownatlas.companion.level": "He is nearby on another level. You should check paths.",
+  "journey.crownatlas.companion.station": "He stays behind when you board, %s blocks away.",
+  "journey.crownatlas.companion.help": "You press %s to locate him. Carriages do not carry him.",
+  "journey.crownatlas.companion.n": "N",
+  "journey.crownatlas.companion.ne": "NE",
+  "journey.crownatlas.companion.e": "E",
+  "journey.crownatlas.companion.se": "SE",
+  "journey.crownatlas.companion.s": "S",
+  "journey.crownatlas.companion.sw": "SW",
+  "journey.crownatlas.companion.w": "W",
+  "journey.crownatlas.companion.nw": "NW"
 }

@@ -50,7 +50,8 @@ final class CompanionClient extends Screen {
             case BUSY -> "busy";
         });
         detail=msg(offer.choice()==INVITE?"terms":offer.choice()==PART?"reunion":"conditions");
-        conditions=offer.choice()==INVITE?msg("conditions"):null;
+        conditions=offer.choice()==INVITE?msg("conditions").copy().append(" ")
+                .append(msg("help",EscortClient.PARTY.getTranslatedKeyMessage())):null;
     }
 
     private boolean valid(){

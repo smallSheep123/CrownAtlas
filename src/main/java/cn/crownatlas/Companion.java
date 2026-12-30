@@ -37,6 +37,12 @@ final class Companion extends SavedData {
     CompanionPact pact() { return pact; }
     boolean locked() { return unsupported != null; }
 
+    // Only the person travelling with us may inspect the last grounded
+    // footprint. No lookup of the body or its chunk is needed after a ride.
+    Vec3 lastFootprint(UUID visitor) {
+        return !locked() && visitor != null && visitor.equals(pact.owner()) ? feet : null;
+    }
+
     static Vec3 meeting() {
         var inn = new HouseholdPlan(1);
         int outside = inn.lot.b() + 4;
