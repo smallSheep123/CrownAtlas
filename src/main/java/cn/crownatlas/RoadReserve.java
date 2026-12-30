@@ -10,6 +10,7 @@ import static cn.crownatlas.RoadEffort.RULES;
  * Shared by that slot's sword, bow and shield. No entity or world references. */
 final class RoadReserve {
     static final int RELOAD=23, BLADE=40, BRACE=60, RECOVERY=13;
+    private static final long MAX_RECEIPT=Long.MAX_VALUE/2;
     private CombatStamina bar;
     private final HashMap<UUID,Boolean> contacts=new HashMap<>();
     private boolean attached;
@@ -49,6 +50,8 @@ final class RoadReserve {
         if(recovery>0)recovery--;
     }
     private boolean pay(Use use){
+        // Even an exhausted attempt consumes a receipt. Keep the next save readable.
+        if(bar.processed()>=MAX_RECEIPT)return false;
         var result=bar.attempt(new Attempt(bar.actor(),bar.life(),bar.processed()+1,bar.tick(),use));
         bar=result.after();
         return result.result()==Result.PAID;
@@ -75,7 +78,7 @@ final class RoadReserve {
     }
     static RoadReserve restore(UUID run,int slot,long[] data){
         if(data.length!=7||data[0]<0||data[0]>RULES.capacity()||data[1]<0||data[1]>RULES.delay()||
-                data[2]<0||data[2]>Long.MAX_VALUE/2||data[3]<0||data[3]>BRACE||
+                data[2]<0||data[2]>MAX_RECEIPT||data[3]<0||data[3]>BRACE||
                 data[4]<0||data[4]>RELOAD||data[5]<0||data[5]>BLADE||data[6]<0||data[6]>RECOVERY||
                 slot!=EscortLedger.BOWMAN&&(data[4]!=0||data[5]!=0))
             throw new IllegalArgumentException("invalid road effort");

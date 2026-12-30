@@ -248,6 +248,52 @@ public final class RoadCampaignCheck {
         rejoin();
         check(team().effort[0]==null&&team().arrowsSpent==0,"retired entry retained effort");
     }
+    // A synthetic last receipt must not turn a valid fight into a locked world.
+    private void lastReceipt()throws IOException{
+        act(FARM,Act.HIRE,0,OK);
+        begin(false);
+        long limit=Long.MAX_VALUE/2;
+        var run=team().run;
+        for(int slot:new int[]{0,3,BOWMAN})
+            team().effort[slot]=RoadReserve.restore(run,slot,new long[]{100,0,limit-1,0,0,0,0});
+        rejoin();
+        var guard=team().effort[0];
+        check(guard.shield(100,PLAYER,5)==5&&guard.shield(100,PLAYER,5)==5&&guard.points()==92,
+                "last block charged twice");
+        for(int slot:new int[]{3,BOWMAN}){
+            var fighter=team().effort[slot];
+            fighter.advance(100,true);
+            check(fighter.commit(slot==BOWMAN)&&fighter.points()==80,"last attack refused");
+        }
+        team().arrowsSpent++;
+        rejoin();
+        for(int slot:new int[]{0,3,BOWMAN}){
+            var fighter=team().effort[slot];
+            for(int tick=0;tick<=RoadReserve.RELOAD;tick++)fighter.advance(tick,true);
+            var before=fighter.save();
+            check(before[2]==limit&&!fighter.recovering()&&before[4]==0,"not at receipt boundary");
+            if(slot==0){
+                check(fighter.shield(RoadReserve.RELOAD,PLAYER,5)==2&&
+                        fighter.shield(RoadReserve.RELOAD,PLAYER,5)==2,"unpaid shield contact");
+            }else check(!fighter.commit(slot==BOWMAN),"attack beyond final receipt");
+            check(Arrays.equals(before,fighter.save()),"unreadable receipt or partial debit");
+        }
+        rejoin();
+        var empty=team().effort[3]=RoadReserve.restore(run,3,new long[]{0,0,limit,0,0,0,0});
+        empty.advance(500,true);
+        check(!empty.commit(false)&&empty.save()[2]==limit,"exhaustion advanced a full counter");
+        rejoin();
+        var invalid=book.save(new CompoundTag());
+        var row=invalid.getCompound(EscortSave.KEY).getList("records",10).getCompound(0);
+        var bad=row.getLongArray("effort3");
+        bad[2]=limit+1;
+        row.putLongArray("effort3",bad);
+        check(VoyageBook.read(copy(invalid)).locked(),"out-of-range receipt accepted");
+        var other=new UUID(36,13);
+        check(book.escorts.act(book,other,FARM,START,0,0,6,time,2,true)==OK,"blocked another traveller");
+        rejoin();
+        check(book.escorts.active(other)&&run.equals(team().run)&&team().arrowsSpent==1,"changed contracts");
+    }
     private void quiver()throws IOException{
         begin(false);
         var run=team().run;
@@ -317,6 +363,7 @@ public final class RoadCampaignCheck {
         tempo();
         equalEffort();
         new RoadCampaignCheck().reserves();
+        new RoadCampaignCheck().lastReceipt();
         new RoadCampaignCheck().quiver();
         new RoadCampaignCheck().progression();
         // No deaths, repairs or replacement arrows. Guards eat from the stock
