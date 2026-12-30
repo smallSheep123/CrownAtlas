@@ -1,6 +1,6 @@
 # 青禾村试玩记录
 
-**0.7.0-alpha.37.1　　大路战利品，可选试验**
+**0.7.0-alpha.37.2　　大路战利品，可选试验**
 
 [第一趟护送](first-escort.md)　[弓、盾与铁甲](road-combat.md)　[战利品](road-spoils.md)　[双机任务](https://github.com/smallSheep123/CrownAtlas/issues/103)
 
@@ -10,7 +10,45 @@
 
 大路获胜后，在自己的驮骡旁按 K，交货前可拿走一件受损兵器。已确认送达或委托结束后不能再拿。旧弓没有箭，可找玛莎补充。还不能把兵器卖给商人。队员只在押运期间随队上路。自由带队、军职、战争和产业仍在后续阶段。
 
-## 这次修了什么
+## 护送途中停在大路
+
+一份从 alpha.34 正常走到伏击前的测试存档，升级到 alpha.36.1 后仍停在原处。玩家离驮骡约 5 格，两名民兵都在旁边。驮骡停在伏击点外 1.611 格，距原来给它的行走目标只剩 0.158 格。它认为已经走到，伏击仍在等待。
+
+现在岔口、大路伏击点、林路汇合处和驿棚各用同一处位置指路和判断到达。驮骡走过头时会自行走回来。没有扩大触发距离，没有传送玩家，也没有修改存档格式。
+
+如果手上的委托卡在大路，请先备份整份世界，在副本上换成对应修复版。走回驮骡旁，给它留两三格空地。打开 K 确认队伍没有停步。不要用「弃货」来解卡，确认后会按失败结算。
+
+### 大路旧档对照（alpha.36.1 和 alpha.36.2）
+
+- 同一个故障世界，未修的 .36.1 在 300 个服务器刻内一直停在伏击前。用 .36.2 打开另一份副本，玩家不动，驮骡回到触发范围，进入交战。两名守卫、两名路匪和一头驮骡都只出现一次。
+- 为验收失败结算，测试程序主动选择弃货并确认，保存退出后再进入。失败一次，货损对次日粮价的影响也只算一次。没有领取工钱。2 银、1 份粮、士气 75 和两名满血民兵均保留。退出前后的两次账本相同。
+- 大路旧档的几何回归收录在 `tools/EscortLedgerCheck.java`。同一项也检查岔路、林径及抵达时的行走目标。
+
+### 交战时保存
+
+另一份测试世界在刀匪受击后立刻退出。存档记着 15 点生命，脚下离草地约 0.936 格。原先重建角色只接受 0.601 格之内的高度差，队伍一直等着缺席的刀匪。
+
+现在仅在交战中恢复已有角色时，先查找原水平位置正下方的安全落脚点。地面落差上限沿用路面检查的 1.1 格。不会向上搬人，也不会因此允许落进水里、墙里或别的角色身上。驮骡、新出场的路匪和另外八处避让位置仍按原条件处理。
+
+用本版打开交战中保存的另一份 alpha.34 测试世界副本，刀匪恢复在原来的水平位置和 15 点生命。接着一名守卫命中他，生命降为 10。场上两名守卫、两名路匪、一头驮骡。选择放弃货物后正常退出重进，失败只记一次，未领取工钱。原档不变。
+
+## 重跑方法
+
+Minecraft Java 1.20.1，Forge 47.4.10，Java 17。开发客户端用独立测试世界和自动按键。发行包使用单独的 Forge 安装和只负责观察及输入的测试模组。所有测试程序都留在工具目录。每次测试使用新编号，保留失败记录。
+
+```powershell
+.\dev\CheckSource.ps1 -Quick
+.\gradlew.bat --offline assemble escortLedgerCheck escortTrailCheck escortCapacityCheck partyTransitionCheck roadVigorCheck roadCampaignCheck
+.\tools\RunSurvey.ps1 -Profile Trial372 -Route rye_use -Distance 6
+```
+
+用当前设备的资源目录作为 `-Assets`。单条路线看 `ATLAS_END errors=0`、没有跳过的验证、对应的结算记录和图片。正式包复测先用 `gradlew.bat --offline -p tools/production build` 生成测试模组。通过 `tools/production/Run.ps1` 按照本地 Forge 实例指定 `-LibraryRoot`、`-VersionFolder` 和新 `-Batch`，分别使用 `-Farm` 和 `-Salt`。没有安装第三方动作模组的结果不能证明外部模组兼容。
+
+## 验收范围
+
+这次改动对应的实机和构建记录见压缩包内的 `evidence.json`、[双机验收单](https://github.com/smallSheep123/CrownAtlas/issues/103)。同一存档在不同版本的测试都从新副本开始。多人联机、真人难度和第三方动作、光影组合尚未验收。英文界面部分长句末尾会截短。
+
+## 先前版本的修正
 
 另一台电脑在[旧账测试](https://github.com/smallSheep123/CrownAtlas/issues/103#issuecomment-8212313492)中发现，人工把日计数推到整数极限后，签收可能先给钱、再报错。复现时初始 6 银，同一单两次尝试后变成 24 银。普通游戏和已有旧档样本均未复现这个极限。
 
@@ -20,19 +58,10 @@
 - 遇到读不懂或无法继续安全记账的记录，保留原数据并停用交易。换版本前备份整个世界。需要退回时，恢复对应版本的那一整份备份。
 - 修正了开局、名册和驿棚给出的马丁位置。粮商在南街 X 4、Z 45。队伍出村去驿棚才会向东拐。
 
-## 重跑方法
+## 旧版验证记录
 
-Minecraft Java 1.20.1，Forge 47.4.10，Java 17。开发客户端用独立测试世界和自动按键。发行包使用单独的 Forge 安装和只负责观察及输入的测试模组。所有测试程序都留在工具目录。每次测试使用新编号，保留失败记录。
+下列结果来自 alpha.37.1 及更早测试，保留供复查。不能当作当前包的测试次数。
 
-```powershell
-.\dev\CheckSource.ps1 -Quick
-.\gradlew.bat --offline assemble escortLedgerCheck escortCapacityCheck partyTransitionCheck roadVigorCheck roadCampaignCheck
-.\tools\RunSurvey.ps1 -Profile Trial371 -Route rye_use -Distance 6
-```
-
-用当前设备的资源目录作为 `-Assets`。单条路线看 `ATLAS_END errors=0`、没有跳过的验证、对应的结算记录和图片。正式包复测先用 `gradlew.bat --offline -p tools/production build` 生成测试模组。通过 `tools/production/Run.ps1` 按照本地 Forge 实例指定 `-LibraryRoot`、`-VersionFolder` 和新 `-Batch`，分别使用 `-Farm` 和 `-Salt`。没有安装第三方动作模组的结果不能证明外部模组兼容。
-
-## 核验情况
 
 - [B 端的跨委托测试](https://github.com/smallSheep123/CrownAtlas/commit/535817fe95b32c8abb311e69bfab0e8c7ca8f0a0)已按原文件接入。5 种结局、8 种装备、8 种阵亡组合，共 320 组。检查四代入伍编号、重新招募、伤势和工钱，19,177 次核对、1,284 次压缩读回。人员伤亡是测试输入。
 - 两人接近记账上限，先后购买口粮、下令、暂停与交货。额外 3,529 次核对与 186 次完整读回通过。这些是同一服务器线程的交错操作。
@@ -53,9 +82,9 @@ Minecraft Java 1.20.1，Forge 47.4.10，Java 17。开发客户端用独立测试
 用 Java 17 在源码根目录执行下面这行。用下载的模组核对时，换成实际文件路径。
 
 ```powershell
-java dev/CheckArtifact.java build/libs/crownatlas-0.7.0-alpha.37.1.jar
+java dev/CheckArtifact.java build/libs/crownatlas-0.7.0-alpha.37.2.jar
 ```
 
-- 本机发行文件 SHA-256 为 `b2886884c3eee5e7547d85e6e41a76848886d6cf52b7993cff87071d092a9bf9`。
-- 排除 ZIP 时间、压缩方式和顺序后的内容 SHA-256 v1 为 `839b91c08f42d0a194677ee6f4523895a07b7c2b4c200f0ffa2c8cace6afe842`。按 UTF-8 文件名字节排序，对每个非目录条目的文件名长度（4 字节）、文件名、内容长度（8 字节）和解压内容依次计算，长度用大端序。
+- 本机发行文件 SHA-256 为 `18c3de44337ebc9aa77baca47ec74b42cc55a633256c360725d01fb2395d525b`。
+- 排除 ZIP 时间、压缩方式和顺序后的内容 SHA-256 v1 为 `1f5e1f21aa95a98385e80681906c622ad7974e4fdd5c5787d0b8feae86f2d77b`。按 UTF-8 文件名字节排序，对每个非目录条目的文件名长度（4 字节）、文件名、内容长度（8 字节）和解压内容依次计算，长度用大端序。
 - 源码相同的两台电脑各自构建也可能得到不同的压缩文件。两个值都报，内容不一致时先查构建环境、语言和资源。这里核对的是文件，不能认证作者身份。

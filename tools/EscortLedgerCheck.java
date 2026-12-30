@@ -415,7 +415,44 @@ public final class EscortLedgerCheck {
         b=again(b);
         check(b.escorts.live(A).issue[2]==1&&b.coins(A)==3,"last valid revision");
     }
+    private static void airborne(){
+        var saved=new net.minecraft.world.phys.Vec3(93.80327583275226,84.93631907901668,-2.7522469745468023);
+        var grass=new net.minecraft.world.phys.Vec3(saved.x,84,saved.z);
+        check(EscortMarch.landing(saved,grass)==grass,"resume knocked-back .34 fighter");
+        check(EscortMarch.landing(saved,null)==saved,"missing or obstructed floor");
+        check(EscortMarch.landing(saved,grass.add(.1,0,0))==saved,"do not relocate along the road");
+        check(EscortMarch.landing(saved,grass.add(0,0,.1))==saved,"do not relocate across the road");
+        check(EscortMarch.landing(saved,saved.add(0,.8,0))==saved,"do not lift to another floor");
+        check(EscortMarch.landing(saved,saved.add(0,-.6,0))==saved,"normal step still uses original checks");
+        check(EscortMarch.landing(saved,saved.add(0,-1.11,0))==saved,"do not drop to a lower level");
+    }
+    private static void waypoints(){
+        var road=EscortTrail.route(false);
+        var grove=EscortTrail.route(true);
+        // Real DIRECT save: the route meter was already capped. The old
+        // lookahead stopped the animal 1.611 m from a 1.5 m arrival gate.
+        double along=128.11404241179022,x=87.10410107917035,z=.34866041752829247;
+        var old=road.at(along+1.65);
+        var next=EscortMarch.lead(Stage.DIRECT,road,along);
+        check(Math.hypot(old.x()-x,old.z()-z)<.32,"old aim did not reproduce halt");
+        check(Math.hypot(next.x()-x,next.z()-z)>1.5&&Math.abs(next.x()-85.5)<1e-7&&
+                Math.abs(next.z()-.5)<1e-7,"overshot animal must walk back to contact");
+        for(Stage stage:List.of(Stage.ROAD,Stage.DIRECT,Stage.WOODS,Stage.CLEAR)){
+            var path=stage==Stage.WOODS?grove:road;
+            double end=switch(stage){
+                case ROAD->path.fork();
+                case DIRECT->path.fork()+12;
+                case WOODS->path.merge();
+                default->path.length();
+            };
+            check(EscortMarch.legEnd(stage,path)==end,"unexpected gate "+stage);
+            check(EscortMarch.lead(stage,path,end-3).equals(path.at((end-3)+1.65)),"normal pace "+stage);
+            for(double d:new double[]{-1.64,-1,-.01,0,.05,1.65})
+                check(EscortMarch.lead(stage,path,end+d).equals(path.at(end)),"lead beyond "+stage+" "+d);
+        }
+    }
     public static void main(String[] args)throws IOException{
+        waypoints();airborne();
         routes();losses();shared();mixedLedger();spoils();malformed();lastHire();
         System.out.printf("ESCORT_LEDGER_OK routes=2 pay=9/6 prices=1/2/3 checks=%d binary=%d locked=%d%n",checks,reads,locked);
     }
