@@ -11,11 +11,18 @@ import static java.lang.Math.*;
  * never orders from a client. Only camp interactions can spend silver. */
 final class EscortLedger {
     static final int GUARDS=3, MULE=6, FULL=20, PROVISIONS=3, CAP=6, MEAL=360;
+    static final int BOWMAN=4, QUIVER=8;
     static final int HIRE=1, ARM=4, HEAL=1, HIGH=9, LOW=6;
     enum Place { FIELD, FARM, SHELTER }
     enum Stage { HOME, ROAD, FORK, DIRECT, WOODS, FIGHT, CLEAR, ARRIVED }
     enum Result { NONE, DELIVERED, FLED, SLAIN, MULE, LOST }
-    enum Act { HIRE, KIT, HEAL, FOOD, START, DIRECT, WOODS, STOP, WALK, GUARD, ATTACK, ABORT, GIVE, WEAPON }
+    enum Act { HIRE, KIT, HEAL, FOOD, START, DIRECT, WOODS, STOP, WALK, GUARD, ATTACK, ABORT, GIVE,
+        WEAPON(ARM), SHIELD(2), BOW(4), ARROWS(1), MAIL(9);
+        final int price;
+        Act(){this(0);}
+        Act(int price){this.price=price;}
+        boolean personal(){return price>0;}
+    }
     enum Answer { OK, CHANGED, NEED_COIN, LOCKED, BUSY, DISTANT }
     static final class Company {
         final UUID owner;
@@ -24,10 +31,11 @@ final class EscortLedger {
         Result last=Result.NONE;
         long revision;
         int delivered,failed,food,dead;
+        final RoadReserve[] effort=new RoadReserve[MULE];
         final int[] issue=new int[GUARDS], trips=new int[GUARDS];
         final float[] hp=new float[7];
         final Spot[] feet=new Spot[7];
-        int armoured,falling,morale=60,ticks,absent;
+        int armoured,falling,morale=60,ticks,absent,arrowsSpent;
         boolean woods,paused,guard,ate;
         double metres;
         Company(UUID owner){this.owner=owner;}
@@ -47,6 +55,8 @@ final class EscortLedger {
         boolean drop(int i){
             if(hp[i]<=0)return false;
             hp[i]=0;feet[i]=null;
+            if(i==BOWMAN)arrowsSpent=0;
+            if(i<MULE)effort[i]=null;
             if(i<GUARDS){
                 dead++;
                 falling&=~(1<<i);
@@ -57,7 +67,7 @@ final class EscortLedger {
         }
         void start(){
             run=UUID.randomUUID();
-            metres=0;ticks=absent=falling=0;
+            metres=0;ticks=absent=falling=arrowsSpent=0;
             paused=woods=ate=guard=false;
             hp[MULE]=FULL;
             advance(Stage.ROAD);
@@ -86,9 +96,10 @@ final class EscortLedger {
                 for(int i=0;i<GUARDS;i++)if(hp[i]>0)trips[i]++;
             }else failed++;
             run=null;paused=woods=ate=guard=false;
-            falling=ticks=absent=0;metres=0;
+            falling=ticks=absent=arrowsSpent=0;metres=0;
             java.util.Arrays.fill(hp,GUARDS,hp.length,0);
             java.util.Arrays.fill(feet,null);
+            java.util.Arrays.fill(effort,null);
             advance(Stage.HOME);
         }
     }
@@ -132,7 +143,7 @@ final class EscortLedger {
             case HIRE->place==Place.FARM&&!c.active()&&c.hp[i]==0;
             case KIT->near(place)&&!c.active()&&c.hp[i]>0&&!c.kit(i);
             case HEAL->near(place)&&!c.active()&&c.hp[i]>0&&c.hp[i]<FULL;
-            case WEAPON->near(place)&&!c.active();
+            case WEAPON,SHIELD,BOW,ARROWS,MAIL->near(place)&&!c.active();
             case FOOD->near(place)&&!c.active()&&c.food+PROVISIONS<=CAP;
             case START->place==Place.FARM&&!c.active();
             case DIRECT,WOODS->c.stage==Stage.FORK;
@@ -154,7 +165,8 @@ final class EscortLedger {
             return Answer.BUSY;
         int cost=switch(a){
             case HIRE->HIRE;
-            case KIT,WEAPON->ARM;
+            case KIT->ARM;
+            case WEAPON,SHIELD,BOW,ARROWS,MAIL->a.price;
             case HEAL->HEAL;
             case FOOD->quotedPrice;
             case GIVE->-c.pay();
@@ -167,7 +179,7 @@ final class EscortLedger {
         dawn(clock);
         book.credit(who,-cost);
         switch(a){
-            case WEAPON->{} // the accepting server issues the actual blade
+            case WEAPON,SHIELD,BOW,ARROWS,MAIL->{} // The server has already reserved room for every item.
             case HIRE->{
                 c.issue[i]++;c.trips[i]=0;c.hp[i]=FULL;
                 if(c.count()==1)c.morale=60;

@@ -36,7 +36,7 @@ git commit -m "覆盖重复交货的反例"
 git push -u origin pc-b/escort-check
 ```
 
-只提交自己实际改动的路径。按 #103 指定的整合分支发修复 PR，避免把前置提交再次发给 main。待整合合入后恢复基于最新 main 的小 PR。若使用 fork，添加原库为 upstream，推送至自己的 origin。
+只提交自己实际改动的路径。正式 PR 始终只投 main。若 main 尚无试验所需的前置提交，直接把工作分支、基线、完整提交号与测试结果留在 #103，主审按差异选取。不要把 A 端整条历史再开一遍 PR，也不向 pc-a 分支开 PR。等前置提交进入主线后，只有尚未吸收的部分才基于新 main 提小 PR。若使用 fork，添加原库为 upstream，推送至自己的 origin。
 
 ## 评审和合入
 

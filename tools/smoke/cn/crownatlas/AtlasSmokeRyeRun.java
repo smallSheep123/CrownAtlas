@@ -18,6 +18,9 @@ import static cn.crownatlas.AtlasSmoke.*;
 final class AtlasSmokeRyeRun {
     private static final List<String> REQUIRED=List.of("rye_entry","rye_hired","rye_fork","rye_action","rye_result");
     private final AtlasSmokeRye driver;
+    private final AtlasSmokeRoadGuard guard;
+    private final AtlasSmokeRoadLane lane;
+    private final List<String> frames;
     private final String route;
     private final UUID player;
     private final HashSet<String> saved=new HashSet<>();
@@ -34,7 +37,7 @@ final class AtlasSmokeRyeRun {
                 Math.abs(Mth.wrapDegrees(level.getSharedSpawnAngle()-view.yaw()))<.5&&
                 p.position().distanceToSqr(view.x(),view.y(),view.z())<.0001&&p.onGround()&&
                 !p.isPassenger()&&!p.getAbilities().flying&&!p.getAbilities().mayfly&&
-                p.gameMode.getGameModeForPlayer()==(view.name().equals("rye_free")?GameType.SURVIVAL:GameType.ADVENTURE),"wrong main spawn "+p.position());
+                p.gameMode.getGameModeForPlayer()==((view.name().equals("rye_free")||view.name().equals("rye_mail"))?GameType.SURVIVAL:GameType.ADVENTURE),"wrong main spawn "+p.position());
     }
     static Mark origin(ServerPlayer p,View view){
         checkOrigin(p,view);
@@ -52,19 +55,23 @@ final class AtlasSmokeRyeRun {
                 Math.abs(Mth.wrapDegrees(p.getYRot()-mark.view().yaw()))<.5,"expected clear morning facing north");
         player=p.getUUID();
         route=mark.view().name();
-        driver=new AtlasSmokeRye(p,route,save,scratch,seed);
+        guard=route.equals("rye_rearm")?new AtlasSmokeRoadGuard(p,new AtlasSmokeRearm(p,save,scratch,seed)):
+                route.equals("rye_guard")?new AtlasSmokeRoadGuard(p,null):null;
+        lane=route.equals("rye_lane")?new AtlasSmokeRoadLane(p,save,scratch):null;
+        frames=lane!=null?AtlasSmokeRoadLane.FRAMES:REQUIRED;
+        driver=guard==null&&lane==null?new AtlasSmokeRye(p,route,save,scratch,seed):null;
     }
-    void fallen(ServerPlayer p,RoadFighter f){driver.fallen(p,f);}
+    void fallen(ServerPlayer p,RoadFighter f){if(guard!=null)guard.fallen(p,f);else if(driver!=null)driver.fallen(p,f);}
     void sample(ServerPlayer p){
         if(fault!=null||!player.equals(p.getUUID()))return;
-        try{driver.sample(p);}
+        try{if(lane!=null)lane.sample(p);else if(guard!=null)guard.sample(p);else driver.sample(p);}
         catch(RuntimeException|AssertionError ex){fault=new IllegalStateException("escort sample "+route,ex);}
     }
     private boolean capture(Minecraft mc,String key){
         if(writing==null){
             check(key!=null&&key.matches("rye_[a-z0-9_]{1,48}")&&!saved.contains(key),"duplicate or unsafe rye frame "+key);
-            if(REQUIRED.contains(key))
-                check(required<REQUIRED.size()&&REQUIRED.get(required).equals(key),"escort frame out of order "+key);
+            if(frames.contains(key))
+                check(required<frames.size()&&frames.get(required).equals(key),"escort frame out of order "+key);
             label=key;
             writing=AtlasSmokePackTurn.capture(mc,AtlasSmokeSeries.photo(route,label));
         }
@@ -72,19 +79,20 @@ final class AtlasSmokeRyeRun {
         if(!writing.isDone())return false;
         check(writing.join(),"missing escort frame "+key);
         saved.add(label);
-        if(REQUIRED.contains(label))required++;
+        if(frames.contains(label))required++;
         log("ESCORT_SHOT route="+route+" label="+label);
         writing=null;
         return true;
     }
     boolean drive(Minecraft mc){
         if(fault!=null)throw fault;
-        return driver.drive(mc,this::capture);
+        if(lane!=null)return lane.drive(mc,this::capture);
+        return guard!=null?guard.drive(mc,this::capture):driver.drive(mc,this::capture);
     }
     int verify(ServerPlayer p){
         if(fault!=null)throw fault;
-        check(player.equals(p.getUUID())&&writing==null&&required==REQUIRED.size(),"incomplete escort evidence "+route);
-        driver.verify(p);
+        check(player.equals(p.getUUID())&&writing==null&&required==frames.size(),"incomplete escort evidence "+route);
+        if(lane!=null)lane.verify(p);else if(guard!=null)guard.verify(p);else driver.verify(p);
         log("ESCORT_OK route="+route+" shots="+saved.size());
         return saved.size();
     }

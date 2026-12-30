@@ -157,9 +157,11 @@ public final class AtlasSmoke {
         check(Files.notExists(save,LinkOption.NOFOLLOW_LINKS),"fresh directory unavailable");
         if(series!=null&&plan.size()==1&&AtlasSmokeVoyage.matches(plan.get(0)))
             AtlasSmokeVoyage.fresh(mc,plan.get(0).name());
-        var mode=ryeStart&&plan.get(0).name().equals("rye_free")?GameType.SURVIVAL:GameType.ADVENTURE;
+        var mode=ryeStart&&(plan.get(0).name().equals("rye_free")||plan.get(0).name().equals("rye_mail"))?GameType.SURVIVAL:GameType.ADVENTURE;
         var difficulty=ryeStart&&(mode==GameType.SURVIVAL||plan.get(0).name().equals("rye_battle")||
-                plan.get(0).name().equals("rye_slain"))?Difficulty.NORMAL:Difficulty.PEACEFUL;
+                plan.get(0).name().equals("rye_slain")||plan.get(0).name().equals("rye_bow")||
+                plan.get(0).name().equals("rye_rearm")||plan.get(0).name().equals("rye_guard")||
+                plan.get(0).name().equals("rye_lane"))?Difficulty.NORMAL:Difficulty.PEACEFUL;
         var settings=new LevelSettings(scratch,mode,false,difficulty,false,
                 new GameRules(),WorldDataConfiguration.DEFAULT);
         next(Stage.LOAD);
@@ -824,7 +826,8 @@ public final class AtlasSmoke {
         var current=run;
         var escort=current==null?null:current.rye;
         if(ENABLED&&!disabled&&escort!=null&&!e.isCanceled()&&e.getEntity() instanceof ServerPlayer p&&
-                e.getSource().getDirectEntity() instanceof RoadFighter f&&e.getSource().getEntity()==f)
+                e.getSource().getEntity() instanceof RoadFighter f&&(e.getSource().getDirectEntity()==f||
+                e.getSource().getDirectEntity() instanceof net.minecraft.world.entity.projectile.Arrow arrow&&arrow.getOwner()==f))
             escort.fallen(p,f);
     }
     @SubscribeEvent(priority=EventPriority.LOWEST)

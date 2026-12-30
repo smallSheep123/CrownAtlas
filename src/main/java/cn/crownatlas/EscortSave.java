@@ -36,6 +36,7 @@ final class EscortSave {
         var t=new CompoundTag();
         t.putUUID("owner",c.owner);
         if(c.active())t.putUUID("run",c.run);
+        if(c.arrowsSpent!=0)t.putInt("arrowsSpent",c.arrowsSpent);
         t.putString("stage",c.stage.name());t.putString("result",c.last.name());
         t.putLong("revision",c.revision);
         t.putInt("success",c.delivered);t.putInt("failed",c.failed);
@@ -47,6 +48,7 @@ final class EscortSave {
         t.putInt("ticks",c.ticks);t.putInt("absent",c.absent);t.putDouble("metres",c.metres);
         for(int i=0;i<c.hp.length;i++){
             t.putFloat("hp"+i,c.hp[i]);
+            if(c.stage==Stage.FIGHT&&i<MULE&&c.effort[i]!=null)t.putLongArray("effort"+i,c.effort[i].save());
             var v=c.feet[i];
             if(v==null)continue;
             var p=new CompoundTag();
@@ -104,6 +106,7 @@ final class EscortSave {
         System.arraycopy(t.getIntArray("trips"),0,c.trips,0,GUARDS);
         c.armoured=t.getInt("kit");c.falling=t.getInt("falling");c.morale=t.getInt("morale");
         c.woods=t.getBoolean("woods");c.paused=t.getBoolean("paused");c.guard=t.getBoolean("guard");c.ate=t.getBoolean("ate");
+        c.arrowsSpent=t.getInt("arrowsSpent");
         c.ticks=t.getInt("ticks");c.absent=t.getInt("absent");c.metres=t.getDouble("metres");
         int living=0;long drafted=0;
         for(int i=0;i<c.hp.length;i++){
@@ -115,13 +118,18 @@ final class EscortSave {
                         c.trips[i]>c.delivered||c.trips[i]>0&&c.issue[i]==0)throw bad();
                 drafted+=c.issue[i];
             }else if(i<MULE&&h>0&&c.stage!=Stage.FIGHT)throw bad();
+            if(t.contains("effort"+i)){
+                if(c.stage!=Stage.FIGHT||i>=MULE||h<=0)throw bad();
+                c.effort[i]=RoadReserve.restore(c.run,i,t.getLongArray("effort"+i));
+            }
             if(t.contains("at"+i)){
                 if(!c.active()||h==0)throw bad();
                 var p=t.getCompound("at"+i);
                 c.feet[i]=new Spot(p.getDouble("x"),p.getDouble("y"),p.getDouble("z"),p.getFloat("yaw"));
             }
         }
-        if(c.revision<1||c.revision>Long.MAX_VALUE/2||drafted-c.count()!=c.dead||c.food<0||c.food>CAP||
+        if(c.arrowsSpent<0||c.arrowsSpent>QUIVER||c.arrowsSpent>0&&(c.stage!=Stage.FIGHT||c.hp[BOWMAN]<=0)||
+                c.revision<1||c.revision>Long.MAX_VALUE/2||drafted-c.count()!=c.dead||c.food<0||c.food>CAP||
                 c.delivered<0||c.failed<0||c.morale<0||c.morale>100||((c.falling|c.armoured)&~living)!=0||
                 (c.delivered==0&&c.failed==0)!=(c.last==Result.NONE)||
                 c.last==Result.DELIVERED&&c.delivered==0||

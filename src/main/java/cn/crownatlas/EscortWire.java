@@ -20,7 +20,7 @@ final class EscortWire {
     private record Inspect(){}
     private record Choose(long token,Act act,int index){}
     record View(long token,int actor,UUID npc,int session,Place place,long cash,int cost,int tomorrow,
-                long day,Company team,Component message,CarrierDesk.Page cargo){}
+                long day,Company team,Component message,CarrierDesk.Page cargo,int skill){}
     private record Quote(long token,int actor,UUID npc,int session,Place place,long revision,
                          long cash,int cost,long day,long until){}
     record Hint(Stage stage,boolean waiting,boolean paused,int distance,int hp,int count,int morale){}
@@ -73,7 +73,7 @@ final class EscortWire {
         b.writeFloat(c.hp[MULE]);
         for(int i=0;i<GUARDS;i++){b.writeFloat(c.hp[i]);b.writeVarInt(c.issue[i]);b.writeVarInt(c.trips[i]);}
         b.writeNullable(m.message,(buf,cpt)->buf.writeComponent(cpt));
-        m.cargo.write(b);
+        m.cargo.write(b);b.writeByte(m.skill);
     }
     private static View read(FriendlyByteBuf b){
         long token=b.readLong();int actor=b.readVarInt();var npc=b.readUUID();int session=b.readVarInt();
@@ -85,7 +85,7 @@ final class EscortWire {
         c.food=b.readUnsignedByte();c.morale=b.readUnsignedByte();c.armoured=b.readUnsignedByte();c.falling=b.readUnsignedByte();
         c.woods=b.readBoolean();c.paused=b.readBoolean();c.guard=b.readBoolean();c.hp[MULE]=b.readFloat();
         for(int i=0;i<GUARDS;i++){c.hp[i]=b.readFloat();c.issue[i]=b.readVarInt();c.trips[i]=b.readVarInt();}
-        return new View(token,actor,npc,session,place,silver,cost,next,day,c,b.readNullable(FriendlyByteBuf::readComponent),CarrierDesk.Page.read(b));
+        return new View(token,actor,npc,session,place,silver,cost,next,day,c,b.readNullable(FriendlyByteBuf::readComponent),CarrierDesk.Page.read(b),b.readUnsignedByte());
     }
     static void status(ServerPlayer p,Company c,boolean waiting){
         int left=(int)Math.ceil(EscortTrail.route(c.woods).length()-c.metres);
@@ -124,7 +124,7 @@ final class EscortWire {
         prompts.put(p,q);
         wire.send(PacketDistributor.PLAYER.with(()->p),new View(token,q.actor,q.npc,q.session,place,
                 q.cash,q.cost,ledger.tomorrow(clock),q.day,team,message,
-                CarrierDesk.Page.of(book,p.getUUID(),book.travelTime(l.getGameTime()),CarrierDesk.Reply.NONE)));
+                CarrierDesk.Page.of(book,p.getUUID(),book.travelTime(l.getGameTime()),CarrierDesk.Reply.NONE),RoadVigor.rank(p)));
     }
     private static void accept(ServerPlayer p,Choose m){
         var q=prompts.get(p);
@@ -143,9 +143,11 @@ final class EscortWire {
         if(level.getGameTime()>q.until||q.day!=book.escorts.day(level.getDayTime())){
             show(p,w,msg("stale"));return;
         }
-        if(m.act==Act.WEAPON&&p.getInventory().getFreeSlot()<0){show(p,w,msg("bag"));return;}
+        var kit=m.act.personal()?RoadKit.assemble(p,m.act):null;
+        if(m.act.personal()&&kit==null){show(p,w,RoadKit.msg("full"));return;}
         var owner=p.getUUID();var before=book.escorts.view(owner);
         int reward=before.pay();boolean moved=before.stage!=Stage.ROAD;
+        UUID run=before.run;boolean woods=before.woods;
         var answer=book.escorts.act(book,owner,q.place,m.act,m.index,q.revision,q.cash,level.getDayTime(),
                 q.cost,book.march.inReach(p,m.act==Act.GIVE));
         if(answer!=Answer.OK){
@@ -160,6 +162,7 @@ final class EscortWire {
             case GIVE,ABORT->{
                 book.march.retire(owner);stop(p);
                 if(m.act==Act.GIVE){
+                    RoadVigor.delivered(p,run,woods);
                     tell(p,"paid",reward,book.coins(owner));
                     tell(p,"nextCheap");
                     show(p,w,msg("received"));
@@ -168,10 +171,9 @@ final class EscortWire {
                 tell(p,"aborted");
                 if(moved)tell(p,"nextHigh");
             }
-            case WEAPON->{
-                p.getInventory().add(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_SWORD));
-                p.inventoryMenu.broadcastChanges();
-                show(p,w,msg("drawn"));return;
+            case WEAPON,SHIELD,BOW,ARROWS,MAIL->{
+                kit.handOver(p);
+                show(p,w,m.act==Act.WEAPON?msg("drawn"):RoadKit.msg("received"));return;
             }
             case HIRE,HEAL,KIT,FOOD->{
                 var name=msg("name"+c.name(m.index));

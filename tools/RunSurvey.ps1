@@ -54,7 +54,12 @@ function Assert-SurveyRye {
     $prefix=if ($Multi) {"atlas-pack_series_$($Name)_"} else {'atlas-pack_'}
     $seen=@{}
     $required='rye_entry','rye_hired','rye_fork','rye_action','rye_result'
+    if ($Name -eq 'rye_rearm') {$required='rye_entry','rye_armoury','rye_hired','rye_fork','rye_action','rye_shield','rye_rearmed','rye_result'}
+    if ($Name -eq 'rye_bow') {$required='rye_entry','rye_armoury','rye_hired','rye_fork','rye_action','rye_draw','rye_result'}
     if ($Name -eq 'rye_slain') {$required='rye_entry','rye_hired','rye_fork','rye_action','rye_death','rye_result'}
+    if ($Name -eq 'rye_guard') {$required='rye_entry','rye_armoury','rye_hired','rye_fork','rye_action','rye_shield','rye_blade','rye_result'}
+    if ($Name -eq 'rye_lane') {$required='rye_entry','rye_lane_draw','rye_lane_walker','rye_lane_ally','rye_lane_wall','rye_lane_blade','rye_result'}
+    if ($Name -eq 'rye_mail') {$required+='rye_armoury','rye_mail_worn','rye_mail_back','rye_mail_hit'}
     $index=0
     foreach ($line in @($Section -cmatch '^\[ATLAS\] ESCORT_SHOT ')) {
         if ($line -cnotmatch "^\[ATLAS\] ESCORT_SHOT route=$Name label=(rye_[a-z0-9_]{1,48})$") {
@@ -72,13 +77,62 @@ function Assert-SurveyRye {
         }
         $seen[$id]=$true
     }
+    if ($Name -eq 'rye_lane') {
+        # A reversible isolated encounter has no trades, convoy or fabricated ESCORT_RESULT.
+        $events=@($Section -cmatch '^\[ATLAS\] (LANE_(DRAW|HELD|RELEASE|HIT|RESULT)|ESCORT_RESULT|ESCORT_OK|ROW_DONE|ATLAS_END) ')
+        if ($events.Count -ne 16 -or $index -ne 7 -or $seen.Count -ne 10 -or
+            @($Section -cmatch '^\[ATLAS\] ESCORT_SPAWN route=rye_lane original=').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:main ').Count -ne 1 -or
+            $events[12] -cnotmatch '^\[ATLAS\] LANE_RESULT archer=([a-f0-9-]{36}) metres=(\d+(?:\.\d+)?) releases=3 hits=3 blade=true restored=true silver=6$' -or
+            [double]$Matches[2] -le 78) {throw 'Missing controlled lane evidence'}
+        $archer=$Matches[1]
+        $n=0
+        $arrows=@{}
+        foreach ($trial in 'WALKER','ALLY','WALL') {
+            if ($events[$n] -cnotmatch "^\[ATLAS\] LANE_DRAW test=$trial archer=$archer tick=\d+$" -or
+                $events[$n+1] -cnotmatch "^\[ATLAS\] LANE_HELD test=$trial archer=$archer onset=(\d+) through=(\d+) blocked=(\d+) extra=0$" -or
+                [int]$Matches[1] -ge 21 -or [int]$Matches[2] -lt 26 -or [int]$Matches[3] -lt 10 -or
+                $events[$n+2] -cnotmatch "^\[ATLAS\] LANE_RELEASE test=$trial archer=$archer arrow=([a-f0-9-]{36}) draw=(\d+)$" -or
+                [int]$Matches[2] -lt 20) {throw "Missing obstruction or short draw in $trial"}
+            $arrow=$Matches[1]
+            if ($arrows.ContainsKey($arrow) -or $events[$n+3] -cnotmatch "^\[ATLAS\] LANE_HIT test=$trial archer=$archer arrow=$arrow damage=[1-9]") {
+                throw "Missing unique real impact in $trial"
+            }
+            $arrows[$arrow]=$true
+            $n+=4
+        }
+        $wind=@($Section -cmatch '^\[ATLAS\] WIND_')
+        if ($wind.Count -ne 4 -or !$seen.ContainsKey('rye_wind_guard') -or
+            !$seen.ContainsKey('rye_wind_weak') -or !$seen.ContainsKey('rye_wind_full') -or
+            $wind[0] -cnotmatch '^\[ATLAS\] WIND_FIXTURE run=[a-f0-9-]{36} actor=([a-f0-9-]{36}) range=' -or
+            $wind[1] -cnotmatch "^\[ATLAS\] WIND_HIT test=TIRED actor=$($Matches[1]) points=(\d+) charge=1.0 raw=6.0 loss=([\d.]+) hp=" -or
+            [int]$Matches[1] -ge 20 -or [Math]::Abs([double]$Matches[2]-2.7) -ge .01) {
+            throw 'Missing measured low stamina hit'
+        }
+        $actor=($wind[0] -split ' actor=')[1].Split(' ')[0]
+        if ($wind[2] -cnotmatch "^\[ATLAS\] WIND_HIT test=FRESH actor=$actor points=100 charge=1.0 raw=6.0 loss=([\d.]+) hp=" -or
+            [Math]::Abs([double]$Matches[1]-6) -ge .01 -or
+            $wind[3] -cnotmatch '^\[ATLAS\] WIND_OK misses=(\d+) taps=(\d+) low=(\d+) shield=(\d+) recovery=(\d+) damage=\S+ restored=true rank=0 silver=6$' -or
+            [int]$Matches[1] -lt 5 -or [int]$Matches[2] -lt 5 -or [int]$Matches[3] -ge 20 -or
+            [int]$Matches[4] -lt 20 -or [int]$Matches[5] -lt 40) {throw 'Missing guard or fresh comparison'}
+        if ($events[13] -cne '[ATLAS] ESCORT_OK route=rye_lane shots=10' -or
+            $events[14] -cne '[ATLAS] ROW_DONE row=1 view=rye_lane' -or
+            $events[15] -cnotmatch '^\[ATLAS\] ATLAS_END errors=0 world=AtlasQA-[a-f0-9-]{36} views=1 walks=1 shots=10 .* skipped=0$') {
+            throw 'Incomplete lane run'
+        }
+        return
+    }
     # A controller acknowledgement cannot substitute for the server result.
     $tail=@($Section -cmatch '^\[ATLAS\] (ESCORT_RESULT|ESCORT_OK|ROW_DONE|ATLAS_END) ')
     $outcome=switch ($Name) {
+        'rye_rearm'  {'silver=0 survivors=0 dead=0 injured=false hits=0 kit=0 sword=true combat=true nextDay=false rejoin=true'}
         'rye_flee'   {'silver=1 .* combat=true nextDay=false rejoin=true'}
         'rye_free'   {'silver=6 survivors=0 .* sword=true combat=false nextDay=true rejoin=false'}
         'rye_safe'   {'silver=\d+ .* combat=false nextDay=true rejoin=false'}
         'rye_battle' {'silver=\d+ .* combat=true nextDay=true rejoin=false'}
+        'rye_guard'  {'silver=0 survivors=0 dead=0 injured=false hits=0 kit=0 sword=true combat=true nextDay=false rejoin=false'}
+        'rye_bow'    {'silver=9 .* combat=true nextDay=false rejoin=false'}
+        'rye_mail'   {'silver=3 survivors=0 dead=0 injured=false hits=0 kit=0 sword=false combat=true nextDay=false rejoin=true'}
         'rye_slain'  {'silver=4 survivors=0 dead=0 injured=false hits=0 kit=0 sword=false combat=true nextDay=false rejoin=false'}
         'rye_loss'   {'silver=3 survivors=1 dead=0 .* combat=true nextDay=true rejoin=false'}
         default {throw "Unknown escort $Name"}
@@ -88,12 +142,12 @@ function Assert-SurveyRye {
     }
     $run=$Matches[2]
     $inputs=[int]$Matches[3]
-    $minDistance=if ($Name -in 'rye_flee','rye_slain') {119} else {180}
+    $minDistance=if ($Name -in 'rye_flee','rye_slain','rye_guard','rye_rearm') {119} else {180}
     $minOrders=if ($Name -eq 'rye_slain') {3} elseif ($Name -eq 'rye_loss') {4} else {5}
     if ([double]$Matches[1] -le $minDistance -or $inputs -lt $minOrders) {throw "Short escort $Name"}
     $clicks=@($Section -cmatch '^\[ATLAS\] ESCORT_CLICK act=')
-    $receipt=switch ($Name) {'rye_slain' {'DIRECT'} 'rye_flee' {'ABORT'} 'rye_loss' {'HIRE'} default {'GIVE'}}
-    $count=if ($Name -eq 'rye_flee') {2} else {1}
+    $receipt=switch ($Name) {'rye_rearm' {'ABORT'} 'rye_guard' {'DIRECT'} 'rye_slain' {'DIRECT'} 'rye_flee' {'ABORT'} 'rye_loss' {'HIRE'} default {'GIVE'}}
+    $count=if ($Name -in 'rye_flee','rye_rearm') {2} else {1}
     if ($clicks.Count -ne $inputs -or @($clicks -cmatch " act=$receipt ").Count -ne $count) {throw "Missing $receipt $Name"}
     $price=if ($Name -eq 'rye_loss') {3} else {1}
     if ($Name -eq 'rye_slain') {
@@ -103,6 +157,73 @@ function Assert-SurveyRye {
             $fall[1] -cnotmatch "^\[ATLAS\] ESCORT_RESPAWN run=$run owner=$($Matches[1]) at=\(" -or
             $fall[2] -cnotmatch '^\[ATLAS\] ESCORT_HEALTH difficulty=NORMAL least=0\.0 end=[1-9]' -or
             $fall[3] -cne $tail[0]) {throw "Incomplete defeat or respawn $Name"}
+    } elseif ($Name -eq 'rye_guard') {
+        $proof=@($Section -cmatch '^\[ATLAS\] GUARD_OK ')
+        $buy=@($Section -cmatch '^\[ATLAS\] GUARD_BUY ')
+        if ($inputs -ne 6 -or $clicks[0] -cnotmatch ' act=KIT_OPEN ' -or $clicks[1] -cnotmatch ' act=KIT_BLADE ' -or
+            $clicks[2] -cnotmatch ' act=KIT_OPEN ' -or $clicks[3] -cnotmatch ' act=KIT_SHIELD ' -or
+            $clicks[4] -cnotmatch ' act=START ' -or $clicks[5] -cnotmatch ' act=DIRECT ' -or
+            $buy.Count -ne 2 -or $buy[0] -cne '[ATLAS] GUARD_BUY silver=2 item=blade' -or
+            $buy[1] -cne '[ATLAS] GUARD_BUY silver=0 item=shield' -or $proof.Count -ne 1 -or
+            $proof[0] -cnotmatch "^\[ATLAS\] GUARD_OK run=$run arrow=([a-f0-9-]{36}) shots=[1-9]\d* draw=(\d+) blocked=[1-9]\d* high=(\d+) low=(\d+) wear=\d+ outcome=(MULE|SLAIN)$") {
+            throw 'Incomplete shield purchases or contact'
+        }
+        $arrow=$Matches[1]
+        if ([int]$Matches[2] -lt 20 -or [int]$Matches[3] -gt 100 -or [int]$Matches[4] -ge [int]$Matches[3] -or
+            ($Matches[5] -eq 'SLAIN' -and !$seen.ContainsKey('rye_death')) -or
+            @($Section -cmatch "^\[ATLAS\] GUARD_RELEASE run=$run arrow=$arrow ").Count -ne 1 -or
+            @($Section -cmatch "^\[ATLAS\] GUARD_BLOCK run=$run arrow=$arrow ").Count -ne 1) {
+            throw 'Unverified shield impact or stamina'
+        }
+    } elseif ($Name -eq 'rye_bow') {
+        if ($inputs -ne 5 -or @($clicks -cmatch ' act=HIRE ').Count -ne 2 -or
+            @($clicks -cmatch ' act=DIRECT ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] RYE_BOW_BUY silver=2 bows=1 arrows=12$').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] RYE_BOW_OK shots=[1-9]\d* .* rank=1 silver=9 friendly=false$').Count -ne 1) {
+            throw 'Incomplete live bow observation'
+        }
+    } elseif ($Name -eq 'rye_mail') {
+        $iron=@($Section -cmatch '^\[ATLAS\] RYE_MAIL_(RECEIPT|BUY|DISK|REJOIN|DAMAGE|OK) ')
+        if ($inputs -ne 7 -or @($clicks -cmatch ' act=START ').Count -ne 2 -or
+            @($clicks -cmatch ' act=WOODS ').Count -ne 1 -or @($clicks -cmatch ' act=DIRECT ').Count -ne 1 -or
+            @($clicks -cmatch ' act=ABORT ').Count -ne 2 -or @($Section -cmatch '^\[ATLAS\] ESCORT_DAWN ').Count -ne 0 -or
+            @($Section -cmatch '^\[ATLAS\] RYE_MAIL_CLICK ').Count -ne 2 -or $iron.Count -ne 6 -or
+            $iron[0] -cnotmatch '^\[ATLAS\] RYE_MAIL_RECEIPT run=([a-f0-9-]{36}) silver=12 crew=0$') {
+            throw 'Missing solo iron purchase'
+        }
+        $first=$Matches[1]
+        if ($first -eq $run -or $iron[1] -cne '[ATLAS] RYE_MAIL_BUY silver=3 slots=4 armour=15' -or
+            $iron[2] -cnotmatch '^\[ATLAS\] RYE_MAIL_DISK silver=3 slots=4 feet=' -or
+            $iron[3] -cnotmatch '^\[ATLAS\] RYE_MAIL_REJOIN silver=3 slots=4 armour=15 feet=' -or
+            $iron[4] -cnotmatch "^\[ATLAS\] RYE_MAIL_DAMAGE run=$run enemy=[34] raw=([\d.]+) applied=([\d.]+) hp=\S+ wear=\d+$" -or
+            [double]$Matches[1] -le [double]$Matches[2] -or [double]$Matches[2] -le 0 -or
+            $iron[5] -cne "[ATLAS] RYE_MAIL_OK first=$first second=$run silver=3 delivered=1 fled=1") {
+            throw 'Incomplete iron rejoin or damage observation'
+        }
+    } elseif ($Name -eq 'rye_rearm') {
+        $events=@($Section -cmatch '^\[ATLAS\] REARM_')
+        $orders=@($clicks | ForEach-Object {if ($_ -cmatch ' act=([A-Z_]+) ') {$Matches[1]}})
+        $arrows=@($Section -cmatch "^\[ATLAS\] GUARD_RELEASE run=$run ")
+        if ($inputs -ne 8 -or ($orders -join ',') -cne 'KIT_OPEN,KIT_BLADE,KIT_OPEN,KIT_SHIELD,START,DIRECT,ABORT,ABORT' -or
+            $arrows.Count -ne 2 -or $events.Count -ne 6 -or
+            $arrows[0] -cnotmatch ' arrow=([a-f0-9-]{36}) ticks=\d+ at=') {throw 'Missing real rearm actions'}
+        $first=$Matches[1]
+        $bar='\[(?:\d+, ){6}\d+\]'
+        if (@($Section -cmatch "^\[ATLAS\] GUARD_BLOCK run=$run arrow=$first ").Count -ne 1 -or
+            $events[0] -cnotmatch "^\[ATLAS\] REARM_QUIT (run=$run arrows=1 player=\d+/\d+/\d+/\d+ (slot3=$bar slot4=$bar empty=0,1,2,5))$") {
+            throw 'Missing original party or shield impact'
+        }
+        $state=$Matches[1]
+        $meters=$Matches[2]
+        if ($events[1] -cne "[ATLAS] REARM_DISK $state" -or $events[2] -cne "[ATLAS] REARM_LOGIN $state" -or
+            $events[3] -cnotmatch "^\[ATLAS\] REARM_ACTORS run=$run arrows=1 player=\d+/\d+/\d+/\d+ $([regex]::Escape($meters)) at=\d+$" -or
+            $events[4] -cnotmatch "^\[ATLAS\] REARM_AGAIN run=$run arrow=([a-f0-9-]{36}) waited=(\d+) remaining=(\d+) draw=(\d+)$") {
+            throw 'Rearm save, login or actor restoration mismatch'
+        }
+        $second=$Matches[1]
+        if ($first -eq $second -or [int]$Matches[4] -lt 22 -or [int]$Matches[3] -lt 1 -or
+            [int]$Matches[2] -lt (28+[int]$Matches[3]) -or $arrows[1] -cnotmatch " arrow=$second " -or
+            $events[5] -cne "[ATLAS] REARM_OK run=$run spent=2 result=FLED silver=0") {throw 'Extra or premature arrow'}
     } elseif ($Name -ne 'rye_flee' -and @($Section -cmatch "^\[ATLAS\] ESCORT_DAWN .* offer=$price$").Count -ne 1) {
         throw "Incomplete next day $Name"
     }
@@ -338,7 +459,7 @@ try {
     # All rows stay in order. The roadface_short world sets its own 5/5 view and simulation distances.
     $tour='ration_walk','ration_apple','ration_shifts','citizen_market','citizen_tools',
         'helm','helm_posts','helm_bindings','helm_handoff','shoal_salt','shoal_signal'
-    $rye='rye_safe','rye_battle','rye_flee','rye_loss','rye_free','rye_slain'
+    $rye='rye_rearm','rye_safe','rye_battle','rye_flee','rye_loss','rye_free','rye_slain','rye_bow','rye_guard','rye_lane','rye_mail'
     if ($Then -and ($Then -in $rye -or $Route -in $rye)) {throw 'Use -NextWorld for independent escort worlds'}
     $jobs=@($Route)
     if ($NextWorld) {

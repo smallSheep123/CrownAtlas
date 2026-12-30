@@ -9,6 +9,7 @@ import net.minecraft.client.renderer.entity.HumanoidMobRenderer;
 import net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import net.minecraft.world.item.Items;
 
 /** Full player UVs, both clothing layers and articulated vanilla armour.
  * The off hand rises only for an actual use of the equipped shield. */
@@ -29,7 +30,8 @@ final class RoadFighterRenderer extends HumanoidMobRenderer<RoadFighter,RoadFigh
     static final class Body extends PlayerModel<RoadFighter> {
         Body(ModelPart root){super(root,false);}
         @Override public void setupAnim(RoadFighter mob,float swing,float weight,float age,float headYaw,float pitch){
-            rightArmPose=mob.getMainHandItem().isEmpty()?ArmPose.EMPTY:ArmPose.ITEM;
+            boolean drawing=mob.isUsingItem()&&mob.getMainHandItem().is(Items.BOW);
+            rightArmPose=drawing?ArmPose.BOW_AND_ARROW:mob.getMainHandItem().isEmpty()?ArmPose.EMPTY:ArmPose.ITEM;
             leftArmPose=mob.getOffhandItem().isEmpty()?ArmPose.EMPTY:mob.isUsingItem()?ArmPose.BLOCK:ArmPose.ITEM;
             super.setupAnim(mob,swing,weight,age,headYaw,pitch);
             float t=mob.ageInPose(age);

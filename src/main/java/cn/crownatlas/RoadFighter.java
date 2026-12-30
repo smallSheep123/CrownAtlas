@@ -1,6 +1,7 @@
 package cn.crownatlas;
 
 import cn.crownatlas.combat.Duelist.*;
+import cn.crownatlas.combat.LastSight;
 import java.util.UUID;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -25,10 +26,15 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.event.entity.living.ShieldBlockEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
 import static java.lang.Math.*;
 
 /** A roster slot, not a hostile world spawn. No target goals, tickets or
  * persistent body. Only the server-side escort controller supplies orders. */
+@Mod.EventBusSubscriber(modid="crownatlas")
 public final class RoadFighter extends PathfinderMob {
     static final float HEALTH=20;
     private static final EntityDataAccessor<Integer> SLOT=SynchedEntityData.defineId(RoadFighter.class,EntityDataSerializers.INT);
@@ -38,6 +44,11 @@ public final class RoadFighter extends PathfinderMob {
     private UUID run,owner;
     private final RoadFooting feet;
     private RoadMelee melee;
+    private RoadArcher archer;
+    private LastSight sight;
+    RoadReserve effort(){return melee.effort;}
+    int arrowsSpent(){return archer==null?0:archer.spent();}
+    void resumeQuiver(int count){archer.resume(count);}
     private int started;
     private long last=-1;
 
@@ -76,12 +87,16 @@ public final class RoadFighter extends PathfinderMob {
         return RoadCompany.id(level,run,slot);
     }
     static RoadFighter spawn(ServerLevel level,UUID run,UUID owner,int slot,boolean raider,Vec3 feet,float yaw,float hp){
+        return spawn(level,run,owner,slot,raider,feet,yaw,hp,null);
+    }
+    static RoadFighter spawn(ServerLevel level,UUID run,UUID owner,int slot,boolean raider,Vec3 feet,float yaw,float hp,RoadReserve last){
         if(run==null||slot<0||slot>=6||raider!=(slot>=3))return null;
         var body=new RoadFighter(RoadCompany.FIGHTER.get(),level);
         body.run=run;body.owner=owner;
         body.entityData.set(SLOT,slot);
-        body.melee=new RoadMelee(slot);
+        body.melee=new RoadMelee(slot,last==null?new RoadReserve(run,slot):RoadReserve.restore(run,slot,last.save()));
         body.gear(0);
+        if(slot==RoadArcher.SLOT)body.archer=new RoadArcher(body);
         return RoadCompany.add(level,body,id(level,run,slot),owner,feet,yaw,hp);
     }
     UUID run(){return run;}
@@ -104,11 +119,23 @@ public final class RoadFighter extends PathfinderMob {
         setItemSlot(EquipmentSlot.LEGS,mail?new ItemStack(Items.IRON_LEGGINGS):ItemStack.EMPTY);
         setItemSlot(EquipmentSlot.FEET,mail?new ItemStack(Items.IRON_BOOTS):ItemStack.EMPTY);
     }
+    // Vanilla has already checked facing and shield warm-up. This branch
+    // handles only NPCs, leaving the player listener in RoadVigor untouched.
+    @SubscribeEvent(priority=EventPriority.LOWEST)
+    public static void block(ShieldBlockEvent event){
+        if(!(event.getEntity() instanceof RoadFighter f)||f.melee==null||!(event.getBlockedDamage()>0)||
+                !(event.getDamageSource().getEntity() instanceof RoadFighter other)||
+                !RoadCompany.hostile(other,f))return;
+        var source=event.getDamageSource().getDirectEntity();
+        if(source!=null)event.setBlockedDamage(f.effort().shield(f.level().getGameTime(),source.getUUID(),event.getBlockedDamage()));
+    }
     @Override public boolean hurt(DamageSource source,float amount){
         Entity attacker=source.getEntity();
         if(level().isClientSide||!(attacker instanceof RoadFighter||attacker instanceof ServerPlayer)||
                 !RoadCompany.hostile(this,attacker))return false;
-        return super.hurt(source,amount);
+        boolean hurt=super.hurt(source,amount);
+        if(hurt&&archer!=null)archer.interrupt();
+        return hurt;
     }
     @Override public boolean canAttack(LivingEntity enemy){
         return RoadCompany.hostile(this,enemy)&&super.canAttack(enemy);
@@ -162,23 +189,56 @@ public final class RoadFighter extends PathfinderMob {
             if(doHurtTarget(target))playSound(SoundEvents.PLAYER_ATTACK_STRONG,.65f,.96f);
         }else playSound(SoundEvents.PLAYER_ATTACK_WEAK,.53f,1.08f);
     }
+    private static LastSight.Life life(LivingEntity e){
+        return new LastSight.Life(e.getUUID(),1+Integer.toUnsignedLong(e.getId()));
+    }
+    // One local memory per ambusher. An old observation permits a walk to
+    // that point only. Never sample the target's new feet through cover.
+    private Vec3 lost(ServerLevel l,long now,Vec3 station){
+        if(sight==null||sight.mark().isEmpty())return station;
+        var seen=sight.mark().get().sighting();
+        var at=seen.feet();
+        var point=new Vec3(at.x(),at.y(),at.z());
+        var past=l.getEntity(seen.target().id());
+        LastSight.Input cue;
+        if(!(past instanceof LivingEntity live)||!life(live).equals(seen.target())||!canAttack(live))
+            cue=LastSight.Stop.INELIGIBLE;
+        else if(position().distanceToSqr(point)<1.44)cue=LastSight.Stop.ARRIVED;
+        else if(!RoadFooting.loaded(l,position(),point,1))cue=LastSight.Stop.NO_ROUTE;
+        else cue=new LastSight.Obscured(seen.target());
+        var choice=sight.sample(life(this),sight.sequence()+1,now,cue);
+        sight=choice.after();
+        return choice.intent()==LastSight.Intent.CHECK_POINT?point:station;
+    }
     void order(ServerPlayer player,Vec3 waypoint,LivingEntity enemy,boolean retreat){
         if(!(level() instanceof ServerLevel level)||melee==null)return;
         long now=level.getGameTime();
         if(now<=last)return;
         last=now;
         if(!RoadCompany.present(this,owner,player)){
-            melee.disengage();stance(Pose.OPEN,false);feet.halt();return;
+            if(archer!=null)archer.detach();
+            sight=null;melee.disengage();stance(Pose.OPEN,false);feet.halt();return;
         }
+        melee.advance(now,isUsingItem()||swinging);
         if(retreat||enemy==null||!canAttack(enemy)||distanceToSqr(enemy)>RoadMelee.PURSUIT*RoadMelee.PURSUIT||
                 !RoadFooting.loaded(level,position(),enemy.position(),1)||!hasLineOfSight(enemy)){
+            if(archer!=null)archer.interrupt();
             melee.tick(now,null,false);
             stance(Pose.OPEN,retreat);
-            feet.walk(waypoint,retreat?1.19:1,Float.NaN);
+            if(retreat)sight=null;
+            feet.walk(raider()&&!retreat?lost(level,now,waypoint):waypoint,retreat?1.19:1,Float.NaN);
             return;
+        }
+        if(raider()){
+            if(sight==null)sight=LastSight.idle(life(this));
+            var point=new LastSight.Feet(enemy.getX(),enemy.getY(),enemy.getZ());
+            sight=sight.sample(life(this),sight.sequence()+1,now,new LastSight.Visible(life(enemy),point,60)).after();
         }
         double dx=enemy.getX()-getX(),dz=enemy.getZ()-getZ();
         float yaw=(float)toDegrees(atan2(-dx,dz));
+        if(archer!=null&&archer.order(level,feet,enemy,now,yaw)){
+            melee.disengage();face(enemy,yaw);return;
+        }
         var signal=cue(enemy);
         double distance=distanceTo(enemy);
         var ways=feet.ways(enemy.position(),distance>RoadMelee.REACH,signal.pose()==Pose.GUARD,melee.tired());
@@ -188,8 +248,13 @@ public final class RoadFighter extends PathfinderMob {
         if(act.swing())cut(enemy);
         feet.act(act.intent(),yaw);
     }
+    @Override public void onRemovedFromWorld(){
+        if(archer!=null)archer.detach();
+        super.onRemovedFromWorld();
+    }
     @Override public void aiStep(){
         if(!level().isClientSide&&melee!=null&&level().getGameTime()>last+1){
+            if(archer!=null)archer.detach();
             melee.disengage();stance(Pose.OPEN,false);feet.halt();
         }
         super.aiStep();

@@ -14,8 +14,9 @@ public final class RoadMeleeCheck {
     private static Sight sight(UUID who,Pose pose,long motion){
         return new Sight(new Cue(who,pose,motion),1.86,true,EnumSet.allOf(Way.class));
     }
+    private static RoadMelee actor(int slot){return new RoadMelee(slot,new RoadReserve(ONE,slot));}
     private static void duel(int first,int second,boolean shieldA,boolean shieldB){
-        var a=new RoadMelee(first);var b=new RoadMelee(second);
+        var a=actor(first);var b=actor(second);
         int hits=0,ga=-1,gb=-1,wa=-1,wb=-1,ta=0,tb=0;
         for(int tick=0;tick<680;tick++){
             var left=sight(TWO,b.pose(),b.motion());
@@ -49,7 +50,7 @@ public final class RoadMeleeCheck {
         rounds++;
     }
     private static void interrupt(int slot,int kind){
-        var m=new RoadMelee(slot);
+        var m=actor(slot);
         int start=0;
         Sight target=sight(TWO,Pose.OPEN,0);
         while(start<50){
@@ -63,10 +64,37 @@ public final class RoadMeleeCheck {
         if(kind==2)start+=200;
         if(kind==3)target=new Sight(target.cue(),23,true,Set.of());
         for(int t=start+1;t<=start+6;t++)check(!m.tick(t,target,true).swing(),"stale cut");
+        check(m.effort.points()==100,"aborted cut debited");
         missed++;
     }
+    private static void pressure(){
+        for(int slot=0;slot<6;slot++){
+            var fighter=actor(slot);
+            int cuts=0,retreats=0;
+            for(int t=0;t<400;t++){
+                var aim=sight(TWO,Pose.OPEN,0);
+                var step=fighter.tick(t,aim,false);
+                int left=fighter.effort.points();
+                if(step.swing()){
+                    cuts++;
+                    if(cuts==1)check(left==80,"first cut");
+                    check(!fighter.effort.commit(false)&&left==fighter.effort.points(),"second debit");
+                }else if(step.intent()==Intent.RETREAT){
+                    retreats++;
+                    check(left<20,"unnecessary retreat");
+                }else if(cuts==0)check(left==100,"windup charged");
+            }
+            check(cuts>6&&retreats>0,"did not tire and return");
+            if(slot==3)System.out.printf("PRESSURE ticks=400 cuts=%d retreatTicks=%d remaining=%d%n",
+                    cuts,retreats,fighter.effort.points());
+        }
+        var guard=actor(2);
+        for(int t=0;t<=12;t++)guard.tick(t,sight(TWO,Pose.WINDUP,0),true);
+        check(guard.pose()==Pose.GUARD&&guard.effort.points()==100,"empty defence charged");
+        check(guard.effort.shield(12,TWO,10)==10&&guard.effort.points()==92,"actual shield hit");
+    }
     private static void direction(){
-        var m=new RoadMelee(1);
+        var m=actor(1);
         var p=new Sight(new Cue(TWO,Pose.GUARD,0),2,true,Set.of(Way.RIGHT));
         for(int t=0;t<=12;t++)m.tick(t,p,true);
         check(m.tick(13,p,true).intent()==Intent.RIGHT,"blocked left");
@@ -86,6 +114,7 @@ public final class RoadMeleeCheck {
             duel(a,b,(mask&1)!=0,(mask&2)!=0);
         for(int slot=0;slot<6;slot++)for(int kind=0;kind<4;kind++)interrupt(slot,kind);
         direction();
+        pressure();
         check(swings==delivery+blocked&&blocked>0&&guards>=blocked&&maxWait<150,"guard did not resolve");
         System.out.println("ROAD_MELEE_OK duels="+rounds+" swings="+swings+" primedBlocks="+blocked+
                 " clear="+delivery+" cancelled="+missed+" longestOpening="+maxWait+" checks="+checked);

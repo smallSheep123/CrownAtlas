@@ -78,6 +78,7 @@ final class EscortMarch {
             }
         }
         for(ServerPlayer p:l.players()){
+            RoadVigor.tick(p,book);
             if(p.isRemoved()||!p.isAlive()||p.isSpectator())continue;
             var who=p.getUUID();
             var c=book.escorts.live(who);
@@ -155,9 +156,10 @@ final class EscortMarch {
                     m.setCustomName(msg("mule"));
                     herd[i]=m;
                 }else{
-                    var f=RoadFighter.spawn(l,run,c.owner,i,i>=GUARDS,spot,yaw,c.hp[i]);
+                    var f=RoadFighter.spawn(l,run,c.owner,i,i>=GUARDS,spot,yaw,c.hp[i],c.effort[i]);
                     if(f==null)continue;
                     f.gear(i<GUARDS&&c.kit(i)?1:0);
+                    if(i==BOWMAN)f.resumeQuiver(c.arrowsSpent);
                     f.setCustomName(i<GUARDS?msg("name"+c.name(i)):msg("bandit"));
                     herd[i]=f;
                 }
@@ -223,12 +225,18 @@ final class EscortMarch {
                 double along=retreat?-5:i==2?-3:2.8;
                 double side=i==2?0:i==0?-1.05:1.05;
                 if(c.stage==Stage.ARRIVED)along=i==2?-5:-2;
-                var goal=i>=GUARDS?mule.position():point(path.at(c.metres+along,side));
+                // Ambushers know the bend in the road. They cannot read the
+                // current position of a mule hidden behind cover.
+                var goal=i>=GUARDS?point(path.at(path.fork()+12)):point(path.at(c.metres+along,side));
                 // The two front guards must leave the unloading space
                 // open, including the last right-angle turn under the eave.
                 if(i<GUARDS&&path.length()-c.metres<6.6)
                     goal=point(path.at(path.length()-(i==2?10:7.6),i==0?-1.05:1.05));
+                // Shield impacts can arrive after a fighter's own order.
+                // Keep the live, world-free meter until that body detaches.
+                if(battle)c.effort[i]=f.effort();
                 f.order(p,goal,enemy,retreat);
+                if(i==BOWMAN&&c.active()&&c.hp[i]>0)c.arrowsSpent=f.arrowsSpent();
             }
         }
         private void decide(ServerPlayer p,Path path){

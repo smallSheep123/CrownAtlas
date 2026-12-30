@@ -35,11 +35,31 @@ public final class EscortClient {
     private static Hint state;
     private static int ttl;
     static void hint(Hint h){state=h.stage()==Stage.HOME?null:h;ttl=65;}
-    @SubscribeEvent public static void leave(ClientPlayerNetworkEvent.LoggingOut e){ttl=0;state=null;}
+    static void pulse(RoadPulse.Sample m){
+        var p=Minecraft.getInstance().player;
+        if(p!=null&&p.getId()==m.id()&&p.getUUID().equals(m.owner()))RoadPulse.show(m);
+    }
+    @SubscribeEvent public static void leave(ClientPlayerNetworkEvent e){
+        ttl=0;state=null;RoadPulse.show(null);
+    }
+    private static void vitality(Minecraft mc,GuiGraphics g){
+        int pts=RoadPulse.meter();
+        if(pts<0||pts>100)return;
+        var f=mc.font;
+        var meter=RoadPulse.msg("name").copy().append(" "+pts);
+        int accent=RoadPulse.low()?0xffe89465:0xffb1d893;
+        int l=10+f.width(meter)+6,span=95;
+        g.fill(6,46,l+span+4,60,0xc91d1a16);
+        g.drawString(f,meter,10,49,accent,false);
+        g.fill(l,50,l+span,56,0xff5a4a38);
+        g.fill(l,50,l+span*pts/100,56,accent);
+        for(int i=1;i<5;i++)g.fill(l+i*19-1,50,l+i*19,56,0x942e2517);
+        if(RoadPulse.low())g.drawString(f,RoadPulse.msg(pts<8?"empty":"weak"),9,63,0xffffbf96);
+    }
     @SubscribeEvent public static void tick(TickEvent.ClientTickEvent e){
         if(e.phase!=TickEvent.Phase.END)return;
         var mc=Minecraft.getInstance();
-        if(mc.level==null||mc.player==null){state=null;return;}
+        if(mc.level==null||mc.player==null){state=null;RoadPulse.show(null);return;}
         if(!mc.isPaused()&&ttl>0&&--ttl==0)state=null;
         while(PARTY.consumeClick())if(mc.screen==null)inspect();
     }
@@ -59,6 +79,7 @@ public final class EscortClient {
         var h=state;
         var g=event.getGuiGraphics();
         var f=mc.font;
+        if(h.stage()==Stage.FIGHT)vitality(mc,g);
         var action=direction(h.stage(),h.waiting(),h.paused());
         var next=h.stage()==Stage.FIGHT?msg("alive",h.count()):msg("remaining",h.distance());
         var detail=msg("muleHp",h.hp()).copy().append("   ").append(next);
@@ -78,7 +99,7 @@ public final class EscortClient {
             actor=a;
         }
         if(mc.screen instanceof Panel ui&&ui.actor==actor&&v.session()==ui.offer.session()){
-            ui.offer=v;ui.sending=0;ui.confirm=false;ui.age=0;ui.journal=false;ui.rebuild();
+            ui.offer=v;ui.sending=0;ui.confirm=false;ui.age=0;ui.journal=false;ui.armory=false;ui.rebuild();
         }else if(mc.screen==null)mc.setScreen(new Panel(v,actor));
         else if(actor!=null)Travellers.close(actor,v.session());
     }
@@ -117,7 +138,7 @@ public final class EscortClient {
             sending=60;
             EscortWire.choose(offer,act,index);
             switch(act){
-                case HIRE,HEAL,KIT,FOOD,GIVE,WEAPON->{}
+                case HIRE,HEAL,KIT,FOOD,GIVE,WEAPON,SHIELD,BOW,ARROWS,MAIL->{}
                 default->onClose();
             }
         }
@@ -186,6 +207,66 @@ public final class EscortClient {
             bill(g,page.report(),true,header+9+(page.active()!=null?min(84,(actionLine-header-10)/2):0));
             super.render(g,mx,my,dt);
         }
+        private boolean armory;
+        private static final Act[] PURCHASES={Act.WEAPON,Act.SHIELD,Act.BOW,Act.ARROWS,Act.MAIL};
+        private static final String[] PIECES={"blade","shield","bow","quiver","mail"};
+        private int kitStart,kitHeight,kitLabel;
+        private void gearButtons(){
+            kitStart=header+(h<205?20:32);
+            kitHeight=min(25,(actionLine-kitStart-25)/PURCHASES.length);
+            kitLabel=min(154,w/2-3);
+            for(int i=0;i<PURCHASES.length;i++){
+                var a=PURCHASES[i];
+                int at=kitStart+i*kitHeight+(kitHeight-18)/2;
+                add(x+31,at,kitLabel,a,0,RoadKit.msg(PIECES[i],a.price),a.price);
+                var button=choices.get(i);
+                var hint=RoadKit.msg(PIECES[i]+"Tip").copy();
+                if(i<3)hint.append("\n").append(RoadPulse.msg("tip"));
+                if(!button.active)hint.append("\n").append(msg("funds"));
+                button.setTooltip(net.minecraft.client.gui.components.Tooltip.create(hint));
+            }
+            addRenderableWidget(new TravellerClient.Reply(x+7,actionLine,w-14,RoadKit.msg("back"),b->{
+                if(sending==0){armory=false;rebuild();}
+            }));
+        }
+        private void equipment(GuiGraphics g,int mx,int my,float dt){
+            fit(g,RoadKit.msg("title"),x+10,y+8,w-125,GOLD);
+            var money=RoadKit.msg("total",offer.cash());
+            g.drawString(font,money,x+w-font.width(money)-10,y+8,GOLD,false);
+            var skill=RoadPulse.msg("level",offer.skill(),4*offer.skill());
+            fit(g,skill,x+10,header+4,w-18,GREEN);
+            if(kitStart-header>=27)fit(g,RoadPulse.msg(offer.skill()>=3?"limit":"how"),x+10,header+16,w-18,INK);
+            int right=x+w-9,desc=x+kitLabel+38;
+            for(int i=0;i<PURCHASES.length;i++){
+                int top=kitStart+i*kitHeight;
+                g.fill(x+6,top,right+3,top+kitHeight-1,i%2==0?0xffdbc08d:0xffe1c999);
+                var items=illustrations[i];
+                g.renderItem(items[0],x+10,top+(kitHeight-16)/2);
+                // A smaller inventory window falls back to actual item icons
+                // and the same complete keyboard-accessible tooltips.
+                var text=RoadKit.msg(PIECES[i]+"Tip");
+                if(kitHeight>=21&&right-desc>167&&font.split(text,right-desc).size()<=2){
+                    var lines=font.split(text,right-desc);
+                    int yy=top+(kitHeight-lines.size()*font.lineHeight)/2;
+                    for(var line:lines){g.drawString(font,line,desc,yy,INK,false);yy+=font.lineHeight;}
+                }else{
+                    int left=desc;
+                    for(var it:items)if(left+17<right){
+                        g.renderItem(it,left,top+(kitHeight-16)/2);
+                        g.renderItemDecorations(font,it,left,top+(kitHeight-16)/2);
+                        left+=19;
+                    }
+                }
+            }
+            var lines=font.split(RoadKit.msg("intro"),w-20);
+            int top=kitStart+kitHeight*PURCHASES.length+2;
+            for(var line:lines)if(top+font.lineHeight<actionLine-2){
+                g.drawString(font,line,x+10,top,GREEN,false);top+=font.lineHeight;
+            }
+            super.render(g,mx,my,dt);
+        }
+        private final net.minecraft.world.item.ItemStack[][] illustrations=java.util.Arrays.stream(PURCHASES)
+                .map(RoadKit::pieces).toArray(net.minecraft.world.item.ItemStack[][]::new);
         private record Option(Act act,Component label){}
         @Override protected void init(){
             choices.clear();
@@ -198,6 +279,7 @@ public final class EscortClient {
             lower=first+row*3;actionLine=y+h-24;
             var c=offer.team();var at=offer.place();
             if(journal){readOnly();return;}
+            if(armory){gearButtons();return;}
             if(actor==null&&offer.cargo().present()&&!confirm){
                 addRenderableWidget(new TravellerClient.Reply(x+w-97,lower+2,88,CarrierDesk.msg("show"),b->{
                     if(sending==0){journal=true;rebuild();}
@@ -232,7 +314,10 @@ public final class EscortClient {
                 if(c.active())opts.add(new Option(Act.ABORT,msg("flee")));
             }
             opts.add(new Option(null,msg(confirm?"back":"close")));
-            int step=(w-12)/opts.size();
+            boolean store=at!=Place.FIELD&&!c.active()&&!confirm;
+            int step=(w-12)/(opts.size()+(store?1:0));
+            if(store)addRenderableWidget(new TravellerClient.Reply(x+7+step*opts.size(),actionLine,step-2,
+                    RoadKit.msg("open"),b->{if(sending==0){armory=true;rebuild();}}));
             for(int i=0;i<opts.size();i++){
                 var opt=opts.get(i);
                 add(x+7+step*i,actionLine,step-2,opt.act,0,opt.label,0);
@@ -295,6 +380,7 @@ public final class EscortClient {
             g.fill(x+2,y+2,x+w-2,y+h-2,0xff352519);
             g.fill(x+4,header-2,x+w-4,actionLine-2,0xffead5a7);
             if(journal){ledger(g,mx,my,dt);return;}
+            if(armory){equipment(g,mx,my,dt);return;}
             info(g);
             int start=x+6+(w>=390?side:0);
             for(int i=0;i<GUARDS;i++){

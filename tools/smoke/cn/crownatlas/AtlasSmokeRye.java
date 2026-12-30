@@ -26,6 +26,10 @@ final class AtlasSmokeRye {
     private final String route;
     private final UUID owner;
     private final boolean safe,flee,loss,alone,slain;
+    private final AtlasSmokeRyeBow bow;
+    private final AtlasSmokeRyeMail mail;
+    private volatile AtlasSmokeMailSave mailSave;
+    private AtlasSmokeTrailWalk direct;
     private ServerPlayer fallen;
     private volatile boolean respawned;
     private boolean deathFrame,pressedRespawn;
@@ -52,9 +56,11 @@ final class AtlasSmokeRye {
     private UUID order;
     AtlasSmokeRye(ServerPlayer p,String route,Path save,String scratch,long seed){
         this.route=route;this.save=save;this.scratch=scratch;this.seed=seed;
-        owner=p.getUUID();alone=route.equals("rye_free");safe=alone||route.equals("rye_safe");flee=route.equals("rye_flee");slain=route.equals("rye_slain");
+        mail=route.equals("rye_mail")?new AtlasSmokeRyeMail(p):null;
+        owner=p.getUUID();alone=route.equals("rye_free");safe=alone||mail!=null||route.equals("rye_safe");flee=route.equals("rye_flee");slain=route.equals("rye_slain");
         loss=slain||route.equals("rye_loss"); // both buy feed without hiring anyone
         walking=new AtlasSmokeTrailWalk(safe);
+        bow=route.equals("rye_bow")?new AtlasSmokeRyeBow(p):null;
         var b=VoyageBook.get(p.serverLevel());
         check(!b.locked()&&b.coins(owner)==6&&b.escorts.live(owner)==null,"not a fresh grain account");
         last=p.position();
@@ -68,7 +74,7 @@ final class AtlasSmokeRye {
     }
     void sample(ServerPlayer p){
         if(!p.getUUID().equals(owner)||p.isRemoved())return;
-        if(resume!=null&&!resume.done())return;
+        if(resume!=null&&!resume.done()||mailSave!=null&&!mailSave.done())return;
         var l=p.serverLevel();
         samples++;
         if(slain&&fallen!=null&&!respawned){
@@ -97,6 +103,8 @@ final class AtlasSmokeRye {
         var b=VoyageBook.get(l);var c=b.escorts.live(owner);
         check(!b.locked(),"grain account locked");
         silver=(int)b.coins(owner);
+        if(bow!=null)bow.sample(p,c,silver);
+        if(mail!=null)mail.sample(p,c,silver);
         if(c!=null){
             if(c.active()){
                 if(order==null)order=c.run;
@@ -105,7 +113,8 @@ final class AtlasSmokeRye {
                 if(c.stage==Stage.WOODS)passed=true;
                 for(int i=0;i<GUARDS;i++)if(c.issue[i]>0&&c.hp[i]<FULL)seenWound=true;
                 if(c.stage==Stage.FORK){
-                    check(c.ate&&c.count()==(alone||loss?0:flee?1:3)&&c.food==(alone||loss?3:0)&&c.morale==(alone||loss?60:flee?35:75),"meal missing or doubled");
+                    check(c.ate&&c.count()==(alone||loss||mail!=null?0:flee?1:bow!=null?2:3)&&c.food==(alone||loss?3:0)&&
+                            c.morale==(alone||loss||mail!=null?60:flee||bow!=null?35:75),"meal missing or doubled");
                     var m=l.getEntity(RoadMule.id(l,c.run));
                     if(m instanceof RoadMule)actual++;
                 }
@@ -171,7 +180,7 @@ final class AtlasSmokeRye {
         }
         if(nearest==null)return;
         double x=nearest.getX(),y=nearest.getEyeY()-.34,z=nearest.getZ();
-        if(slain){
+        if(slain||mail!=null){
             if(walking.go(mc,x,z,1.35))walking.face(mc,x,y,z);
             return;
         }
@@ -182,6 +191,14 @@ final class AtlasSmokeRye {
         }
     }
     boolean drive(Minecraft mc,BiPredicate<Minecraft,String> photo){
+        if(mailSave!=null&&!mailSave.done()){
+            if(mailSave.rejoin(mc)){
+                order=null;actual=0;token=0;merchant=-1;
+                direct=new AtlasSmokeTrailWalk(false);
+                next();
+            }
+            return false;
+        }
         if(resume!=null&&!resume.done()){
             if(!resume.drive(mc))return false;
             check(mc.player!=null&&owner.equals(mc.player.getUUID()),"player lost on rejoin");
@@ -190,25 +207,30 @@ final class AtlasSmokeRye {
         if(mc.player==null||mc.level==null||mc.getOverlay()!=null)return false;
         var p=mc.player;
         walking.stop(mc);
-        check(++age<(step==9?2600:step==14?2800:480),
+        check(++age<(step==9||step==41?2600:step==14?2800:step==36?1600:480),
                 "rye timeout step="+step+" pos="+p.position()+" s="+stage+" m="+metres+" menu="+mc.screen+" aim="+mc.hitResult);
         switch(step){
             case 0->{if(age>18&&merchant>=0&&photo.test(mc,"rye_entry"))next();}
             case 1->{if(walking.go(mc,2.34,47.35,.35))next();}
             case 2->{if(face(mc,merchant))next();}
             case 3->{
+                if(bow!=null){if(bow.shop(mc,photo))next();break;}
                 if(!aligned(mc))return false;
                 var o=panel(mc).offer;
                 check(o.place()==Place.FARM&&o.cost()==2&&o.cash()==6,"wrong farm");
+                if(mail!=null){
+                    if(photo.test(mc,"rye_hired")){step=8;age=0;}
+                    break;
+                }
                 if(loss||press(mc,alone?Act.WEAPON:Act.HIRE,0))next();
             }
-            case 4->{if(alone||flee||loss||press(mc,Act.HIRE,1))next();}
-            case 5->{if(alone||flee||loss||press(mc,Act.HIRE,2))next();}
-            case 6->{if(press(mc,flee?Act.KIT:Act.FOOD,0))next();}
+            case 4->{if(alone||flee||loss||press(mc,Act.HIRE,bow!=null?0:1))next();}
+            case 5->{if(alone||flee||loss||press(mc,Act.HIRE,bow!=null?1:2))next();}
+            case 6->{if(bow!=null||press(mc,flee?Act.KIT:Act.FOOD,0))next();}
             case 7->{
-                if(!aligned(mc)||age<8||silver!=(alone?0:loss?4:1))return false;
+                if(!aligned(mc)||age<8||silver!=(alone||bow!=null?0:loss?4:1))return false;
                 if(alone)check(issued&&panel(mc).offer.cash()==0,"did not spend last coin");
-                check(crew==(alone||loss?0:flee?1:3)&&food==(flee?0:3)&&arms==(flee?1:0),"recruits missing");
+                check(crew==(alone||loss?0:flee?1:bow!=null?2:3)&&food==(flee||bow!=null?0:3)&&arms==(flee?1:0),"recruits missing");
                 if(photo.test(mc,"rye_hired"))next();
             }
             case 8->{if(press(mc,Act.START,0))next();}
@@ -228,7 +250,8 @@ final class AtlasSmokeRye {
             case 12->{if(press(mc,safe?Act.WOODS:Act.DIRECT,0))next();}
             case 13->{
                 // Pass the mule on the south shoulder and get between it and the ambush.
-                if(slain)walking.go(mc,p.getX()<83?84:90.5,p.getX()<83?2.25:.5,.45);
+                if(bow!=null)bow.approach(mc,walking,combat);
+                else if(slain)walking.go(mc,p.getX()<83?84:90.5,p.getX()<83?2.25:.5,.45);
                 else walking.follow(mc,metres,loss?10.5:safe?5.5:3.7,.68);
                 if(safe&&metres>=EscortTrail.route(true).fork()+20||!safe&&combat){
                     if(!safe&&age<8)return false;
@@ -263,13 +286,16 @@ final class AtlasSmokeRye {
                     else if(age>74&&!closeFrame&&photo.test(mc,"rye_lossfight"))closeFrame=true;
                     break;
                 }
+                if(bow!=null&&stage!=Stage.FIGHT)bow.finishDraw(mc,photo);
                 check(stage!=Stage.HOME,"convoy lost before receipt");
                 if(flee){
                     if(age>12){clickK(mc);if(press(mc,Act.ABORT,0)){token=0;next();}}
                 }else if(stage==Stage.ARRIVED)next();
                 else if(stage==Stage.FIGHT){
                     rejoining=true;
-                    if(!closeFrame&&age>=58){
+                    if(bow!=null){
+                        if(!bow.shoot(mc,walking,photo))melee(mc);
+                    }else if(!closeFrame&&age>=58){
                         if(photo.test(mc,"rye_clash"))closeFrame=true;
                     }else melee(mc);
                 }else if(rejoining){
@@ -297,8 +323,14 @@ final class AtlasSmokeRye {
             case 18->{
                 if(!paid||!aligned(mc)||age<8)return false;
                 var v=panel(mc).offer;
-                check(v.tomorrow()==1&&v.cost()==2&&v.cash()==(alone?6:safe?7:10),"wrong earnings");
-                if(photo.test(mc,"rye_result"))next();
+                check(v.tomorrow()==1&&v.cost()==2&&v.cash()==(mail!=null?12:alone?6:safe?7:bow!=null?9:10),"wrong earnings");
+                if(photo.test(mc,"rye_result")){
+                    if(mail!=null){
+                        check(passed&&!combat&&silver==12&&crew==0&&choices==3,"not a solo forest receipt");
+                        mail.begin(order);step=33;age=0;
+                    }else if(bow!=null){mc.screen.onClose();step=24;age=0;}
+                    else next();
+                }
             }
             case 19->{
                 int first=-1;
@@ -352,6 +384,50 @@ final class AtlasSmokeRye {
                 check(q.cash()==3&&q.team().dead==0&&q.team().count()==1&&q.team().armoured==0,"returned hire failed");
                 if(photo.test(mc,"rye_rehire")){mc.screen.onClose();step=24;age=0;}
             }
+            // Iron run. No dawn jump. Return by the main road on foot and
+            // take a second contract, deliberately retreating after a live hit.
+            case 33->{if(mail.shop(mc,photo))next();}
+            case 34->{if(mail.inventory(mc,photo,"rye_mail_worn"))mailSave=new AtlasSmokeMailSave(mc,save,scratch,seed);}
+            case 35->{if(mail.inventory(mc,photo,"rye_mail_back"))next();}
+            case 36->{if(walking.go(mc,5.5,.5,.44))next();}
+            case 37->{if(walking.go(mc,1,4.8,.45))next();}
+            case 38->{if(walking.go(mc,2.34,46.9,.28))next();}
+            case 39->{if(face(mc,merchant))next();}
+            case 40->{
+                if(!aligned(mc)||age<8)return false;
+                var v=panel(mc).offer;
+                check(v.place()==Place.FARM&&v.cash()==3&&v.team().delivered==1&&v.team().count()==0,"missing return receipt");
+                if(press(mc,Act.START,0))next();
+            }
+            case 41->{
+                check(stage!=Stage.HOME||age<35,"second departure refused");
+                direct.follow(mc,metres,5.65,.48);
+                if(stage==Stage.FORK&&actual>=18){direct.stop(mc);next();}
+            }
+            case 42->{
+                clickK(mc);
+                if(panel(mc)!=null&&panel(mc).offer.team().stage==Stage.FORK&&age>8&&press(mc,Act.DIRECT,0))next();
+            }
+            case 43->{
+                check(stage!=Stage.HOME,"second convoy lost before contact");
+                if(mail.hit()){
+                    if(photo.test(mc,"rye_mail_hit"))next();
+                }else if(stage==Stage.FIGHT)melee(mc);
+                else walking.go(mc,p.getX()<83?84:90.5,p.getX()<83?2.25:.5,.45);
+            }
+            case 44->{
+                clickK(mc);
+                if(press(mc,Act.ABORT,0)){token=0;next();}
+            }
+            case 45->{if(press(mc,Act.ABORT,0))next();}
+            case 46->{
+                if(stage!=Stage.HOME)return false;
+                clickK(mc);
+                if(aligned(mc)&&age>8){
+                    check(panel(mc).offer.team().last==Result.FLED&&panel(mc).offer.cash()==3,"wrong retreat receipt");
+                    mc.screen.onClose();step=24;age=0;
+                }
+            }
         }
         return false;
     }
@@ -368,7 +444,16 @@ final class AtlasSmokeRye {
                 !c.active()&&c.run==null&&choices>=(slain?3:loss?4:5)&&distance>(flee||slain?119:180),"incomplete trip");
         if(slain)check(fallen!=null&&p!=fallen&&respawned&&pressedRespawn&&deathFrame&&l.getDifficulty()==Difficulty.NORMAL&&
                 combat&&hits==0&&!issued&&!paid&&silver==4&&choices==3&&cleared(b,l.getDayTime()),"bad slain outcome");
-        else check(loss?c.last==Result.MULE&&c.failed==1&&changedDay&&silver==3&&c.delivered==0&&
+        else if(mail!=null){
+            check(mailSave!=null&&mailSave.done()&&combat&&passed&&paid&&!changedDay&&c.last==Result.FLED&&
+                    c.delivered==1&&c.failed==1&&choices==7&&silver==3&&crew==0&&dead==0&&
+                    !issued&&hits==0&&distance>470&&b.coins(owner)==3,"wrong iron result");
+            mail.verify(p,order);
+        }else if(bow!=null){
+            check(combat&&!passed&&paid&&!changedDay&&c.last==Result.DELIVERED&&c.delivered==1&&c.failed==0&&
+                    choices==5&&silver==9&&b.coins(owner)==9&&crew+dead==2&&l.getDifficulty()==Difficulty.NORMAL,"bad bow delivery");
+            bow.verify(p,order);
+        }else check(loss?c.last==Result.MULE&&c.failed==1&&changedDay&&silver==3&&c.delivered==0&&
                 b.escorts.quote(l.getDayTime())==3:flee?resume!=null&&resume.done()&&combat&&c.last==Result.FLED&&c.failed==1&&silver==1:
                 safe==passed&&safe!=combat&&changedDay&&c.delivered==1&&c.last==Result.DELIVERED&&
                 (!alone||crew==0&&silver==6&&issued)&&(crew==0||arms>0)&&b.escorts.quote(l.getDayTime())==1&&b.coins(owner)==silver,"bad ending");
@@ -378,7 +463,7 @@ final class AtlasSmokeRye {
         log("ESCORT_HEALTH difficulty="+l.getDifficulty()+" least="+leastHealth+" end="+p.getHealth());
         log("ESCORT_RESULT route="+route+" metres="+distance+" peak="+peak+" signed="+order+" silver="+silver+
                 " survivors="+crew+" dead="+dead+" injured="+seenWound+" hits="+hits+" kit="+arms+" sword="+issued+
-                " combat="+combat+" nextDay="+changedDay+" rejoin="+(resume!=null)+" inputs="+choices);
+                " combat="+combat+" nextDay="+changedDay+" rejoin="+(resume!=null||mailSave!=null)+" inputs="+choices);
     }
     private boolean mcGone(net.minecraft.server.level.ServerLevel l){
         if(order==null||l.getEntity(RoadMule.id(l,order))!=null)return false;
