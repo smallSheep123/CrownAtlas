@@ -380,7 +380,14 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
                 pack.xScale=.90f;pack.zScale=.96f;pack.yScale=.86f;
             }
         }
+        // dress() resets the shared parts on every draw. The hunter needs
+        // a plain rain cape, while the companion's cover fits over his bag.
+        if(GreyHunter.ID.equals(npc.identity()))pack.visible=roll.visible=false;
         boolean rainCap=weather.set(npc,pack.visible,t,speed);
+        if(Companion.ID.equals(npc.identity())){
+            hood.visible=false;
+            locks.visible=!rainCap&&npc.getItemBySlot(EquipmentSlot.HEAD).isEmpty();
+        }
         if(lamp!=0){
             boolean bare=npc.getItemBySlot(EquipmentSlot.HEAD).isEmpty()&&!rainCap;
             bonnet.visible=bare&&(lamp==4||lamp==6);

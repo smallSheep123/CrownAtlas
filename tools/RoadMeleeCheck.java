@@ -177,7 +177,74 @@ public final class RoadMeleeCheck {
         check(RoadMelee.REACH==2.12&&RoadMelee.LOCK==5,"changed hit distance or lock");
         System.out.println("ROAD_APPROACH_OK openings="+starts+" blockedStarts=12 interruptions=14");
     }
+    private static void reply(){
+        int pairs=0;
+        for(int dt=1;dt<=38;dt++){
+            var response=new RoadRiposte();
+            check(response.leverage(1,TWO,Pose.OPEN,false,true)==1,"free idle resistance");
+            check(response.leverage(1,TWO,Pose.WINDUP,true,true)==.52,"front foot");
+            check(response.leverage(1,TWO,Pose.WINDUP,false,true)==1,"standing cut braced");
+            response.hit(10,TWO,false);
+            int now=10+dt;
+            for(var pose:Pose.values()){
+                check(response.leverage(now,TWO,pose,true,false)==1,"flank or unbalanced");
+                check(response.leverage(now,ONE,pose,false,true)==1,"wrong rival");
+                double push=response.leverage(now,TWO,pose,false,true);
+                if(dt<=24&&pose!=Pose.RECOVERY&&pose!=Pose.GUARD){
+                    check(push>0&&push<.6,"repeat ignored");pairs++;
+                }else check(push==1,"permanent resistance or recovery guard");
+            }
+            response.hit(now,TWO,true);
+            for(int n=1;n<24;n++)check(response.leverage(now+n,TWO,Pose.WINDUP,true,true)==1,
+                    "third hit should move the fighter");
+            response.clear();
+            check(!response.pressured(now,TWO),"lost fight retained");
+        }
+        for(int slot:new int[]{3,5}){
+            var f=actor(slot);
+            int first=-1,swings=0;
+            for(int t=0;t<25;t++){
+                // A guard elsewhere in the party may stop the solo approach,
+                // but cannot switch off the bandit's own local exchange.
+                var seen=at(first<0?1.97:2.85,Pose.OPEN,true);
+                var act=f.tick(t,seen,false,false,first<0||t-first<4);
+                if(act.pose()==Pose.WINDUP&&first<0){
+                    first=t;
+                    check(first>=3&&f.pressing()&&f.windupTicks()==10,"reply not telegraphed");
+                }
+                if(first>=0&&t-first>0&&t-first<5)check(act.intent()==Intent.CLOSE,"no recovery step");
+                if(first>=0&&t-first>=5&&t-first<10)check(act.locked()&&act.intent()==Intent.WAIT,"steering late");
+                if(act.swing()){
+                    check(t-first==10&&act.locked(),"wrong contact tick");
+                    check(f.effort.points()==80,"strike must cost twenty at contact");
+                    swings++;
+                }
+            }
+            check(swings==1&&f.effort.recovering(),"duplicate or missing reply");
+            for(int stop=0;stop<4;stop++){
+                var man=actor(slot);
+                int began=-1;
+                for(int t=0;t<20;t++){
+                    Sight target=at(3.12,Pose.OPEN,true);
+                    if(began>=0)target=switch(stop){
+                        case 0 -> null;
+                        case 1 -> new Sight(new Cue(ONE,Pose.OPEN,0),2.7,true,Set.of(Way.FORWARD));
+                        case 2 -> at(3.12,Pose.OPEN,false);
+                        default -> at(5,Pose.OPEN,true);
+                    };
+                    var a=man.tick(t,target,false,false,true);
+                    if(began>=0){
+                        if(stop<2&&t<=began+10)check(!a.swing(),"redirected reply");
+                        if(stop>=2)check(a.intent()!=Intent.CLOSE||a.pose()!=Pose.WINDUP,"bad footing");
+                    }else if(a.pose()==Pose.WINDUP)began=t;
+                }
+                check(began>=0,"no engagement");
+            }
+        }
+        System.out.println("ROAD_RIPOSTE_OK pairs="+pairs+" lateLock=5 cooldown=24");
+    }
     public static void main(String... args){
+        reply();
         for(int a=0;a<3;a++)for(int b=3;b<6;b++)for(int mask=0;mask<4;mask++)
             duel(a,b,(mask&1)!=0,(mask&2)!=0);
         for(int slot=0;slot<6;slot++)for(int kind=0;kind<4;kind++)interrupt(slot,kind);

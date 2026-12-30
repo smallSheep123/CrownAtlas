@@ -89,6 +89,9 @@ public final class WayfarerRenderer extends HumanoidMobRenderer<Wayfarer,Wayfare
         return RoadLanternLayer.carried(actor)?Math.max(8,light):light;
     }
     @Override public ResourceLocation getTextureLocation(Wayfarer npc){
+        // Both keep their traveller role. These two sheets share its UVs.
+        if(Companion.ID.equals(npc.identity()))return SKINS[Wayfarer.Role.COURIER.ordinal()][1];
+        if(GreyHunter.ID.equals(npc.identity()))return SKINS[Wayfarer.Role.TRAVELLER.ordinal()][1];
         int lamp=PierWatch.port(npc.identity());
         if(lamp!=0)return ROUND[lamp-4];
         if(NorthWay.POST.equals(npc.identity()))return POST;
