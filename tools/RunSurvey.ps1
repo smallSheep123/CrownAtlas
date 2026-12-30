@@ -221,6 +221,24 @@ function Assert-SurveyRegional {
             @($Section -cmatch '^\[ATLAS\] WORKS_CLOCK localQA=true').Count -ne 2 -or
             @($Section -cmatch '^\[ATLAS\] WORKS_KEEP owner=true silver=5').Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] REGIONAL_WORKS_OK cost=36 earned=5 silver=29 made=1 arms=true paused=true rejoin=true duplicate=false sold=24').Count -ne 1) {throw 'Missing smithy purchase, settlement or sale'}
+    } elseif ($Name -eq 'regional_house') {
+        $labels='regional_house_poor,regional_house_offer,regional_house_owned,regional_house_inside,regional_house_stored,regional_house_return,regional_house_reopen'
+        if (($order -join ',') -cne $labels -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_house .* mode=SURVIVAL ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] HOUSE_CREDIT localQA=true from=6 delta=24 to=30( |$)').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_HOUSE_OK owner=true balance=0 stored=1 same=true( |$)').Count -ne 1) {
+            throw 'Incomplete house purchase, storage or rejoin'
+        }
+        $steps=@($Section -cmatch '^\[ATLAS\] HOUSE_(POOR|CREDIT|CANCEL|PAID|LIFT|DECOR|STORED|DISK|REJOIN) ')
+        $names=foreach($line in $steps){($line -split ' ')[1]}
+        if (($names -join ',') -cne 'HOUSE_POOR,HOUSE_CREDIT,HOUSE_CANCEL,HOUSE_PAID,HOUSE_LIFT,HOUSE_DECOR,HOUSE_STORED,HOUSE_DISK,HOUSE_REJOIN' -or
+            $steps[0] -cne '[ATLAS] HOUSE_POOR balance=6 price=30 active=false' -or
+            $steps[2] -cnotmatch ' HOUSE_CANCEL balance=30 sold=false ' -or
+            $steps[3] -cnotmatch ' HOUSE_PAID price=30 balance=0 owner=' -or
+            $steps[6] -cnotmatch ' HOUSE_STORED slot=0 count=1 ' -or
+            $steps[7] -cnotmatch ' HOUSE_DISK world=AtlasQA-[a-f0-9-]{36} owner=true balance=0 ') {
+            throw 'Missing, repeated or reordered house operation'
+        }
     } elseif ($Name -eq 'regional_asking') {
         if (($order -join ',') -cne 'regional_asking_pin,regional_asking_menu,regional_asking_guide,regional_asking_arrive' -or
             @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_asking .* mode=SURVIVAL ').Count -ne 1 -or
@@ -805,7 +823,7 @@ try {
     $rye='rye_rearm','rye_safe','rye_battle','rye_flee','rye_loss','rye_free','rye_slain','rye_bow','rye_guard','rye_lane','rye_mail','rye_loot','rye_use'
     $regional='regional_map','regional_coach','regional_block','regional_west','regional_load','regional_charter','regional_wild','regional_inn','regional_village','regional_picket','regional_guide','regional_shops','regional_day','regional_patrol','regional_march','regional_hunt','regional_company','regional_stride'
     $regional+='regional_saddle','regional_saddlebags','regional_land','regional_iron','regional_estate','regional_works','regional_relief','regional_bridge','regional_home','regional_grain'
-    $regional+='regional_vault','regional_vault_guard','regional_asking'
+    $regional+='regional_vault','regional_vault_guard','regional_asking','regional_house'
     if ($Then -and ($Then -in $regional -or $Route -in $regional)) {throw 'Use -NextWorld for independent regional journeys'}
     if ($Then -and ($Then -in $rye -or $Route -in $rye)) {throw 'Use -NextWorld for independent escort worlds'}
     $jobs=@($Route)

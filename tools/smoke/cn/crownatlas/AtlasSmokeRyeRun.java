@@ -62,6 +62,7 @@ final class AtlasSmokeRyeRun {
                 route.equals("rye_guard")?new AtlasSmokeRoadGuard(p,null):null;
         lane=route.equals("rye_lane")?new AtlasSmokeRoadLane(p,save,scratch):null;
         regional=switch(route){
+            case "regional_house" -> new AtlasSmokeHouse(p,save,scratch,seed);
             case "regional_saddle" -> new AtlasSmokeSaddle(p,save,scratch,seed);
             case "regional_saddlebags" -> new AtlasSmokeSaddle(p,save,scratch,seed,new AtlasSmokeSaddlebags());
             case "regional_land" -> new AtlasSmokeSaddle(p,save,scratch,seed,new AtlasSmokeLandTrade());

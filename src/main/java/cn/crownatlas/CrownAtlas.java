@@ -42,6 +42,8 @@ public final class CrownAtlas {
         HouseholdLife.register();
         LandCharter.register();
         ReedChamber.register();
+        HouseOffer.register();
+        HouseInterior.register();
         MinecraftForge.EVENT_BUS.addListener(net.minecraftforge.eventbus.api.EventPriority.LOWEST,EscortMarch::death);
         Voyages.register(bus);
         SurveyWalk.register();

@@ -1,6 +1,7 @@
 package cn.crownatlas;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -25,6 +26,7 @@ final class VoyageBook extends SavedData {
     final SaddleBook mounts=new SaddleBook();
     final BridgeRoad bridge=new BridgeRoad();
     final LandLedger land=new LandLedger();
+    final HousePurchase house=new HousePurchase();
     final BirchWorks works=new BirchWorks();
     private final Map<UUID,Long> passages=new HashMap<>();
     long completed(UUID who){return passages.getOrDefault(who,0L);}
@@ -56,7 +58,8 @@ final class VoyageBook extends SavedData {
         book.whiteSail=QuayRelay.read(t);
         book.packWork=PackWork.read(t);
         try{
-            int cargo=book.works.unwrap(t,t.getInt("version"));
+            int housing=book.works.unwrap(t,t.getInt("version"));
+            int cargo=HousePurchase.unwrap(t,housing);
             int bridge=book.land.unwrap(t,cargo);
             int stable=book.bridge.journey.unwrap(t,bridge);
             int outer=SaddleBook.unwrap(t,stable);
@@ -107,6 +110,7 @@ final class VoyageBook extends SavedData {
                     throw new IllegalArgumentException("bad account");
             }
             book.mounts.verify(stable,book.purses.keySet());
+            book.house.read(t,housing);
             if(outer==10&&book.roadCharts.isEmpty())throw new IllegalArgumentException("Missing road purchases");
             for(Tag a:vessels){
                 var v=new ShipRecord((CompoundTag)a);
@@ -185,6 +189,7 @@ final class VoyageBook extends SavedData {
             account.putUUID("player",player);account.putLong("silver",money);
             if(roadCharts.containsKey(player))account.putIntArray("roadSheets",roadCharts.get(player).ids());
             mounts.write(account,player);
+            house.write(account,player);
             if(completed(player)>0)account.putLong("passages",completed(player));
             balances.add(account);
         });
@@ -216,8 +221,13 @@ final class VoyageBook extends SavedData {
         mounts.wrap(t);
         bridge.journey.wrap(t);
         land.wrap(t);
+        house.wrap(t);
         works.wrap(t);
         return t;
+    }
+    boolean ownsHouse(UUID who){return !locked&&house.owns(who);}
+    boolean allowsHouse(UUID who,Collection<HouseDeed.Cell> affected){
+        return !locked&&house.allows(who,affected);
     }
     RoadCharts charts(UUID who){
         var sheets=roadCharts.get(who);
