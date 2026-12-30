@@ -1,6 +1,8 @@
 # 两台电脑共用的开发说明
 
-**2.1　　一次只推进一个玩家目标。**
+**2.1　　两端分担可直接操作的整段玩法。**
+
+当前按[P3 双机分工](p3.md)执行。A 负责商路、经营、巡兵和总装，B 分头处理墓室及第一套住宅。两端在实际世界运行各自的功能，交接按提交号核对。下方为早前的交接记录。
 
 [总纲](game-design.md)　[顺序](roadmap.md)　[实测记录](milestone-34.md)　[贡献指南](../CONTRIBUTING.md)　[协作任务 #103](https://github.com/smallSheep123/CrownAtlas/issues/103)
 
