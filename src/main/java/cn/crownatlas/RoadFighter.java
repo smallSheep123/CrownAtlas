@@ -245,7 +245,8 @@ public final class RoadFighter extends PathfinderMob {
             melee.tick(now,null,false);
             stance(Pose.OPEN,retreat);
             if(retreat)sight=null;
-            feet.walk(raider()&&!retreat?lost(level,now,waypoint):waypoint,retreat?1.19:1,Float.NaN);
+            double pace=retreat?1.19:party!=null&&enemy==null?party.stride(this):1;
+            feet.walk(raider()&&!retreat?lost(level,now,waypoint):waypoint,pace,Float.NaN);
             return;
         }
         if(raider()){

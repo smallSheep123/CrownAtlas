@@ -161,6 +161,29 @@ public final class FreeMarchCheck {
         path.clear();
         check(path.size()==0&&path.latest()==null,"stale on dismount");
     }
+    private static void stride(){
+        for(int rank=0;rank<GUARDS;rank++){
+            double last=1;
+            for(int step=0;step<=320;step++){
+                double d=step*.1,speed=FreeMarch.stride(rank,d,false);
+                check(speed>=last&&speed<=1.34,"march pace outside limits");
+                check(FreeMarch.stride(rank,d,true)==1,"combat speed boosted");
+                last=speed;
+            }
+            check(FreeMarch.stride(rank,3.5+2*rank,false)==1.16,"rank spacing");
+            check(FreeMarch.stride(rank,0,false)==1,"pushed the leader");
+            // Ground acceleration on normal blocks, plus ground friction.
+            // This estimate checks stability; regional_stride uses real physics.
+            double gap=3.75+2*rank,v=0;
+            for(int t=0;t<4000;t++){
+                double input=.275*FreeMarch.stride(rank,gap,false);
+                v=.546*v+.98*input*input;
+                gap+=.21586-v;
+                check(gap<10&&gap>=2.5+2*rank,"walking file lost a guard");
+            }
+        }
+        check(FreeMarch.stride(3,16,false)==1&&FreeMarch.stride(1,Double.NaN,false)==1,"unsafe stride");
+    }
     private static void woodland(){
         var path=EscortTrail.route(true);
         for(double d=path.fork();d<=path.merge();d+=.15)for(double side:new double[]{-1,0,1}){
@@ -172,7 +195,7 @@ public final class FreeMarchCheck {
                 !FreeMarch.intercept(true,1,1,122)&&!FreeMarch.intercept(false,1,1,1),"left owner to chase");
     }
     public static void main(String[] args)throws Exception{
-        hires();casualties();handoff();trail();woodland();
+        hires();casualties();handoff();trail();stride();woodland();
         System.out.println("FREE_MARCH_CHECK_OK checks="+checks+" snapshots="+saves+
                 " masks=8 footprints=4096 activeByDefault=false liveForge=false");
     }
