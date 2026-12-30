@@ -219,6 +219,12 @@ public final class BridgeConsignment {
         if (elapsed < walked) return false;
         if (elapsed == 0) return (s.revision & 1) == (s.side == Side.SCENE ? 1 : 0);
         if (s.revision == 0 || s.revision == 1 && elapsed != walked) return false;
+        // On a one-step final leg the first takeover cannot occur between
+        // the gate and the finish. A late finish needs a third action.
+        if (s.revision == 2 && elapsed > walked) {
+            if (s.stage == Stage.RETREATED && s.plan.intercept == 1) return false;
+            if (s.stage == Stage.DELIVERED && s.plan.arrival - s.plan.intercept == 1) return false;
+        }
         if (s.stage == Stage.INTERCEPTED) {
             int actions = s.side == Side.SCENE ? 1 : 2;
             if (s.stolen > 0 || !s.crew.equals(s.plan.crew)) actions++;
@@ -228,6 +234,9 @@ public final class BridgeConsignment {
         // Entering strictly beyond it can already be CLEAR on revision one.
         if ((s.stage == Stage.CLEAR || s.stage == Stage.RETURNING) && s.progress == s.plan.intercept) {
             if (s.side == Side.SCENE) return s.revision >= 2;
+            // At the first step there is no earlier positive advance to
+            // split off. A remote decision here takes one action or at least three.
+            if (s.plan.intercept == 1 && s.revision == 2) return false;
             if (elapsed > s.progress) return s.revision >= 3;
         }
         return true;

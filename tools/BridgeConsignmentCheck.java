@@ -255,6 +255,42 @@ public final class BridgeConsignmentCheck {
                 "rejected first takeover beyond the gate");
     }
 
+    private static Snapshot revisionTwo(BridgeConsignment trip) {
+        var s = trip.snapshot();
+        return new Snapshot(s.version(), s.plan(), s.opening(), s.ledger(), s.side(), s.stage(),
+                2, s.time(), s.progress(), s.crew(), s.stolen());
+    }
+
+    private static void singleStepLegs() {
+        for (var decision : List.of(CONTINUE, RETREAT)) {
+            var outcome = new Outcome(CREW, 1, decision);
+            var start = load(plan(100, 1, 2, CREW, BUY, 10), OPEN);
+            var gate = reopen(start.advance(start.ticket(), 101, outcome));
+            check(gate.revision() == 1 && gate.stage() == (decision == RETREAT ? RETURNING : CLEAR),
+                    "first remote decision");
+            refused(() -> restore(WORLD, revisionTwo(gate)));
+            var viewed = start.takeOver(start.ticket(), 101, null);
+            var decided = viewed.report(viewed.ticket(), 101, outcome);
+            var away = reopen(decided.release(decided.ticket(), 101));
+            check(away.revision() == 3 && away.stage() == gate.stage(), "lost local gate decision");
+            var onTime = reopen(gate.advance(gate.ticket(), 102, null));
+            check(onTime.revision() == 2 && onTime.time() == 102, "rejected prompt finish");
+            long end = decision == RETREAT ? 0 : 2;
+            var delayed = reopen(decided.move(decided.ticket(), 103, end));
+            check(delayed.revision() == 3 && delayed.time() == 103 && delayed.stage() == onTime.stage(),
+                    "rejected scene wait");
+            refused(() -> restore(WORLD, revisionTwo(delayed)));
+
+            // A longer last leg allows the first takeover strictly beyond
+            // the gate, followed by one delayed arrival report.
+            var longer = load(plan(100, 2, 4, CREW, BUY, 10), OPEN);
+            var entered = longer.takeOver(longer.ticket(), 103, outcome);
+            var stopped = reopen(entered.move(entered.ticket(), 105, decision == RETREAT ? 0 : 4));
+            check(stopped.revision() == 2 && stopped.stage() == delayed.stage() && stopped.time() == 105,
+                    "rejected valid late finish");
+        }
+    }
+
     private static void paths(boolean woods) {
         var path = EscortTrail.route(woods);
         var plan = new Plan(WORLD, BATCH, OWNER, woods, 100, 1500, 2400, CREW, BUY, 10);
@@ -360,6 +396,7 @@ public final class BridgeConsignmentCheck {
         invalid();
         corrupt();
         revisions();
+        singleStepLegs();
         for (boolean woods : new boolean[]{false, true}) {
             paths(woods);
             verifiedSteps(woods, CONTINUE);
