@@ -75,7 +75,7 @@ final class LandLedger {
         if(!live.equals(offer)||land.revision>=Long.MAX_VALUE-land.loads.size()-1)return false;
         int feed=live.feed,iron=live.iron,delta=0;
         switch(act){
-            case ACCEPT->{if(where!=Stop.NORTH||feed!=0)return false;feed=1;}
+            case ACCEPT->{if(where!=Stop.NORTH||feed!=0||book.parcels.carrying(rider))return false;feed=1;}
             case RETURN->{if(where!=Stop.NORTH||feed!=1)return false;feed=0;}
             case DELIVER->{if(where!=Stop.BRIDGE||feed!=1)return false;feed=0;delta=live.wage;}
             case BUY_IRON->{if(where!=Stop.BRIDGE)return false;iron++;delta=-live.buy;}

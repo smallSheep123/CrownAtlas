@@ -75,7 +75,7 @@ final class WhiteSailRelay {
         if(porter?actor.distanceToSqr(2309.5,67,59.5)>6:sender<0||!atDesk(actor))return null;
         var book=VoyageBook.get(player.serverLevel());
         var counter=book.whiteSail;
-        if(book.locked()||counter.locked())return null;
+        if(book.locked()||counter.locked()||book.parcels.carrying(player.getUUID()))return null;
         var own=counter.carried(player.getUUID());
         if(own!=null)return new Offer(Action.RETURN,own.kind(),own.serial());
         var bag=counter.waiting();

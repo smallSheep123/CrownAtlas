@@ -53,7 +53,7 @@ final class PackWorkWire {
         var train=PackTrain.present(level);
         if(train==null||train.actor()!=actor||actor.level()!=level)return null;
         var book=VoyageBook.get(level);
-        return book.locked()||book.assigned(p)||book.escorts.active(p.getUUID())?null:
+        return book.locked()||book.assigned(p)||book.escorts.active(p.getUUID())||book.parcels.carrying(p.getUUID())?null:
                 book.packWork.offer(p.getUUID(),train.leg(),train.marker(),train.moving());
     }
     private static void answer(ServerPlayer p,Reply m){

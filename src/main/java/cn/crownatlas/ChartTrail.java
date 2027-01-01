@@ -55,14 +55,27 @@ final class ChartTrail {
         if(id!=goal)plan(id);
         else if(lastX==x&&lastZ==z)return current;
         lastX=x;lastZ=z;
-        return current=locate(x,z);
+        return current=locate(x,z,Network.roads,null);
+    }
+    private MarchDelivery.Kind kind;
+    private int localX,localZ;
+    private Step local;
+    // A receipt points along its own public road only. Do not add a pin,
+    // a visit or directions through the rest of the realm.
+    Step delivery(MarchDelivery.Kind parcel,int x,int z){
+        if(parcel==kind&&localX==x&&localZ==z)return local;
+        kind=parcel;localX=x;localZ=z;
+        var desk=CoachMotion.station(parcel.destination,parcel.city);
+        int dir=CoachMotion.direction(parcel.city,parcel.destination);
+        var road=RegionalRoads.at(parcel.city,dir);
+        return local=road==null||desk==null?null:locate(x,z,List.of(road),desk);
     }
     // Snap only close to a surveyed street. In open country the ordinary
     // bearing to the capital takes over until the traveller finds a road.
-    private Step locate(int x,int z){
+    private Step locate(int x,int z,List<RegionalRoads.Exit> roads,CoachMotion.Stop desk){
         RegionalRoads.Exit best=null;
         double gap=REACH*REACH,along=0;
-        for(var road:Network.roads){
+        for(var road:roads){
             var start=RoadCharts.town(road.from());
             int reach=road.metres()+REACH+1;
             if(abs((long)x-start.x())>reach||abs((long)z-start.z())>reach)continue;
@@ -83,7 +96,19 @@ final class ChartTrail {
                 offset+=length;
             }
         }
-        if(best==null||distance[best.from()]==Integer.MAX_VALUE)return null;
+        if(best==null)return null;
+        if(desk!=null){
+            // Both receiving stands are on the straight village approach.
+            // Stop at the driver, not another hundred metres into the village.
+            var at=RoadCharts.town(best.to());
+            var stop=BlockPos.containing(desk.x(),0,desk.z());
+            var d=hypot(x-stop.getX(),z-stop.getZ());
+            if(d<6)return null;
+            double end=best.metres()-hypot(at.x()-stop.getX(),at.z()-stop.getZ());
+            int remaining=(int)round(max(d,end-along+sqrt(gap)));
+            return new Step(best.to(),best.to(),remaining,remaining,along+AHEAD>=end?stop:ahead(best,along+AHEAD));
+        }
+        if(distance[best.from()]==Integer.MAX_VALUE)return null;
         double left=max(0,best.metres()-along);
         if(along+distance[best.from()]<left+distance[best.to()]){
             best=RegionalRoads.at(best.to(),best.back());

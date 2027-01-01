@@ -647,6 +647,32 @@ function Assert-SurveyRegional {
             @($Section -cmatch '^\[ATLAS\] PATROL_FIGHT ').Count -lt 1 -or
             @($Section -cmatch '^\[ATLAS\] PATROL_VERDICT ').Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] REGIONAL_RELIEF_OK ').Count -ne 1) {throw 'Missing roadside patrol or outcome'}
+    } elseif ($Name -in 'regional_seed','regional_pad') {
+        if ($Name -ceq 'regional_seed') {
+            $preset='wheat';$kind='SEED';$town=115;$to=123;$metres=1573;$pay=7;$grams=6000
+        } else {
+            $preset='copper';$kind='PAD';$town=135;$to=136;$metres=1658;$pay=8;$grams=4000
+        }
+        $labels='ask','take','return','loaded','board','ride','arrive','deliver','receipt'
+        $sequence=($labels | ForEach-Object {"${Name}_$_"}) -join ','
+        $leg="from=$town to=$to fare=3"
+        $events=@($Section -cmatch '^\[ATLAS\] (PARCEL_(ASK|CHANGE|ARRIVE|OK)|MARCH_(TICKET|DISTANCE|RIDE_OK)) ')
+        if (($order -join ',') -cne $sequence -or
+            @($Section -cmatch "^\[ATLAS\] PRESET confirmed=crownatlas:$preset ").Count -ne 1 -or
+            @($Section -cmatch "^\[ATLAS\] REGIONAL_SPAWN route=$Name .* mode=SURVIVAL ").Count -ne 1 -or
+            $events.Count -ne 10 -or
+            $events[0] -cnotmatch "^\[ATLAS\] PARCEL_ASK kind=$kind silver=6 map=false target=" -or
+            $events[1] -cne "[ATLAS] PARCEL_CHANGE kind=$kind n=1 grams=$grams silver=6 held=true" -or
+            $events[2] -cne "[ATLAS] PARCEL_CHANGE kind=$kind n=2 grams=0 silver=6 held=false" -or
+            $events[3] -cne "[ATLAS] PARCEL_CHANGE kind=$kind n=3 grams=$grams silver=6 held=true" -or
+            $events[4] -cne "[ATLAS] MARCH_TICKET $leg silver=6 metres=$metres" -or
+            $events[5] -cnotmatch "^\[ATLAS\] MARCH_DISTANCE $leg silver=3 metres=$metres ticks=" -or
+            $events[6] -cnotmatch "^\[ATLAS\] MARCH_RIDE_OK $leg silver=3 metres=$metres active=false return=true ghost=false fixture=false " -or
+            $events[7] -cne "[ATLAS] PARCEL_ARRIVE kind=$kind silver=3 held=true automatic=false" -or
+            $events[8] -cne "[ATLAS] PARCEL_CHANGE kind=$kind n=4 grams=0 silver=$(3+$pay) held=false" -or
+            $events[9] -cnotmatch "^\[ATLAS\] PARCEL_OK kind=$kind from=$town to=$to returned=1 fare=3 paid=$pay silver=$(3+$pay) grams=0 duplicate=false fixture=false walked=") {
+            throw "Missing city walk, held parcel, coach payment or unique receipt at $Name"
+        }
     } elseif ($Name -in 'regional_wheat','regional_copper') {
         $preset=$Name.Substring(9)
         if ($preset -ceq 'wheat') {$town=115;$to=123;$metres=1573;$depth=26} else {$town=135;$to=136;$metres=1658;$depth=24}
@@ -1289,7 +1315,7 @@ try {
     $regional+='regional_front','regional_front_join','regional_front_food','regional_front_service'
     $regional+='regional_front_pass','regional_front_fare'
     $regional+='regional_harbour_skiff'
-    $regional+='regional_wheat','regional_copper'
+    $regional+='regional_wheat','regional_copper','regional_seed','regional_pad'
     $regional+='regional_front_bows'
     $regional+='regional_lake_trial'
     if ($Then -and ($Then -in $regional -or $Route -in $regional)) {throw 'Use -NextWorld for independent regional journeys'}

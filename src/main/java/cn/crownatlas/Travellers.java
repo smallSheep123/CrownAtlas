@@ -51,10 +51,11 @@ final class Travellers {
                     .sized(1.3964844f,1.6f).clientTrackingRange(6).updateInterval(2).noSave().noSummon()
                     .build("crownatlas:pack_mule"));
     private record AtForge(int id,UUID uuid,int session){}
-    private static final String VERSION="23";
+    private static final String VERSION="24";
     private static final SimpleChannel WIRE=NetworkRegistry.newSimpleChannel(
             ResourceLocation.tryParse("crownatlas:journey"),()->VERSION,VERSION::equals,VERSION::equals);
-    record Hello(int id,UUID uuid,int session,WhiteSailRelay.Offer offer,PackWork.Offer pack,Rations.Offer ration,ReeveReport news){}
+    record Hello(int id,UUID uuid,int session,WhiteSailRelay.Offer offer,PackWork.Offer pack,Rations.Offer ration,
+                 ReeveReport news,MarchWire.Offer parcel){}
     private record Bye(int id,UUID uuid,int session){}
 
     static void register(IEventBus bus){
@@ -67,9 +68,10 @@ final class Travellers {
                     buf.writeNullable(msg.pack,PackWorkWire::write);
                     buf.writeNullable(msg.ration,RationWire::write);
                     buf.writeNullable(msg.news,ReeveReport::write);
+                    buf.writeNullable(msg.parcel,MarchWire.Offer::write);
                 },buf->new Hello(buf.readVarInt(),buf.readUUID(),buf.readVarInt(),
                         buf.readNullable(WhiteSailWire::readOffer),buf.readNullable(PackWorkWire::read),buf.readNullable(RationWire::read),
-                        buf.readNullable(ReeveReport::read)),(msg,source)->{
+                        buf.readNullable(ReeveReport::read),buf.readNullable(MarchWire.Offer::read)),(msg,source)->{
                     var ctx=source.get();
                     ctx.enqueueWork(()->TravellerClient.open(msg));
                     ctx.setPacketHandled(true);
@@ -112,6 +114,7 @@ final class Travellers {
                 },Optional.of(NetworkDirection.PLAY_TO_SERVER));
         InnWire.register(WIRE);
         GrainDesk.register(WIRE);
+        MarchWire.register(WIRE);
         RoadVigor.register();
     }
     static void open(ServerPlayer player,Wayfarer actor){
@@ -128,7 +131,7 @@ final class Travellers {
         if(BridgeParty.is(actor.identity())){BridgeWire.show(player,actor);return;}
         WIRE.send(PacketDistributor.PLAYER.with(()->player),new Hello(actor.getId(),actor.getUUID(),actor.conversation(),
                 WhiteSailRelay.view(player,actor),PackWorkWire.view(player,actor),RationWire.view(player,actor),
-                GreenReeve.ID.equals(actor.identity())?ReeveReport.at(player.serverLevel()):null));
+                GreenReeve.ID.equals(actor.identity())?ReeveReport.at(player.serverLevel()):null,MarchWire.view(player,actor)));
     }
     static void close(Wayfarer actor,int session){WIRE.sendToServer(new Bye(actor.getId(),actor.getUUID(),session));}
     static void works(Wayfarer actor,int session){WIRE.sendToServer(new AtForge(actor.getId(),actor.getUUID(),session));}

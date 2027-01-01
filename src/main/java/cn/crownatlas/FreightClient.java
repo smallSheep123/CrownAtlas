@@ -14,18 +14,21 @@ import static cn.crownatlas.Freight.*;
 /** Seated in the conversation, to retain the person, their pose and the
  * harbour behind them. Never predicts a change to the purse or cargo. */
 final class FreightClient {
-    private static final Map<Player,Integer> worn=new WeakHashMap<>();
+    private static final Map<Player,FreightWire.Pack> worn=new WeakHashMap<>();
+    private static int stamp(Player p){var pack=worn.get(p);return pack==null?0:pack.stamp();}
+    static MarchDelivery.Ticket parcel(Player p){var pack=worn.get(p);return pack==null?null:pack.parcel();}
+    static MarchDelivery.Kind shape(Player p){var pack=worn.get(p);return pack==null?null:pack.shape();}
     private static final int INK=0xffeee3c7,FADED=0xffc1bcaa,HONEY=0xfff3c577,GREEN=0xffa4d6b1,
             IRON=0xff615945,ERR=0xfff0aa89;
     private static final int[] COLORS={0xffda694e,0xff6eadd7,0xff67b88c};
-    static int receipt(Player p){return p==null?0:Rations.freight(worn.getOrDefault(p,0));}
-    static Rations.Kind provisions(Player p){return p==null?null:Rations.parcel(worn.getOrDefault(p,0));}
+    static int receipt(Player p){return Rations.freight(stamp(p));}
+    static Rations.Kind provisions(Player p){return Rations.parcel(stamp(p));}
     static int carried(Player p){return Freight.worn(receipt(p));}
     static void wear(FreightWire.Pack pack){
         var mc=Minecraft.getInstance();
         if(mc.level!=null&&mc.level.getEntity(pack.id()) instanceof Player p&&p.getUUID().equals(pack.player())){
-            if(pack.stamp()==0)worn.remove(p);
-            else worn.put(p,pack.stamp());
+            if(pack.stamp()==0&&pack.shape()==null)worn.remove(p);
+            else worn.put(p,pack);
         }
     }
     static void receive(FreightWire.View v){

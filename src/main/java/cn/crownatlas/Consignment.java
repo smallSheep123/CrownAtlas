@@ -84,7 +84,7 @@ final class Consignment {
                 revision==expected&&now>=f.period*TURN;
     }
     private boolean room(VoyageBook b,Freight f,UUID owner){
-        return f.pack(owner).size()<(b.rations.ticket(owner)==null?2:1);
+        return f.pack(owner).size()<SaddleFreight.handSlots(b,owner);
     }
     Freight sign(VoyageBook b,Freight f,UUID owner,int port,long serial,long expectedRevision,long now){
         if(!current(b,f,owner,expectedRevision,now)||active(owner)!=null||serial<=0||

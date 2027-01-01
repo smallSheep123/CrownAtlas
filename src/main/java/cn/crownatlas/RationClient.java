@@ -57,14 +57,14 @@ public final class RationClient {
         if(!(e.getContainerScreen() instanceof InventoryScreen screen))return;
         var mc=Minecraft.getInstance();
         var meal=FreightClient.provisions(mc.player);
-        if(meal==null||screen.width<100)return;
+        var parcel=FreightClient.parcel(mc.player);
+        if(meal==null&&parcel==null||screen.width<100)return;
         var font=mc.font;
         int top=screen.getGuiTop(),height=screen.getYSize(),step=font.lineHeight;
         int above=rows(top,step),below=rows(screen.height-top-height,step);
         if(above+below==0)return;
-        var name=msg(meal.key);
-        var lines=font.split(msg("route",name),screen.width-14);
-        if(lines.size()>above+below)lines=font.split(msg("short",name),screen.width-14);
+        var lines=font.split(parcel!=null?MarchWire.carry(parcel):msg("route",msg(meal.key)),screen.width-14);
+        if(meal!=null&&lines.size()>above+below)lines=font.split(msg("short",msg(meal.key)),screen.width-14);
         int split=upper(lines.size(),above,below);
         if(split<0)return;
         // Forge fires after the slot labels at the translated container origin.

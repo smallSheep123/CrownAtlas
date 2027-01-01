@@ -24,7 +24,9 @@ final class SaddleFreight {
         }
         int used(){return cargo.size()+feed+iron;}
     }
-    static int handSlots(VoyageBook book,UUID who){return book.rations.ticket(who)==null?2:1;}
+    static int handSlots(VoyageBook book,UUID who){
+        return book.rations.ticket(who)==null&&!book.parcels.carrying(who)?2:1;
+    }
     static boolean near(double square){return square>=0&&square<=25;}
     private static boolean local(ServerPlayer p,Horse h){
         var level=p.serverLevel();

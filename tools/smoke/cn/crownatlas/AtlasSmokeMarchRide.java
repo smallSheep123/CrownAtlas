@@ -101,18 +101,23 @@ final class AtlasSmokeMarchRide implements AtlasSmokeRegional {
     private int age,actor;
     private void next(){age=0;step=Step.values()[step.ordinal()+1];}
     private boolean talk(Minecraft mc,int a,int b){
+        var w=approach(mc,walk,Waystation.id(a,b));
+        if(w==null)return false;
+        actor=w.getId();
+        return true;
+    }
+    static Wayfarer approach(Minecraft mc,AtlasSmokeTrailWalk walk,String id){
         for(var e:mc.level.entitiesForRendering()){
-            if(!(e instanceof Wayfarer w)||!w.identity().equals(Waystation.id(a,b)))continue;
+            if(!(e instanceof Wayfarer w)||!w.identity().equals(id))continue;
             if(mc.player.position().subtract(w.position()).horizontalDistance()>2.7){
-                walk.go(mc,w.getX(),w.getZ(),2.32);return false;
+                walk.go(mc,w.getX(),w.getZ(),2.32);return null;
             }
             if(!mc.player.onGround()||!walk.face(mc,w.getX(),w.getY()+1.24,w.getZ())||
-                    !(mc.hitResult instanceof EntityHitResult h)||h.getEntity()!=w)return false;
-            actor=w.getId();
-            check(mc.gameMode.interact(mc.player,w,InteractionHand.MAIN_HAND).consumesAction(),"no reply at "+a);
-            return true;
+                    !(mc.hitResult instanceof EntityHitResult h)||h.getEntity()!=w)return null;
+            check(mc.gameMode.interact(mc.player,w,InteractionHand.MAIN_HAND).consumesAction(),"no reply at "+id);
+            return w;
         }
-        return false;
+        return null;
     }
     private void desk(WaystationClient.Desk ui,int a,int b,int cash){
         var o=ui.offer;

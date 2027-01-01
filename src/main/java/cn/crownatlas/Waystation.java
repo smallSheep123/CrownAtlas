@@ -18,7 +18,11 @@ import static java.lang.Math.*;
  * not the station, destination, quoted purse, fare, position or travel time. */
 final class Waystation {
     private Waystation(){}
-    record Offer(long token,int actor,UUID npc,int session,int from,int to,long cash,int fare,boolean owned,boolean busy){
+    record Offer(long token,int actor,UUID npc,int session,int from,int to,long cash,int fare,boolean owned,boolean busy,
+                 MarchWire.Offer parcel){
+        Offer(long token,int actor,UUID npc,int session,int from,int to,long cash,int fare,boolean owned,boolean busy){
+            this(token,actor,npc,session,from,to,cash,fare,owned,busy,null);
+        }
         boolean gateFare(){
             return gateLine(from,to)&&fare>0&&fare==Waystation.fare(from,to)-1;
         }
@@ -173,8 +177,9 @@ final class Waystation {
             b.writeLong(m.token);b.writeVarInt(m.actor);b.writeUUID(m.npc);b.writeVarInt(m.session);
             b.writeVarInt(m.from);b.writeVarInt(m.to);b.writeVarLong(m.cash);b.writeVarInt(m.fare);
             b.writeBoolean(m.owned);b.writeBoolean(m.busy);
+            b.writeNullable(m.parcel,MarchWire.Offer::write);
         },b->new Offer(b.readLong(),b.readVarInt(),b.readUUID(),b.readVarInt(),b.readVarInt(),b.readVarInt(),
-                b.readVarLong(),b.readVarInt(),b.readBoolean(),b.readBoolean()),(m,source)->{
+                b.readVarLong(),b.readVarInt(),b.readBoolean(),b.readBoolean(),b.readNullable(MarchWire.Offer::read)),(m,source)->{
             var ctx=source.get();ctx.enqueueWork(()->WaystationClient.open(m));ctx.setPacketHandled(true);
         },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         wire.registerMessage(16,Choice.class,(m,b)->{b.writeLong(m.token);b.writeBoolean(m.coach);},
@@ -185,7 +190,11 @@ final class Waystation {
                 },Optional.of(NetworkDirection.PLAY_TO_SERVER));
     }
     static void choose(Offer offer,boolean ride){wire.sendToServer(new Choice(offer.token,ride));}
-    static void release(ServerPlayer p){pending.remove(p);}
+    static void release(ServerPlayer p){pending.remove(p);MarchWire.release(p);}
+    static boolean driver(ServerPlayer p,Wayfarer actor){
+        var post=Stops.catalog.get(actor.identity());
+        return post!=null&&post.to>=0&&valid(p,actor,post);
+    }
     private static boolean valid(ServerPlayer p,Wayfarer actor,Post post){
         var l=p.serverLevel();
         return post!=null&&p.isAlive()&&!p.isSpectator()&&!p.isRemoved()&&actor.isAlive()&&actor.level()==l&&
@@ -204,7 +213,7 @@ final class Waystation {
         if(book.locked()){actor.endConversation();EscortWire.tell(p,"broken");return;}
         var offer=new Offer(ThreadLocalRandom.current().nextLong(1,Long.MAX_VALUE),actor.getId(),actor.getUUID(),
                 actor.conversation(),post.from,post.to,book.coins(p.getUUID()),quote(p,post.from,post.to),
-                book.charts(p.getUUID()).bought(post.from),busy(book,p));
+                book.charts(p.getUUID()).bought(post.from),busy(book,p),MarchWire.view(p,actor));
         pending.put(p,new Pending(offer,l.getGameTime()+880));
         wire.send(PacketDistributor.PLAYER.with(()->p),offer);
     }
@@ -212,7 +221,7 @@ final class Waystation {
     private static void accept(ServerPlayer p,Choice choice){
         var q=pending.get(p);
         if(q==null||q.offer.token!=choice.token)return;
-        pending.remove(p);
+        release(p);
         var a=q.offer;var l=p.serverLevel();
         if(!(l.getEntity(a.actor) instanceof Wayfarer w)||!w.getUUID().equals(a.npc)||
                 w.conversation()!=a.session||!w.speakingTo(p)){tell(p,"coach.invalid");return;}

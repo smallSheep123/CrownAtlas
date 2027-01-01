@@ -45,7 +45,7 @@ public final class RoadLoad {
         if(book.locked())return 0;
         int stamp=book.onFoot(who);
         var food=book.rations.ticket(who);
-        int grams=food==null?0:food.kind()==Rations.Kind.APPLE?3000:2500;
+        int grams=book.parcels.grams(who)+(food==null?0:food.kind()==Rations.Kind.APPLE?3000:2500);
         for(int i=0;i<2;i++){
             var good=Freight.kind(stamp,i);
             if(good!=null)grams+=switch(good){

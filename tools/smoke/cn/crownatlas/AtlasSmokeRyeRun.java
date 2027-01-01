@@ -32,8 +32,8 @@ final class AtlasSmokeRyeRun {
 
     static FirstStop doorstep(String name){
         return switch(name){
-            case "regional_wheat" -> FirstStop.WHEAT;
-            case "regional_copper" -> FirstStop.COPPER;
+            case "regional_wheat","regional_seed" -> FirstStop.WHEAT;
+            case "regional_copper","regional_pad" -> FirstStop.COPPER;
             default -> AtlasSmokePreflight.reed(name)?FirstStop.REED:null;
         };
     }
@@ -72,6 +72,7 @@ final class AtlasSmokeRyeRun {
         lane=route.equals("rye_lane")?new AtlasSmokeRoadLane(p,save,scratch):null;
         regional=switch(route){
             case "regional_wheat","regional_copper" -> new AtlasSmokeSoutheast(p,route.equals("regional_wheat"));
+            case "regional_seed","regional_pad" -> new AtlasSmokeMarchParcel(p,route.equals("regional_seed"));
             case "regional_house" -> new AtlasSmokeHouse(p,save,scratch,seed);
             case "regional_house_legacy" -> new AtlasSmokeHouseLegacy(p,save,scratch,seed);
             case AtlasSmokePreflight.EARN_HOME -> new AtlasSmokeHouse(p,save,scratch,seed,true);
@@ -131,7 +132,8 @@ final class AtlasSmokeRyeRun {
     }
     void fallen(ServerPlayer p,RoadFighter f){if(guard!=null)guard.fallen(p,f);else if(driver!=null)driver.fallen(p,f);}
     boolean atServerEnd(){return regional instanceof AtlasSmokeEastCoach||regional instanceof AtlasSmokeFront||regional instanceof AtlasSmokeFrontBows||
-            regional instanceof AtlasSmokeHarbourSkiff||regional instanceof AtlasSmokeSoutheast||regional instanceof AtlasSmokeLakeTrial;}
+            regional instanceof AtlasSmokeHarbourSkiff||regional instanceof AtlasSmokeSoutheast||
+            regional instanceof AtlasSmokeMarchParcel||regional instanceof AtlasSmokeLakeTrial;}
     void sample(ServerPlayer p){
         if(fault!=null||!player.equals(p.getUUID()))return;
         try{if(regional!=null)regional.sample(p);else if(lane!=null)lane.sample(p);else if(guard!=null)guard.sample(p);else driver.sample(p);}

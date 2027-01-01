@@ -80,7 +80,7 @@ final class Rations {
         if(book.contract(who)!=null)return Action.ABOARD;
         if(served(who,seller,time))return Action.DONE;
         if(left(seller,time)==0)return Action.EMPTY;
-        if(book.market().pack(who).size()>=2)return Action.FULL;
+        if(book.parcels.carrying(who)||book.market().pack(who).size()>=2)return Action.FULL;
         // Never sell the final serial if it leaves no headroom for
         // someone already carrying a valid return or delivery.
         if(revision>Long.MAX_VALUE-carrying.size()-2L)return Action.LOCKED;

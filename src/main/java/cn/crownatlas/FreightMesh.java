@@ -193,6 +193,37 @@ final class FreightMesh {
         }
         return b.freeze();
     }
+    private Face[] dispatch(MarchDelivery.Kind kind){
+        if(kind==MarchDelivery.Kind.SEED){
+            var belly=rim(7,9.34,6.8);var neck=rim(12.8,4.1,3.2);
+            hoop(FLAX,0xc19861,rim(0,7.35,5.2),belly,true,false);
+            hoop(FLAX,TWINE,belly,neck,false,false);
+            hoop(FLAX,WHEAT,neck,rim(15.4,5.65,4.25),false,true);
+            band(5.3,3.1,9.53,7.01);
+            if(!far){
+                hoop(REED,RUSSET,rim(12.3,4.74,3.73),rim(13.4,4.74,3.73),true,true);
+                block(FLAX,0x315b39,0,3.1,6.99,6.4,7.5,.94);
+                block(FLAX,WHEAT,0,3.5,7.5,.66,6.5,.18);
+                for(int s:new int[]{-1,1})for(int i=0;i<2;i++)
+                    block(FLAX,HONEY,s*1.31,5.07+i*1.94,7.5,1.57,1.29,.18);
+            }
+        }else{
+            // Rolled felt, two leather straps and a copper buckle on each.
+            hoop(FLAX,cord,ring(-9.1,7.2,0,6.91,6.64,true),ring(9.1,7.2,0,6.91,6.64,true),true,true);
+            for(int s:new int[]{-1,1}){
+                double x=s*5.6;
+                hoop(BARK,0xa67454,ring(x-1,7.2,0,7.2,7.06,true),ring(x+1,7.2,0,7.2,7.06,true),false,false);
+                if(!far){
+                    double end=s*9.3;
+                    hoop(FLAX,LINEN,ring(end-.26,7.2,0,5.7,5.4,true),ring(end+.26,7.2,0,5.7,5.4,true),true,true);
+                    block(FLAX,cord,s*9.57,5.18,0,.32,4.04,4.04);
+                    block(GOLD,WHEAT,x,5.4,7.08,3.12,3.6,.72);
+                    block(BARK,RUSSET,x,6.1,7.43,1.55,2.2,.29);
+                }
+            }
+        }
+        return b.freeze();
+    }
     private Face[] make(Freight.Good good){
         switch(good){
             case SALT->salt();
@@ -225,6 +256,12 @@ final class FreightMesh {
             MEALS[lod][kind.ordinal()]=new FreightMesh(kind==Rations.Kind.APPLE?Freight.Cord.GREEN:Freight.Cord.RED,lod==1).provisions(kind);
     }
     static Face[] meal(Rations.Kind kind,boolean far){return MEALS[far?1:0][kind.ordinal()];}
+    private static final Face[][][] PARCELS=new Face[2][MarchDelivery.Kind.values().length][];
+    static{
+        for(int lod=0;lod<2;lod++)for(var kind:MarchDelivery.Kind.values())
+            PARCELS[lod][kind.ordinal()]=new FreightMesh(kind==MarchDelivery.Kind.SEED?Freight.Cord.GREEN:Freight.Cord.RED,lod==1).dispatch(kind);
+    }
+    static Face[] parcel(MarchDelivery.Kind kind,boolean far){return PARCELS[far?1:0][kind.ordinal()];}
     static Face[] lot(int stamp,int slot,boolean far){
         var kind=Freight.kind(stamp,slot);
         return kind==null?null:LOADS[far?1:0][kind.ordinal()*Freight.CORDS.length+Freight.cord(stamp,slot).ordinal()];

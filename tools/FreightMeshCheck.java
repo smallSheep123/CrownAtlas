@@ -41,6 +41,17 @@ public final class FreightMeshCheck {
             }
             near=max(near,full.length);far=max(far,small.length);
         }
+        for(var kind:MarchDelivery.Kind.values()){
+            var full=FreightMesh.parcel(kind,false);
+            var small=FreightMesh.parcel(kind,true);
+            require(small.length<full.length,"missing local parcel level of detail");
+            for(var batch:new Face[][]{full,small}){
+                inspect(batch);
+                require(shapes.add(Arrays.asList(batch)),"duplicate local parcel");
+                require(batch==FreightMesh.parcel(kind,batch==small),"local parcel not cached");
+            }
+            near=max(near,full.length);far=max(far,small.length);
+        }
         for(int bits=0;bits<1024;bits++)for(int i=0;i<2;i++){
             int id=(bits>>(5*i))&7;
             require((FreightMesh.lot(bits,i,false)!=null)==(id>0&&id<=Freight.GOODS.length),"slot decoding");

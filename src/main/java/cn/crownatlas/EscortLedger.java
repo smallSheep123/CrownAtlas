@@ -185,7 +185,7 @@ final class EscortLedger {
                 a==Act.FOOD&&book.grainPrice(clock)!=quotedPrice)return Answer.CHANGED;
         if(!EscortCapacity.order(this,c,a,clock))return Answer.CHANGED;
         if(a!=Act.ABORT&&c.active()&&!inReach)return Answer.DISTANT;
-        if(a==Act.START&&(book.contract(who)!=null||who.equals(book.packWork.helper())||
+        if(a==Act.START&&(book.contract(who)!=null||who.equals(book.packWork.helper())||book.parcels.carrying(who)||
                 book.land.carryingFeed(book.mounts.owned(who))))
             return Answer.BUSY;
         int cost=switch(a){

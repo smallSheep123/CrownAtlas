@@ -41,7 +41,7 @@ public final class TravellerClient {
         if(mc.level==null||mc.player==null||!(mc.level.getEntity(hello.id()) instanceof Wayfarer actor)||
                 !actor.getUUID().equals(hello.uuid()))return;
         if(mc.screen==null){
-            var conversation=new Conversation(actor,hello.session(),hello.offer(),hello.pack(),hello.ration());
+            var conversation=new Conversation(actor,hello.session(),hello.offer(),hello.pack(),hello.ration(),null,hello.parcel());
             if(GreenReeve.ID.equals(actor.identity()))conversation.news=hello.news();
             mc.setScreen(conversation);
         }
@@ -51,7 +51,7 @@ public final class TravellerClient {
         var mc=Minecraft.getInstance();
         if(mc.level==null||mc.player==null||!(mc.level.getEntity(offer.actor()) instanceof Wayfarer actor)||
                 !actor.getUUID().equals(offer.id())||!BridgeParty.is(actor.identity()))return;
-        if(mc.screen==null)mc.setScreen(new Conversation(actor,offer.session(),null,null,null,offer));
+        if(mc.screen==null)mc.setScreen(new Conversation(actor,offer.session(),null,null,null,offer,null));
         else Travellers.close(actor,offer.session());
     }
 
@@ -114,6 +114,9 @@ public final class TravellerClient {
         private final Component note,opening;
         private final PackWork.Offer escort;
         private final Rations.Offer ration;
+        private final MarchWire.Offer parcel;
+        private Button handover;
+        Button parcelButton(){return handover;}
         private final BridgeWire.Offer bridge;
         private ReeveReport news;
         private int leaf;
@@ -300,10 +303,10 @@ public final class TravellerClient {
             rebuildWidgets();
         }
         Conversation(Wayfarer actor,int session,WhiteSailRelay.Offer offer,PackWork.Offer escort,Rations.Offer ration){
-            this(actor,session,offer,escort,ration,null);
+            this(actor,session,offer,escort,ration,null,null);
         }
         private Conversation(Wayfarer actor,int session,WhiteSailRelay.Offer offer,PackWork.Offer escort,
-                             Rations.Offer ration,BridgeWire.Offer bridge){
+                             Rations.Offer ration,BridgeWire.Offer bridge,MarchWire.Offer parcel){
             super(actor.line("name"));
             this.bridge=bridge;
             this.actor=actor;
@@ -311,6 +314,7 @@ public final class TravellerClient {
             this.offer=offer;
             this.escort=escort;
             this.ration=ration;
+            this.parcel=parcel;
             if(bridge!=null){
                 opening=actor.line(bridge.state().line);
                 note=bridge.token()==0?null:text("bridge.warning");
@@ -325,6 +329,9 @@ public final class TravellerClient {
                 boolean settling=escort.choice()==PackWork.Choice.CLAIM;
                 opening=settling?PackWorkWire.text("settling",PackWork.PRICE):PackWorkWire.text("checking");
                 note=settling?null:PackWorkWire.text("progress",escort.remaining());
+            }else if(parcel!=null){
+                opening=null;
+                note=parcel.note();
             }else if(ration!=null){
                 opening=null;
                 note=RationClient.note(ration);
@@ -389,8 +396,8 @@ public final class TravellerClient {
                         this::rebuildWidgets,this::onClose);
                 return;
             }
-            smallPack=escort!=null&&height<210||ration!=null&&height<230||news!=null&&height<230;
-            w=Math.min(offer==null&&escort==null&&ration==null?402:446,width-(smallPack?10:20));
+            smallPack=escort!=null&&height<210||(ration!=null||parcel!=null||news!=null)&&height<230;
+            w=Math.min(offer==null&&escort==null&&ration==null&&parcel==null?402:446,width-(smallPack?10:20));
             portrait=smallPack?Math.min(72,w/4):w/3;
             int column=w-portrait-26;
             int extra=note==null?0:font.wordWrapHeight(note,column)+35;
@@ -461,6 +468,13 @@ public final class TravellerClient {
             // harbour trade ends the existing delivery offer on the server.
             int quoteRow=optionTop-22;
             if(delivering)optionTop=quoteRow;
+            if(parcel!=null&&parcel.action().enabled()){
+                optionTop-=smallPack?20:22;
+                handover=addRenderableWidget(new Reply(a,optionTop,available,parcel.button(),b->{
+                    b.active=false;
+                    MarchWire.choose(parcel);onClose();
+                }));
+            }
             if(ration!=null&&ration.action().enabled()){
                 optionTop-=smallPack?20:22;
                 addRenderableWidget(new Reply(a,optionTop,available,RationClient.button(ration),b->{

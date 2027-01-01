@@ -45,6 +45,9 @@ final class RationWire {
     }
     static void release(ServerPlayer p){pending.remove(p);}
     static boolean present(ServerPlayer p,Wayfarer w){
+        return (DESTINATION.equals(w.identity())||Kind.from(w.identity())!=null)&&atCounter(p,w);
+    }
+    static boolean atCounter(ServerPlayer p,Wayfarer w){
         var level=p.serverLevel();
         if(!p.isAlive()||p.isSpectator()||p.isRemoved()||!w.isAlive()||w.isRemoved()||
                 w.level()!=level||!w.speakingTo(p)||w.distanceToSqr(p)>25||
@@ -55,14 +58,14 @@ final class RationWire {
             var h=HarbourPlan.ALL[7];
             return FreightWire.port(w)==7&&w.distanceToSqr(h.x(-24,166),66,h.z(-24,166))<64*64;
         }
-        if(w.role()!=Wayfarer.Role.TRAVELLER||Kind.from(w.identity())==null)return false;
+        if(w.role()!=Wayfarer.Role.TRAVELLER)return false;
         var district=StreetLife.counters(level);
         var keeper=district==null?null:district.present(w.identity());
         if(keeper==null||keeper.body.get()!=w||keeper.keeper==null)return false;
         var counter=keeper.route.stops()[keeper.keeper.counter()];
         return w.distanceToSqr(counter.x()+.5,counter.y(),counter.z()+.5)<6.5*6.5;
     }
-    private static boolean open(ServerPlayer p,Wayfarer w){
+    static boolean open(ServerPlayer p,Wayfarer w){
         if(DESTINATION.equals(w.identity()))return true;
         var level=p.serverLevel();
         var r=StreetLife.counters(level).present(w.identity());

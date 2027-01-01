@@ -157,8 +157,10 @@ public final class ChartClient {
         @Override public boolean known(int x,int z){return sheet.known(x,z);}
         @Override public RoadCharts roads(){return roads;}
         @Override public ChartTrail.Step trail(){
-            if(pin==null||guide.current()!=null||directions.current()!=null||interrupted(sailing()))return null;
-            return trail.step(pin,mc.player.getBlockX(),mc.player.getBlockZ());
+            var parcel=pin==null?FreightClient.parcel(mc.player):null;
+            if(pin==null&&parcel==null||guide.current()!=null||directions.current()!=null||interrupted(sailing()))return null;
+            int x=mc.player.getBlockX(),z=mc.player.getBlockZ();
+            return parcel==null?trail.step(pin,x,z):trail.delivery(parcel.kind(),x,z);
         }
         @Override public BlockPos pin(){return pin;}
         @Override public void pin(BlockPos value){

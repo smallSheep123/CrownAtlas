@@ -9,16 +9,30 @@ import net.minecraft.world.phys.Vec3;
 final class PostDirections {
     enum Place {
         STABLE(3,79,-115),POST(133,84,-3),SMITH(-109,114,-783),ALLEY(739,70,96),HOME(-13,83,47),
-        GRAIN(4,83,45),INN(-23,82,17);
+        GRAIN(4,83,45),INN(-23,82,17),SEED,PAD;
         private final BlockPos pos;
         private final String key;
+        Place(){pos=null;key=name().toLowerCase(Locale.ROOT);}
         Place(int x,int y,int z){
             pos=new BlockPos(x,y,z);
             key=name().toLowerCase(Locale.ROOT);
         }
         String key(){return key;}
-        BlockPos pos(){return pos;}
-        double square(Vec3 feet){return feet.distanceToSqr(pos.getX()+.5,pos.getY(),pos.getZ()+.5);}
+        // No lookup or loading of a remote NPC. Use the generated public
+        // work post even when the merchant has gone home for the night.
+        private static final class Counters {
+            static final BlockPos SEED=at(MarchDelivery.Kind.SEED),PAD=at(MarchDelivery.Kind.PAD);
+            static BlockPos at(MarchDelivery.Kind kind){
+                var seller=CounterFolk.member(kind.stall);
+                var stop=CounterRoute.at(seller).stops()[seller.counter()];
+                return new BlockPos(stop.x(),stop.y(),stop.z());
+            }
+        }
+        BlockPos pos(){return this==SEED?Counters.SEED:this==PAD?Counters.PAD:pos;}
+        double square(Vec3 feet){
+            var p=pos();
+            return feet.distanceToSqr(p.getX()+.5,p.getY(),p.getZ()+.5);
+        }
         int metres(Vec3 feet){return (int)Math.round(Math.sqrt(square(feet)));}
     }
     enum Reply { IGNORE,POINT,CANCEL,ARRIVE }

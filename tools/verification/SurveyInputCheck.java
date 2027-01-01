@@ -63,7 +63,9 @@ public final class SurveyInputCheck {
             reject(()->AtlasSmokeViews.parse(List.of(journey.replace("64.5","-115.5"))),"skipped first job");
         }
         for(var journey:List.of("regional_wheat 7746.5 107 8782.5 90 0 morning HUD 0 32",
-                "regional_copper 12047.5 82 10956.5 180 0 morning HUD 0 32")){
+                "regional_copper 12047.5 82 10956.5 180 0 morning HUD 0 32",
+                "regional_seed 7746.5 107 8782.5 90 0 morning HUD 0 32",
+                "regional_pad 12047.5 82 10956.5 180 0 morning HUD 0 32")){
             var name=journey.split(" ")[0];
             if(!AtlasSmokePreflight.survival(name)||!AtlasSmokePreflight.fromMain(name)||
                     !AtlasSmokeViews.read(p.resolve(name+".tsv").toString()).equals(AtlasSmokeViews.parse(List.of(journey))))

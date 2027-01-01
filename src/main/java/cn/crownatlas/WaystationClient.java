@@ -111,14 +111,17 @@ public final class WaystationClient {
         final Offer offer;
         final Board board;
         final Component transfer;
-        private Button ticket,chart,places;
+        private Button ticket,chart,places,parcel;
+        Button parcelButton(){return parcel;}
         private int left,top,w,h,age;
         private boolean sent,browsing;
         private final java.util.EnumMap<Place,Button> nearby=new java.util.EnumMap<>(Place.class);
         Button places(){return places;}
         Button place(Place destination){return nearby.get(destination);}
         private Place[] suggestions(){
-            // Access through the cartographer, not the driver's ticket rows.
+            // The two local drivers also know who has a parcel to send.
+            if(offer.from()==115)return new Place[]{Place.SEED};
+            if(offer.from()==135)return new Place[]{Place.PAD};
             if(offer.to()>=0)return new Place[0];
             return switch(offer.from()){
                 case 0->new Place[]{Place.STABLE,Place.POST,Place.SMITH,Place.ALLEY,Place.HOME};
@@ -148,7 +151,8 @@ public final class WaystationClient {
                 place=target;
                 icon=new ItemStack(switch(place){
                     case STABLE->Items.SADDLE;
-                    case POST->Items.WHEAT;
+                    case POST,SEED->Items.WHEAT;
+                    case PAD->Items.WHITE_WOOL;
                     case SMITH->Items.ANVIL;
                     case ALLEY->Items.LANTERN;
                     case HOME->Items.OAK_DOOR;
@@ -223,7 +227,7 @@ public final class WaystationClient {
         @Override protected void init(){
             w=min(386,width-10);h=min(212,height-10);left=(width-w)/2;top=(height-h)/2;
             guides.clear();nearby.clear();
-            ticket=chart=places=null;
+            ticket=chart=places=parcel=null;
             var options=suggestions();
             if(browsing&&options.length>0){
                 int gap=min(26,(h-79)/options.length);
@@ -243,7 +247,8 @@ public final class WaystationClient {
                 guides.put(service.to(),addRenderableWidget(button));
                 row+=step;
             }
-            int y=top+h-24,unit=(w-14)/(offer.to()<0&&options.length==0?2:3);
+            int columns=2+(offer.to()>=0?1:0)+(options.length>0||offer.parcel()!=null?1:0);
+            int y=top+h-24,unit=(w-14)/columns;
             chart=addRenderableWidget(new TravellerClient.Reply(left+8,y,unit-3,msg(offer.owned()?"roads.owned":
                     offer.cash()<RoadCharts.PRICE?"roads.broke":"roads.map"),b->buy(false)));
             chart.active=!offer.owned()&&offer.cash()>=RoadCharts.PRICE;
@@ -254,8 +259,19 @@ public final class WaystationClient {
                 ticket.active=!offer.busy()&&offer.cash()>=offer.fare();
                 var terms=msg(offer.busy()?"coach.busy":offer.cash()<offer.fare()?"coach.funds":"coach.terms");
                 ticket.setTooltip(Tooltip.create(offer.gateFare()?msg("coach.gateFare").copy().append("\n").append(terms):terms));
+            }
+            int extra=left+8+unit*(columns-2);
+            if(offer.parcel()!=null){
+                var parcelOffer=offer.parcel();
+                parcel=addRenderableWidget(new TravellerClient.Reply(extra,y,unit-3,parcelOffer.button(),b->{
+                    if(sent)return;
+                    sent=true;
+                    MarchWire.choose(parcelOffer);onClose();
+                }));
+                parcel.active=parcelOffer.action().enabled();
+                parcel.setTooltip(Tooltip.create(parcelOffer.note()));
             }else if(options.length>0){
-                places=addRenderableWidget(new TravellerClient.Reply(left+8+unit,y,unit-3,msg("find.ask"),b->browse(true)));
+                places=addRenderableWidget(new TravellerClient.Reply(extra,y,unit-3,msg("find.ask"),b->browse(true)));
             }
             addRenderableWidget(new TravellerClient.Reply(left+w-6-unit,y,unit-3,EscortWire.msg("close"),b->onClose()));
         }

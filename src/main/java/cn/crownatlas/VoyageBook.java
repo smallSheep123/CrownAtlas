@@ -30,6 +30,7 @@ final class VoyageBook extends SavedData {
     final BirchWorks works=new BirchWorks();
     final GrainOrders orders=new GrainOrders();
     final ReedPledge pledge=new ReedPledge();
+    final MarchDelivery parcels=new MarchDelivery();
     private final Map<UUID,Long> passages=new HashMap<>();
     long completed(UUID who){return passages.getOrDefault(who,0L);}
     private Freight freight=Freight.open();
@@ -60,7 +61,8 @@ final class VoyageBook extends SavedData {
         book.whiteSail=QuayRelay.read(t);
         book.packWork=PackWork.read(t);
         try{
-            int village=book.pledge.unwrap(t,t.getInt("version"));
+            int regional=book.parcels.unwrap(t,t.getInt("version"));
+            int village=book.pledge.unwrap(t,regional);
             int civic=book.orders.unwrap(t,village);
             int housing=book.works.unwrap(t,civic);
             int cargo=HousePurchase.unwrap(t,housing);
@@ -158,6 +160,7 @@ final class VoyageBook extends SavedData {
             book.works.verify(book);
             book.orders.verify(book);
             book.pledge.verify(book);
+            book.parcels.verify(book);
             if(t.contains(ConsignmentSave.KEY)!=book.consignment.used())
                 throw new IllegalArgumentException("invalid carrier receipts");
         }catch(RuntimeException invalid){
@@ -166,6 +169,7 @@ final class VoyageBook extends SavedData {
             book.works.clear();
             book.orders.clear();
             book.pledge.clear();
+            book.parcels.clear();
             book.locked=true;book.unsupported=t.copy();
             com.mojang.logging.LogUtils.getLogger().error("Cannot safely resume shipping. Leaving the original ledger untouched.",invalid);
         }
@@ -233,6 +237,7 @@ final class VoyageBook extends SavedData {
         works.wrap(t);
         orders.wrap(t);
         pledge.wrap(t);
+        parcels.wrap(t);
         return t;
     }
     boolean ownsHouse(UUID who){return !locked&&house.owns(who);}
@@ -396,7 +401,7 @@ final class VoyageBook extends SavedData {
     int onFoot(UUID player){return contract(player)==null?freight.stamp(player):0;}
     Freight.Result trade(UUID who,long quote,int port,Freight.Good good,long serial,Freight.Cord cord){
         if(locked||!Freight.carrier(who)||mounts.issued(who)||contract(who)!=null)return Freight.Result.AWAY;
-        if(serial==0&&rations.ticket(who)!=null&&!freight.pack(who).isEmpty())return Freight.Result.FULL;
+        if(serial==0&&SaddleFreight.handSlots(this,who)<2&&!freight.pack(who).isEmpty())return Freight.Result.FULL;
         var deal=freight.trade(who,coins(who),quote,port,good,serial,cord);
         if(deal.after()!=freight){
             if(deal.result()==Freight.Result.SOLD&&good.buyer==port){
@@ -418,7 +423,8 @@ final class VoyageBook extends SavedData {
         return true;
     }
     boolean bookPassage(ShipRecord v,UUID who,ShipRecord.Job job,int destination){
-        if(locked||who==null||mounts.issued(who)||escorts.active(who)||job==null||v==null||find(v.id)!=v||!v.free()||
+        if(locked||who==null||mounts.issued(who)||escorts.active(who)||parcels.carrying(who)||
+                job==null||v==null||find(v.id)!=v||!v.free()||
                 freight.pack(who).size()>allowance(job)||
                 SailingLane.between(v.port(),destination)==null||occupied(destination))return false;
         for(var other:ships)if(who.equals(other.customer))return false;

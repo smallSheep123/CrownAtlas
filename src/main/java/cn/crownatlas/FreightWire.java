@@ -61,10 +61,26 @@ final class FreightWire {
         }
     }
     private record Quote(View view,long revision,long dispatch,long expires){}
-    record Pack(int id,UUID player,int stamp){}
+    record Pack(int id,UUID player,int stamp,MarchDelivery.Kind shape,MarchDelivery.Ticket parcel){
+        Pack(int id,UUID player,int stamp,MarchDelivery.Ticket ticket){
+            this(id,player,stamp,ticket==null?null:ticket.kind(),ticket);
+        }
+        Pack publicView(){return new Pack(id,player,Rations.visible(stamp),shape,null);}
+        void write(FriendlyByteBuf b){
+            b.writeVarInt(id).writeUUID(player).writeVarInt(stamp);
+            b.writeNullable(shape,(out,kind)->out.writeEnum(kind));
+            if(shape!=null)b.writeVarInt(parcel==null?0:parcel.pay());
+        }
+        static Pack read(FriendlyByteBuf b){
+            int id=b.readVarInt();var player=b.readUUID();int stamp=b.readVarInt();
+            var shape=b.readNullable(in->in.readEnum(MarchDelivery.Kind.class));
+            int pay=shape==null?0:b.readVarInt();
+            return new Pack(id,player,stamp,shape,pay==0?null:new MarchDelivery.Ticket(shape,pay));
+        }
+    }
     private static long next;
     private static final Map<ServerPlayer,Quote> quotes=new WeakHashMap<>();
-    private static final Map<ServerPlayer,Integer> sent=new WeakHashMap<>();
+    private static final Map<ServerPlayer,Pack> sent=new WeakHashMap<>();
     static List<Line> lines(Freight market,UUID who,int port){
         var lines=new ArrayList<Line>(4);
         for(var g:GOODS)if(g.home==port){
@@ -77,7 +93,7 @@ final class FreightWire {
         }
         return List.copyOf(lines);
     }
-    static void release(ServerPlayer p){quotes.remove(p);RationWire.release(p);}
+    static void release(ServerPlayer p){quotes.remove(p);RationWire.release(p);MarchWire.release(p);}
     private static void answer(ServerPlayer p,Choice request){
         var level=p.serverLevel();
         if(!p.isAlive()||p.isSpectator()||!(level.getChunkSource().getGenerator() instanceof MapGenerator)||
@@ -138,28 +154,35 @@ final class FreightWire {
     static void dispatch(View v,CarrierDesk.Action op,int row){
         wire.sendToServer(new Choice(v.id,v.actor,v.session,v.token,row,Cord.RED,op));
     }
-    private static int stamp(ServerPlayer p){
+    private static Pack stamp(ServerPlayer p){
         var level=p.serverLevel();
-        if(!(level.getChunkSource().getGenerator() instanceof MapGenerator))return 0;
+        if(!(level.getChunkSource().getGenerator() instanceof MapGenerator))return new Pack(p.getId(),p.getUUID(),0,null);
         var book=VoyageBook.get(level);
-        return book.onFoot(p.getUUID())|book.rations.emblem(p.getUUID());
+        int code=book.onFoot(p.getUUID())|book.rations.emblem(p.getUUID());
+        return new Pack(p.getId(),p.getUUID(),code,book.parcels.ticket(p.getUUID())).publicView();
     }
     static void sync(ServerPlayer p){
         var level=p.serverLevel();
         int code=0;
+        MarchDelivery.Ticket parcel=null;
         if(level.getChunkSource().getGenerator() instanceof MapGenerator){
             var book=VoyageBook.get(level);
             code=book.market().receipt(p.getUUID(),book.contract(p.getUUID())!=null)|book.rations.emblem(p.getUUID());
+            if(!book.locked())parcel=book.parcels.ticket(p.getUUID());
         }
-        Integer previous=sent.put(p,code);
-        if(previous!=null&&previous==code)return;
-        wire.send(PacketDistributor.PLAYER.with(()->p),new Pack(p.getId(),p.getUUID(),code));
-        if(previous==null?Rations.visible(code)!=0:Rations.visible(previous)!=Rations.visible(code))
-            wire.send(PacketDistributor.TRACKING_ENTITY.with(()->p),new Pack(p.getId(),p.getUUID(),Rations.visible(code)));
+        var previous=sent.get(p);
+        if(previous!=null&&previous.stamp==code&&previous.parcel==parcel)return;
+        // A nearby observer can see the cargo, never the private quote.
+        var packet=new Pack(p.getId(),p.getUUID(),code,parcel);
+        sent.put(p,packet);
+        wire.send(PacketDistributor.PLAYER.with(()->p),packet);
+        if(previous==null?Rations.visible(code)!=0||parcel!=null:
+                previous.shape!=packet.shape||Rations.visible(previous.stamp)!=Rations.visible(code))
+            wire.send(PacketDistributor.TRACKING_ENTITY.with(()->p),packet.publicView());
     }
     private static void tracking(PlayerEvent.StartTracking event){
         if(event.getTarget() instanceof ServerPlayer other&&event.getEntity() instanceof ServerPlayer viewer)
-            wire.send(PacketDistributor.PLAYER.with(()->viewer),new Pack(other.getId(),other.getUUID(),stamp(other)));
+            wire.send(PacketDistributor.PLAYER.with(()->viewer),stamp(other));
     }
     static void register(SimpleChannel c){
         wire=c;
@@ -174,8 +197,7 @@ final class FreightWire {
         c.registerMessage(6,View.class,View::write,View::read,(m,s)->{
             var ctx=s.get();ctx.enqueueWork(()->FreightClient.receive(m));ctx.setPacketHandled(true);
         },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
-        c.registerMessage(7,Pack.class,(m,b)->b.writeVarInt(m.id).writeUUID(m.player).writeVarInt(m.stamp),
-                b->new Pack(b.readVarInt(),b.readUUID(),b.readVarInt()),(m,s)->{
+        c.registerMessage(7,Pack.class,Pack::write,Pack::read,(m,s)->{
                     var ctx=s.get();ctx.enqueueWork(()->FreightClient.wear(m));ctx.setPacketHandled(true);
                 },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         var bus=MinecraftForge.EVENT_BUS;

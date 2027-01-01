@@ -84,6 +84,10 @@ final class LandTradeClient extends Screen {
         int end=x+8+(col+1)*(w-13)/n-3;
         var b=addRenderableWidget(new TravellerClient.Reply(start,y+top,end-start,title,ignored->send(a)));
         b.active=!waiting()&&!page.duty()&&allowed(snapshot(),cash(),a);
+        if(a==Action.ACCEPT&&FreightClient.parcel(minecraft.player)!=null){
+            b.active=false;
+            b.setTooltip(net.minecraft.client.gui.components.Tooltip.create(MarchWire.msg("busy")));
+        }
         buttons.put(a,b);
     }
     @Override protected void init(){
