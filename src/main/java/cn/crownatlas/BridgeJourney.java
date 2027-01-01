@@ -181,6 +181,20 @@ final class BridgeJourney {
     }
     int quote(long clock,int personal){return market.quote(clock,personal);}
     int tomorrow(long clock,int personal){return market.tomorrow(clock,personal);}
+    private BridgeMarket reliefMarket(long clock){
+        if(robbed||trip==null||trip.stage()!=RETREATED||trip.stolen()!=2||trip.distributed()!=0)return market;
+        return market.relief(clock,trip.ledger().cart().units());
+    }
+    int reliefTomorrow(long clock,int personal){return reliefMarket(clock).tomorrow(clock,personal);}
+    boolean distribute(long clock){
+        var next=reliefMarket(clock);
+        if(next==market)return false;
+        var empty=trip.distribute();
+        if(empty==trip)return false;
+        market=next;
+        trip=empty;
+        return true;
+    }
     private CompoundTag row(){
         var tag=new CompoundTag();
         tag.putInt("v",1);
@@ -205,6 +219,7 @@ final class BridgeJourney {
                 !trip.snapshot().opening().equals(OPENING)||!trip.crew().equals(trip.plan().crew())||
                 trip.stolen()>2||robbed&&trip.stolen()!=2||trip.plan().woods()&&trip.stolen()!=0)return false;
         if(finished()&&market.clock()/DAY<day)return false;
+        if(trip.distributed()!=0&&(robbed||!market.balanced()))return false;
         if(trip.stage()==INTERCEPTED)return !trip.plan().woods()&&trip.stolen()==0&&deadline>trip.time()&&
                 deadline-trip.time()<=WAIT;
         if(deadline!=0)return false;

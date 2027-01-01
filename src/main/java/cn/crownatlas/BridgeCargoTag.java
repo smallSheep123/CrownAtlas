@@ -59,6 +59,7 @@ final class BridgeCargoTag {
         t.putLong("time",s.time());
         t.putLong("progress",s.progress());
         t.putLong("stolen",s.stolen());
+        if(s.distributed()!=0)t.putLong("distributed",s.distributed());
         return t;
     }
 
@@ -74,7 +75,8 @@ final class BridgeCargoTag {
                 t.getLong("departure"),t.getLong("intercept"),t.getLong("arrival"),initial,quote,t.getLong("sellPrice"));
         var save=new Snapshot(t.getInt("v"),plan,ledger(key,t.getCompound("opening")),ledger(key,t.getCompound("ledger")),
                 Side.valueOf(t.getString("side")),Stage.valueOf(t.getString("stage")),
-                t.getLong("revision"),t.getLong("time"),t.getLong("progress"),current,t.getLong("stolen"));
+                t.getLong("revision"),t.getLong("time"),t.getLong("progress"),current,t.getLong("stolen"),
+                t.getLong("distributed"));
         var trip=BridgeConsignment.restore(world,save);
         // Getters permit missing zeroes and numeric coercion. Require the
         // canonical form, including exact nested types and no extra fields.

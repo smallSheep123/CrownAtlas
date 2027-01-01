@@ -3240,11 +3240,12 @@ function Assert-SurveyRegional {
             @($Section -cmatch '^\[ATLAS\] REGIONAL_ESCORT_PASSING_OK sold=4 deliveries=1 payout=6 silver=12 duplicate=false public=').Count -ne 1) {
             throw 'Missing live fourth-run obstruction, passing manoeuvre or private payment proof'
         }
-    } elseif ($Name -in 'regional_saddle','regional_saddlebags','regional_land','regional_iron','regional_coach_horse','regional_order','regional_estate','regional_birch_office') {
+    } elseif ($Name -in 'regional_saddle','regional_saddlebags','regional_land','regional_iron','regional_coach_horse','regional_order','regional_estate','regional_birch_office','regional_birch_relief') {
         $withHorse=$Name -eq 'regional_coach_horse'
         $bags=$Name -eq 'regional_saddlebags'
         $office=$Name -eq 'regional_birch_office'
-        $estate=$office -or $Name -eq 'regional_estate'
+        $birchAid=$Name -eq 'regional_birch_relief'
+        $estate=$office -or $birchAid -or $Name -eq 'regional_estate'
         $commission=$Name -eq 'regional_order'
         $iron=$estate -or $commission -or $withHorse -or $Name -eq 'regional_iron'
         $land=$iron -or $Name -eq 'regional_land'
@@ -3342,6 +3343,32 @@ function Assert-SurveyRegional {
                     $officeLog[5] -cne "[ATLAS] OFFICE_DELIVERED batch=$officeBatch sold=3 lost=1 tomorrow=1 silver=$left stock=1" -or
                     $officeLog[6] -cne "[ATLAS] REGIONAL_BIRCH_OFFICE_OK silver=$left horse=$deed batch=$officeBatch stock=1 serving=false issued=1 cancelled=true rejoin=true sold=3 lost=1 tomorrow=1") {
                     throw 'Incorrect emergency fitting, bridge market or purse after resignation'
+                }
+            }
+            if ($birchAid) {
+                $expected+=',regional_birch_aid_offer,regional_birch_aid_take,regional_birch_aid_return,regional_birch_aid_confirm,regional_birch_aid_paid,regional_birch_aid_rejoin,regional_birch_aid_leave,regional_birch_aid_market'
+                $aidLog=@($Section -cmatch '^\[ATLAS\] (BIRCH_AID_|REGIONAL_BIRCH_RELIEF_OK )')
+                if ($left -lt 2 -or $aidLog.Count -ne 8 -or
+                    $aidLog[0] -cnotmatch "^\[ATLAS\] BIRCH_AID_DAWN from=9200 to=25500 game=\d+ silver=$left ready=false$" -or
+                    $aidLog[1] -cnotmatch '^\[ATLAS\] BIRCH_AID_CART batch=([0-9a-f-]{36}) loaded=4 road=main guards=3$') {
+                    throw 'Missing unfitted cart or unsupported funding'
+                }
+                $returned=$Matches[1]
+                $paid=$left-2
+                if ($aidLog[2] -cne "[ATLAS] BIRCH_AID_ALARM batch=$returned rescue=720 ready=false" -or
+                    $aidLog[3] -cne "[ATLAS] BIRCH_AID_RETURN batch=$returned lost=2 cart=2 tomorrow=3 silver=$left" -or
+                    $aidLog[4] -cnotmatch "^\[ATLAS\] BIRCH_AID_DISK world=(AtlasQA-[0-9a-f-]{36}) silver=$paid stock=2 distributed=2 cart=0 tomorrow=2$") {
+                    throw 'Changed retreat, forecast, consumed cargo or silver at save'
+                }
+                $aidWorld=$Matches[1]
+                if ($aidLog[5] -cnotmatch "^\[ATLAS\] BIRCH_AID_LOGIN world=$aidWorld silver=$paid feet=" -or
+                    $aidLog[6] -cnotmatch '^\[ATLAS\] BIRCH_AID_MARKET from=25500 to=49500 price=2 stock=2 till=2 next=([0-9a-f-]{36}) road=woods loaded=4$') {
+                    throw 'Missing relief at login or no new forest load'
+                }
+                $following=$Matches[1]
+                if ($following -ceq $returned -or
+                    $aidLog[7] -cne "[ATLAS] REGIONAL_BIRCH_RELIEF_OK silver=$paid horse=$deed batch=$returned next=$following cost=2 distributed=2 cart=0 lost=2 sold=0 price=2 stock=2 till=2 serving=false cancelled=true rejoin=true") {
+                    throw 'Wrong shipment, morning account or market after resignation'
                 }
             }
         }
@@ -4555,7 +4582,7 @@ try {
     $regional+='regional_companion_cache'
     $regional+='regional_trail_lore'
     $regional+='regional_escort_passing'
-    $regional+='regional_saddle','regional_saddlebags','regional_land','regional_iron','regional_coach_horse','regional_order','regional_estate','regional_birch_office','regional_works','regional_relief','regional_bridge','regional_home','regional_grain'
+    $regional+='regional_saddle','regional_saddlebags','regional_land','regional_iron','regional_coach_horse','regional_order','regional_estate','regional_birch_office','regional_birch_relief','regional_works','regional_relief','regional_bridge','regional_home','regional_grain'
     $regional+='regional_vault','regional_vault_guard','regional_vault_watch','regional_vault_reply','regional_asking','regional_house','regional_house_display','regional_house_legacy','regional_house_earned','regional_house_estate','regional_east_coach','regional_locker','regional_reeve','regional_skiff'
     $regional+='regional_reed_locker','regional_capital_locker','regional_copper_locker'
     $regional+='regional_front','regional_front_join','regional_front_food','regional_front_service','regional_front_pay','regional_front_post'

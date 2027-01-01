@@ -97,7 +97,7 @@ final class AtlasSmokeFreeMarchSave {
 
     private Path tripMarker(){
         if(relief!=null&&reliefEnd)return save.resolve(".atlas-relief-truce");
-        if(office!=null)return save.resolve(".atlas-birch-office");
+        if(office!=null)return save.resolve(office.relief()?".atlas-birch-relief":".atlas-birch-office");
         // The qualification leg of this same world owns .atlas-south.
         if(bolts!=null)return save.resolve(".atlas-cape-bolts");
         return coverWear>0?save.resolve(".atlas-guard"):marker;
@@ -865,7 +865,9 @@ final class AtlasSmokeFreeMarchSave {
         if(office!=null){
             check(office.receipt(VoyageBook.read(raw),world.getLong("DayTime")).equals(before.roster())&&
                     player.getList("Inventory",Tag.TAG_COMPOUND).isEmpty(),"forge differs on disk");
-            log("OFFICE_DISK world="+scratch+" silver="+before.silver()+" stock=1 serving=true ready=true");
+            if(office.relief())log("BIRCH_AID_DISK world="+scratch+" silver="+before.silver()+
+                    " stock=2 distributed=2 cart=0 tomorrow=2");
+            else log("OFFICE_DISK world="+scratch+" silver="+before.silver()+" stock=1 serving=true ready=true");
             return;
         }
         if(ledHorse!=null){
@@ -965,7 +967,7 @@ final class AtlasSmokeFreeMarchSave {
                     mc.player.position().distanceToSqr(feet)<.04&&mc.player.isAlive(),"march owner or position changed");
             if(!mc.player.onGround()||mc.player.tickCount<12)return false;
             if(!inspect(s,true))return false;
-            log((office!=null?"OFFICE_":cache!=null?"CACHE_":guiding?"TRAIL_":holding?"HOLD_":mount==null?label:"SADDLE_")+"LOGIN world="+scratch+" silver="+before.silver()+" feet="+mc.player.position());
+            log((office!=null?(office.relief()?"BIRCH_AID_":"OFFICE_"):cache!=null?"CACHE_":guiding?"TRAIL_":holding?"HOLD_":mount==null?label:"SADDLE_")+"LOGIN world="+scratch+" silver="+before.silver()+" feet="+mc.player.position());
             step=Step.DONE;
             return true;
         }

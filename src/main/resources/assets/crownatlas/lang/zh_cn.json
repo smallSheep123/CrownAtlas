@@ -1,4 +1,11 @@
 {
+  "journey.crownatlas.works.office.relieve": "赈济 (2银)",
+  "journey.crownatlas.works.office.aidOffer": "仅粮车遇袭折返当日可赈济。",
+  "journey.crownatlas.works.office.aidReady": "粮已退回两袋，出2银可接济沿途行商。",
+  "journey.crownatlas.works.office.aidQuote": "明日粮价：原%1$s银，赈后%2$s银。",
+  "journey.crownatlas.works.office.aidConfirm": "确认出2银赈济？落银不退。",
+  "journey.crownatlas.works.office.aidPaid": "本班退粮两袋已放赈，不可再施。",
+  "journey.crownatlas.works.office.aidPoor": "身上足2银方可放赈。",
   "journey.crownatlas.cape_raid.hint": "持弩在船头按住潜行并按 %1$s 出海迎敌，甲板中央仍可练习。",
   "journey.crownatlas.cape_raid.cast": "已开护航实战，并船时举弩各射一箭逼退两船弓手。",
   "journey.crownatlas.cape_raid.near": "海盗逼近，留神西面！",

@@ -106,6 +106,7 @@ final class AtlasSmokeRyeRun {
             case "regional_order" -> new AtlasSmokeOrder(p,save,scratch,seed);
             case "regional_estate" -> new AtlasSmokeEstate(p,save,scratch,seed);
             case AtlasSmokePreflight.BIRCH_OFFICE -> new AtlasSmokeBirchOffice(p,save,scratch,seed);
+            case AtlasSmokePreflight.BIRCH_AID -> new AtlasSmokeBirchOffice(p,save,scratch,seed,true);
             case "regional_asking" -> new AtlasSmokeAsking(p);
             case "regional_east_coach" -> new AtlasSmokeEastCoach(p);
             case AtlasSmokePreflight.CANVAS_SPAN -> new AtlasSmokeCanvasSpan(p,save,scratch,seed);

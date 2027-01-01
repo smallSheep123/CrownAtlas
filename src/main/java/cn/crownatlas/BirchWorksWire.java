@@ -32,7 +32,11 @@ final class BirchWorksWire {
     }
 
     record Page(long token,long previous,UUID customer,int actor,UUID smith,int session,long cash,View view,
-                int tomorrow,BirchOffice.Status office){
+                int tomorrow,BirchOffice.Status office,BirchOffice.Aid aid){
+        Page(long token,long previous,UUID customer,int actor,UUID smith,int session,long cash,View view,
+             int tomorrow,BirchOffice.Status office){
+            this(token,previous,customer,actor,smith,session,cash,view,tomorrow,office,BirchOffice.Aid.NONE);
+        }
         Page(long token,long previous,UUID customer,int actor,UUID smith,int session,long cash,View view,int tomorrow){
             this(token,previous,customer,actor,smith,session,cash,view,tomorrow,BirchOffice.Status.NONE);
         }
@@ -44,7 +48,8 @@ final class BirchWorksWire {
             b.writeEnum(view.mode()).writeByte(view.stock());
             b.writeVarLong(view.till()).writeVarLong(view.made()).writeVarLong(view.day()).writeVarLong(view.supplied())
                     .writeVarInt(view.price()).writeByte(view.local());
-            b.writeVarInt(view.arms()).writeVarInt(view.tools()).writeByte(tomorrow).writeByte(office.bits());
+            b.writeVarInt(view.arms()).writeVarInt(view.tools()).writeByte(tomorrow)
+                    .writeByte(office.bits()|(aid.ordinal()<<4));
         }
         static Page read(FriendlyByteBuf b){
             long token=b.readLong(),previous=b.readLong();var customer=b.readUUID();
@@ -60,8 +65,12 @@ final class BirchWorksWire {
             if(cash<0||tomorrow>1||v.revision()<0||v.stock()>6||v.till()<0||v.made()<0||v.day()<0||v.supplied()<0||
                     v.price()!=PRICE||v.local()>1||v.arms()<0||v.tools()<0)
                 throw new IllegalArgumentException("invalid smithy account");
-            var office=BirchOffice.Status.read(b.readUnsignedByte(),v.owner()!=null);
-            return new Page(token,previous,customer,actor,smith,session,cash,v,tomorrow,office);
+            int bits=b.readUnsignedByte(),option=bits>>>4;
+            var office=BirchOffice.Status.read(bits&15,v.owner()!=null);
+            var options=BirchOffice.Aid.values();
+            if(option>=options.length||option!=0&&!office.serving())
+                throw new IllegalArgumentException("invalid relief offer");
+            return new Page(token,previous,customer,actor,smith,session,cash,v,tomorrow,office,options[option]);
         }
     }
     record Choice(long token,int actor,UUID smith,int session,long revision,Act action){
@@ -72,13 +81,18 @@ final class BirchWorksWire {
             return new Choice(b.readLong(),b.readVarInt(),b.readUUID(),b.readVarInt(),b.readVarLong(),b.readEnum(Act.class));
         }
     }
-    record Pending(Page page,long until){
+    record Pending(Page page,long until,BridgeConsignment returned){
+        Pending(Page page,long until){this(page,until,null);}
         boolean permits(UUID customer,Choice c,long now){
             return now<until&&page.customer.equals(customer)&&page.token==c.token&&page.actor==c.actor&&
                     page.smith.equals(c.smith)&&page.session==c.session&&page.view.revision()==c.revision&&
                     allowed(page,c.action);
         }
         boolean current(View view,long cash){return page.cash==cash&&page.view.equals(view);}
+        boolean currentAid(VoyageBook book,long clock){
+            return returned!=null&&returned==book.bridge.journey.trip()&&page.aid.offered()&&
+                    page.aid==book.works.office.aid(book,page.customer,clock);
+        }
     }
     static boolean allowed(Page page,Act a){
         var v=page.view;
@@ -92,6 +106,7 @@ final class BirchWorksWire {
             case COLLECT->v.till()>0&&page.cash<=Long.MAX_VALUE-v.till();
             case SELL->canSell(page.cash,v.till());
             case TAKE,LEAVE,FIT->page.office.permits(a,v.stock());
+            case RELIEVE->page.office.serving()&&page.aid.offered()&&page.cash>=BirchOffice.RELIEF_COST;
             case BUY->false;
         };
     }
@@ -150,9 +165,10 @@ final class BirchWorksWire {
     private static void quote(ServerPlayer p,Wayfarer w,VoyageBook b,long previous){
         long token;
         do{token=ThreadLocalRandom.current().nextLong(1,Long.MAX_VALUE);}while(token==previous);
+        long clock=p.serverLevel().getDayTime();
         var q=new Page(token,previous,p.getUUID(),w.getId(),w.getUUID(),w.conversation(),b.coins(p.getUUID()),
-                view(p,b),forecast(b,p.serverLevel().getDayTime()),b.works.office.status(b,p.getUUID()));
-        pending.put(p,new Pending(q,p.serverLevel().getGameTime()+LIFE));
+                view(p,b),forecast(b,clock),b.works.office.status(b,p.getUUID()),b.works.office.aid(b,p.getUUID(),clock));
+        pending.put(p,new Pending(q,p.serverLevel().getGameTime()+LIFE,q.aid.offered()?b.bridge.journey.trip():null));
         send(p,q);
     }
     static void show(ServerPlayer p,Wayfarer w){
@@ -182,9 +198,10 @@ final class BirchWorksWire {
         var b=VoyageBook.get(l);
         // A caravan may use its equipment while the smith is taking a
         // normal production order. Only the appointment depends on that flag.
-        boolean office=c.action==Act.TAKE||c.action==Act.LEAVE||c.action==Act.FIT;
+        boolean office=c.action==Act.TAKE||c.action==Act.LEAVE||c.action==Act.FIT||c.action==Act.RELIEVE;
         if(b.locked()||!q.current(view(p,b),b.coins(p.getUUID()))||
                 office&&!q.page.office.equals(b.works.office.status(b,p.getUUID()))||
+                c.action==Act.RELIEVE&&!q.currentAid(b,clock)||
                 !b.works.act(b,p.getUUID(),clock,q.page.view,q.page.cash,c.action)){
             expired(p,q.page);return;
         }

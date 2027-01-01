@@ -33,6 +33,14 @@ final class BridgeMarket {
         return price(personalQuote,shift(elapsed(dayTime)+1));
     }
 
+    // Resolve this day's shortage from the last wagon's unspent remainder.
+    // The trip is already settled. Keep its serial, day and today's price.
+    BridgeMarket relief(long dayTime,long returned){
+        if(serial==0||dayTime<clock||elapsed(dayTime)!=0||returned!=pending||pressure()!=1)return this;
+        return new BridgeMarket(serial,clock,today,0);
+    }
+    boolean balanced(){return pending==0;}
+
     BridgeMarket finish(long number,long dayTime,int sent,int stored,int lost,int returned){
         if(number<=0||number-1!=serial||dayTime<clock||sent<=0||sent>LOAD||
                 stored<0||lost<0||returned<0||(long)stored+lost+returned!=sent)return this;

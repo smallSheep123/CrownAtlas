@@ -1,4 +1,11 @@
 {
+  "journey.crownatlas.works.office.relieve": "Relief (2s)",
+  "journey.crownatlas.works.office.aidOffer": "Only open the day a raided wagon turns back.",
+  "journey.crownatlas.works.office.aidReady": "2 sacks came back. Pay 2 silver to aid travelers.",
+  "journey.crownatlas.works.office.aidQuote": "Tomorrow's grain: %1$s silver, %2$s after aid.",
+  "journey.crownatlas.works.office.aidConfirm": "Spend 2 silver on relief? Non-refundable.",
+  "journey.crownatlas.works.office.aidPaid": "This run's 2 sacks were already given in aid.",
+  "journey.crownatlas.works.office.aidPoor": "You need at least 2 silver to offer relief.",
   "journey.crownatlas.cape_raid.hint": "Hold sneak with a crossbow at the bow and press %1$s to sail into battle, or practice amidships.",
   "journey.crownatlas.cape_raid.cast": "Live escort started, shoot each ship's archer once as they pull alongside",
   "journey.crownatlas.cape_raid.near": "Pirates incoming, watch the west!",

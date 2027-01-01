@@ -7,6 +7,13 @@ import static cn.crownatlas.BirchWorks.Act;
 /** One voluntary appointment per deed. A donated fitting belongs to the
  * road, so relinquishing the office or selling the forge cannot refund it. */
 final class BirchOffice {
+    static final int RELIEF_COST=2;
+    enum Aid {
+        NONE(0),PAID(0),TWO(2),THREE(3);
+        final int before;
+        Aid(int before){this.before=before;}
+        boolean offered(){return before!=0;}
+    }
     record Status(boolean qualified,boolean serving,boolean ready,boolean used){
         static final Status NONE=new Status(false,false,false,false);
         boolean permits(Act action,int stock){
@@ -39,6 +46,22 @@ final class BirchOffice {
     Status status(VoyageBook b,UUID who){
         if(who==null||b.locked()||b.works.office!=this||!who.equals(b.works.owner()))return Status.NONE;
         return new Status(qualified(b,who),serving,reserve!=null,issued!=0&&reserve==null);
+    }
+    Aid aid(VoyageBook b,UUID who,long clock){
+        if(!status(b,who).serving())return Aid.NONE;
+        var road=b.bridge.journey;
+        if(road.trip()==null)return Aid.NONE;
+        if(road.trip().distributed()>0)return Aid.PAID;
+        // Include personal deliveries and the packhorse market, in the
+        // same order as the actual morning quote. Never sell a capped benefit.
+        int before=b.tomorrowGrain(clock);
+        int after=b.land.tomorrow(clock,road.reliefTomorrow(clock,b.escorts.tomorrow(clock)));
+        return before-after!=1?Aid.NONE:before==3?Aid.THREE:Aid.TWO;
+    }
+    boolean relieve(VoyageBook b,UUID who,long clock){
+        if(b.coins(who)<RELIEF_COST||!aid(b,who,clock).offered()||!b.bridge.journey.distribute(clock))return false;
+        b.credit(who,-RELIEF_COST);
+        return true;
     }
     // Called only inside the validated deed transaction. A wagon already
     // loaded, even one still waiting at the yard, cannot receive a new kit.

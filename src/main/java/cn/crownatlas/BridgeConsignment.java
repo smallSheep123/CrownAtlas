@@ -94,7 +94,12 @@ public final class BridgeConsignment {
     /** The opening balances are a read-only receipt for validation. Only ledger
      * owns the current balances. The server persists the whole snapshot together. */
     public record Snapshot(int version, Plan plan, TradeLedger opening, TradeLedger ledger, Side side,
-                           Stage stage, long revision, long time, long progress, List<Member> crew, long stolen) {
+                           Stage stage, long revision, long time, long progress, List<Member> crew, long stolen,
+                           long distributed) {
+        public Snapshot(int version, Plan plan, TradeLedger opening, TradeLedger ledger, Side side,
+                        Stage stage, long revision, long time, long progress, List<Member> crew, long stolen) {
+            this(version,plan,opening,ledger,side,stage,revision,time,progress,crew,stolen,0);
+        }
         public Snapshot { crew = roster(crew); }
     }
 
@@ -131,6 +136,7 @@ public final class BridgeConsignment {
     public double metres() { return plan().metres(progress()); }
     public List<Member> crew() { return state.crew; }
     public long stolen() { return state.stolen; }
+    public long distributed() { return state.distributed; }
     public TradeLedger ledger() { return state.ledger; }
     public long sold() { return stage() == Stage.DELIVERED ? plan().load.units() - stolen() : 0; }
     public Snapshot snapshot() { return state; }
@@ -164,8 +170,8 @@ public final class BridgeConsignment {
         return loaded;
     }
 
-    private static TradeLedger settle(Plan plan, TradeLedger ledger, long stolen, Stage stage) {
-        long remaining = plan.load.units() - stolen;
+    private static TradeLedger settle(Plan plan, TradeLedger ledger, long removed, Stage stage) {
+        long remaining = plan.load.units() - removed;
         var cart = ledger.cart();
         if (remaining != cart.units()) {
             require(remaining >= 0 && remaining < cart.units(), "cargo cannot increase");
@@ -264,8 +270,21 @@ public final class BridgeConsignment {
             case DELIVERED -> save.progress == plan.arrival;
         }, "inconsistent route stage");
         var loaded = purchase(plan, save.opening);
-        require(settle(plan, loaded, save.stolen, save.stage).equals(save.ledger), "invalid shipment balances");
+        require(save.distributed == 0 || save.stage == Stage.RETREATED && save.stolen > 0
+                && save.distributed == plan.load.units() - save.stolen, "invalid relief receipt");
+        require(settle(plan, loaded, save.stolen + save.distributed, save.stage).equals(save.ledger),
+                "invalid shipment balances");
         return new BridgeConsignment(save);
+    }
+
+    // A closed return can donate its entire remainder once. This does not
+    // reopen the route, sell at the destination or hide the previous theft.
+    BridgeConsignment distribute() {
+        long units = ledger().cart().units();
+        if (stage() != Stage.RETREATED || stolen() <= 0 || units <= 0 || distributed() != 0) return this;
+        var empty = settle(plan(), ledger(), stolen() + units, stage());
+        return new BridgeConsignment(new Snapshot(VERSION,plan(),state.opening,empty,side(),stage(),
+                revision(),time(),progress(),crew(),stolen(),units));
     }
 
     private boolean accepts(Ticket expected, Side caller, long now) {

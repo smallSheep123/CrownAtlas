@@ -27,7 +27,8 @@ final class BridgeRoad {
             case INTERCEPTED->msg("bridge.blocked");
             case CLEAR->msg("bridge."+(trip.plan().woods()?"woods":"direct"));
             case RETURNING->msg("bridge.retreat");
-            case RETREATED->msg("bridge.lostFew",trip.stolen(),trip.ledger().cart().units());
+            case RETREATED->trip.distributed()!=0?msg("works.office.aidPaid"):
+                    msg("bridge.lostFew",trip.stolen(),trip.ledger().cart().units());
             case DELIVERED->trip.stolen()==0?msg("bridge.sold",trip.sold()):msg("bridge.short",trip.sold(),trip.stolen());
             case LOST->msg("bridge.lost");
         };

@@ -19,17 +19,28 @@ import static cn.crownatlas.BirchWorks.Act.*;
 
 /**
  * The whole six-silver estate run precedes this opt-in test. Start after
- * today's departure window, skip only the night after the owner's return,
- * then wait for a real dispatch and its ordinary rescue window. No account,
+ * today's departure window, skip to morning, then wait for a real dispatch
+ * and its ordinary rescue window. The relief route also observes the next
+ * morning's market and subsequent dispatch after a real reload. No account,
  * guards, convoy, stock, horse, equipment or server tick are injected.
  */
 final class AtlasSmokeBirchOffice implements AtlasSmokeRegional {
-    private static final long AFTERNOON=9200,DAWN=25500;
+    private static final long AFTERNOON=9200,DAWN=25500,MARKET=49500;
     private static final List<String> EXTRA=List.of("regional_office_offer","regional_office_take",
             "regional_office_confirm","regional_office_ready","regional_office_rejoin",
             "regional_office_leave","regional_office_used");
+    private static final List<String> RELIEF=List.of("regional_birch_aid_offer","regional_birch_aid_take",
+            "regional_birch_aid_return","regional_birch_aid_confirm","regional_birch_aid_paid","regional_birch_aid_rejoin",
+            "regional_birch_aid_leave","regional_birch_aid_market");
     private enum Step {ESTATE,HANDOVER,ASK,CHAT,DESK,OFFER,SERVING,CONFIRM,CANCELLED,YES,READY,BACK,SAVE,
-        ASK_AGAIN,CHAT_AGAIN,DESK_AGAIN,REJOIN,LEFT,WAIT,ASK_RESULT,CHAT_RESULT,DESK_RESULT,USED,DONE}
+        ASK_AGAIN,CHAT_AGAIN,DESK_AGAIN,REJOIN,LEFT,WAIT,ASK_RESULT,CHAT_RESULT,DESK_RESULT,USED,DONE,
+        WAIT_RETURN,ASK_RETURN,CHAT_RETURN,DESK_RETURN,BID}
+    private final boolean relief;
+    private final List<String> shots;
+    private final BirchWorks.Act order;
+    private volatile boolean rerouted;
+    private UUID following;
+    private long marketTick=-1;
     private final UUID owner,smith;
     private final Path save;
     private final String scratch;
@@ -46,6 +57,10 @@ final class AtlasSmokeBirchOffice implements AtlasSmokeRegional {
     private AtlasSmokeFreeMarchSave reload;
 
     AtlasSmokeBirchOffice(ServerPlayer p,Path save,String scratch,long seed){
+        this(p,save,scratch,seed,false);
+    }
+    AtlasSmokeBirchOffice(ServerPlayer p,Path save,String scratch,long seed,boolean relief){
+        this.relief=relief;shots=relief?RELIEF:EXTRA;order=relief?RELIEVE:FIT;
         this.save=save.toAbsolutePath().normalize();this.scratch=scratch;this.seed=seed;
         owner=p.getUUID();smith=Wayfarer.stableId(p.serverLevel(),HouseholdPlan.SMITH);
         estate=new AtlasSmokeEstate(p,save,scratch,seed);
@@ -54,42 +69,91 @@ final class AtlasSmokeBirchOffice implements AtlasSmokeRegional {
     }
 
     @Override public List<String> frames(){
-        var all=new ArrayList<>(estate.frames());all.addAll(EXTRA);return List.copyOf(all);
+        var all=new ArrayList<>(estate.frames());all.addAll(shots);return List.copyOf(all);
     }
+    boolean relief(){return relief;}
     private void state(BirchWorks.View v,long cash,long revision){
+        boolean market=relief&&revision==5;
         check(v.revision()==revision&&owner.equals(v.owner())&&v.mode()==BirchWorks.Mode.TOOLS&&
-                v.made()==0&&v.till()==0&&v.supplied()==supply&&v.stock()==(revision<3?2:1)&&cash==silver,
+                v.made()==(market?1:0)&&v.till()==(market?2:0)&&v.supplied()==supply&&
+                v.stock()==(relief||revision<3?2:1)&&cash==silver-(relief&&revision>=3?2:0),
                 "forge, stock or purse changed "+v+" silver="+cash);
     }
     private void live(VoyageBook b){
         var delivery=b.escorts.live(owner);
+        var wagon=b.bridge.journey.trip();
+        boolean paid=relief&&(marketTick>=0||wagon!=null&&wagon.distributed()==2);
         check(!b.locked()&&owner.equals(b.works.owner())&&horse.equals(b.mounts.owned(owner))&&
-                b.coins(owner)==silver&&b.ironSupply()==supply&&delivery!=null&&delivery.delivered==1&&
+                b.coins(owner)==silver-(paid?2:0)&&b.ironSupply()==supply&&delivery!=null&&delivery.delivered==1&&
                 !b.escorts.active(owner)&&b.land.count(horse)==0&&b.contract(owner)==null,
                 "merchant identity, delivery, horse or purse changed");
     }
     private void ledger(VoyageBook b,long clock,long revision,boolean used){
         state(b.works.view(owner,clock,b.ironSupply(),b.grainPrice(clock)),b.coins(owner),revision);
+        if(relief){
+            check(b.works.office.status(b,owner).equals(new BirchOffice.Status(true,revision<4,false,false))&&
+                    b.works.office.issued()==0,"unexpected fittings or duty");
+            return;
+        }
         check(b.works.office.status(b,owner).equals(new BirchOffice.Status(true,revision==3,!used,used))&&
                 b.works.office.issued()==1&&b.works.office.protects(1)!=used,"incorrect duty or reserve");
     }
     CompoundTag receipt(VoyageBook b,long clock){
         live(b);ledger(b,clock,3,false);
+        if(relief){
+            check(clock==DAWN&&b.bridge.journey.finished()&&b.bridge.journey.trip().distributed()==2&&
+                    batch.equals(b.bridge.journey.trip().plan().batch())&&b.tomorrowGrain(clock)==2,
+                    "lost donated sacks or pending price on rejoin");
+            var raw=b.save(new CompoundTag());
+            var audit=new CompoundTag();
+            audit.put("birchWorks",raw.getCompound("birchWorks"));
+            audit.put("bridgeRoad",raw.getCompound("bridgeRoad"));
+            return audit;
+        }
         check(clock==AFTERNOON&&b.bridge.journey.trip()==null,"reload changed the calendar or shipment");
         return b.save(new CompoundTag()).getCompound("birchWorks");
     }
-    private void dawn(ServerPlayer p,VoyageBook b){
+    private void advanceDay(ServerPlayer p,VoyageBook b){
         var l=p.serverLevel();var s=l.getServer();
+        boolean after=relief&&started>=0;
         check(Boolean.getBoolean("atlas.smoke")&&s.isSameThread()&&s.isSingleplayerOwner(p.getGameProfile())&&
                 s.getPlayerCount()==1&&l==s.overworld()&&scratch.startsWith("AtlasQA-")&&l.getSeed()==seed&&
                 s.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize().equals(save)&&
-                s.getWorldData().getLevelName().equals(scratch)&&l.getDayTime()==AFTERNOON&&
+                s.getWorldData().getLevelName().equals(scratch)&&l.getDayTime()==(after?DAWN:AFTERNOON)&&
                 l.getChunkSource().getGenerator() instanceof MapGenerator g&&g.start==FirstStop.MAIN&&
-                b.bridge.journey.trip()==null&&RoadCamp.get(l).count()==3,"unsafe calendar precondition");
-        ledger(b,AFTERNOON,4,false);
+                RoadCamp.get(l).count()==3,"unsafe calendar precondition");
+        if(after){
+            check(marketTick<0&&reload.done()&&b.bridge.journey.finished()&&b.bridge.journey.trip().distributed()==2&&
+                    b.tomorrowGrain(DAWN)==2,"missing payment on subsequent dawn");
+            ledger(b,DAWN,4,false);
+            marketTick=l.getGameTime();
+            l.setDayTime(MARKET);
+            return;
+        }
+        check(started<0&&b.bridge.journey.trip()==null,"early cart");
+        ledger(b,AFTERNOON,relief?2:4,false);
         started=l.getGameTime();
         l.setDayTime(DAWN);
-        log("OFFICE_DAWN from="+AFTERNOON+" to="+DAWN+" game="+started+" stock=1 serving=false ready=true");
+        if(relief)log("BIRCH_AID_DAWN from="+AFTERNOON+" to="+DAWN+" game="+started+" silver="+silver+" ready=false");
+        else log("OFFICE_DAWN from="+AFTERNOON+" to="+DAWN+" game="+started+" stock=1 serving=false ready=true");
+    }
+    private void secondCart(ServerPlayer p,VoyageBook b){
+        var l=p.serverLevel();var j=b.bridge.journey;var t=j.trip();
+        check(l.getDayTime()==MARKET&&b.grainPrice(MARKET)==2&&t!=null,"relief price missed dawn");
+        if(batch.equals(t.plan().batch())){
+            check(!rerouted&&l.getGameTime()-marketTick<=24,"no subsequent dispatch");
+            return;
+        }
+        ledger(b,MARKET,5,false);
+        check(j.loaded()==2&&t.plan().woods()&&t.distributed()==0&&t.stolen()==0&&
+                t.ledger().cart().units()==4&&t.stage()==BridgeConsignment.Stage.ROAD,"not a fresh forest load");
+        if(!rerouted){
+            following=t.plan().batch();
+            log("BIRCH_AID_MARKET from="+DAWN+" to="+MARKET+" price=2 stock=2 till=2 next="+following+
+                    " road=woods loaded=4");
+            rerouted=true;
+        }
+        check(following.equals(t.plan().batch()),"extra morning cart");
     }
     private void shipment(ServerPlayer p,VoyageBook b){
         var l=p.serverLevel();var j=b.bridge.journey;var t=j.trip();long now=l.getGameTime();
@@ -99,7 +163,7 @@ final class AtlasSmokeBirchOffice implements AtlasSmokeRegional {
             batch=t.plan().batch();
             check(t.stage()==BridgeConsignment.Stage.ROAD&&t.plan().departure()>=started+BridgeJourney.LEAD&&
                     t.plan().departure()<=started+BridgeJourney.LEAD+24,"unexpected departure");
-            log("OFFICE_CART batch="+batch+" loaded=4 road=main guards="+RoadCamp.get(l).count());
+            log((relief?"BIRCH_AID":"OFFICE")+"_CART batch="+batch+" loaded=4 road=main guards="+RoadCamp.get(l).count());
         }
         check(batch.equals(t.plan().batch())&&!t.plan().woods()&&t.side()==BridgeConsignment.Side.DISTANT&&
                 j.loaded()==1&&!j.robbed()&&RoadCamp.get(l).count()==3,"dispatch, bandits or remote state changed");
@@ -109,13 +173,25 @@ final class AtlasSmokeBirchOffice implements AtlasSmokeRegional {
                 if(deadline<0){
                     deadline=j.deadline();
                     check(deadline==t.time()+BridgeJourney.WAIT,"incorrect rescue window");
-                    log("OFFICE_ALARM batch="+batch+" rescue="+BridgeJourney.WAIT+" ready=true");
+                    log((relief?"BIRCH_AID":"OFFICE")+"_ALARM batch="+batch+" rescue="+BridgeJourney.WAIT+" ready="+!relief);
                 }
-                check(!covered&&j.deadline()==deadline&&t.stolen()==0&&b.works.office.protects(1),
+                check(!covered&&j.deadline()==deadline&&t.stolen()==0&&b.works.office.protects(1)!=relief,
                         "fitting used before the rescue window closed");
             }
+            case RETURNING,RETREATED->{
+                check(relief&&deadline>0&&now>=deadline&&t.stolen()==2&&j.deadline()==0&&t.sold()==0&&
+                        t.ledger().cart().units()+t.distributed()==2,"missing sacks on the return trip");
+                if(t.stage()==BridgeConsignment.Stage.RETURNING)covered=true;
+                else if(!delivered){
+                    ledger(b,DAWN,2,false);
+                    check(covered&&j.finished()&&t.distributed()==0&&b.tomorrowGrain(DAWN)==3,
+                            "no physical return or no shortage");
+                    log("BIRCH_AID_RETURN batch="+batch+" lost=2 cart=2 tomorrow=3 silver="+silver);
+                    delivered=true;
+                }
+            }
             case CLEAR->{
-                check(deadline>0&&now>=deadline&&t.stolen()==1&&j.deadline()==0,"missing emergency fitting");
+                check(!relief&&deadline>0&&now>=deadline&&t.stolen()==1&&j.deadline()==0,"missing emergency fitting");
                 if(!covered){ledger(b,DAWN,4,true);covered=true;}
             }
             case DELIVERED->{
@@ -147,11 +223,14 @@ final class AtlasSmokeBirchOffice implements AtlasSmokeRegional {
                 !p.isPassenger()&&counter.distanceToSqr(p.position())<.1&&p.getInventory().isEmpty(),
                 "customer left the counter");
         live(b);
-        if(phase==Step.WAIT&&started<0)dawn(p,b);
-        if(started>=0)shipment(p,b);
+        if(phase==Step.WAIT&&(!relief&&started<0||relief&&marketTick<0)||phase==Step.WAIT_RETURN&&started<0)
+            advanceDay(p,b);
+        if(marketTick>=0)secondCart(p,b);
+        else if(started>=0)shipment(p,b);
     }
 
-    private void next(){age=0;step=Step.values()[step.ordinal()+1];}
+    private void go(Step next){age=0;step=next;}
+    private void next(){go(Step.values()[step.ordinal()+1]);}
     private Wayfarer smith(Minecraft mc){
         for(var e:mc.level.entitiesForRendering())if(e instanceof Wayfarer w&&smith.equals(w.getUUID()))return w;
         return null;
@@ -167,45 +246,69 @@ final class AtlasSmokeBirchOffice implements AtlasSmokeRegional {
         if(ui.waiting()||age<9)return;
         int rev=switch(step){
             case DESK,OFFER->1;
-            case SERVING,CONFIRM,CANCELLED,YES->2;
+            case SERVING,DESK_RETURN,BID,CONFIRM,CANCELLED,YES->2;
             case READY,BACK,DESK_AGAIN,REJOIN->3;
-            case LEFT,DESK_RESULT,USED->4;
+            case LEFT->4;
+            case DESK_RESULT,USED->relief?5:4;
             default->throw new IllegalStateException("unexpected office step "+step);
         };
-        boolean spent=step==Step.DESK_RESULT||step==Step.USED;
+        boolean spent=!relief&&(step==Step.DESK_RESULT||step==Step.USED);
         state(ui.snapshot(),ui.cash(),rev);
-        check(ui.status().equals(new BirchOffice.Status(true,rev==2||rev==3,rev>=3&&!spent,spent))&&
+        check(ui.status().equals(new BirchOffice.Status(true,rev==2||rev==3,!relief&&rev>=3&&!spent,spent))&&
                 ui.confirming()==(step==Step.CONFIRM||step==Step.YES),"wrong offer "+step+" "+ui.status());
+        if(relief){
+            var expected=rev==2&&step!=Step.SERVING?BirchOffice.Aid.THREE:
+                    rev==3?BirchOffice.Aid.PAID:BirchOffice.Aid.NONE;
+            check(ui.aid()==expected,"incorrect visible relief state "+step+" "+ui.aid());
+            if(expected==BirchOffice.Aid.THREE)check(ui.tomorrow()==0,"iron projected despite shortage");
+            if(expected==BirchOffice.Aid.PAID)check(ui.tomorrow()==1,"iron supply projection did not recover");
+        }
         switch(step){
-            case DESK,DESK_AGAIN,DESK_RESULT->{press(ui,ui.officeButton());next();}
-            case OFFER->{if(shot.test(mc,EXTRA.get(0))){press(ui,ui.action(TAKE));next();}}
-            case SERVING->{if(shot.test(mc,EXTRA.get(1))){token=ui.token();press(ui,ui.action(FIT));next();}}
-            case CONFIRM->{if(shot.test(mc,EXTRA.get(2))){press(ui,ui.cancel());next();}}
+            case DESK,DESK_AGAIN,DESK_RETURN->{press(ui,ui.officeButton());next();}
+            case OFFER->{if(shot.test(mc,shots.get(0))){press(ui,ui.action(TAKE));next();}}
+            case SERVING->{if(shot.test(mc,shots.get(1))){
+                if(relief){
+                    check(!ui.action(RELIEVE).active&&ui.action(FIT).active,"premature aid");
+                    ui.onClose();go(Step.WAIT_RETURN);
+                }else{token=ui.token();press(ui,ui.action(FIT));next();}
+            }}
+            case BID->{if(shot.test(mc,shots.get(2))){
+                check(ui.action(FIT).active&&ui.action(RELIEVE).active,"either option missing");
+                token=ui.token();press(ui,ui.action(RELIEVE));go(Step.CONFIRM);
+            }}
+            case CONFIRM->{if(shot.test(mc,shots.get(relief?3:2))){press(ui,ui.cancel());next();}}
             case CANCELLED->{
                 check(ui.token()==token,"cancel spent an order");
-                press(ui,ui.action(FIT));next();
+                press(ui,ui.action(order));next();
             }
             case YES->{
                 check(ui.token()==token,"confirmation changed ticket");
-                press(ui,ui.action(FIT));next();
+                press(ui,ui.action(order));next();
             }
             case READY->{
-                check(ui.token()!=token&&!ui.action(FIT).active,"duplicate fitting available");
-                if(shot.test(mc,EXTRA.get(3))){press(ui,ui.officeButton());next();}
+                check(ui.token()!=token&&!ui.action(order).active,"duplicate road order available");
+                if(shot.test(mc,shots.get(relief?4:3))){press(ui,ui.officeButton());next();}
             }
             case BACK->{
                 check(ui.action(PAUSE).active,"ordinary production blocked");
                 ui.onClose();reload=AtlasSmokeFreeMarchSave.atBirch(mc,save,scratch,seed,this);next();
             }
             case REJOIN->{
-                check(!ui.action(FIT).active,"reload restored duplicate fitting");
-                if(shot.test(mc,EXTRA.get(4))){press(ui,ui.action(LEAVE));next();}
+                check(!ui.action(order).active,"reload restored duplicate order");
+                if(shot.test(mc,shots.get(relief?5:4))){press(ui,ui.action(LEAVE));next();}
             }
             case LEFT->{
                 check(ui.action(TAKE).active,"appointment became compulsory");
-                if(shot.test(mc,EXTRA.get(5))){ui.onClose();next();}
+                if(shot.test(mc,shots.get(relief?6:5))){ui.onClose();next();}
             }
-            case USED->{if(shot.test(mc,EXTRA.get(6))){ui.onClose();next();}}
+            case DESK_RESULT->{
+                if(!relief){press(ui,ui.officeButton());next();}
+                else if(shot.test(mc,shots.get(7))){
+                    check(ui.snapshot().local()==1&&ui.action(COLLECT).active,"production blocked after relief");
+                    ui.onClose();go(Step.DONE);
+                }
+            }
+            case USED->{if(shot.test(mc,shots.get(6))){ui.onClose();next();}}
             default->throw new IllegalStateException("unexpected office offer");
         }
     }
@@ -215,17 +318,18 @@ final class AtlasSmokeBirchOffice implements AtlasSmokeRegional {
         if(mc.player==null||mc.level==null||mc.getOverlay()!=null)return false;
         walk.stop(mc);mc.options.keyShift.setDown(false);mc.options.keyJump.setDown(false);
         mc.options.keySprint.setDown(false);
-        check(++age<(step==Step.WAIT?6500:1200),"office timeout "+step+" screen="+mc.screen);
+        check(++age<(step==Step.WAIT||step==Step.WAIT_RETURN?6500:1200),"office timeout "+step+" screen="+mc.screen);
         switch(step){
             case HANDOVER->{if(handed)next();}
-            case ASK,ASK_AGAIN,ASK_RESULT->open(mc,smith(mc));
-            case CHAT,CHAT_AGAIN,CHAT_RESULT->{
+            case ASK,ASK_AGAIN,ASK_RESULT,ASK_RETURN->open(mc,smith(mc));
+            case CHAT,CHAT_AGAIN,CHAT_RESULT,CHAT_RETURN->{
                 var w=smith(mc);
                 if(age>8&&mc.screen instanceof TravellerClient.Conversation ui&&w!=null&&ui.talkingTo(w)){
                     press(ui,ui.worksButton());next();
                 }
             }
-            case WAIT->{if(delivered)next();}
+            case WAIT_RETURN->{if(delivered)next();}
+            case WAIT->{if(relief?rerouted:delivered)next();}
             case DONE->{return mc.screen==null&&age>8;}
             default->{if(mc.screen instanceof BirchWorksClient ui)page(mc,ui,shot);}
         }
@@ -234,7 +338,16 @@ final class AtlasSmokeBirchOffice implements AtlasSmokeRegional {
     @Override public void verify(ServerPlayer p){
         var b=VoyageBook.get(p.serverLevel());
         check(step==Step.DONE&&delivered&&covered&&reload.done()&&p.onGround(),"incomplete duty route");
-        live(b);shipment(p,b);
+        live(b);
+        if(relief){
+            check(rerouted,"no subsequent market check");
+            secondCart(p,b);
+            log("REGIONAL_BIRCH_RELIEF_OK silver="+b.coins(owner)+" horse="+horse+" batch="+batch+
+                    " next="+following+" cost=2 distributed=2 cart=0 lost=2 sold=0 price=2 stock=2 till=2"+
+                    " serving=false cancelled=true rejoin=true");
+            return;
+        }
+        shipment(p,b);
         log("REGIONAL_BIRCH_OFFICE_OK silver="+silver+" horse="+horse+" batch="+batch+
                 " stock=1 serving=false issued=1 cancelled=true rejoin=true sold=3 lost=1 tomorrow=1");
     }

@@ -679,6 +679,7 @@ public final class AtlasSmoke {
         check(age<(mark!=null&&(AtlasSmokeVoyage.matches(mark.view())||AtlasSmokeCoastalPay.matches(mark.view()))?160000:ryeStart&&stage==Stage.SETTLE?(plan.get(0).name().equals("regional_estate")?30000:
                 plan.get(0).name().equals(AtlasSmokePreflight.SEED_RELAY)?36000:
                 plan.get(0).name().equals(AtlasSmokePreflight.BIRCH_OFFICE)?36000:
+                plan.get(0).name().equals(AtlasSmokePreflight.BIRCH_AID)?36000:
                 plan.get(0).name().equals(AtlasSmokePreflight.CANVAS_RELAY)?45000:
                 plan.get(0).name().equals(AtlasSmokePreflight.RALLY_RELAY)?59000:
                 plan.get(0).name().equals(AtlasSmokePreflight.RALLY)?31000:

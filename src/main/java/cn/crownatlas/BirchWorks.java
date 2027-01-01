@@ -12,7 +12,7 @@ final class BirchWorks {
     private static final long DAY=24_000L;
     private static final int VERSION=15;
     private static final String KEY="birchWorks",PREVIOUS="beforeBirchWorks";
-    enum Act {BUY,TOOLS,ARMS,PAUSE,COLLECT,SELL,TAKE,LEAVE,FIT}
+    enum Act {BUY,TOOLS,ARMS,PAUSE,COLLECT,SELL,TAKE,LEAVE,FIT,RELIEVE}
     enum Mode {TOOLS,ARMS,PAUSE}
     record View(long revision,UUID owner,Mode mode,int stock,long till,long made,long day,
                 long supplied,int price,int local,int arms,int tools){}
@@ -92,6 +92,9 @@ final class BirchWorks {
             soldRevision=s.revision+1;
             office.relinquish();
             shop=null;
+        }else if(act==Act.RELIEVE){
+            if(!office.relieve(book,who,clock))return false;
+            shop=s.change(s.mode,s.till);
         }else if(act==Act.TAKE||act==Act.LEAVE||act==Act.FIT){
             if(!office.order(book,who,offer,act))return false;
             shop=new Shop(s.owner,s.since,s.opening,s.revision+1,s.days,s.supplied,s.mode,

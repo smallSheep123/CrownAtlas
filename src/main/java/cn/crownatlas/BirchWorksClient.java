@@ -44,6 +44,7 @@ final class BirchWorksClient extends Screen {
     Button cancel(){return cancel;}
     Button officeButton(){return officeButton;}
     BirchOffice.Status status(){return page.office();}
+    BirchOffice.Aid aid(){return page.aid();}
 
     static void receive(Page next){
         var mc=Minecraft.getInstance();
@@ -70,7 +71,7 @@ final class BirchWorksClient extends Screen {
             case BUY->msg("bought");
             case COLLECT->msg("paid",snapshot().till());
             case SELL->msg("sold",next.cash()-page.cash());
-            case TAKE,LEAVE,FIT->null;
+            case TAKE,LEAVE,FIT,RELIEVE->null;
             default->msg("changed",order(next.view().mode()));
         };
         page=next;confirming=false;selected=null;wait=0;
@@ -78,8 +79,9 @@ final class BirchWorksClient extends Screen {
     }
     private void send(Act a){
         if(waiting()||!allowed(page,a))return;
-        if((a==Act.BUY||a==Act.SELL||a==Act.FIT)&&!confirming){
-            confirming=true;rebuildWidgets();return;
+        if(confirming&&selected!=a)return;
+        if((a==Act.BUY||a==Act.SELL||a==Act.FIT||a==Act.RELIEVE)&&!confirming){
+            selected=a;confirming=true;rebuildWidgets();return;
         }
         selected=a;wait=80;notice=null;
         for(var b:buttons.values())b.active=false;
@@ -89,7 +91,7 @@ final class BirchWorksClient extends Screen {
     }
     private void decline(){
         if(waiting())return;
-        confirming=false;
+        selected=null;confirming=false;
         rebuildWidgets();
     }
     private void office(boolean open){
@@ -128,12 +130,13 @@ final class BirchWorksClient extends Screen {
         }
         if(office){
             if(confirming){
-                add(Act.FIT,0,2,179,msg("office.forge"));
+                add(selected,0,2,179,msg(selected==Act.RELIEVE?"office.relieve":"office.forge"));
                 cancel=slot(1,2,179,msg("cancel"),b->decline());
                 cancel.active=!waiting();
             }else{
                 if(status().serving()){
-                    add(Act.FIT,0,1,155,msg("office.forge"));
+                    add(Act.FIT,0,2,155,msg("office.forge"));
+                    add(Act.RELIEVE,1,2,155,msg("office.relieve"));
                     add(Act.LEAVE,1,2,179,msg("office.leave"));
                 }else add(Act.TAKE,0,1,155,msg("office.take"));
                 officeButton=slot(0,status().serving()?2:1,179,msg("office.back"),b->office(false));
@@ -234,12 +237,25 @@ final class BirchWorksClient extends Screen {
     }
     private void appointment(GuiGraphics g){
         var state=status();
-        pair(g,msg("office."+(state.serving()?"current":"need")),29,
-                state.serving()?GREEN:state.qualified()?INK:WARN);
-        pair(g,msg("office.offer"),54,MUTED);
-        pair(g,msg("office.effect"),79,INK);
-        pair(g,msg("office.stock",snapshot().stock()),104,snapshot().stock()==0?WARN:MUTED);
-        if(confirming)pair(g,msg("office.confirm"),129,GOLD);
+        if(!state.serving()){
+            pair(g,msg("office.need"),29,state.qualified()?INK:WARN);
+            pair(g,msg("office.offer"),54,MUTED);
+            pair(g,msg("office.effect"),79,INK);
+            pair(g,msg("office.aidOffer"),104,MUTED);
+        }else{
+            pair(g,msg("office.stock",snapshot().stock()),29,snapshot().stock()==0?WARN:MUTED);
+            pair(g,msg("office.effect"),54,INK);
+            if(aid().offered()){
+                pair(g,msg("office.aidReady"),79,INK);
+                pair(g,msg("office.aidQuote",aid().before,aid().before-1),104,GREEN);
+            }else{
+                pair(g,msg("office.current"),79,GREEN);
+                boolean paid=aid()==BirchOffice.Aid.PAID;
+                pair(g,msg(paid?"office.aidPaid":"office.aidOffer"),104,paid?GREEN:MUTED);
+            }
+        }
+        if(confirming)pair(g,msg(selected==Act.RELIEVE?"office.aidConfirm":"office.confirm"),129,GOLD);
+        else if(aid().offered()&&cash()<BirchOffice.RELIEF_COST)pair(g,msg("office.aidPoor"),129,WARN);
         else if(state.ready()||state.used())pair(g,msg("office."+(state.ready()?"ready":"used")),129,GREEN);
     }
     @Override public void render(GuiGraphics g,int mx,int my,float dt){
