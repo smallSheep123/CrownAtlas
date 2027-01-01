@@ -3,6 +3,8 @@ package cn.crownatlas;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.util.Arrays;
 import java.util.UUID;
 import java.util.function.Consumer;
 import net.minecraft.nbt.CompoundTag;
@@ -213,7 +215,42 @@ public final class RoadCampCheck {
             check(!ChartSight.loaded((x,z)->true,.5,45.5,at.x(),at.z()),"saw picket from Martin");
         }
     }
+    private static void failedRead()throws IOException{
+        var dir=Files.createTempDirectory("picket-read-");
+        var file=dir.resolve("crownatlas_green_picket.dat");
+        try{
+            check(RoadCamp.missing(file).count()==3&&Files.notExists(file),"new camp unavailable");
+            for(var bytes:new byte[][]{{},{31,(byte)139,8,0}}){
+                Files.write(file,bytes);
+                var camp=RoadCamp.missing(file);
+                check(camp.count()==RoadCamp.BROKEN&&!camp.returnIfAway(999_999,true,false),"reset unreadable camp");
+                camp.report(GUARDS,0,0,22);
+                camp.setDirty();
+                camp.save(file.toFile());
+                check(Arrays.equals(bytes,Files.readAllBytes(file))&&RoadCamp.missing(file).count()==RoadCamp.BROKEN,
+                        "overwrote unreadable camp");
+            }
+            var future=save(new RoadCamp());
+            future.putInt("format",999);
+            future.putString("unknown","keep");
+            var outer=new CompoundTag();
+            outer.put("data",future);
+            outer.putInt("DataVersion",3465);
+            outer.putString("extra","preserve entire file");
+            NbtIo.writeCompressed(outer,file.toFile());
+            byte[] before=Files.readAllBytes(file);
+            var camp=RoadCamp.read(NbtIo.readCompressed(file.toFile()).getCompound("data"));
+            camp.setDirty();
+            camp.save(file.toFile());
+            check(camp.count()==RoadCamp.BROKEN&&Arrays.equals(before,Files.readAllBytes(file))&&
+                    save(camp).equals(future),"rewrote future format");
+        }finally{
+            Files.deleteIfExists(file);
+            Files.delete(dir);
+        }
+    }
     public static void main(String[] args)throws Exception{
+        failedRead();
         trail();encounters();oldJobs();casualties();riposte();forkReport();
         damaged(t->t.putInt("format",2));damaged(t->t.putBoolean("extra",false));
         damaged(t->t.remove("guard0"));damaged(t->t.putFloat("guard2",21));
