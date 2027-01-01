@@ -42,6 +42,10 @@ final class Companion extends SavedData {
     CompanionPact pact() { return pact; }
     boolean locked() { return unsupported != null; }
 
+    boolean onWatch(UUID visitor) {
+        return holding && !locked() && visitor != null && visitor.equals(pact.owner());
+    }
+
     // 1.20.1 saves HurtByTimestamp but restarts the player's tickCount on
     // login. A number alone can look recent again even minutes later. Only
     // remember a hit attributed to an attacker on this live player body.

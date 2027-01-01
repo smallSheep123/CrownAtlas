@@ -426,6 +426,8 @@ public final class RoadFighter extends PathfinderMob {
         boolean contact=enemy==player&&riposte.pressured(now,player.getUUID());
         var act=melee.tick(now,new Sight(signal,distance,facing(enemy,.63),ways),gear()==1,solo,contact);
         stance(act.pose(),false);
+        if(enemy==player&&onWatch()&&CompanionWatch.starting(melee,now))
+            CompanionWatch.warn(level,player,this);
         if(!act.locked())face(enemy,yaw);
         if(act.swing())cut(enemy);
         feet.act(act.intent(),yaw);
