@@ -16,6 +16,7 @@ final class WatchGround {
     static boolean patrolled(int x,int y,int z){
         if(SandColors.guard(x,y,z))return true;
         if(SpindleLanding.patrolled(x,y,z))return true;
+        if(DeltaLanding.patrolled(x,y,z))return true;
         for(var town:Atlas.tile(x,z).towns){
             int dx=x-town.x(),dz=z-town.z(),r=town.edge()+APRON;
             if(dx*dx+dz*dz<=r*r&&y>=town.y()-20&&y<=town.y()+96)return true;

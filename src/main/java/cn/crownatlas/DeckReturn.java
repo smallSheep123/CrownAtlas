@@ -50,7 +50,9 @@ public final class DeckReturn {
         if(msg==null)return;
         arriving=null;
         if(msg.run()==BerthWire.RIVER){
-            p.displayClientMessage(SpindleRest.msg(msg.stop()==PassengerPlan.Stop.PORT?"edge":"wake",
+            // The only offshore event on the packet route is the river mouth.
+            String hint=msg.stop()==PassengerPlan.Stop.PORT?"edge":p.getZ()>15000?"wakeSea":"wake";
+            p.displayClientMessage(SpindleRest.msg(hint,
                     SailClient.Keys.BOARD.getTranslatedKeyMessage()),true);
             p.displayClientMessage(BerthPassage.text("minutes",msg.ticks()/1200,msg.ticks()/20%60),false);
             return;

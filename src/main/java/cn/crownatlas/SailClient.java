@@ -313,6 +313,17 @@ public final class SailClient {
         return ship.river()&&ship.mooring()&&SouthCourse.west(ship.getX())&&
                 SouthCourse.nearBank(ship.getX(),ship.getZ(),10);
     }
+    private static String downKey(Windship ship){
+        if(!ship.river()||!ship.mooring())return null;
+        if(SpindleCourse.nearSpindle(ship.getX(),ship.getZ(),10))return "downFerry";
+        if(DeltaCourse.nearFerry(ship.getX(),ship.getZ(),10))return "downCape";
+        return vineyard(ship)?"downChoice":null;
+    }
+    private static String reverseKey(Windship ship){
+        if(DeltaCourse.nearCape(ship.getX(),ship.getZ(),10))return "toFerryKey";
+        if(DeltaCourse.nearFerry(ship.getX(),ship.getZ(),10))return "toSpindleKey";
+        return vineyard(ship)?"southbay":"vineyard";
+    }
     static SailOrder lakeAction(Windship ship,net.minecraft.world.entity.player.Player p){
         if(ship==null||p==null||!ship.lake()||ship.wing()||ship.isRemoved()||p.level()!=ship.level()||
                 !p.isAlive()||p.isSpectator()||p.isPassenger())return null;
@@ -322,7 +333,7 @@ public final class SailClient {
             if(ship.riverBed()&&p.isShiftKeyDown()&&SpindleRest.atBed(ship,p.getX(),p.getZ()))return REST_EVENT;
             if(!ship.mooring())return RESUME;
             if(!p.isShiftKeyDown())return CAST;
-            return vineyard(ship)?DOWNRIVER:offersEscort(ship)?DRILL:CAST;
+            return downKey(ship)!=null?DOWNRIVER:offersEscort(ship)?DRILL:CAST;
         }
         return !ship.lakeUnderWay()&&p.isInWater()&&p.getY()>61&&
                 ship.frame().covers(p.getX(),p.getZ(),2.6)?RESCUE:null;
@@ -405,18 +416,19 @@ public final class SailClient {
         var lake=lakeAction(vessel,mc.player);
         if(lake!=null){
             String key=switch(lake){case CAST->"ready";case HOLD->"sailing";case RESCUE->"rescue";default->"resume";};
-            if(lake==CAST&&vessel.river())key=vineyard(vessel)?"southbay":"vineyard";
+            if(lake==CAST&&vessel.river())key=reverseKey(vessel);
+            String downstream=downKey(vessel);
             var board=Keys.BOARD.getTranslatedKeyMessage();
             var crouch=mc.options.keyShift.getTranslatedKeyMessage();
-            Component line=lake==DOWNRIVER?Component.translatable("journey.crownatlas.lake.downChoice",crouch,board):
+            Component line=lake==DOWNRIVER?Component.translatable("journey.crownatlas.lake."+downstream,crouch,board):
                     lake==DRILL?Component.translatable("journey.crownatlas.lake.wingsReady",crouch,board):
                     Component.translatable("journey.crownatlas.lake."+key,board);
-            Component choice=lake==CAST&&(offersEscort(vessel)||vineyard(vessel))?Component.translatable(
-                    "journey.crownatlas.lake."+(vineyard(vessel)?"downChoice":vessel.river()?"riverWings":"wings"),crouch,board):null;
+            Component choice=lake==CAST&&(offersEscort(vessel)||downstream!=null)?Component.translatable(
+                    "journey.crownatlas.lake."+(downstream!=null?downstream:vessel.river()?"riverWings":"wings"),crouch,board):null;
             if(lake==WAKE)line=SpindleRest.msg("wait",board);
             else if(lake==REST_EVENT)line=SpindleRest.msg("rest",crouch,board);
             else if(vessel.longReach()){
-                if(lake==HOLD)choice=SpindleRest.msg("guide",board);
+                if(lake==HOLD)choice=SpindleRest.msg("guide");
                 else if(lake==RESUME)choice=!vessel.riverBed()?SpindleRest.msg("near"):
                         SpindleRest.msg(SpindleRest.atBed(vessel,mc.player.getX(),mc.player.getZ())?"rest":"mat",crouch,board);
             }

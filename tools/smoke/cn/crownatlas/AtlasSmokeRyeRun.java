@@ -37,7 +37,8 @@ final class AtlasSmokeRyeRun {
             case AtlasSmokePreflight.SOUTH_PACKET,AtlasSmokePreflight.SOUTH_RETURN,AtlasSmokePreflight.SOUTH_WINGS -> FirstStop.SOUTHBAY;
             case AtlasSmokePreflight.SAND_FIELD,AtlasSmokePreflight.SAND_JOIN,AtlasSmokePreflight.SAND_HIRE -> FirstStop.SANDFORD;
             case AtlasSmokePreflight.SPINDLE_DOWN,AtlasSmokePreflight.SPINDLE_REST,AtlasSmokePreflight.WATER_GUIDE -> FirstStop.VINEYARD;
-            case AtlasSmokePreflight.SPINDLE_UP -> FirstStop.SPINDLE;
+            case AtlasSmokePreflight.SPINDLE_UP,AtlasSmokePreflight.DELTA_DOWN -> FirstStop.SPINDLE;
+            case AtlasSmokePreflight.DELTA_UP -> FirstStop.CAPE;
             default -> AtlasSmokePreflight.reed(name)?FirstStop.REED:null;
         };
     }
@@ -96,6 +97,8 @@ final class AtlasSmokeRyeRun {
             case AtlasSmokePreflight.SOUTH_WINGS -> new AtlasSmokeSouthWings(p,save,scratch,seed);
             case AtlasSmokePreflight.SPINDLE_REST -> new AtlasSmokeSpindleRest(p);
             case AtlasSmokePreflight.WATER_GUIDE -> new AtlasSmokeWaterGuide(p);
+            case AtlasSmokePreflight.DELTA_UP,AtlasSmokePreflight.DELTA_DOWN ->
+                    new AtlasSmokeDelta(p,save,scratch,seed,route.equals(AtlasSmokePreflight.DELTA_UP));
             case AtlasSmokePreflight.SPINDLE_UP,AtlasSmokePreflight.SPINDLE_DOWN ->
                     new AtlasSmokeSpindle(p,route.equals(AtlasSmokePreflight.SPINDLE_UP));
             case AtlasSmokePreflight.SOUTH_PACKET,AtlasSmokePreflight.SOUTH_RETURN ->
@@ -160,7 +163,7 @@ final class AtlasSmokeRyeRun {
         driver=guard==null&&lane==null&&regional==null?new AtlasSmokeRye(p,route,save,scratch,seed):null;
     }
     void fallen(ServerPlayer p,RoadFighter f){if(guard!=null)guard.fallen(p,f);else if(driver!=null)driver.fallen(p,f);}
-    boolean atServerEnd(){return regional instanceof AtlasSmokeTracks||regional instanceof AtlasSmokeWarning||regional instanceof AtlasSmokeEastCoach||regional instanceof AtlasSmokeFront||regional instanceof AtlasSmokeFrontBows||
+    boolean atServerEnd(){return regional instanceof AtlasSmokeDelta||regional instanceof AtlasSmokeTracks||regional instanceof AtlasSmokeWarning||regional instanceof AtlasSmokeEastCoach||regional instanceof AtlasSmokeFront||regional instanceof AtlasSmokeFrontBows||
             regional instanceof AtlasSmokeFrontCaptain||regional instanceof AtlasSmokeFrontMuster||regional instanceof AtlasSmokeFrontField||
             regional instanceof AtlasSmokeSandField||regional instanceof AtlasSmokeSandJoin||
             regional instanceof AtlasSmokeFrontPost||

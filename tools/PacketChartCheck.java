@@ -25,24 +25,25 @@ public final class PacketChartCheck {
     }
     public static void main(String...args){
         var legs=PacketChart.legs();
-        check(legs.size()==2&&PacketChart.stops.equals(List.of(BAY,VINEYARD,SPINDLE)),"termini");
+        check(legs.size()==4&&PacketChart.stops.equals(List.of(BAY,VINEYARD,SPINDLE,WEST,CAPE)),"termini");
         int dots=0;
-        for(int i=0;i<2;i++){
+        int[] out={4,14,5,14},back={4,14,6,12};
+        for(int i=0;i<4;i++){
             var leg=legs.get(i);
             check(leg.from()==PacketChart.stops.get(i)&&leg.to()==PacketChart.stops.get(i+1)&&
-                    leg.minutes()==(i==0?4:14),"wrong packet");
-            int last=i==0?SouthCourse.last(false):SpindleCourse.last(false);
+                    leg.fromStop(leg.from())==out[i]&&leg.fromStop(leg.to())==back[i],"wrong packet");
+            int last=i<2?(i==0?SouthCourse.last(false):SpindleCourse.last(false)):DeltaCourse.last(i==3,false);
             var path=leg.track();
             for(int j=0;j<path.size();j++){
                 int tick=min(j*32,last);
-                var p=i==0?SouthCourse.at(false,tick):SpindleCourse.at(false,tick);
+                var p=i<2?(i==0?SouthCourse.at(false,tick):SpindleCourse.at(false,tick)):DeltaCourse.at(i==3,false,tick);
                 check(p.x()==path.get(j).x()&&p.z()==path.get(j).z(),"interpolated shortcut");
                 dots++;
             }
             var a=path.get(0);var b=path.get(path.size()-1);
-            check(a.x()==leg.from().x+5.875&&a.z()==leg.from().z+.5&&
-                    b.x()==leg.to().x+5.875&&b.z()==leg.to().z+.5,"missed actual deck");
-            var reverse=i==0?SouthCourse.at(true,0):SpindleCourse.at(true,0);
+            check(a.x()==leg.from().x+(leg.from()==WEST?-4.875:5.875)&&a.z()==leg.from().z+.5&&
+                    b.x()==leg.to().x+(leg.to()==WEST?-4.875:5.875)&&b.z()==leg.to().z+.5,"missed actual deck");
+            var reverse=i<2?(i==0?SouthCourse.at(true,0):SpindleCourse.at(true,0)):DeltaCourse.at(i==3,true,0);
             check(reverse.x()==b.x()&&reverse.z()==b.z(),"no return");
         }
         var blank=new Paper(RoadCharts.empty(),Set.of());
@@ -57,6 +58,7 @@ public final class PacketChartCheck {
                 check(!l.equals(p.title()),"undiscovered name");
         }
         check(!atPier.known(BAY.x,BAY.z)&&!atPier.known(SPINDLE.x,SPINDLE.z)&&BAY.named(sheet),"changed paper");
-        System.out.println("PACKET_CHART_OK checks="+checks+" dots="+dots+" legs=2 docks=3");
+        check(!CAPE.named(sheet)&&CAPE.named(new Paper(RoadCharts.empty(),Set.of(CAPE))),"cape visit");
+        System.out.println("PACKET_CHART_OK checks="+checks+" dots="+dots+" legs=4 docks=5");
     }
 }

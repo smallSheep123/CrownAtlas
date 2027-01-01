@@ -71,6 +71,8 @@ public final class SurveyInputCheck {
                 "regional_spindle_rest 5687.5 66 2754.5 -90 0 morning HUD 0 32",
                 "regional_water_guide 5687.5 66 2754.5 -90 0 morning HUD 0 32",
                 "regional_spindle_up 5370.5 66 8528.5 -90 0 morning HUD 0 32",
+                "regional_delta_down 5370.5 66 8528.5 -90 0 morning HUD 0 32",
+                "regional_delta_up 5569.5 66 15514.5 -90 0 morning HUD 0 32",
                 "regional_seed 7746.5 107 8782.5 90 0 morning HUD 0 32",
                 "regional_pad 12047.5 82 10956.5 180 0 morning HUD 0 32")){
             var name=journey.split(" ")[0];
@@ -82,6 +84,12 @@ public final class SurveyInputCheck {
         }
         if(!AtlasSmokePreflight.naturalClock("regional_sand_field")||AtlasSmokePreflight.reed("regional_sand_field"))
             throw new AssertionError("wrong Sandford clock or area");
+        for(var travel:List.of("regional_delta_down","regional_delta_up")){
+            if(!AtlasSmokePreflight.naturalClock(travel))throw new AssertionError("delta clock");
+            reject(()->AtlasSmokeViews.parse(List.of(travel+(travel.endsWith("up")?
+                    " 5370.5 66 8528.5 -90 0 morning HUD 0 32":" 5569.5 66 15514.5 -90 0 morning HUD 0 32"))),
+                    "wrong delta bank");
+        }
         var reedInn="regional_reed_locker 746.5 70 42.5 110 0 morning HUD 0 32";
         if(!AtlasSmokePreflight.survival("regional_reed_locker")||!AtlasSmokePreflight.reed("regional_reed_locker")||
                 !AtlasSmokeViews.read(p.resolve("regional_reed_locker.tsv").toString()).equals(AtlasSmokeViews.parse(List.of(reedInn))))

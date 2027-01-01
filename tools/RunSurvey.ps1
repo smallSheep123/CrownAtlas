@@ -706,6 +706,102 @@ function Assert-SurveyCompanionHold {
         throw 'Lost waiting traveller, walking, farewell or invitation after login'
     }
 }
+
+function Assert-SurveyDelta {
+    param([string[]]$Section,[string[]]$Order,[bool]$Up)
+    $direction=if($Up){'up'}else{'down'}
+    $start=if($Up){'cape'}else{'spindle'}
+    $flag=$Up.ToString().ToLowerInvariant()
+    $cast=if($Up){'CAST'}else{'DOWNRIVER'}
+    $names=if($Up){
+        'pier,cast1,sea,bed1,wake1,rejoin,ferry,jetty,road,back,cast2,arch,bed2,wake2,destination,shore'
+    }else{
+        'pier,cast1,bed1,wake1,rejoin,arch,ferry,cast2,bed2,wake2,sea,destination,shore,lookout'
+    }
+    $frames=foreach($n in $names.Split(',')){"regional_delta_$($direction)_$n"}
+    $events=@($Section -cmatch '^\[ATLAS\] (DELTA_(PIER|KEY|CAST|HOLD|WAKE|DISK|REJOIN|SALT|SEA|ARCH|BERTH|OFF|WALK)|SOUTH_LOGIN|REGIONAL_DELTA_OK) ')
+    if (($Order -join ',') -cne ($frames -join ',') -or
+        @($Section -cmatch "^\[ATLAS\] PRESET confirmed=crownatlas:$start ").Count -ne 1 -or
+        @($Section -cmatch "^\[ATLAS\] REGIONAL_SPAWN route=regional_delta_$direction .* mode=SURVIVAL ").Count -ne 1 -or
+        $events[0] -cnotmatch "^\[ATLAS\] DELTA_PIER ship=([a-f0-9-]{36}) owner=([a-f0-9-]{36}) up=$flag silver=6$"){
+        throw 'Wrong estuary departure, passenger or pictures'
+    }
+    $ship=$Matches[1]
+    $owner=$Matches[2]
+    $i=1
+    $elapsed=0
+    $total=0
+    $old=0
+    foreach($leg in 1,2){
+        $cape=($leg -eq 1) -eq $Up
+        $mark=if($cape){if($Up){312}else{14236}}else{if($Up){1061}else{5615}}
+        $last=if($cape){if($Up){14685}else{16478}}else{if($Up){6697}else{6383}}
+        $plan=if($Up){$mark+190}else{112}
+        $wake=if($Up){$last-360}else{$mark-240}
+        $key=4*$leg-3
+        if ($events[$i++] -cne "[ATLAS] DELTA_KEY n=$key order=$cast tick=$old" -or
+            $events[$i++] -cnotmatch "^\[ATLAS\] DELTA_CAST ship=$ship leg=$leg up=$flag tick=[01]$"){
+            throw "Wrong packet cast-off $leg"
+        }
+        if($Up -and $cape){
+            if($events[$i++] -cne "[ATLAS] DELTA_SALT ship=$ship tick=144 water=true" -or
+               $events[$i++] -cnotmatch "^\[ATLAS\] DELTA_SEA ship=$ship tick=$mark feet="){throw 'Missed sea approach'}
+        }elseif($Up -and $events[$i++] -cnotmatch "^\[ATLAS\] DELTA_ARCH ship=$ship tick=$mark deck=(8[7-9]|9[0-6]) feet="){
+            throw 'No upstream bridge'
+        }
+        if($events[$i++] -cnotmatch "^\[ATLAS\] DELTA_KEY n=$($key+1) order=HOLD tick=(\d+)$"){throw 'No anchor input'}
+        $asked=[int]$Matches[1]
+        if ($asked -lt $plan -or $asked -gt ($plan+14) -or
+            $events[$i++] -cnotmatch "^\[ATLAS\] DELTA_HOLD leg=$leg tick=(\d+) wake=$wake$"){
+            throw 'Wrong passage offer'
+        }
+        $held=[int]$Matches[1]
+        $elapsed+=$wake-$held
+        if ($held -lt $asked -or $held -gt ($plan+15) -or
+            $events[$i++] -cne "[ATLAS] DELTA_KEY n=$($key+2) order=REST_EVENT tick=$held" -or
+            $events[$i++] -cnotmatch "^\[ATLAS\] DELTA_WAKE leg=$leg from=$held to=$wake elapsed=$elapsed warm=(\d+)$" -or
+            [int]$Matches[1] -lt 49 -or [int]$Matches[1] -gt 650){
+            throw 'Wrong elapsed time or bunk cycle'
+        }
+        if($leg -eq 1){
+            if($events[$i++] -cnotmatch "^\[ATLAS\] DELTA_DISK world=(AtlasQA-[a-f0-9-]{36}) ship=$ship owner=$owner tick=$wake elapsed=$elapsed v=6 state=STOPPED$"){
+                throw 'Missing v6 anchor receipt'
+            }
+            $world=$Matches[1]
+            if($events[$i++] -cnotmatch "^\[ATLAS\] SOUTH_LOGIN world=$world silver=6 feet=" -or
+               $events[$i++] -cne "[ATLAS] DELTA_REJOIN ship=$ship owner=$owner tick=$wake elapsed=$elapsed"){
+                throw 'Changed berth on login'
+            }
+        }
+        if($events[$i++] -cne "[ATLAS] DELTA_KEY n=$($key+3) order=RESUME tick=$wake"){throw 'Missing resume'}
+        if(!$Up -and $cape){
+            if($events[$i++] -cne "[ATLAS] DELTA_SALT ship=$ship tick=14080 water=true" -or
+               $events[$i++] -cnotmatch "^\[ATLAS\] DELTA_SEA ship=$ship tick=$mark feet="){throw 'Missed open sea'}
+        }elseif(!$Up -and $events[$i++] -cnotmatch "^\[ATLAS\] DELTA_ARCH ship=$ship tick=$mark deck=(8[7-9]|9[0-6]) feet="){
+            throw 'No downstream bridge'
+        }
+        $total+=$last
+        $old=$last
+        if($events[$i++] -cne "[ATLAS] DELTA_BERTH ship=$ship leg=$leg tick=$last physical=$($total-$elapsed) elapsed=$elapsed"){
+            throw 'Arrival and voyage clocks disagree'
+        }
+        if($Up -or $leg -eq 2){
+            if($events[$i++] -cnotmatch "^\[ATLAS\] DELTA_OFF ship=$ship leg=$leg feet="){throw 'No dry landing'}
+        }
+        if($leg -eq 1 -and $Up){
+            foreach($dest in 'KING','FERRY'){
+                if($events[$i++] -cnotmatch "^\[ATLAS\] DELTA_WALK to=$dest metres=([\d.]+) feet=" -or
+                   [double]$Matches[1] -le 255 -or [double]$Matches[1] -ge 290){throw "Missing west ferry walk $dest"}
+            }
+        }
+    }
+    if(!$Up -and ($events[$i++] -cnotmatch '^\[ATLAS\] DELTA_WALK to=LOOKOUT metres=([\d.]+) feet=' -or
+            [double]$Matches[1] -le 87 -or [double]$Matches[1] -ge 91)){throw 'Missing headland walk'}
+    if($events.Count -ne ($i+1) -or $ship -ceq $owner -or
+       $events[$i] -cnotmatch "^\[ATLAS\] REGIONAL_DELTA_OK ship=$ship owner=$owner up=$flag keys=8 rests=2 saved=true dry=true physical=$($total-$elapsed) elapsed=$elapsed silver=6 clock=true feet="){
+        throw 'Incomplete delta journey or repeated leg'
+    }
+}
 function Assert-SurveyRegional {
     param([string]$Name,[string[]]$Section,[string]$Folder,[bool]$Multi)
     $dir=Get-Item -LiteralPath "$Folder/screenshots"
@@ -1414,17 +1510,19 @@ function Assert-SurveyRegional {
             throw 'Missing natural Vineyard start or physical packet landing'
         }
         $ship=$Matches[1]
-        if ($rows[1] -cnotmatch '^\[ATLAS\] WATER_ATLAS legs=2 docks=3 crowns=11 countries=11 scale=(\d+)$' -or
+        if ($rows[1] -cnotmatch '^\[ATLAS\] WATER_ATLAS legs=4 docks=5 crowns=11 countries=11 scale=(\d+)$' -or
             [int]$Matches[1] -lt 64) {throw 'Missing country labels in overview'}
         $scale=[int]$Matches[1]
         if ($rows[4] -cnotmatch '^\[ATLAS\] WATER_CAPTIONS folded=11 cards=([0-2]) width=(\d+) height=(\d+)$' -or
             ([int]$Matches[2] -ge 420 -and [int]$Matches[3] -ge 216 -and
                 [int]$Matches[2] - 49152/$scale -ge 176 -and [int]$Matches[1] -ne 2) -or
             $rows[2] -cne '[ATLAS] WATER_TRANSFER name=true exits=2 unknown=2 minutes=4,14' -or
-            $rows[3] -cne '[ATLAS] WATER_FOG terminals=2 pinned=false names=false' -or
+            $rows[3] -cne '[ATLAS] WATER_FOG terminals=4 pinned=false names=false' -or
             $rows[5] -cnotmatch "^\[ATLAS\] REGIONAL_WATER_GUIDE_OK m=2 toggles=2 cash=6 fog=true pinned=false moved=false ship=$ship feet=") {
             throw 'Missing packet timetable, hidden terminal or unchanged return'
         }
+    } elseif ($Name -ceq 'regional_delta_down' -or $Name -ceq 'regional_delta_up') {
+        Assert-SurveyDelta $Section $order ($Name -ceq 'regional_delta_up')
     } elseif ($Name -ceq 'regional_spindle_rest') {
         Assert-SurveySpindleRest $Section $order
     } elseif ($Name -ceq 'regional_spindle_up' -or $Name -ceq 'regional_spindle_down') {
@@ -2193,6 +2291,7 @@ try {
     $regional+='regional_wheat','regional_copper','regional_seed','regional_pad','regional_seed_relay'
     $regional+='regional_front_bows','regional_front_muster','regional_front_captain','regional_front_field','regional_sand_field','regional_sand_join','regional_sand_hire'
     $regional+='regional_lake_trial','regional_lake_wings','regional_south_packet','regional_south_return','regional_south_wings','regional_spindle_down','regional_spindle_up','regional_spindle_rest','regional_water_guide'
+    $regional+='regional_delta_down','regional_delta_up'
     $regional+='regional_warning','regional_tracks_report'
     if ($Then -and ($Then -in $regional -or $Route -in $regional)) {throw 'Use -NextWorld for independent regional journeys'}
     if ($Then -and ($Then -in $rye -or $Route -in $rye)) {throw 'Use -NextWorld for independent escort worlds'}

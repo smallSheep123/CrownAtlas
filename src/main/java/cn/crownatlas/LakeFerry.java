@@ -36,10 +36,11 @@ final class LakeFerry {
     private record Waiting(UUID id,Vec3 at,long since){}
     private Visit visit(ServerLevel l){return visits.computeIfAbsent(l,k->new Visit());}
     static boolean riverDistrict(double x,double z){
-        return SouthCourse.district(x,z)||SpindleCourse.district(x,z);
+        return SouthCourse.district(x,z)||SpindleCourse.district(x,z)||DeltaCourse.district(x,z);
     }
     private static boolean riverPier(ServerPlayer p,double radius){
-        return SouthCourse.nearBank(p.getX(),p.getZ(),radius)||SpindleCourse.nearSpindle(p.getX(),p.getZ(),radius);
+        return SouthCourse.nearBank(p.getX(),p.getZ(),radius)||SpindleCourse.nearSpindle(p.getX(),p.getZ(),radius)||
+                DeltaCourse.nearBank(p.getX(),p.getZ(),radius);
     }
     private boolean district(ServerPlayer p){
         return p.level().dimension()==Level.OVERWORLD&&(south?riverDistrict(p.getX(),p.getZ()):
@@ -50,6 +51,11 @@ final class LakeFerry {
         if(!trip.river())return LakeCourse.landing(l);
         // When sailing the landing to check is the destination. At rest
         // validate the actual quay next to this vessel, even after a reload.
+        if(trip.delta()){
+            boolean farther=trip.docked()?(trip.capeward()?trip.atCape():trip.atFerry()):!trip.upstream();
+            if(trip.capeward())return DeltaLanding.ready(l,farther);
+            return farther?DeltaLanding.ready(l,false):SpindleLanding.ready(l);
+        }
         if(trip.spindle()){
             boolean spindle=trip.docked()?trip.atSpindle():!trip.upstream();
             return spindle?SpindleLanding.ready(l):SouthLanding.ready(l);
@@ -88,7 +94,7 @@ final class LakeFerry {
         if(op==SailOrder.WAKE){v.rest.cancel(p,ship);return;}
         if(v.rest.busy())return;
         if(op==SailOrder.REST_EVENT){
-            if(south&&trip.spindle()&&!v.rope.occupied())v.rest.ask(p,ship,trip);
+            if(south&&trip.longReach()&&!v.rope.occupied())v.rest.ask(p,ship,trip);
             return;
         }
         if(op==SailOrder.RESCUE){
@@ -103,16 +109,18 @@ final class LakeFerry {
         boolean down=op==SailOrder.DOWNRIVER;
         boolean cast=op==SailOrder.CAST||convoy||down;
         if(!cast&&op!=SailOrder.RESUME||(convoy||down)&&!p.isShiftKeyDown()||v.rope.occupied())return;
-        if(down&&(!south||!trip.atVineyard()))return;
+        if(down&&(!south||!(trip.atVineyard()||trip.atSpindle()||trip.atFerry())))return;
         if(!steady(p,ship)){say(p,"shore");return;}
         if(occupied(VoyageBook.get(l),p)){say(p,"busy");return;}
         if(cast&&!landing(l,trip)){say(p,"blocked");return;}
-        boolean underway=!cast?trip.resume(id):down?trip.startSpindle(id):trip.start(id,convoy);
+        boolean underway=!cast?trip.resume(id):down?trip.startDownstream(id):trip.start(id,convoy);
         if(underway){
             trip.remember(id,p.getX(),p.getY(),p.getZ());
             v.blocked=0;
             ship.presentLake(trip);
-            if(cast&&trip.spindle())say(p,trip.upstream()?"fromSpindle":"toSpindle");
+            if(cast&&trip.delta())say(p,trip.capeward()?
+                    (trip.upstream()?"toFerry":"toCape"):(trip.upstream()?"backSpindle":"toFerry"));
+            else if(cast&&trip.spindle())say(p,trip.upstream()?"fromSpindle":"toSpindle");
             else if(cast&&south)say(p,convoy?"riverCast":trip.upstream()?"fromVine":"fromBay");
             else say(p,convoy?"departWings":"depart");
         }
@@ -208,7 +216,12 @@ final class LakeFerry {
             return;
         }
         if(!trip.advance(id))return;
-        if(trip.docked())say(p,!trip.river()?"moored":trip.atSpindle()?"spindleDock":trip.atVineyard()?"grapeDock":"bayDock");
+        if(trip.docked())say(p,!trip.river()?"moored":trip.atCape()?"capeDock":trip.atFerry()?"ferryDock":
+                trip.atSpindle()?"spindleDock":trip.atVineyard()?"grapeDock":"bayDock");
+        else if(trip.delta()){
+            boolean up=trip.upstream();
+            if(trip.tick()==trip.reach().mark(up,0)-140)say(p,trip.capeward()?(up?"seaIn":"seaOut"):"span");
+        }
         else if(trip.spindle()){
             if(trip.tick()==SpindleCourse.bridge(trip.upstream(),0)-140||
                     trip.tick()==SpindleCourse.bridge(trip.upstream(),1)-140)say(p,"span");
@@ -295,11 +308,14 @@ final class LakeFerry {
             actor=boat;
         }
         if(!(actor instanceof Windship ship)||!ship.lake())return;
-        int x=!south?LakeCourse.PIER_X:trip.atSpindle()?SpindleLanding.X:trip.atVineyard()?SouthLanding.X:SouthCourse.BAY_X;
-        int z=!south?LakeCourse.PIER_Z:trip.atSpindle()?SpindleLanding.Z:trip.atVineyard()?SouthLanding.Z:SouthCourse.BAY_Z;
+        int x=!south?LakeCourse.PIER_X:trip.atCape()?DeltaLanding.CAPE_X:trip.atFerry()?DeltaLanding.FERRY_X:
+                trip.atSpindle()?SpindleLanding.X:trip.atVineyard()?SouthLanding.X:SouthCourse.BAY_X;
+        int z=!south?LakeCourse.PIER_Z:trip.atCape()?DeltaLanding.CAPE_Z:trip.atFerry()?DeltaLanding.FERRY_Z:
+                trip.atSpindle()?SpindleLanding.Z:trip.atVineyard()?SouthLanding.Z:SouthCourse.BAY_Z;
         boolean byPier=trip.docked()&&p.distanceToSqr(x+.5,LakeCourse.PIER_Y,z+.5)<8*8&&
                 !ship.aboard(p)&&p.onGround();
-        if(byPier&&!v.pier)say(p,!south?"near":trip.atSpindle()?"nearSpindle":trip.atVineyard()?"nearVine":"nearBay");
+        if(byPier&&!v.pier)say(p,!south?"near":trip.atCape()?"nearCape":trip.atFerry()?"nearFerry":
+                trip.atSpindle()?"nearSpindle":trip.atVineyard()?"nearVine":"nearBay");
         v.pier=byPier;
         if(v.rope.occupied())v.rope.tick(l,ship);
         v.rest.tick(l,p,trip,ship);

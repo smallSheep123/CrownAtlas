@@ -2,7 +2,6 @@ package cn.crownatlas;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.IntFunction;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.Level;
@@ -17,20 +16,23 @@ final class PacketChart {
     enum Stop {
         BAY(161,SouthCourse.BAY_X,SouthCourse.BAY_Z,"chart.crownatlas.site.161"),
         VINEYARD(167,SouthLanding.X,SouthLanding.Z,"journey.crownatlas.water.vineyard"),
-        SPINDLE(107,SpindleLanding.X,SpindleLanding.Z,"journey.crownatlas.spindle_landing.pier");
+        SPINDLE(107,SpindleLanding.X,SpindleLanding.Z,"journey.crownatlas.spindle_landing.pier"),
+        WEST(116,DeltaLanding.FERRY_X,DeltaLanding.FERRY_Z,"journey.crownatlas.delta_landing.ferry"),
+        CAPE(-1,DeltaLanding.CAPE_X,DeltaLanding.CAPE_Z,"journey.crownatlas.delta_landing.cape");
 
         final int town,x,z;
         private final String name;
         Stop(int town,int x,int z,String name){this.town=town;this.x=x;this.z=z;this.name=name;}
         Component title(){return Component.translatable(name);}
         boolean named(ChartScreen.Source source){
-            return source.known(x,z)||source.roads().bought(town)||
-                    source.roads().lists(town)&&!RoadCharts.capital(town);
+            return source.known(x,z)||town>=0&&(source.roads().bought(town)||
+                    source.roads().lists(town)&&!RoadCharts.capital(town));
         }
         // Visible planks and fittings, never a speculative chunk request.
         // In particular, a legacy world may have no landing at this site.
         boolean present(Level level){
             if(this==SPINDLE)return SpindleLanding.visible(level);
+            if(this==WEST||this==CAPE)return DeltaLanding.visible(level,this==CAPE);
             var lip=new BlockPos(x,65,z);
             var deck=block(level,lip);
             return (deck==OAK_PLANKS||deck==SPRUCE_PLANKS)&&
@@ -42,23 +44,27 @@ final class PacketChart {
         }
     }
     static final List<Stop> stops=List.of(Stop.values());
-    record Leg(Stop from,Stop to,int minutes,List<Routes.Point> track){
+    record Leg(Stop from,Stop to,int minutes,int returnMinutes,List<Routes.Point> track){
+        int fromStop(Stop stop){return stop==from?minutes:returnMinutes;}
         Stop other(Stop stop){return stop==from?to:stop==to?from:null;}
     }
     // Only build the sampled outbound tracks on first use of the water layer.
     // Add another service here only once it has actual two-way sailings.
     private static final class Lines {
         static final List<Leg> active=List.of(
-                sample(Stop.BAY,Stop.VINEYARD,SouthCourse.last(false),t->SouthCourse.at(false,t)),
-                sample(Stop.VINEYARD,Stop.SPINDLE,SpindleCourse.last(false),t->SpindleCourse.at(false,t)));
-        private static Leg sample(Stop from,Stop to,int last,IntFunction<LakeCourse.Pose> course){
+                sample(Stop.BAY,Stop.VINEYARD,RiverReach.BAY),
+                sample(Stop.VINEYARD,Stop.SPINDLE,RiverReach.VINE),
+                sample(Stop.SPINDLE,Stop.WEST,RiverReach.WEST),
+                sample(Stop.WEST,Stop.CAPE,RiverReach.CAPE));
+        private static Leg sample(Stop from,Stop to,RiverReach reach){
+            int last=reach.last(false);
             var track=new ArrayList<Routes.Point>();
             for(int tick=0;;tick=min(last,tick+32)){
-                var p=course.apply(tick);
+                var p=reach.at(false,tick);
                 track.add(new Routes.Point(p.x(),p.z()));
                 if(tick==last)break;
             }
-            return new Leg(from,to,max(1,(last+600)/1200),List.copyOf(track));
+            return new Leg(from,to,max(1,(last+600)/1200),max(1,(reach.last(true)+600)/1200),List.copyOf(track));
         }
     }
     static List<Leg> legs(){return Lines.active;}
@@ -71,8 +77,8 @@ final class PacketChart {
         for(var leg:legs()){
             var dest=leg.other(here);
             if(dest==null)continue;
-            var line=dest.named(source)?Waystation.msg("water.toward",dest.title(),leg.minutes):
-                    Waystation.msg("water.unknown",leg.minutes);
+            var line=dest.named(source)?Waystation.msg("water.toward",dest.title(),leg.fromStop(here)):
+                    Waystation.msg("water.unknown",leg.fromStop(here));
             lines.add(ChartScreen.text(dest.z<here.z?"north":"south").copy().append("  ").append(line));
             exits++;
         }

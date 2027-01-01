@@ -98,7 +98,9 @@ final class AtlasSmokeFreeMarchSave {
         var p=s.getPlayerList().getPlayer(owner);
         check(p!=null&&p.isAlive()&&s.isSingleplayerOwner(p.getGameProfile())&&s.getPlayerCount()==1
                 &&p.serverLevel()==s.overworld()&&s.overworld().getChunkSource().getGenerator() instanceof MapGenerator g
-                &&g.start==(sand?FirstStop.SANDFORD:south?FirstStop.SOUTHBAY:relay?FirstStop.WHEAT:service?FirstStop.REED:FirstStop.MAIN)&&s.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize().equals(save)
+                &&g.start==(delta!=null?(delta.up()?FirstStop.CAPE:FirstStop.SPINDLE):
+                    sand?FirstStop.SANDFORD:south?FirstStop.SOUTHBAY:relay?FirstStop.WHEAT:service?FirstStop.REED:FirstStop.MAIN)
+                &&s.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize().equals(save)
                 &&s.getWorldData().getLevelName().equals(scratch)&&s.overworld().getSeed()==seed
                 &&(s.getRunningThread()!=old)==back&&p.onGround()&&!p.isPassenger()&&!p.getAbilities().flying,"wrong march host");
         return p;
@@ -109,6 +111,17 @@ final class AtlasSmokeFreeMarchSave {
         var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,false);
         trip.holding=true;
         return trip;
+    }
+    private AtlasSmokeDeltaPlan delta;
+    private long deltaElapsed;
+    static AtlasSmokeFreeMarchSave atDelta(Minecraft mc,Path save,String scratch,long seed,AtlasSmokeDeltaPlan plan){
+        var a=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.SOUTH);
+        a.delta=plan;
+        return a;
+    }
+    private boolean riverLeg(LakeLaunch t){
+        if(delta==null)return !south||!t.upstream();
+        return t.delta()&&t.upstream()==delta.up()&&t.capeward()==delta.cape()&&t.tick()==delta.wake();
     }
     // A second, separately marked exit after the lesson. Never reuse or
     // overwrite the marker from the hunter's shelter.
@@ -216,11 +229,17 @@ final class AtlasSmokeFreeMarchSave {
             }
             if(lake){
                 var trip=south?LakeLaunch.south(l):LakeLaunch.get(l);
-                check(!trip.locked()&&trip.river()==south&&(!south||!trip.upstream())&&trip.convoy()==wings&&
+                check(!trip.locked()&&trip.river()==south&&riverLeg(trip)&&trip.convoy()==wings&&
                         trip.state()==LakeLaunch.State.STOPPED&&trip.owns(owner)&&
                         l.getEntity(trip.ship()) instanceof Windship ship&&ship.lake()&&!ship.lakeUnderWay()&&
                         ship.aboard(p)&&p.position().distanceToSqr(feet)<.04&&!b.locked()&&b.contract(owner)==null,
                         "lost anchored launch or passenger");
+                if(delta!=null){
+                    check(b.coins(owner)==6&&b.elapsed>0&&l.getDayTime()==l.getGameTime()+b.elapsed&&
+                            (!back||b.elapsed==deltaElapsed)&&trip.rejoin(owner,feet.x,feet.y,feet.z)!=null,
+                            "lost delta clock or berth");
+                    deltaElapsed=b.elapsed;
+                }
                 if(back)check(trip.ship().equals(before.roster().getUUID("ship"))&&
                         trip.tick()==before.roster().getInt("tick")&&b.coins(owner)==before.silver(),"launch changed during login");
                 else before=new Snapshot(trip.save(new CompoundTag()),b.coins(owner),new CompoundTag(),List.of(),List.of());
@@ -319,11 +338,21 @@ final class AtlasSmokeFreeMarchSave {
         if(lake){
             var data=NbtIo.readCompressed(save.resolve("data/"+(south?LakeLaunch.SOUTH_KEY:LakeLaunch.KEY)+".dat").toFile()).getCompound("data");
             var trip=south?LakeLaunch.readSouth(data):LakeLaunch.read(data);
-            check(!trip.locked()&&trip.river()==south&&(!south||!trip.upstream())&&trip.convoy()==wings&&
+            check(!trip.locked()&&trip.river()==south&&riverLeg(trip)&&trip.convoy()==wings&&
                     trip.state()==LakeLaunch.State.STOPPED&&trip.owns(owner)&&
                     data.getString("state").equals("STOPPED")&&trip.rejoin(owner,feet.x,feet.y,feet.z)!=null&&
                     trip.ship().equals(before.roster().getUUID("ship"))&&trip.tick()==before.roster().getInt("tick"),
                     "missing saved deck or wrong voyage");
+            if(delta!=null){
+                var raw=NbtIo.readCompressed(save.resolve("data/crownatlas_voyages_v1.dat").toFile()).getCompound("data");
+                var b=VoyageBook.read(raw);
+                check(data.getInt("v")==6&&data.equals(before.roster())&&owner.equals(data.getCompound("deck").getUUID("who"))&&
+                        !b.locked()&&b.coins(owner)==6&&b.elapsed==deltaElapsed&&
+                        world.getLong("DayTime")==world.getLong("Time")+deltaElapsed,"delta save changed");
+                log("DELTA_DISK world="+scratch+" ship="+trip.ship()+" owner="+owner+" tick="+trip.tick()+
+                        " elapsed="+deltaElapsed+" v=6 state=STOPPED");
+                return;
+            }
             if(south&&wings){
                 check(data.getInt("v")==4&&data.getCompound("deck").equals(before.roster().getCompound("deck"))&&
                         owner.equals(data.getCompound("deck").getUUID("who")),"river convoy changed deck slot");

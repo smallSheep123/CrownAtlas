@@ -37,7 +37,7 @@ final class SpindleRest {
         var b=VoyageBook.get(l);
         var id=p.getUUID();
         return ship!=null&&!ship.isRemoved()&&ship.lake()&&!ship.wing()&&!ship.mooring()&&
-                ship.getUUID().equals(trip.ship())&&trip.owns(id)&&trip.spindle()&&
+                ship.getUUID().equals(trip.ship())&&trip.owns(id)&&trip.longReach()&&
                 trip.state()==LakeLaunch.State.STOPPED&&!trip.locked()&&!trip.convoy()&&
                 p.isAlive()&&p.level()==l&&!p.isPassenger()&&!p.isSleeping()&&!p.isSpectator()&&
                 !p.hasDisconnected()&&p.onGround()&&!p.getAbilities().flying&&!p.isInWaterOrBubble()&&

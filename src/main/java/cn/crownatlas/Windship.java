@@ -145,9 +145,9 @@ public final class Windship extends Entity {
     void presentLake(LakeLaunch trip){
         var pose=trip.pose();
         int mode=trip.docked()?1:trip.sailing()?2:3;
-        if(!trip.spindle()||trip.docked())entityData.set(BED,(byte)0);
+        if(!trip.longReach()||trip.docked())entityData.set(BED,(byte)0);
         else if(!riverResting())entityData.set(BED,(byte)(!trip.sailing()&&
-                SpindleRestPlan.target(trip.upstream(),trip.tick())>=0?2:1));
+                SpindleRestPlan.target(trip)>=0?2:1));
         if((lakeToken()&3)!=mode)entityData.set(LAKE,((lakeToken()+4)&0x7ffffffc)|mode);
         setLakePose(pose,trip.sailing(),trip.docked());
     }
