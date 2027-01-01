@@ -26,6 +26,9 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.AbstractArrow;
+import net.minecraft.world.item.AxeItem;
+import net.minecraft.world.item.SwordItem;
+import net.minecraft.world.item.TridentItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
@@ -304,15 +307,29 @@ public final class RoadFighter extends PathfinderMob {
         setItemSlot(EquipmentSlot.LEGS,mail?new ItemStack(Items.IRON_LEGGINGS):ItemStack.EMPTY);
         setItemSlot(EquipmentSlot.FEET,mail?new ItemStack(Items.IRON_BOOTS):ItemStack.EMPTY);
     }
-    // Vanilla has already checked facing and shield warm-up. This branch
-    // handles only NPCs, leaving the player listener in RoadVigor untouched.
+    // Vanilla has already checked facing, warm-up and piercing. The defender
+    // owns the cost. RoadVigor handles only shields held by players.
     @SubscribeEvent(priority=EventPriority.LOWEST)
     public static void block(ShieldBlockEvent event){
-        if(!(event.getEntity() instanceof RoadFighter f)||f.melee==null||!(event.getBlockedDamage()>0)||
-                !(event.getDamageSource().getEntity() instanceof RoadFighter other)||
-                !RoadCompany.hostile(other,f))return;
-        var source=event.getDamageSource().getDirectEntity();
-        if(source!=null)event.setBlockedDamage(f.effort().shield(f.level().getGameTime(),source.getUUID(),event.getBlockedDamage()));
+        if(event.isCanceled()||!(event.getEntity() instanceof RoadFighter f)||f.melee==null||
+                !(event.getBlockedDamage()>0))return;
+        var damage=event.getDamageSource();
+        var source=damage.getDirectEntity();
+        if(source==null)return;
+        if(damage.getEntity() instanceof RoadFighter other){
+            if(!RoadCompany.hostile(other,f))return;
+        }else if(damage.getEntity() instanceof ServerPlayer p){
+            boolean strike=source==p&&damage.is(DamageTypes.PLAYER_ATTACK);
+            boolean shot=source instanceof AbstractArrow a&&a.getOwner()==p&&damage.is(DamageTypes.ARROW);
+            if(!(strike||shot)||!RoadCompany.hostile(f,p))return;
+        }else return;
+        // Repeated callbacks share a contact, distinct arrows do not.
+        long now=f.level().getGameTime();
+        float incoming=event.getBlockedDamage();
+        float paid=f.effort().shield(now,source.getUUID(),incoming);
+        event.setBlockedDamage(paid);
+        if(paid==incoming&&source instanceof ServerPlayer p&&p.getMainHandItem().getItem() instanceof SwordItem)
+            f.melee.caught(now,p.getUUID());
     }
     @SubscribeEvent(priority=EventPriority.LOWEST)
     public static void sandShot(EntityJoinLevelEvent event){
@@ -527,7 +544,10 @@ public final class RoadFighter extends PathfinderMob {
         }
         var ways=feet.ways(enemy.position(),melee.needsForward(now,distance),signal.pose()==Pose.GUARD,melee.tired());
         boolean contact=enemy==player&&riposte.pressured(now,player.getUUID());
-        var act=melee.tick(now,new Sight(signal,distance,facing(enemy,.63),ways),gear()==1,solo,contact);
+        var weapon=enemy.getMainHandItem().getItem();
+        boolean duel=enemy==player&&gear()==1&&getOffhandItem().is(Items.SHIELD)&&!isPassenger()&&
+                (weapon instanceof SwordItem||weapon instanceof AxeItem||weapon instanceof TridentItem);
+        var act=melee.tick(now,new Sight(signal,distance,facing(enemy,.63),ways),gear()==1,solo,contact,duel);
         stance(act.pose(),false);
         if(enemy==player&&onWatch()&&CompanionWatch.starting(melee,now))
             CompanionWatch.warn(level,player,this);

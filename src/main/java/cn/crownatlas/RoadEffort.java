@@ -18,7 +18,7 @@ final class RoadEffort {
     private CombatStamina bar;
     private int strides;
     private long stepped=-1,swung=-1,blocked=-1,released=-1;
-    private boolean strong,fullShot;
+    private boolean strong,fullShot,awaitingAnimation;
     private final HashMap<UUID,Boolean> contacts=new HashMap<>();
 
     // Forge copies PlayerPersisted on death. Only this child belongs to us.
@@ -119,11 +119,15 @@ final class RoadEffort {
     }
     // A sweep can touch several bodies. Its one attack is spent at start.
     boolean swing(){
-        if(swung!=tick()){swung=tick();strong=spend(Use.SWING);}
+        if(swung!=tick()){swung=tick();strong=spend(Use.SWING);awaitingAnimation=true;}
         return strong;
     }
     void miss(){
-        if(swung<0||tick()-swung>1)swing();
+        // The attack and arm animation arrive separately. If they straddle
+        // a server tick, Level END can first see the animation two ticks
+        // after the attack. Match only its first edge, never a later miss.
+        if(swung<0||tick()-swung>(awaitingAnimation?2:1))swing();
+        awaitingAnimation=false;
     }
     boolean release(){return spend(Use.SWING);}
     // One native trigger can launch several bolts from a multishot crossbow.

@@ -2485,6 +2485,35 @@ function Assert-SurveyCapeBolts {
         $s[-1] -cnotmatch "^\[ATLAS\] REGIONAL_CAPE_BOLTS_OK ship=$ship shots=$spent arrows=$left hurt=$taken hits=2 mask=3 mail=1 silver=$silver checks=(\d+) reload=true fixture=$fixture$" -or
         [int]$Matches[1] -lt 60){throw 'Cape armour or carried gear changed on login'}
 }
+function Assert-SurveyBoltVoyage {
+    param([string[]]$Section,[string[]]$Order)
+    # Each leg owns one SOUTH_LOGIN and the same hull. Pass each validator
+    # only its own events, separated by the live handoff at the bow.
+    $edge=@($Section -cmatch '^\[ATLAS\] (SOUTH_LOGIN|REGIONAL_BOLT_PASSAGE_OK|BOLTS_KIT|REGIONAL_CAPE_BOLTS_OK|REGIONAL_BOLT_VOYAGE_OK) ')
+    if($Order.Count -ne 46 -or $edge.Count -ne 6 -or
+       $edge[0] -cnotmatch '^\[ATLAS\] SOUTH_LOGIN world=(AtlasQA-[a-f0-9-]{36}) silver=2 '){
+        throw 'Expected a single two-login South Bay voyage'
+    }
+    $world=$Matches[1]
+    if($edge[1] -cnotmatch '^\[ATLAS\] REGIONAL_BOLT_PASSAGE_OK ship=([a-f0-9-]{36}) owner=([a-f0-9-]{36}) slot=2 left=(\d+) wear=(\d+) .* elapsed=(\d+) game=(\d+) bow=true ' -or
+       $edge[2] -cnotlike '* BOLTS_KIT fixture=false *' -or $edge[3] -cnotlike "* SOUTH_LOGIN world=$world silver=2 *"){
+        throw 'Expected a live handoff on the same save without the Cape kit'
+    }
+    $ship=$Matches[1];$owner=$Matches[2];$arrows=[int]$Matches[3];$bow=[int]$Matches[4]
+    $elapsed=[long]$Matches[5];$start=[long]$Matches[6]
+    $split=[array]::IndexOf($Section,$edge[1])
+    Assert-SurveyBoltPassage $Section[0..$split] $Order[0..35] 'regional_bolt_voyage'
+    Assert-SurveyCapeBolts $Section[($split+1)..($Section.Count-1)] $Order[36..45] $ship $arrows
+    if($edge[4] -cnotmatch "^\[ATLAS\] REGIONAL_CAPE_BOLTS_OK ship=$ship shots=(\d+) arrows=(\d+) "){
+        throw 'Missing seaward shots'
+    }
+    $used=[int]$Matches[1];$left=[int]$Matches[2]
+    if($bow+$used+$left -ne 12 -or
+       $edge[5] -cnotmatch "^\[ATLAS\] REGIONAL_BOLT_VOYAGE_OK world=$world ship=$ship owner=$owner bow=$bow crossbow=$used arrows=$left mail=1 silver=2 retries=(\d+) game=(\d+) elapsed=$elapsed fixture=false$" -or
+       [int]$Matches[1] -lt 2 -or [long]$Matches[2] -lt $start+2636){
+        throw 'Changed passenger, cargo, clock or duplicate prize at the Cape'
+    }
+}
 function Assert-SurveyBoltPassage {
     param([string[]]$Section,[string[]]$Order,[string]$Journey='regional_bolt_passage')
     Assert-SurveyRiverDuel $Section $Order[0..14] $Journey
@@ -3029,6 +3058,91 @@ function Assert-SurveyFenWatch {
         [double]$Matches[1] -le 219 -or [double]$Matches[2] -le 446 -or [double]$Matches[2] -ge 500 -or [int]$Matches[3] -le 760) {
         throw 'Missing same-world scope use, empty cask, east arch or dry hut landing'
     }
+}
+function Assert-SurveyIronDuel {
+    param($Section,$Order,[string]$Name)
+    $style=switch($Name) {
+        'regional_duel' {'PRESS'}
+        'regional_duel_evade' {'EVADE'}
+        'regional_duel_shield' {'SHIELD'}
+        'regional_duel_probe' {'PROBE'}
+        'regional_duel_rush' {'RUSH'}
+        default {throw 'Unrecognised iron duel'}
+    }
+    $rows=@($Section -cmatch '^\[ATLAS\] (DUEL_(FIXTURE|ATTRIBUTES|READY|BEGIN|RESULT)|REGIONAL_DUEL_OK) ')
+    if (($Order -join ',') -cne "${Name}_post,${Name}_exchange,${Name}_result" -or
+        @($Section -cmatch "^\[ATLAS\] REGIONAL_SPAWN route=$Name .* mode=SURVIVAL ").Count -ne 1 -or
+        $rows.Count -ne 6 -or
+        $rows[0] -cnotmatch " DUEL_FIXTURE style=$style world=AtlasQA-[a-f0-9-]{36} seed=-?\d+ clock=natural normal=true left=3 absent=4,5 kit=iron_sword,shield,iron_armor qa=true hp=20/20 silver=6$" -or
+        $rows[1] -cnotmatch " DUEL_ATTRIBUTES style=$style order=player/sentry hp=.+ armor=.+ toughness=.+ damage=.+ speed=.+ attackSpeed=.+ resist=.+ load=\d+ slow=0 food=\d+ saturation=.+ naturalRegen=(true|false) mobReach=.+ playerReach=.+$" -or
+        $rows[2] -cnotmatch " DUEL_READY style=$style slot=3 actor=[a-f0-9-]{36} kitMatched=true stamina=100/100 hp=20/20 armor=15/15$" -or
+        $rows[3] -cnotmatch " DUEL_BEGIN style=$style at=\d+ walked=([\d.]+) range=([\d.]+) feet=" -or
+        [double]$Matches[1] -le 140 -or [double]$Matches[2] -ge 10) {throw "Incomplete duel approach: $Name"}
+    if ($rows[4] -cnotmatch " DUEL_RESULT style=$style outcome=(SENTRY_DIED|PLAYER_DIED|TIME|PROBE) ticks=(\d+) ") {
+        throw 'Missing observed duel result'
+    }
+    $outcome=$Matches[1];$ticks=[int]$Matches[2]
+    $respawn=if($outcome -ceq 'PLAYER_DIED'){'true'}else{'false'}
+    if ($ticks -le 0 -or $ticks -gt 600 -or ($outcome -ceq 'TIME' -and $ticks -ne 600) -or
+        ($outcome -ceq 'PROBE') -ne ($style -ceq 'PROBE') -or
+        $rows[5] -cne "[ATLAS] REGIONAL_DUEL_OK style=$style mode=survival roster=1 native=true outcome=$outcome respawn=$respawn weapon=iron_sword") {
+        throw 'Invalid duel length or death handling'
+    }
+    $v=@{}
+    foreach ($kv in $rows[4].Split(' ')) {
+        $pair=$kv.Split('=')
+        if ($pair.Count -ne 2) {continue}
+        if ($v.ContainsKey($pair[0])) {throw 'Repeated duel metric'}
+        $v[$pair[0]]=$pair[1]
+    }
+    foreach ($key in 'hp','taken','healed','hits','blocks','cuts','low','bar','seq','deaths') {
+        $pattern=if($key -in 'hp','taken','healed'){'^\d+(?:\.\d+)?(?:E-?\d+)?/\d+(?:\.\d+)?(?:E-?\d+)?$'}else{'^\d+/\d+$'}
+        if (!$v[$key] -or $v[$key] -cnotmatch $pattern) {throw "Missing duel pair $key"}
+        $v[$key]=[double[]]$v[$key].Split('/')
+    }
+    $attacks=@($Section -cmatch "^\[ATLAS\] DUEL_CUT style=$style at=\d+ n=\d+ points=\d+ seq=\d+ charge=[\d.]+ range=[\d.]+$")
+    if ($style -ceq 'RUSH' -and !@($attacks | Where-Object {
+        $_ -cmatch ' charge=([\d.]+) ' -and [double]$Matches[1] -lt 0.8
+    }).Count) {throw 'No genuine early swings in the rush test'}
+    if ($attacks.Count -lt 1 -or $attacks.Count -ne $v.cuts[0] -or $v.windups -cnotmatch '^\d+$' -or
+        $v.reversals -cnotmatch '^\d+$' -or $v.raises -cnotmatch '^\d+$' -or $v.retreat -cnotmatch '^[\d.]+(?:E-?\d+)?$' -or
+        $v.clean -cnotmatch '^(true|false)$') {throw 'Missing attack, stamina or response evidence'}
+    for ($i=0;$i -lt 2;$i++) {
+        $body=if($i -eq 0){'PLAYER'}else{'SENTRY'}
+        $dead=[int]($outcome -ceq "${body}_DIED")
+        $hits=@($Section -cmatch "^\[ATLAS\] DUEL_CONTACT style=$style at=\d+ victim=$body ")
+        $blocks=@($Section -cmatch "^\[ATLAS\] DUEL_GUARD style=$style at=\d+ defender=$body ")
+        if ($v.hp[$i] -gt 20 -or ($v.hp[$i] -eq 0) -ne [bool]$dead -or $v.deaths[$i] -ne $dead -or
+            [math]::Abs($v.hp[$i]+$v.taken[$i]-$v.healed[$i]-20) -gt 0.001 -or
+            $v.hits[1-$i] -ne $hits.Count -or $v.blocks[$i] -ne $blocks.Count -or
+            $v.low[$i] -gt $v.bar[$i] -or $v.bar[$i] -gt 100 -or
+            ($v.taken[$i] -gt 0 -and $hits.Count -eq 0)) {throw "Unverified damage, stamina or blocks: $body"}
+    }
+    if (([int]$v.reversals -gt 0) -ne ($style -ceq 'EVADE') -or
+        ([double]$v.retreat -gt 0) -ne ($style -ceq 'EVADE') -or
+        ([int]$v.raises -gt 0) -ne ($style -ceq 'SHIELD')) {throw 'Did not play the selected style'}
+    if ($style -ceq 'PROBE') {
+        $guards=@($Section -cmatch '^\[ATLAS\] DUEL_GUARD style=PROBE ')
+        if ($v.clean -cne 'true' -or $guards.Count -ne 1 -or $v.cuts[0] -ne 1 -or
+            $guards[0] -cnotmatch ' at=(\d+) defender=SENTRY amount=([\d.]+) user=100/80/80 userSeq=0/1/1 sentry=100/(92|100) sentrySeq=0/(1|0) clean=(true|false)$' -or
+            [double]$Matches[2] -le 0) {throw 'Unproven first shield impact'}
+        $at=$Matches[1];$after=$Matches[3];$seq=$Matches[4];$seen=$Matches[5]
+        $later=@($Section -ceq "[ATLAS] DUEL_RECHECK style=PROBE at=$at user=80 userSeq=1 sentry=92 sentrySeq=1")
+        if ($attacks[0] -cnotmatch " at=$at n=1 points=100 seq=0 " -or
+            !(($after -eq 92 -and $seq -eq 1 -and $seen -ceq 'true' -and $later.Count -eq 0) -or
+              ($after -eq 100 -and $seq -eq 0 -and $seen -ceq 'false' -and $later.Count -eq 1))) {
+            throw 'The shield and blade must each debit their own reserve once, on the same tick'
+        }
+    }
+}
+function Write-SurveyIronComparison {
+    param([string[]]$Lines)
+    $kit=@($Lines -cmatch '^\[ATLAS\] DUEL_ATTRIBUTES style=(PRESS|EVADE|SHIELD) ' |
+        ForEach-Object {$_ -creplace '^.+ order=','order='} | Select-Object -Unique)
+    $seeds=@($Lines -cmatch '^\[ATLAS\] DUEL_FIXTURE style=(PRESS|EVADE|SHIELD) '|ForEach-Object {($_ -split ' seed=')[1].Split(' ')[0]}|Select-Object -Unique)
+    if ($kit.Count -ne 1 -or $seeds.Count -ne 1) {throw 'Different baseline attributes, load, food or seeds between worlds'}
+    Write-Output $kit[0]
+    $Lines -cmatch '^\[ATLAS\] DUEL_RESULT ' | ForEach-Object {Write-Output $_}
 }
 function Assert-SurveyBrace {
     param($Section,$Order)
@@ -4161,6 +4275,8 @@ function Assert-SurveyRegional {
         Assert-SurveyRiverDuel $Section $order
     } elseif ($Name -ceq 'regional_bolt_passage') {
         Assert-SurveyBoltPassage $Section $order
+    } elseif ($Name -ceq 'regional_bolt_voyage') {
+        Assert-SurveyBoltVoyage $Section $order
     } elseif ($Name -ceq 'regional_bay_bow') {
         $null=Assert-SurveyBayBow $Section $order
     } elseif ($Name -ceq 'regional_cape_bow') {
@@ -4189,6 +4305,8 @@ function Assert-SurveyRegional {
         }
     } elseif ($Name -ceq 'regional_brace') {
         Assert-SurveyBrace $Section $order
+    } elseif ($Name -cin 'regional_duel','regional_duel_evade','regional_duel_shield','regional_duel_probe','regional_duel_rush') {
+        Assert-SurveyIronDuel $Section $order $Name
     } elseif ($Name -ceq 'regional_road_quiet') {
         Assert-SurveyRoadQuiet $Section $order
     } elseif ($Name -ceq 'regional_home_shop') {
@@ -5018,6 +5136,10 @@ try {
     $regional+='regional_quarry'
     $regional+='regional_reed_appeal'
     $regional+='regional_road_quiet','regional_brace'
+    $regional+='regional_duel','regional_duel_evade','regional_duel_shield','regional_duel_probe','regional_duel_rush'
+    # Three fresh worlds, with the normal seed. The fourth strict guard
+    # probe is opt-in so older builds can still run the comparison.
+    if ($Route -ceq 'regional_duel' -and !$NextWorld) {$NextWorld='regional_duel_evade,regional_duel_shield'}
     $regional+='regional_home_shop'
     $regional+='regional_camp_night'
     $regional+='regional_front_bows','regional_front_muster','regional_front_captain','regional_front_patrol','regional_front_rescue','regional_front_field','regional_sand_field','regional_sand_join','regional_sand_hire'
@@ -5042,6 +5164,7 @@ try {
     $regional+='regional_bay_bow'
     $regional+='regional_river_duel'
     $regional+='regional_bolt_passage'
+    $regional+='regional_bolt_voyage'
     $regional+='regional_spindle_coach'
     $regional+='regional_canvas_take','regional_canvas_drop'
     $regional+='regional_rally','regional_rally_relay'
@@ -5217,6 +5340,9 @@ try {
                 throw "Incomplete controller for $label in $log"
             }
         }
+    }
+    if ($Route -ceq 'regional_duel' -and 'regional_duel_evade' -cin $jobs -and 'regional_duel_shield' -cin $jobs) {
+        Write-SurveyIronComparison $lines
     }
     if ($Route -eq 'reef_perf') {
         # Fingerprint the actual compiled classes while this slot is still

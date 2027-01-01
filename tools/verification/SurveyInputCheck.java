@@ -71,7 +71,7 @@ public final class SurveyInputCheck {
             reject(()->AtlasSmokeViews.parse(List.of(office.replace("64.5","-783.5"))),"skipped forge walk");
             reject(()->AtlasSmokeViews.parse(List.of(office,rye)),"shared appointment");
         }
-        for(var name:List.of("regional_land","regional_iron","regional_coach_horse","regional_order","regional_estate","regional_asking","regional_road_quiet","regional_brace","regional_home_shop","regional_house","regional_house_display","regional_house_legacy","regional_east_coach","regional_canvas_take","regional_locker","regional_reeve","regional_skiff","regional_harbour_skiff","regional_skiff_island","regional_lake_trial")){
+        for(var name:List.of("regional_land","regional_iron","regional_coach_horse","regional_order","regional_estate","regional_asking","regional_road_quiet","regional_brace","regional_duel","regional_duel_evade","regional_duel_shield","regional_duel_probe","regional_duel_rush","regional_home_shop","regional_house","regional_house_display","regional_house_legacy","regional_east_coach","regional_canvas_take","regional_locker","regional_reeve","regional_skiff","regional_harbour_skiff","regional_skiff_island","regional_lake_trial")){
             var journey=rye.replace("rye_safe",name);
             if(!AtlasSmokePreflight.survival(name)||
                     !AtlasSmokeViews.read(p.resolve(name+".tsv").toString()).equals(AtlasSmokeViews.parse(List.of(journey))))
@@ -140,6 +140,7 @@ public final class SurveyInputCheck {
                 "regional_bay_bow 6553.5 66 2329.5 180 0 morning HUD 0 32",
                 "regional_river_duel 6553.5 66 2329.5 180 0 morning HUD 0 32",
                 "regional_bolt_passage 6553.5 66 2329.5 180 0 morning HUD 0 32",
+                "regional_bolt_voyage 6553.5 66 2329.5 180 0 morning HUD 0 32",
                 "regional_cape_shoot 5569.5 66 15514.5 -90 0 morning HUD 0 32",
                 "regional_cape_guard 5569.5 66 15514.5 -90 0 morning HUD 0 32",
                 "regional_cape_bolts 5569.5 66 15514.5 -90 0 morning HUD 0 32",
@@ -197,6 +198,10 @@ public final class SurveyInputCheck {
         if(!AtlasSmokePreflight.naturalClock("regional_brace")||AtlasSmokePreflight.reed("regional_brace"))
             throw new AssertionError("brace requires a fresh green village clock");
         reject(()->AtlasSmokeViews.parse(List.of("regional_brace 69 85 2.10 180 0 morning HUD 0 32")),"skip real purchases");
+        for(var duel:List.of("regional_duel","regional_duel_evade","regional_duel_shield","regional_duel_probe","regional_duel_rush")){
+            if(!AtlasSmokePreflight.naturalClock(duel)||AtlasSmokePreflight.reed(duel))throw new AssertionError("duel clock");
+            reject(()->AtlasSmokeViews.parse(List.of(duel+" 84 85 3 180 0 morning HUD 0 32")),"skip sparring approach");
+        }
         if(!AtlasSmokePreflight.naturalClock("regional_road_quiet")||AtlasSmokePreflight.reed("regional_road_quiet"))
             throw new AssertionError("wrong east approach");
         reject(()->AtlasSmokeViews.parse(List.of("regional_road_quiet 81.5 85 19.70 180 0 morning HUD 0 32")),"skip east approach");
@@ -245,6 +250,9 @@ public final class SurveyInputCheck {
         if(!AtlasSmokePreflight.naturalClock("regional_bolt_passage")||!AtlasSmokePreflight.south("regional_bolt_passage")||
                 AtlasSmokePreflight.reed("regional_bolt_passage"))throw new AssertionError("through passage clock or spawn");
         reject(()->AtlasSmokeViews.parse(List.of("regional_bolt_passage 5569.5 66 15514.5 -90 0 morning HUD 0 32")),"started at Cape");
+        if(!AtlasSmokePreflight.naturalClock("regional_bolt_voyage")||!AtlasSmokePreflight.south("regional_bolt_voyage")||
+                AtlasSmokePreflight.delta("regional_bolt_voyage"))throw new AssertionError("South Bay to Cape survival");
+        reject(()->AtlasSmokeViews.parse(List.of("regional_bolt_voyage 5569.5 66 15514.5 -90 0 morning HUD 0 32")),"bypassed bow purchase");
         var canvas="regional_canvas_span 0.5 84 64.5 180 0 morning HUD 0 32";
         if(!AtlasSmokePreflight.naturalClock("regional_canvas_span")||!AtlasSmokePreflight.survival("regional_canvas_span")||
                 AtlasSmokePreflight.reed("regional_canvas_span")||

@@ -87,15 +87,60 @@ public final class RoadVigorCheck {
         var root=new CompoundTag();
         var profile=RoadEffort.profile(root,A,true);
         var bar=new RoadEffort(A,RUN,profile,1);
+        var fighter=new RoadReserve(RUN,3);
+        fighter.advance(1,true);
+        fighter.raise();
+        check(fighter.points()==100&&fighter.save()[2]==0,"raising a shield counted as an impact");
         for(int i=1;i<=12;i++){
-            var contact=new UUID(36,100+i);
+            // A melee source followed by distinct projectiles in the same tick.
+            var contact=i==1?A:new UUID(36,100+i);
             check(bar.shield(contact,10)==10&&bar.shield(contact,10)==10&&bar.points()==100-8*i,"shield duplicate");
+            check(fighter.shield(1,contact,10)==10&&fighter.shield(1,contact,10)==10&&
+                    fighter.points()==bar.points()&&fighter.save()[2]==i,"fighter contact "+i);
         }
         check(bar.shield(OTHER,10)==4&&bar.points()==4&&bar.tired(),"partial block");
         check(bar.shield(OTHER,5)==2&&bar.points()==4,"repeated block");
+        check(fighter.shield(1,OTHER,10)==4&&fighter.shield(1,OTHER,5)==2&&
+                fighter.points()==4&&fighter.save()[2]==13,"exhausted fighter shield");
+        fighter=RoadReserve.restore(RUN,3,fighter.save());
+        fighter.advance(600,true);
+        check(fighter.points()==4&&fighter.save()[2]==13,"reloading restored shield stamina");
+        check(fighter.shield(601,A,5)==2&&fighter.save()[2]==14,"same attacker on a later tick");
         for(int t=2;t<300;t++)bar.advance(t,true);
         check(bar.points()==4,"guard restored");
         check(RoadEffort.award(profile,RUN,false)==0,"guard earned a rank");
+    }
+    private static void delayedCut(boolean field){
+        for(int delay=0;delay<=2;delay++)for(int start=-1;start<=0;start++){
+            var profile=RoadEffort.profile(new CompoundTag(),A,true);
+            var bar=field?RoadEffort.field(A,profile,883):new RoadEffort(A,RUN,profile,883);
+            var receipt=profile.getCompound(field?"field":"fight");
+            var blade=new RoadVigor.BladeAnimation();
+            check(bar.swing()&&bar.hit(6,bar.swing(),0)==6,"charged direct cut");
+            for(int dt=0;dt<12;dt++){
+                int frame=dt-delay+start;
+                boolean moving=dt>=delay&&frame<6;
+                bar.advance(883+dt,moving);
+                blade.observe(bar,moving?frame:1,false);
+            }
+            bar.advance(895,false);
+            check(receipt.getLong("seq")==1&&bar.points()>=80,
+                    "one cut charged twice delay="+delay+" frame="+start+" receipt="+receipt);
+            if(delay==2&&start==-1)check(bar.points()==80&&receipt.getInt("steps")==0,"press cadence");
+            check(bar.swing()&&receipt.getLong("seq")==2,"next attack not charged");
+            bar.advance(896,true);blade.observe(bar,0,false);
+            bar.advance(897,true);blade.observe(bar,-1,false);
+            bar.advance(898,true);blade.observe(bar,0,false);
+            check(receipt.getLong("seq")==3,"next air cut was forgiven");
+            bar.advance(899,true);blade.observe(bar,-1,false);
+            check(receipt.getLong("seq")==4,"air cut created another free animation");
+            bar.advance(900,true);bar.swing();
+            for(int t=901;t<=903;t++){
+                bar.advance(t,true);
+                blade.observe(bar,t==903?0:1,false);
+            }
+            check(receipt.getLong("seq")==6,"stale strike forgave a later miss");
+        }
     }
     private static void bowAndRun()throws Exception{
         var root=new CompoundTag();
@@ -155,7 +200,7 @@ public final class RoadVigorCheck {
         check(RoadEffort.rank(RoadEffort.profile(otherWorld,A,true))==0,"rank copied between worlds");
     }
     public static void main(String[] args)throws Exception{
-        blade();counter(false);counter(true);block();bowAndRun();training();
+        blade();counter(false);counter(true);block();delayedCut(false);delayedCut(true);bowAndRun();training();
         System.out.printf("ROAD_VIGOR_OK checks=%d binary=%d cap=3 maxGain=12%% hits=45%% shield=40%%%n",checks,reloads);
     }
 }

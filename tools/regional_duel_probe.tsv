@@ -1,0 +1,2 @@
+# Optional strict sentry shield check. No extra stamina, forced stance, or damage call.
+regional_duel_probe 0.5 84 64.5 180 0 morning HUD 0 32

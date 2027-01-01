@@ -35,7 +35,7 @@ final class AtlasSmokeRyeRun {
             case "regional_wheat","regional_seed",AtlasSmokePreflight.SEED_RELAY,AtlasSmokePreflight.SAND_NEWS,AtlasSmokePreflight.SAND_INTEL,
                     AtlasSmokePreflight.CAPITAL_LOCKER -> FirstStop.WHEAT;
             case "regional_copper","regional_pad",AtlasSmokePreflight.COPPER_LOCKER,AtlasSmokePreflight.QUARRY -> FirstStop.COPPER;
-            case AtlasSmokePreflight.SOUTH_PACKET,AtlasSmokePreflight.SOUTH_RETURN,AtlasSmokePreflight.SOUTH_WINGS,AtlasSmokePreflight.BAY_BOW,AtlasSmokePreflight.RIVER_DUEL,AtlasSmokePreflight.BOLT_PASSAGE -> FirstStop.SOUTHBAY;
+            case AtlasSmokePreflight.SOUTH_PACKET,AtlasSmokePreflight.SOUTH_RETURN,AtlasSmokePreflight.SOUTH_WINGS,AtlasSmokePreflight.BAY_BOW,AtlasSmokePreflight.RIVER_DUEL,AtlasSmokePreflight.BOLT_PASSAGE,AtlasSmokePreflight.BOLT_VOYAGE -> FirstStop.SOUTHBAY;
             case AtlasSmokePreflight.WEST_PASS,AtlasSmokePreflight.WEST_BATTLE,AtlasSmokePreflight.WEST_JOIN,AtlasSmokePreflight.WEST_TRADE,AtlasSmokePreflight.WEST_BYPASS,AtlasSmokePreflight.WEST_DETOUR,AtlasSmokePreflight.BATTLE_MARK,AtlasSmokePreflight.SAND_FIELD,AtlasSmokePreflight.SAND_JOIN,AtlasSmokePreflight.SAND_HIRE,
                     AtlasSmokePreflight.SAND_RESERVE,AtlasSmokePreflight.SAND_FLANK,AtlasSmokePreflight.ABBEY_BOW,AtlasSmokePreflight.ABBEY_RANGE,AtlasSmokePreflight.STALK,AtlasSmokePreflight.FLEECE,
                     AtlasSmokePreflight.SAND_WAGON,AtlasSmokePreflight.SAND_SUPPLY,AtlasSmokePreflight.SAND_AID,AtlasSmokePreflight.SAND_MARCH,AtlasSmokePreflight.SAND_RELIEF,AtlasSmokePreflight.BENCH_LINE,AtlasSmokePreflight.BENCH_HOST,AtlasSmokePreflight.STRESS_48,AtlasSmokePreflight.STRESS_96,AtlasSmokePreflight.ARROW_EXIT,AtlasSmokePreflight.SAND_PACT,AtlasSmokePreflight.SAND_SCOPE -> FirstStop.SANDFORD;
@@ -118,6 +118,7 @@ final class AtlasSmokeRyeRun {
             case "regional_lake_wings" -> new AtlasSmokeLakeTrial(p,save,scratch,seed,new AtlasSmokeLakeWings());
             case AtlasSmokePreflight.RIVER_DUEL -> new AtlasSmokeRiverDuel(p,save,scratch,seed);
             case AtlasSmokePreflight.BOLT_PASSAGE -> new AtlasSmokeBoltPassage(p,save,scratch,seed);
+            case AtlasSmokePreflight.BOLT_VOYAGE -> new AtlasSmokeBoltVoyage(p,save,scratch,seed);
             case AtlasSmokePreflight.BAY_BOW -> new AtlasSmokeBayBow(p);
             case AtlasSmokePreflight.SOUTH_WINGS -> new AtlasSmokeSouthWings(p,save,scratch,seed);
             case AtlasSmokePreflight.SPINDLE_REST -> new AtlasSmokeSpindleRest(p);
@@ -140,6 +141,8 @@ final class AtlasSmokeRyeRun {
             case AtlasSmokePreflight.SHOAL -> new AtlasSmokeShoalBridge(p,save,scratch,seed);
             case AtlasSmokePreflight.FEN -> new AtlasSmokeFenSkiff(p,save,scratch,seed);
             case AtlasSmokePreflight.BRACE -> new AtlasSmokeBrace(p);
+            case AtlasSmokePreflight.DUEL,AtlasSmokePreflight.DUEL_EVADE,AtlasSmokePreflight.DUEL_SHIELD,AtlasSmokePreflight.DUEL_PROBE,AtlasSmokePreflight.DUEL_RUSH ->
+                    new AtlasSmokeIronDuel(p,route,save,scratch,seed);
             case AtlasSmokePreflight.ROAD_QUIET -> new AtlasSmokeRoadQuiet(p);
             case AtlasSmokePreflight.HOME_SHOP -> new AtlasSmokeHomeShop(p,save,scratch,seed);
             case AtlasSmokePreflight.CAMP_NIGHT -> new AtlasSmokeCampNight(p,save,scratch,seed);
@@ -242,7 +245,7 @@ final class AtlasSmokeRyeRun {
         driver=guard==null&&lane==null&&regional==null?new AtlasSmokeRye(p,route,save,scratch,seed):null;
     }
     void fallen(ServerPlayer p,RoadFighter f){if(guard!=null)guard.fallen(p,f);else if(driver!=null)driver.fallen(p,f);}
-    boolean atServerEnd(){return regional instanceof AtlasSmokeBrace||regional instanceof AtlasSmokeRoadQuiet||regional instanceof AtlasSmokeDelta||regional instanceof AtlasSmokeTracks||regional instanceof AtlasSmokeWarning||regional instanceof AtlasSmokeEastCoach||regional instanceof AtlasSmokeCanvas||regional instanceof AtlasSmokeFront||regional instanceof AtlasSmokeFrontBows||
+    boolean atServerEnd(){return regional instanceof AtlasSmokeIronDuel||regional instanceof AtlasSmokeBrace||regional instanceof AtlasSmokeRoadQuiet||regional instanceof AtlasSmokeDelta||regional instanceof AtlasSmokeTracks||regional instanceof AtlasSmokeWarning||regional instanceof AtlasSmokeEastCoach||regional instanceof AtlasSmokeCanvas||regional instanceof AtlasSmokeFront||regional instanceof AtlasSmokeFrontBows||
             regional instanceof AtlasSmokeFrontCaptain||regional instanceof AtlasSmokeFrontPatrol||regional instanceof AtlasSmokePatrolOrder||regional instanceof AtlasSmokePatrolScout||regional instanceof AtlasSmokePatrolBow||regional instanceof AtlasSmokeFrontMuster||regional instanceof AtlasSmokeReedAppeal||regional instanceof AtlasSmokeFrontField||
             regional instanceof AtlasSmokeBattleMark||regional instanceof AtlasSmokeSandField||regional instanceof AtlasSmokeSandPact||regional instanceof AtlasSmokeSandAid||regional instanceof AtlasSmokeSandMarch||regional instanceof AtlasSmokeWestPass||regional instanceof AtlasSmokeWestDetour||regional instanceof AtlasSmokeWestTrade||regional instanceof AtlasSmokeWestJoin||regional instanceof AtlasSmokeWestBattle||regional instanceof AtlasSmokeArmyStress||regional instanceof AtlasSmokeArmyBench||regional instanceof AtlasSmokeSandRelief||regional instanceof AtlasSmokeSandJoin||regional instanceof AtlasSmokeSandReserve||regional instanceof AtlasSmokeSandNews||regional instanceof AtlasSmokeSandIntel||regional instanceof AtlasSmokeAbbey||regional instanceof AtlasSmokeFleece||regional instanceof AtlasSmokeSandSupply||
             regional instanceof AtlasSmokeFrontPost||regional instanceof AtlasSmokeEscortPassing||regional instanceof AtlasSmokePacketCall||regional instanceof AtlasSmokeLakeSpan||regional instanceof AtlasSmokeCapeBeacon||regional instanceof AtlasSmokeCapeBow||regional instanceof AtlasSmokeCapeShoot||regional instanceof AtlasSmokeCapeGuard||
@@ -250,7 +253,7 @@ final class AtlasSmokeRyeRun {
             regional instanceof AtlasSmokeFarrier||regional instanceof AtlasSmokeEastSkiff||regional instanceof AtlasSmokeShoalBridge||regional instanceof AtlasSmokeHarbourSkiff||regional instanceof AtlasSmokeFenSkiff||regional instanceof AtlasSmokeFenWatch||
             regional instanceof AtlasSmokeBelfry||regional instanceof AtlasSmokeSoutheast||regional instanceof AtlasSmokeSpindleCoach||
             regional instanceof AtlasSmokeMarchParcel||regional instanceof AtlasSmokeSeedRelay||regional instanceof AtlasSmokeLakeTrial||
-            regional instanceof AtlasSmokeCapeWings||regional instanceof AtlasSmokeCapeBolts||regional instanceof AtlasSmokeBoltPassage||regional instanceof AtlasSmokeRiverDuel||regional instanceof AtlasSmokeBayBow||regional instanceof AtlasSmokeSouthPacket||regional instanceof AtlasSmokeSouthWings||regional instanceof AtlasSmokeSpindle||regional instanceof AtlasSmokeSpindleRest;}
+            regional instanceof AtlasSmokeCapeWings||regional instanceof AtlasSmokeCapeBolts||regional instanceof AtlasSmokeBoltPassage||regional instanceof AtlasSmokeBoltVoyage||regional instanceof AtlasSmokeRiverDuel||regional instanceof AtlasSmokeBayBow||regional instanceof AtlasSmokeSouthPacket||regional instanceof AtlasSmokeSouthWings||regional instanceof AtlasSmokeSpindle||regional instanceof AtlasSmokeSpindleRest;}
     void sample(ServerPlayer p){
         if(fault!=null||!player.equals(p.getUUID()))return;
         try{if(regional!=null)regional.sample(p);else if(lane!=null)lane.sample(p);else if(guard!=null)guard.sample(p);else driver.sample(p);}

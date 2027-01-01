@@ -67,6 +67,7 @@ public final class AtlasSmokeCapeBolts implements AtlasSmokeRegional {
     private float hp;
     private Vec3 previous;
     private double metres,walked;
+    private int roundMast;
     private int draw,rounds,mask,parallel;
     private CompoundTag berth;
     private ListTag pack;
@@ -105,7 +106,7 @@ public final class AtlasSmokeCapeBolts implements AtlasSmokeRegional {
             step=Step.EDGE;
         }else{
             var t=LakeLaunch.savedSouth(l);
-            check(t!=null&&t.ship().equals(ship)&&t.atCape()&&t.tick()==0&&t.docked()&&
+            check(departure(t)&&t.ship().equals(ship)&&
                     l.getEntity(ship) instanceof Windship lead&&lead.aboard(p)&&lead.mooring()&&
                     bag.countItem(Items.BOW)==1,"not the river ship or crew");
             int which=-1;
@@ -119,6 +120,12 @@ public final class AtlasSmokeCapeBolts implements AtlasSmokeRegional {
         log("BOLTS_KIT fixture="+!river+" loaded=false wear=0 arrows="+stock+" silver="+silver+" river="+(river?2:0)+" cape=0");
         if(river)bind(l,ship);
         active=new WeakReference<>(this);
+    }
+    // A downriver arrival records the end of the Cape leg. Only the
+    // fresh Cape preset and the later offshore return are at tick zero.
+    private boolean departure(LakeLaunch t){
+        return t!=null&&!t.locked()&&t.atCape()&&t.docked()&&!t.convoy()&&
+                (river?t.reach()==RiverReach.CAPE&&!t.upstream()&&t.tick()==RiverReach.CAPE.last(false):t.tick()==0);
     }
     private boolean prior(CompoundTag root,int stage){
         return root!=null&&CapeRaid.PRIZE.status(root,owner)==stage&&RiverDuel.status(root,owner)==(river?2:0)&&
@@ -311,7 +318,7 @@ public final class AtlasSmokeCapeBolts implements AtlasSmokeRegional {
                 lead.river()&&!lead.wing()&&lead.mooring()==t.docked()&&lead.lakeUnderWay()==t.sailing(),"lost packet");
         var ship=(Windship)l.getEntity(hull);
         if(!started&&t.docked()){
-            check(t.atCape()&&t.tick()==0&&t.raid()<0&&prior(CapeRange.record(p),0),"unrequested voyage");
+            check(departure(t)&&t.raid()<0&&prior(CapeRange.record(p),0),"unrequested voyage");
             crouch=ship.aboard(p)&&p.isShiftKeyDown()&&tool(p.getMainHandItem())&&
                     ship.frame().v(p.getX(),p.getZ())>=3?crouch+1:0;
             hp=p.getHealth();return;
@@ -443,6 +450,13 @@ public final class AtlasSmokeCapeBolts implements AtlasSmokeRegional {
             case BOARD->{if(move(mc,X+3.3,Z))next();}
             case PROW->{
                 if(p.getInventory().selected!=slot){KeyMapping.click(mc.options.keyHotbarSlots[slot].getKey());break;}
+                // The river pilot hands us the starboard post. A direct
+                // line to the other side runs into the foremast at (0,5).
+                if(river&&roundMast<2){
+                    double aisle=roundMast==0?2:-2;
+                    if(move(mc,f.wx(aisle,3),f.wz(aisle,3)))roundMast++;
+                    break;
+                }
                 if(move(mc,f.wx(-2,4.6),f.wz(-2,4.6))&&tool(p.getMainHandItem())&&
                         SailClient.lakeAction(boat,p)==SailOrder.CAST)next();
             }

@@ -15,6 +15,7 @@ final class RoadMelee {
     final RoadReserve effort;
     private final Tactics tactics,stepTactics;
     private boolean stepping,answer;
+    private long caughtAt=-1;
     private int span;
     private final int preparation;
     private Duelist mind=Duelist.idle();
@@ -69,6 +70,7 @@ final class RoadMelee {
     private void change(Pose next,long until){
         if(next!=pose)motion++;
         if(next!=Pose.WINDUP)stepping=answer=false;
+        if(next!=Pose.GUARD)caughtAt=-1;
         pose=next;end=until;
     }
     void disengage(){
@@ -96,9 +98,22 @@ final class RoadMelee {
         return tick(now,enemy,shield,solo,false);
     }
     Act tick(long now,Sight enemy,boolean shield,boolean solo,boolean contact){
+        return tick(now,enemy,shield,solo,contact,false);
+    }
+    // The block event can run on either side of this tick's order. No
+    // counter from a projectile, a glance off an empty bar or a bystander.
+    void caught(long now,UUID source){
+        if(pose==Pose.GUARD&&source.equals(quarry)&&caughtAt<0&&now>=observed&&now<=observed+1)
+            caughtAt=now;
+    }
+    private Act cover(Sight enemy,boolean duel){
+        boolean close=duel&&enemy.facing()&&enemy.distance()>REACH&&enemy.ways().contains(Way.FORWARD);
+        return new Act(pose,close?Intent.CLOSE:Intent.GUARD,false,false);
+    }
+    Act tick(long now,Sight enemy,boolean shield,boolean solo,boolean contact,boolean duel){
         if(now<=observed)return waitForMove(now);
         advance(now,false);
-        if(now!=observed+1||enemy==null||enemy.distance()>PURSUIT||stepping&&(!(solo||contact||answer)||shield)||
+        if(now!=observed+1||enemy==null||enemy.distance()>PURSUIT||stepping&&!answer&&(!(solo||contact)||shield)||
                 !enemy.cue().opponent().equals(quarry))disengage();
         observed=now;
         if(enemy==null||enemy.distance()>PURSUIT)return waitForMove(now);
@@ -106,7 +121,11 @@ final class RoadMelee {
         boolean strike=pose==Pose.WINDUP&&now==attackAt;
         if(strike)change(Pose.RECOVERY,now+RoadReserve.RECOVERY);
         else if(now>=end)change(Pose.OPEN,0);
-        boolean opening=(solo||contact)&&!shield&&pose==Pose.OPEN&&enemy.facing()&&
+        // A sword can still advance once a shield comes down. The shove
+        // must have really landed on this defender; no general rush order.
+        boolean riposte=contact&&(!shield||duel);
+        boolean mobile=riposte||solo&&!shield;
+        boolean opening=mobile&&pose==Pose.OPEN&&enemy.facing()&&
                 enemy.distance()>REACH&&enemy.distance()<=STEP&&enemy.ways().contains(Way.FORWARD)&&
                 enemy.cue().pose()!=Pose.GUARD;
         // A real frontal hit is one continuous threat. The attacker's
@@ -114,18 +133,33 @@ final class RoadMelee {
         // swordsman's reaction. Don't restart his recognition each frame.
         // Still honor a raised shield, visibility, guard costs and recovery.
         Sight read=enemy;
-        if(contact&&!shield&&enemy.cue().pose()!=Pose.GUARD)
+        if(riposte&&enemy.cue().pose()!=Pose.GUARD)
             read=new Sight(new Cue(quarry,Pose.RECOVERY,0),enemy.distance(),enemy.facing(),enemy.ways());
         var choice=mind.observe(now,opening?stepTactics:tactics,effort.points(),pose!=Pose.OPEN||effort.recovering(),Optional.of(read));
         mind=choice.after();
         if(strike)return new Act(pose,Intent.WAIT,effort.commit(false),true);
-        if(pose!=Pose.OPEN)return step(now,enemy);
         var action=choice.intent();
+        boolean checked=false;
+        if(pose==Pose.GUARD){
+            if(!duel||!shield)return waitForMove(now);
+            if(caughtAt<0||now-caughtAt<2||now-caughtAt>8||now<mind.readyAt()||
+                    tired()||effort.recovering()||!enemy.facing()||enemy.distance()>REACH||
+                    enemy.cue().pose()==Pose.GUARD)return cover(enemy,true);
+            // A paid block buys a short opening, never an instant hit.
+            action=Intent.COUNTER;
+            checked=true;
+            mind=new Duelist(now,mind.memory(),now+tactics.commitment());
+        }else if(pose!=Pose.OPEN)return step(now,enemy);
+        // Read the held weapon during a normal, legal closing step.
+        // Strike reach and the five ticks of vanilla shield warmup stay intact.
+        if(action==Intent.CLOSE&&duel&&shield&&effort.canRaise()&&enemy.distance()<=5.6&&
+                enemy.cue().pose()==Pose.WINDUP&&now-mind.memory().orElseThrow().since()>=tactics.reaction())
+            action=Intent.GUARD;
         if(action==Intent.GUARD){
             if(shield&&effort.canRaise()){
                 effort.raise();
                 change(Pose.GUARD,now+16);
-                return new Act(pose,action,false,false);
+                return cover(enemy,duel);
             }
             // An unshielded fighter must either give ground or risk trading blows.
             if(tired())return new Act(pose,enemy.ways().contains(Way.BACK)?Intent.RETREAT:Intent.WAIT,false,false);
@@ -135,12 +169,16 @@ final class RoadMelee {
             // An opponent just seen striking can be answered without
             // replaying the longer opening. Keep the full lock and recovery.
             span=action==Intent.COUNTER||contact?10:preparation;
+            // A shielded pursuer now covers the gap during the swing.
+            // Leave time to see the tell and finish a vanilla shield raise.
+            // A successful catch has already given the extra warning.
+            if(duel&&shield&&!checked&&span==10)span=13;
             attackAt=now+span;
             change(Pose.WINDUP,attackAt);
             // Staying mobile from *inside* sword distance matters when a
             // shove arrives during the visible wind-up. Stop before contact.
-            stepping=opening||(solo||contact)&&!shield&&enemy.facing();
-            answer=contact;
+            stepping=opening||(mobile||checked)&&enemy.facing();
+            answer=contact||checked;
             if(stepping)return step(now,enemy);
         }
         return new Act(pose,action,false,false);
