@@ -73,15 +73,22 @@ public class Proof {
         }
         System.out.println("ATLAS_PROOF landfall=4 caldera=clear");
     }
+    // CheckPassage and Bundle still validate two archived maps. Select
+    // their fixtures by the requested version, never by observed geometry.
+    private static final boolean OLD_WATER=switch(System.getProperty("atlas.expectedVersion","")){
+        case "0.6.3","0.7.0-alpha.36.3" -> true;
+        default -> false;
+    };
     private static void crossings(ServerLevel level){
+        int air=OLD_WATER?16:23;
         // Main openings from the printed route book. Inspect actual runtime
         // blocks without linking to RiverSpan, Surface or Atlas.
         for(var xz:new int[][]{{6344,-3574},{5745,-4845},{6033,-10437},{6686,-13000},
                 {5718,2637},{5174,5815},{5491,8311},{5388,10366},{9345,-2232},{13086,-1818},{16444,-1637}}){
             var p=new BlockPos(xz[0],64,xz[1]);
             for(int i=1;i<=4;i++)verify(level.getFluidState(p.below(i)).isSource(),"no draft at "+p);
-            for(int i=0;i<16;i++)verify(level.getBlockState(p.above(i)).isAir(),"low beam at "+p);
-            int beam=16;
+            for(int i=0;i<air;i++)verify(level.getBlockState(p.above(i)).isAir(),"low beam at "+p);
+            int beam=air;
             while(beam<200&&level.getBlockState(p.above(beam)).isAir())beam++;
             verify(beam<200,"missing bridge "+p);
         }
@@ -89,7 +96,7 @@ public class Proof {
         for(int z=-637;z<=-635;z++)for(int y=64;y<=79;y++)
             if(key(level,new BlockPos(2307,y,z)).equals("crownatlas:drying_net"))nets++;
         verify(nets==6,"incomplete net on west shore "+nets);
-        System.out.println("ATLAS_PROOF crossings=11 air=16 draft=4 netPanels="+nets);
+        System.out.println("ATLAS_PROOF crossings=11 air="+air+" draft=4 netPanels="+nets);
     }
     private static void shoreline(ServerLevel level){
         board(level,37,98,-242,"← 青禾村",146);
@@ -108,8 +115,10 @@ public class Proof {
             verify(level.getBlockState(launch).isAir()&&level.getBlockState(launch.above()).isAir()
                     &&level.getFluidState(launch.below()).isSource(),"blocked slip "+launch);
         }
-        for(var t:new int[][]{{6128,79,-4259},{5868,76,3456},{5868,73,3450},
-                {10348,72,-1613},{10354,76,-1613},{10360,72,-1613}}){
+        for(var t:OLD_WATER?new int[][]{{6128,79,-4259},{5868,76,3456},{5868,73,3450},
+                {10348,72,-1613},{10354,76,-1613},{10360,72,-1613}}:
+                new int[][]{{6141,79,-4260},{5871,76,3456},{5871,73,3450},
+                {10354,72,-1626},{10360,76,-1626},{10366,72,-1626}}){
             var pos=new BlockPos(t[0],t[1],t[2]);
             verify(key(level,pos).equals("minecraft:ochre_froglight"),"unlit signal "+pos);
             verify(key(level,pos.above(3)).equals("minecraft:waxed_cut_copper"),"missing lamp cap "+pos);
