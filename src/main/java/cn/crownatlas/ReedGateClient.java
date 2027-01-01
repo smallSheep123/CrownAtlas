@@ -6,6 +6,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.player.ChatVisiblity;
 import net.minecraft.world.phys.Vec3;
 import static cn.crownatlas.ReedGateDesk.*;
 
@@ -17,6 +18,7 @@ final class ReedGateClient extends Screen {
     private int x,y,w,h,age,waiting;
     private Button join,withdraw,supply,confirm,back,bows;
     private Button file,enlist,promote,retire;
+    private Button terms,report,decline,review;
     private boolean fileOpen;
     private Action proposal;
     private Action sent;
@@ -43,9 +45,25 @@ final class ReedGateClient extends Screen {
     Button enlistButton(){return enlist;}
     Button promoteButton(){return promote;}
     Button retireButton(){return retire;}
+    Button termsButton(){return terms;}
+    Button reportButton(){return report;}
+    Button declineButton(){return decline;}
+    Button reviewButton(){return review;}
+    ReedMuster.View muster(){return page.service().muster();}
     int merit(){return page.service().merit();}
     ReedService.Rank rank(){return page.service().rank();}
 
+    static void announce(ReedDispatch.Letter letter){
+        var mc=Minecraft.getInstance();
+        if(mc.player==null||mc.level==null||mc.getConnection()==null||mc.options.hideGui||
+                mc.options.chatVisibility().get()==ChatVisiblity.HIDDEN||mc.getOverlay()!=null)return;
+        if(letter.ticks()>0){
+            if(mc.screen!=null)return;
+            var post=ReedGate.post(letter.side());
+            mc.gui.getChat().addMessage(msg("call.order",name(letter.side()),post.getX(),post.getZ(),(letter.ticks()+19)/20));
+        }else if(!mc.isWindowActive()||mc.screen!=null&&!(mc.screen instanceof ReedGateClient))return;
+        ReedDispatch.seen(letter);
+    }
     static void receive(Page next){
         var mc=Minecraft.getInstance();
         if(mc.level==null||mc.player==null||mc.getConnection()==null)return;
@@ -55,7 +73,8 @@ final class ReedGateClient extends Screen {
                 &&ui.page.batch().equals(next.batch())&&next.side()==ui.side()){
             if(ui.sent!=Action.REFRESH||ui.page.phase()!=next.phase()||
                     ui.page.allegiance()!=next.allegiance()||ui.page.supplied()!=next.supplied()||ui.page.bows()!=next.bows()||
-                    !next.active()||ui.page.food()!=next.food()||!ui.page.service().equals(next.service()))ui.proposal=null;
+                    !next.active()||ui.page.food()!=next.food()||!ui.page.service().equals(next.service())||
+                    ui.proposal==Action.DECLINE&&!next.permits(Action.DECLINE))ui.proposal=null;
             ui.page=next;
             ui.age=ui.waiting=0;
             ui.rebuildWidgets();
@@ -83,6 +102,7 @@ final class ReedGateClient extends Screen {
         int left=x+11,bottom=y+h-27,available=w-22,pair=(available-5)/2;
         join=withdraw=supply=confirm=back=bows=null;
         file=enlist=promote=retire=null;
+        terms=report=decline=review=null;
         if(proposal!=null){
             confirm=option(left,bottom,pair,msg("yes"),()->request(proposal));
             back=option(left+pair+5,bottom,pair,msg("no"),()->propose(null));
@@ -96,6 +116,16 @@ final class ReedGateClient extends Screen {
                 promote=option(left,bottom-22,s.mayRetire()?pair:available,msg("raise"),()->propose(Action.PROMOTE));
             if(page.active()&&s.mayRetire())
                 retire=option(left+(promote==null?0:pair+5),bottom-22,promote==null?available:pair,msg("retire"),()->propose(Action.RETIRE));
+            int row=bottom-(retire!=null||promote!=null?44:22);
+            if(page.permits(Action.SIGN))
+                terms=option(left,row,available,msg("call.sign"),()->propose(Action.SIGN));
+            if(page.permits(Action.REVIEW))
+                review=option(left,row,available,msg("call.review"),()->propose(Action.REVIEW));
+            if(page.permits(Action.REPORT)){
+                boolean canDecline=page.permits(Action.DECLINE);
+                report=option(left,row,canDecline?pair:available,msg("call.report"),()->propose(Action.REPORT));
+                if(canDecline)decline=option(left+pair+5,row,pair,msg("call.decline"),()->propose(Action.DECLINE));
+            }
             back=option(left,bottom,available,msg("menuReturn"),()->{fileOpen=false;rebuildWidgets();});
             return;
         }
@@ -149,6 +179,7 @@ final class ReedGateClient extends Screen {
         });
         if(page.phase()==Phase.TRUCE)return msg("truce",name(page.owner()));
         if(!page.service().mayBack())return msg(rank()==ReedService.Rank.RETIRED?"clearance":"hold");
+        if(muster().active()||muster().held())return dispatch();
         if(allegiance()==0&&(rank()==ReedService.Rank.RECRUIT||rank()==ReedService.Rank.REGULAR))
             return msg("serving",name(page.service().banner()));
         if(allegiance()==0)return msg("neutral");
@@ -175,6 +206,10 @@ final class ReedGateClient extends Screen {
     }
     private Component detail(){
         var s=page.service();
+        if(proposal==Action.SIGN)return msg("call.legacy");
+        if(proposal==Action.REPORT)return msg("call.askReport");
+        if(proposal==Action.DECLINE)return msg("call.askDecline");
+        if(proposal==Action.REVIEW)return msg("call.askReview");
         if(proposal==Action.ENLIST)
             return msg(rank()==ReedService.Rank.RETIRED&&s.banner()==side()?"again":"enlistAsk",name(side()));
         if(proposal==Action.RETIRE)return msg("retireAsk");
@@ -190,6 +225,22 @@ final class ReedGateClient extends Screen {
         if(rank()==ReedService.Rank.RETIRED&&s.banner()!=side())return msg("change");
         if(s.won())return msg("settled");
         return msg(page.phase()==Phase.TRUCE?"restService":"confirmTerms");
+    }
+    private Component dispatch(){
+        if(page.notice()==Notice.RESTORED)return msg("call.restored");
+        var m=muster();
+        int seconds=(Math.max(0,page.ticks()-age)+19)/20;
+        return switch(m.stage()){
+            case NONE->null;
+            case UNSIGNED->msg("call.legacy");
+            case FREE->msg("call.next",m.next(),m.reports());
+            case MAJOR->msg("call.major");
+            case CALLED->msg("call.due",seconds);
+            case REFUSED->msg("call.refused",seconds);
+            case REPORTED->msg("call.reported",m.reports());
+            case EXCUSED,VOLUNTARY->msg("call.excused");
+            case SUSPENDED->msg("call.held");
+        };
     }
     private Component record(){
         var s=page.service();
@@ -209,9 +260,21 @@ final class ReedGateClient extends Screen {
         g.drawString(font,country,x+w-12-font.width(country),y+11,TEXT,false);
         if(fileOpen){
             line(g,record(),38,GOLD);
-            line(g,msg("basis"),59,TEXT);
-            line(g,msg("benefit"),80,MUTED);
-            line(g,detail(),102,proposal==null?TEXT:GOLD);
+            if(proposal==Action.ENLIST||proposal==Action.SIGN){
+                line(g,detail(),55,TEXT);
+                line(g,msg("call.terms"),61+font.wordWrapHeight(detail(),w-24),GOLD);
+            }else if(proposal!=null||muster().stage()==ReedMuster.Stage.NONE){
+                line(g,msg("basis"),59,TEXT);
+                line(g,msg("benefit"),80,MUTED);
+                line(g,detail(),102,proposal==null?TEXT:GOLD);
+            }else{
+                line(g,dispatch(),56,GOLD);
+                if(!muster().held()&&report==null&&terms==null){
+                    line(g,msg("benefit"),80,MUTED);
+                    line(g,detail(),104,TEXT);
+                }else if(page.notice()==Notice.BUSY||page.notice()==Notice.STALE||!page.service().mayBack())
+                    line(g,detail(),88,MUTED);
+            }
             super.render(g,mx,my,partial);
             return;
         }

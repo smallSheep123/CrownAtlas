@@ -74,7 +74,7 @@ final class ReedFront extends SavedData {
         if(locked()||bows()||phase()!=Phase.STANDOFF||!batch.equals(id)||now<opened||now>=opened+MUSTER||
                 !mayBack(who,side)||sideOf(who)!=side)return false;
         var s=rolls.get(who);
-        return s!=null&&s.rank()==ReedService.Rank.REGULAR&&s.banner()==side;
+        return s!=null&&!s.muster().held()&&s.rank()==ReedService.Rank.REGULAR&&s.banner()==side;
     }
     boolean callBows(UUID who,UUID id,int side,long now){
         if(!canCall(who,id,side,now))return false;
@@ -106,7 +106,38 @@ final class ReedFront extends SavedData {
     }
     int allegiance(UUID who){return who==null?0:volunteers.getOrDefault(who,0);}
     record Service(int banner,ReedService.Rank rank,int merit,boolean pending,boolean won,
-                   boolean mayBack,boolean mayEnlist,boolean mayRetire,boolean mayPromote){}
+                   boolean mayBack,boolean mayEnlist,boolean mayRetire,boolean mayPromote,ReedMuster.View muster){}
+    ReedMuster.View muster(UUID who){
+        var s=who==null?null:rolls.get(who);
+        return s==null?ReedMuster.NONE:s.muster();
+    }
+    private boolean changed(boolean success){
+        if(success)setDirty();
+        return success;
+    }
+    boolean summon(UUID who,UUID id,int side,long now){
+        var s=rolls.get(who);
+        return !locked()&&phase()==Phase.STANDOFF&&batch.equals(id)&&s!=null&&s.serving()&&s.banner()==side&&
+                s.duty!=null&&allegiance(who)==0&&changed(s.duty.deliver(batch,opened,now));
+    }
+    void observeDuty(UUID who,long now,boolean able){
+        var s=rolls.get(who);
+        if(!locked()&&s!=null&&s.duty!=null)changed(s.duty.observe(now,able));
+    }
+    boolean reply(UUID who,UUID id,int side,long now,ReedGateDesk.Action action){
+        if(!mayBack(who,side)||!batch.equals(id)||now<opened)return false;
+        var s=rolls.get(who);
+        if(s==null||!s.serving()||s.banner()!=side)return false;
+        if(action==ReedGateDesk.Action.SIGN)return phase()!=Phase.WAR&&changed(s.sign());
+        if(s.duty==null)return false;
+        if(action==ReedGateDesk.Action.REVIEW)return changed(s.duty.review());
+        if(phase()!=Phase.STANDOFF)return false;
+        return changed(switch(action){
+            case REPORT->s.duty.report(side,batch,opened,now);
+            case DECLINE->sideOf(who)==0&&s.duty.decline(batch,opened,now);
+            default->false;
+        });
+    }
     boolean mayBack(UUID who,int banner){
         if(locked()||batch==null||!Freight.carrier(who)||banner<1||banner>2)return false;
         var s=rolls.get(who);
@@ -121,7 +152,7 @@ final class ReedFront extends SavedData {
         return new Service(s==null?0:s.banner(),s==null?ReedService.Rank.CIVILIAN:s.rank(),
                 s==null?0:s.merit(),s!=null&&s.pending()!=null,s!=null&&s.won(batch),
                 support,register,support&&serving&&phase()==Phase.TRUCE,
-                support&&serving&&phase()!=Phase.WAR&&s.canPromote());
+                support&&serving&&phase()!=Phase.WAR&&s.canPromote(),muster(who));
     }
     boolean enlist(UUID who,int side){
         if(!service(who,side).mayEnlist())return false;
@@ -184,6 +215,9 @@ final class ReedFront extends SavedData {
                 phase()!=Phase.STANDOFF&&phase()!=Phase.WAR)return false;
         int old=volunteers.getOrDefault(who,0);
         if(old!=0&&old!=-side)return false;
+        // Joining is independent of reporting. A soldier who actually
+        // volunteers before the deadline cannot be penalised for a refusal.
+        if(muster(who).active())rolls.get(who).duty.excuse();
         volunteers.put(who,side);setDirty();return true;
     }
     boolean withdraw(UUID who){
@@ -269,7 +303,10 @@ final class ReedFront extends SavedData {
             open(now,1);
         }
         while(true){
-            if(phase()==Phase.STANDOFF&&now>=opened+MUSTER)declare();
+            if(phase()==Phase.STANDOFF&&now>=opened+MUSTER){
+                for(var s:rolls.values())if(s.serving()&&s.duty!=null)s.duty.finish(s.banner(),opened,now);
+                declare();
+            }
             if(phase()==Phase.WAR){
                 long start=opened+MUSTER;
                 long elapsed=now-start;
@@ -297,6 +334,7 @@ final class ReedFront extends SavedData {
             if(latest>=Long.MAX_VALUE-CYCLE)break;
             transition(next,Conflict.Signal.REST_FINISHED);
             open(latest,!near&&(skipped&1)!=0?3-owner:owner);
+            for(var s:rolls.values())if(s.serving()&&s.duty!=null)s.duty.advance(1+skipped);
         }
         if(before==conflict&&cursor==rounds&&partial==observed)return false;
         setDirty();return true;
@@ -404,6 +442,8 @@ final class ReedFront extends SavedData {
             require(allegiance(who)==0||s.mayBack(batch,Math.abs(allegiance(who))));
             require(s.pending()==null||phase==Phase.WAR&&batch.equals(s.pending())&&sideOf(who)==s.banner());
             require(s.validFor(batch,phase==Phase.TRUCE,owner));
+            require(s.duty==null||s.duty.validFor(batch,phase,opened));
+            require(!s.muster().active()||allegiance(who)<=0);
         }
         if(bows()){
             var s=rolls.get(caller);

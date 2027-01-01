@@ -20,6 +20,9 @@ final class ReedService {
     private int banner;
     private boolean serving,promoted;
     private UUID pending,retiredAt;
+    // A v1 soldier was never shown call-up terms. Only a new signature
+    // by that soldier, at the right post, can bind their existing career.
+    ReedMuster duty;
 
     private ReedService(UUID who){
         require(valid(who));
@@ -35,6 +38,14 @@ final class ReedService {
     }
     int banner(){return banner;}
     boolean serving(){return serving;}
+    ReedMuster.View muster(){
+        return !serving?ReedMuster.NONE:duty==null?ReedMuster.LEGACY:duty.view();
+    }
+    boolean sign(){
+        if(!serving||duty!=null)return false;
+        duty=new ReedMuster(0);
+        return true;
+    }
     Rank rank(){return banner==0?Rank.CIVILIAN:!serving?Rank.RETIRED:promoted?Rank.REGULAR:Rank.RECRUIT;}
     int merit(){
         int count=0;
@@ -64,11 +75,13 @@ final class ReedService {
         if(serving||atWar||!mayBack(batch,side)||allegiance!=0&&allegiance!=side&&allegiance!=-side)return false;
         if(banner!=side)promoted=false;
         banner=side;serving=true;retiredAt=null;
+        duty=new ReedMuster(duty==null?0:duty.view().reports());
         return true;
     }
     boolean retire(UUID batch,int side,boolean atPeace){
         if(!serving||!atPeace||pending!=null||side!=banner||!mayBack(batch,side))return false;
         serving=false;retiredAt=batch;
+        if(duty!=null)duty=new ReedMuster(duty.view().reports());
         return true;
     }
     boolean canPromote(){return serving&&!promoted&&merit()>=PROMOTION;}
@@ -105,7 +118,8 @@ final class ReedService {
 
     CompoundTag save(){
         var t=new CompoundTag();
-        t.putInt("v",1);t.putUUID("player",player);t.putInt("banner",banner);
+        t.putInt("v",duty==null?1:2);t.putUUID("player",player);t.putInt("banner",banner);
+        if(duty!=null)t.put("muster",duty.save(banner));
         t.putBoolean("serving",serving);t.putBoolean("promoted",promoted);
         if(retiredAt!=null)t.putUUID("retiredAt",retiredAt);
         if(pending!=null)t.putUUID("pending",pending);
@@ -124,6 +138,10 @@ final class ReedService {
         var s=civilian(who);
         s.banner=t.getInt("banner");
         s.serving=t.getBoolean("serving");s.promoted=t.getBoolean("promoted");
+        if(t.contains("muster")){
+            require(side(s.banner));
+            s.duty=ReedMuster.read(t.getCompound("muster"),s.banner,s.serving);
+        }
         if(t.hasUUID("retiredAt"))s.retiredAt=t.getUUID("retiredAt");
         if(t.hasUUID("pending"))s.pending=t.getUUID("pending");
         for(Tag item:t.getList("results",Tag.TAG_COMPOUND)){

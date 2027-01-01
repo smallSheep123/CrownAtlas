@@ -27,11 +27,11 @@ import static cn.crownatlas.EscortLedger.*;
 /** Reopen only the marked solo QA world. No editing of the ledger or
  * player data. Compare the HOME roster and the camp before and after login. */
 final class AtlasSmokeFreeMarchSave {
-    enum Stop { HOME, OUTSIDE, GREY_POST, GRAIN, SERVICE, BOWS, LAKE, ISLAND }
+    enum Stop { HOME, OUTSIDE, GREY_POST, GRAIN, SERVICE, BOWS, LAKE, ISLAND, MUSTER }
     private enum Step { STILL, TITLE, LOGIN, DONE }
     private final Path save,marker;
     private final String scratch,token;
-    private final boolean outside,grain,service,bows,lake,island;
+    private final boolean outside,grain,service,bows,lake,island,muster;
     private final String label;
     private final long seed;
     private final UUID owner;
@@ -54,17 +54,18 @@ final class AtlasSmokeFreeMarchSave {
         island=stop==Stop.ISLAND;
         lake=stop==Stop.LAKE;
         bows=stop==Stop.BOWS;
-        service=stop==Stop.SERVICE||bows;
+        muster=stop==Stop.MUSTER;
+        service=stop==Stop.SERVICE||bows||muster;
         // At the live post, save as soon as we have stopped. Keep both
         // independent client/server position checks before disconnecting.
         stillTicks=stop==Stop.GREY_POST?2:8;
-        label=island?"ISLE_":lake?"LAKE_":bows?"BOW_":service?"SERVICE_":grain?"GRAIN_":stop==Stop.GREY_POST?"HUNT_POST_":outside?"FREE_MARCH_OUTSIDE_":"FREE_MARCH_";
+        label=muster?"MUSTER_":island?"ISLE_":lake?"LAKE_":bows?"BOW_":service?"SERVICE_":grain?"GRAIN_":stop==Stop.GREY_POST?"HUNT_POST_":outside?"FREE_MARCH_OUTSIDE_":"FREE_MARCH_";
         var s=mc.getSingleplayerServer();
         check(Boolean.getBoolean("atlas.smoke")&&s!=null&&mc.player!=null&&mc.isLocalServer()
                 &&mc.getCurrentServer()==null&&mc.player.isAlive(),"not a local QA trip");
         owner=mc.player.getUUID();
         old=s.getRunningThread();
-        marker=save.resolve(island?".atlas-island":lake?".atlas-lake":bows?".atlas-bows":service?".atlas-service":grain?".atlas-grain":stop==Stop.GREY_POST?".atlas-hunt-post":outside?".atlas-march-outside":".atlas-march-home");
+        marker=save.resolve(muster?".atlas-muster":island?".atlas-island":lake?".atlas-lake":bows?".atlas-bows":service?".atlas-service":grain?".atlas-grain":stop==Stop.GREY_POST?".atlas-hunt-post":outside?".atlas-march-outside":".atlas-march-home");
         token=scratch+" "+owner+" "+UUID.randomUUID();
     }
 
@@ -151,6 +152,7 @@ final class AtlasSmokeFreeMarchSave {
                 // Only the front ledger persists. Do not treat the guards as a party.
                 var data=ReedFront.get(l).save(new CompoundTag());
                 if(back&&bows)checkBows(ReedFront.read(data));
+                else if(back&&muster)checkMuster(ReedFront.read(data));
                 else if(back)check(data.equals(before.roster()),"soldier or battle changed on login");
                 else before=new Snapshot(data,b.coins(owner),new CompoundTag(),List.of(),List.of());
                 return true;
@@ -208,6 +210,11 @@ final class AtlasSmokeFreeMarchSave {
             var data=NbtIo.readCompressed(save.resolve("data/crownatlas_reed_front.dat").toFile()).getCompound("data");
             var f=ReedFront.read(data);
             var record=f.service(owner,1);
+            if(muster){
+                checkMuster(f);
+                log("MUSTER_DISK world="+scratch+" batch="+f.batch()+" rank=RECRUIT reports=1 merit=0");
+                return;
+            }
             if(bows){
                 checkBows(f);
                 before=new Snapshot(data,before.silver(),new CompoundTag(),List.of(),List.of());
@@ -249,6 +256,17 @@ final class AtlasSmokeFreeMarchSave {
         for(int slot=0;slot<6;slot++)
             check(f.hp(slot)<=prior.hp(slot)&&f.spent(slot)>=prior.spent(slot)&&
                     (!ReedFront.bowSlot(slot)||f.spent(slot)>0),"wound or volley reset "+slot);
+    }
+    private void checkMuster(ReedFront current){
+        var prior=ReedFront.read(before.roster());
+        for(var f:List.of(prior,current)){
+            var s=f.service(owner,1);
+            var m=f.muster(owner);
+            check(!f.locked()&&prior.batch()!=null&&prior.batch().equals(f.batch())&&
+                    f.phase()==cn.crownatlas.conflict.Conflict.Phase.STANDOFF&&f.allegiance(owner)==0&&
+                    s.rank()==ReedService.Rank.RECRUIT&&s.banner()==1&&s.merit()==0&&!s.pending()&&!s.won()&&
+                    m.stage()==ReedMuster.Stage.REPORTED&&m.reports()==1&&!m.held(),"changed muster on disk or login");
+        }
     }
     boolean rejoin(Minecraft mc){
         try{return tick(mc);}catch(IOException e){throw new UncheckedIOException(e);}

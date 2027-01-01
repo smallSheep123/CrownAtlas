@@ -70,7 +70,9 @@ final class ReedGate {
         var front=ReedFront.get(level);
         if(front.locked())return;
         ServerPlayer player=RoadCamp.single(level)?level.players().get(0):null;
-        front.scene.advance(level,player,level.getGameTime());
+        long now=level.getGameTime();
+        ReedDispatch.tick(front,player,now);
+        front.scene.advance(level,player,now);
     }
 
     private boolean belongs(RoadFighter f){

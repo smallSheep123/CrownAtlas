@@ -81,6 +81,14 @@ public final class AtlasSmokeFront implements AtlasSmokeRegional {
         route.nextMuster=true;
         return route;
     }
+    // The independent call-up route uses just this walk and the first right click.
+    boolean handOverPost(){
+        if(step!=Step.OFFER)return false;
+        check(active==this&&clicks==1&&join&&changes==0&&muster&&phase==Phase.STANDOFF&&walked>350,
+                "missing walk from Reed Bay to the red post");
+        active=null;
+        return true;
+    }
     private AtlasSmokeFront(ServerPlayer p,boolean join,Path save,String scratch,long seed,boolean stay){
         this.join=join;level=p.serverLevel();player=p.getUUID();last=p.position();health=p.getHealth();
         delivery=save==null||join?null:new Delivery(save,scratch,seed);

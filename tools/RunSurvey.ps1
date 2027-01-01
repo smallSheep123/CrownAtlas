@@ -89,6 +89,54 @@ function Assert-SurveyBows {
         throw 'Missing live arrows from both sides, damage or preserved service'
     }
 }
+function Assert-SurveyMuster {
+    param([string[]]$Section,[string[]]$Order)
+    $more='oath','free','road','call','choice','cancel','refused','report','once','reopen','neutral'
+    $sequence='regional_front_flag,regional_front_muster,regional_muster_'+($more -join ',regional_muster_')
+    $first=@($Section -cmatch '^\[ATLAS\] FRONT_MUSTER ')
+    if (($Order -join ',') -cne $sequence -or
+        @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:reed ').Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_front_muster .* mode=SURVIVAL ').Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] FRONT_POST n=1 side=1 at=').Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] FRONT_(CHOICE|BLOW) ').Count -ne 0 -or
+        $first.Count -ne 1 -or $first[0] -cnotmatch '^\[ATLAS\] FRONT_MUSTER batch=([a-f0-9-]{36}) red=2 bay=2 hp=80 owner=1$') {
+        throw 'Missing civilian walk or unexpected voluntary battle'
+    }
+    $batch=$Matches[1]
+    $seen=@($batch)
+    $clocks=@($Section -cmatch '^\[ATLAS\] MUSTER_CLOCK ')
+    $openings=@($Section -cmatch '^\[ATLAS\] MUSTER_OPEN ')
+    if ($clocks.Count -ne 3 -or $openings.Count -ne 3 -or
+        @($Section -ceq "[ATLAS] MUSTER_SIGN batch=$batch rank=RECRUIT side=1 next=3").Count -ne 1) {
+        throw 'Expected a fresh oath and exactly three QA advances'
+    }
+    for ($i=0;$i -lt 3;$i++) {
+        if ($clocks[$i] -cnotmatch "^\[ATLAS\] MUSTER_CLOCK localQA=true world=(AtlasQA-[a-f0-9-]{36}) from=$($i+1) batch=$batch at=(\d+) skipped=(\d+) opening=(\d+)$") {
+            throw 'Wrong world or campaign in QA time record'
+        }
+        if (!$i) {$saved=$Matches[1]}
+        $at=[long]$Matches[2]
+        $skipped=[long]$Matches[3]
+        $opening=[long]$Matches[4]
+        if ($saved -cne $Matches[1] -or $opening -ne $at+$skipped+1 -or $skipped -lt 49100 -or $skipped -ge 52100 -or
+            $openings[$i] -cnotmatch "^\[ATLAS\] MUSTER_OPEN wave=$($i+2) batch=([a-f0-9-]{36}) at=$opening next=$(2-$i)$" -or
+            $Matches[1] -cin $seen) {throw 'Skipped ordinary muster or repeated battle'}
+        $batch=$Matches[1]
+        $seen+=$batch
+    }
+    $actions=@($Section -cmatch '^\[ATLAS\] MUSTER_(NOTICE|CALL|POST|REFUSED|REPORT|DISK|LOGIN) ')
+    if ($actions.Count -ne 8 -or $actions[0] -cne '[ATLAS] MUSTER_NOTICE n=1 step=CLOCK' -or
+        $actions[1] -cnotmatch "^\[ATLAS\] MUSTER_CALL batch=$batch elapsed=(\d+) reports=0$" -or [long]$Matches[1] -ge 1200 -or
+        $actions[2] -cnotmatch '^\[ATLAS\] MUSTER_POST n=2 side=1 at=' -or
+        $actions[3] -cne "[ATLAS] MUSTER_REFUSED batch=$batch reports=0 held=false" -or
+        $actions[4] -cne "[ATLAS] MUSTER_REPORT batch=$batch reports=1 neutral=true" -or
+        $actions[5] -cne "[ATLAS] MUSTER_DISK world=$saved batch=$batch rank=RECRUIT reports=1 merit=0" -or
+        $actions[6] -cnotmatch "^\[ATLAS\] MUSTER_LOGIN world=$saved silver=6 feet=" -or
+        $actions[7] -cnotmatch '^\[ATLAS\] MUSTER_POST n=3 side=1 at=' -or
+        @($Section -cmatch "^\[ATLAS\] REGIONAL_MUSTER_OK batch=$batch waves=4 orders=1 posts=3 reports=1 held=false neutral=true merit=0 silver=6 saved=true walkedAfterOath=[\d.]+$").Count -ne 1) {
+        throw 'Missing personal call, amended refusal, independent report or same-world return'
+    }
+}
 function Assert-SurveyRegional {
     param([string]$Name,[string[]]$Section,[string]$Folder,[bool]$Multi)
     $dir=Get-Item -LiteralPath "$Folder/screenshots"
@@ -292,6 +340,8 @@ function Assert-SurveyRegional {
             @($Section -cmatch "^\[ATLAS\] REGIONAL_FRONT_FOOD_OK fixture=false silver=3 food=0 posts=2 joined=false owner=1 saved=true remote=1100 hp=20\.0 walked=[\d.]+ batch=$battle$").Count -ne 1) {
             throw 'Missing provision receipt, same-world reload or remote truce'
         }
+    } elseif ($Name -ceq 'regional_front_muster') {
+        Assert-SurveyMuster $Section $order
     } elseif ($Name -in 'regional_front','regional_front_join','regional_front_service','regional_front_fare','regional_front_bows') {
         $bows=$Name -ceq 'regional_front_bows'
         $fareRide=$Name -ceq 'regional_front_fare'
@@ -1342,7 +1392,7 @@ try {
     $regional+='regional_front_pass','regional_front_fare'
     $regional+='regional_harbour_skiff','regional_skiff_island'
     $regional+='regional_wheat','regional_copper','regional_seed','regional_pad'
-    $regional+='regional_front_bows'
+    $regional+='regional_front_bows','regional_front_muster'
     $regional+='regional_lake_trial'
     if ($Then -and ($Then -in $regional -or $Route -in $regional)) {throw 'Use -NextWorld for independent regional journeys'}
     if ($Then -and ($Then -in $rye -or $Route -in $rye)) {throw 'Use -NextWorld for independent escort worlds'}
