@@ -87,7 +87,7 @@ final class RoadCamp extends SavedData {
     // (including its absent third slot). Split saves converge conservatively:
     // adopt the lower health / higher ammunition expenditure, never revive.
     void resume(Company c,long now){
-        if(damaged!=null||c==null||c.woods)return;
+        if(damaged!=null||c==null||c.woods||c.publicFight)return;
         if(c.stage!=Stage.FIGHT){
             if((c.stage==Stage.CLEAR||c.stage==Stage.ARRIVED)&&count()>0&&!c.run.equals(bypass))
                 for(int i=GUARDS;i<MULE;i++)report(i,0,0,now);
