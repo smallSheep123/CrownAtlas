@@ -1404,6 +1404,27 @@ function Assert-SurveyRegional {
             @($Section -cmatch "^\[ATLAS\] MARCH_RIDE_OK $leg silver=3 metres=$metres active=false return=true( |$)").Count -ne 1) {
             throw "Missing fresh start, paid journey or return quote at $Name"
         }
+    } elseif ($Name -ceq 'regional_water_guide') {
+        $frames='regional_water_quay,regional_water_near,regional_water_chart,regional_water_guide,regional_water_fog,regional_water_fold,regional_water_back'
+        $rows=@($Section -cmatch '^\[ATLAS\] (WATER_(LOCAL|ATLAS|TRANSFER|FOG|CAPTIONS)|REGIONAL_WATER_GUIDE_OK) ')
+        if (($order -join ',') -cne $frames -or $rows.Count -ne 6 -or
+            @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:vineyard ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_water_guide .* mode=SURVIVAL ').Count -ne 1 -or
+            $rows[0] -cnotmatch '^\[ATLAS\] WATER_LOCAL scale=1 physical=true docks=1 ship=([a-f0-9-]{36})$') {
+            throw 'Missing natural Vineyard start or physical packet landing'
+        }
+        $ship=$Matches[1]
+        if ($rows[1] -cnotmatch '^\[ATLAS\] WATER_ATLAS legs=2 docks=3 crowns=11 countries=11 scale=(\d+)$' -or
+            [int]$Matches[1] -lt 64) {throw 'Missing country labels in overview'}
+        $scale=[int]$Matches[1]
+        if ($rows[4] -cnotmatch '^\[ATLAS\] WATER_CAPTIONS folded=11 cards=([0-2]) width=(\d+) height=(\d+)$' -or
+            ([int]$Matches[2] -ge 420 -and [int]$Matches[3] -ge 216 -and
+                [int]$Matches[2] - 49152/$scale -ge 176 -and [int]$Matches[1] -ne 2) -or
+            $rows[2] -cne '[ATLAS] WATER_TRANSFER name=true exits=2 unknown=2 minutes=4,14' -or
+            $rows[3] -cne '[ATLAS] WATER_FOG terminals=2 pinned=false names=false' -or
+            $rows[5] -cnotmatch "^\[ATLAS\] REGIONAL_WATER_GUIDE_OK m=2 toggles=2 cash=6 fog=true pinned=false moved=false ship=$ship feet=") {
+            throw 'Missing packet timetable, hidden terminal or unchanged return'
+        }
     } elseif ($Name -ceq 'regional_spindle_rest') {
         Assert-SurveySpindleRest $Section $order
     } elseif ($Name -ceq 'regional_spindle_up' -or $Name -ceq 'regional_spindle_down') {
@@ -2171,7 +2192,7 @@ try {
     $regional+='regional_harbour_skiff','regional_skiff_island'
     $regional+='regional_wheat','regional_copper','regional_seed','regional_pad','regional_seed_relay'
     $regional+='regional_front_bows','regional_front_muster','regional_front_captain','regional_front_field','regional_sand_field','regional_sand_join','regional_sand_hire'
-    $regional+='regional_lake_trial','regional_lake_wings','regional_south_packet','regional_south_return','regional_south_wings','regional_spindle_down','regional_spindle_up','regional_spindle_rest'
+    $regional+='regional_lake_trial','regional_lake_wings','regional_south_packet','regional_south_return','regional_south_wings','regional_spindle_down','regional_spindle_up','regional_spindle_rest','regional_water_guide'
     $regional+='regional_warning','regional_tracks_report'
     if ($Then -and ($Then -in $regional -or $Route -in $regional)) {throw 'Use -NextWorld for independent regional journeys'}
     if ($Then -and ($Then -in $rye -or $Route -in $rye)) {throw 'Use -NextWorld for independent escort worlds'}

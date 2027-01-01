@@ -36,6 +36,9 @@ public final class ChartScreen extends Screen {
     private final ChartCamera camera=new ChartCamera();
     private final ChartInk ink=new ChartInk();
     private boolean showRoutes=true,showWater=true;
+    private PacketChart.Stop reading;
+    private boolean marginCard;
+    boolean marginCard(){return marginCard;}
     private static Component label(String id){return Component.translatable("journey.crownatlas."+id);}
     public ChartScreen(Source source){
         super(text("title"));
@@ -52,6 +55,11 @@ public final class ChartScreen extends Screen {
     int crownCount(){return ink.crownCount();}
     int crownLabelCount(){return ink.crownLabels();}
     int realmLabelCount(){return ink.realmLabels();}
+    int packetLegCount(){return ink.packetLegs();}
+    ChartInk.Dock dock(PacketChart.Stop stop){return ink.dock(stop,view());}
+    List<Component> timetable(){
+        return reading==null||dock(reading)==null?List.of():PacketChart.tip(reading,source);
+    }
     BlockPos destination(double mx,double my){return ink.destination(mx,my,view());}
     @Override public boolean isPauseScreen(){return false;}
 
@@ -70,9 +78,10 @@ public final class ChartScreen extends Screen {
     @Override public void tick(){if(!active()||view()==null)onClose();}
     @Override public void removed(){camera.cancel();}
     public void recenter(){
+        reading=null;
         if(active()&&view()!=null)camera.local(minecraft.player.getX(),minecraft.player.getZ(),source.sailing());
     }
-    private void toggleWorld(){if(view().scale()>=64)recenter();else camera.overview();}
+    private void toggleWorld(){reading=null;if(view().scale()>=64)recenter();else camera.overview();}
     boolean waterVisible(){return showWater&&view().scale()>=64;}
     private int buttons(){return (source.roads().any()?3:1)+(view().scale()>=64?1:0);}
     private int buttonWidth(){return Math.min(86,(view().width()+3)/buttons()-3);}
@@ -121,12 +130,14 @@ public final class ChartScreen extends Screen {
     }
     @Override public boolean mouseScrolled(double x,double y,double amount){
         if(!active()||view()==null||!view().contains(x,y))return false;
+        reading=null;
         camera.scroll(x,y,amount);
         return true;
     }
     @Override public boolean mouseClicked(double x,double y,int button){
         var v=view();
         if(!active()||v==null)return false;
+        reading=null;
         if(button>=2&&ChartClient.matchesMouse(button)){onClose();return true;}
         int top=topControl(x,y);
         if(button==0&&top>=0){
@@ -163,6 +174,9 @@ public final class ChartScreen extends Screen {
         if(!camera.grabbing())return false;
         var click=camera.release(x,y,button);
         if(click!=null&&active()){
+            // Keep the timetable open until the next gesture. Its displaced
+            // marker must never pin an unrelated block underneath the glyph.
+            if(!click.clear()&&(reading=ink.packetAt(x,y,view()))!=null)return true;
             if(click.clear())source.pin(null);
             else {
                 var target=ink.destination(x,y,view());
@@ -189,12 +203,24 @@ public final class ChartScreen extends Screen {
         var tools=ChartFrame.paint(g,font,camera,control,mx,my,ink.focus());
         int top=topControl(mx,my);
         titleBar(g,top);
+        marginCard=false;
         if(camera.grabbing())return;
+        var stop=reading!=null?reading:ink.packetAt(mx,my,v);
+        if(stop!=null){
+            var dock=dock(stop);
+            if(dock==null)reading=null;
+            else if(top<0&&control<0){
+                var lines=reading==null?ink.tooltip():timetable();
+                marginCard=ChartFrame.packetCard(g,font,v,ink,dock.x(),lines);
+                if(!marginCard)g.renderTooltip(font,lines,Optional.empty(),dock.x()+4,dock.y());
+                return;
+            }
+        }
         var tip=switch(top<0?control:top){
             case 4 -> List.of(label("royal.all"),label("royal.zoom"));
             case 5 -> List.of(label("roads.learn"));
             case 6 -> List.of(label("roads.guide"));
-            case 7 -> List.of(label(showWater?"water.hide":"water.show"),label("water.river"),label("water.lane"),label("water.lake"));
+            case 7 -> List.of(label(showWater?"water.hide":"water.show"),label("water.river"),label("water.packet"),label("water.lane"));
             case 0 -> List.of(text("zoomOut"));
             case 1 -> List.of(text("zoomIn"));
             case 2 -> List.of(text("center"),InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_HOME).getDisplayName());

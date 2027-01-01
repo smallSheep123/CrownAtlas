@@ -1,0 +1,82 @@
+package cn.crownatlas;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.IntFunction;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import static java.lang.Math.*;
+import static net.minecraft.world.level.block.Blocks.*;
+
+/** Public service geometry, independent of fog, fare ledgers and the live ship.
+ * Listing a stop confers no exploration, navigation or boarding rights. */
+final class PacketChart {
+    private PacketChart(){}
+    enum Stop {
+        BAY(161,SouthCourse.BAY_X,SouthCourse.BAY_Z,"chart.crownatlas.site.161"),
+        VINEYARD(167,SouthLanding.X,SouthLanding.Z,"journey.crownatlas.water.vineyard"),
+        SPINDLE(107,SpindleLanding.X,SpindleLanding.Z,"journey.crownatlas.spindle_landing.pier");
+
+        final int town,x,z;
+        private final String name;
+        Stop(int town,int x,int z,String name){this.town=town;this.x=x;this.z=z;this.name=name;}
+        Component title(){return Component.translatable(name);}
+        boolean named(ChartScreen.Source source){
+            return source.known(x,z)||source.roads().bought(town)||
+                    source.roads().lists(town)&&!RoadCharts.capital(town);
+        }
+        // Visible planks and fittings, never a speculative chunk request.
+        // In particular, a legacy world may have no landing at this site.
+        boolean present(Level level){
+            if(this==SPINDLE)return SpindleLanding.visible(level);
+            var lip=new BlockPos(x,65,z);
+            var deck=block(level,lip);
+            return (deck==OAK_PLANKS||deck==SPRUCE_PLANKS)&&
+                    block(level,lip.offset(1,0,-9))==LADDER&&block(level,lip.offset(0,0,-9))==SPRUCE_LOG;
+        }
+        private static Block block(Level level,BlockPos p){
+            var c=level.getChunkSource().getChunkNow(p.getX()>>4,p.getZ()>>4);
+            return c==null?null:c.getBlockState(p).getBlock();
+        }
+    }
+    static final List<Stop> stops=List.of(Stop.values());
+    record Leg(Stop from,Stop to,int minutes,List<Routes.Point> track){
+        Stop other(Stop stop){return stop==from?to:stop==to?from:null;}
+    }
+    // Only build the sampled outbound tracks on first use of the water layer.
+    // Add another service here only once it has actual two-way sailings.
+    private static final class Lines {
+        static final List<Leg> active=List.of(
+                sample(Stop.BAY,Stop.VINEYARD,SouthCourse.last(false),t->SouthCourse.at(false,t)),
+                sample(Stop.VINEYARD,Stop.SPINDLE,SpindleCourse.last(false),t->SpindleCourse.at(false,t)));
+        private static Leg sample(Stop from,Stop to,int last,IntFunction<LakeCourse.Pose> course){
+            var track=new ArrayList<Routes.Point>();
+            for(int tick=0;;tick=min(last,tick+32)){
+                var p=course.apply(tick);
+                track.add(new Routes.Point(p.x(),p.z()));
+                if(tick==last)break;
+            }
+            return new Leg(from,to,max(1,(last+600)/1200),List.copyOf(track));
+        }
+    }
+    static List<Leg> legs(){return Lines.active;}
+
+    static List<Component> tip(Stop here,ChartScreen.Source source){
+        var lines=new ArrayList<Component>();
+        if(here.named(source))lines.add(here.title());
+        lines.add(Waystation.msg("water.service",Waystation.msg("lake.packet")));
+        int exits=0;
+        for(var leg:legs()){
+            var dest=leg.other(here);
+            if(dest==null)continue;
+            var line=dest.named(source)?Waystation.msg("water.toward",dest.title(),leg.minutes):
+                    Waystation.msg("water.unknown",leg.minutes);
+            lines.add(ChartScreen.text(dest.z<here.z?"north":"south").copy().append("  ").append(line));
+            exits++;
+        }
+        if(exits>1)lines.add(Waystation.msg("water.change"));
+        return List.copyOf(lines);
+    }
+}

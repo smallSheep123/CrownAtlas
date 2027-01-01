@@ -12,7 +12,8 @@ import static java.lang.Math.*;
 /** Public hydrography only. No survey samples, entity lookup or waypoints. */
 final class ChartWater {
     private ChartWater(){}
-    private static final int RIVER=0xff347887,INK=0xff25495b,SAIL=0xfffff2cc;
+    private static final int RIVER=0xff347887,INK=0xff25495b,SAIL=0xfffff2cc,
+            TIMBER=0xff653820,BRASS=0xffffc250;
     private static final int STRIDE=32;
     record Reach(int x,int z,int width){}
     record Lane(int from,int to,List<Routes.Point> marks){}
@@ -94,6 +95,34 @@ final class ChartWater {
     private static void dot(GuiGraphics g,int x,int y){
         g.fill(x-1,y-1,x+1,y+1,INK);g.fill(x-1,y-1,x,y,SAIL);
     }
+    // The dotted offshore lanes and the warm, dashed river service have
+    // deliberately different silhouettes even without their colour.
+    static int packetLines(GuiGraphics g,ChartView v){
+        int count=0;
+        for(var leg:PacketChart.legs()){
+            int xx=Integer.MIN_VALUE,yy=Integer.MIN_VALUE,run=0;
+            boolean seen=false;
+            for(var p:leg.track()){
+                int x=(int)floor(v.screenX(p.x())),y=(int)floor(v.screenY(p.z()));
+                if(x==xx&&y==yy)continue;
+                xx=x;yy=y;
+                if(run++%5>=3||!v.contains(x,y))continue;
+                g.fill(x-1,y,x+1,y+2,TIMBER);
+                g.fill(x,y,x+1,y+1,BRASS);
+                seen=true;
+            }
+            if(seen)count++;
+        }
+        return count;
+    }
+    static void packet(GuiGraphics g,int x,int y){
+        g.fill(x-3,y-4,x+4,y+5,TIMBER);g.fill(x-4,y-3,x+5,y+4,TIMBER);
+        g.fill(x-3,y-3,x+4,y+4,INK);
+        g.fill(x,y-3,x+1,y+2,BRASS);
+        g.fill(x-1,y-2,x,y+1,SAIL);g.fill(x-2,y-1,x-1,y+1,SAIL);
+        g.fill(x+1,y-1,x+2,y+1,SAIL);g.fill(x+2,y,x+3,y+1,SAIL);
+        g.fill(x-3,y+1,x+4,y+2,BRASS);g.fill(x-2,y+2,x+3,y+3,BRASS);
+    }
     static void harbour(GuiGraphics g,int x,int y,boolean sea){
         g.fill(x-2,y-3,x+3,y+4,INK);g.fill(x-3,y-2,x+4,y+3,INK);
         if(sea){
@@ -111,7 +140,7 @@ final class ChartWater {
         var lines=new ArrayList<Component>();
         var name=discovered(p.id(),seen);
         if(name!=null)lines.add(name);
-        if(!p.sea())lines.add(Waystation.msg("water.lake"));
+        if(!p.sea())lines.add(Waystation.msg(p.id()==3?"water.packet":"water.lake"));
         else{
             lines.add(Waystation.msg("water.lane"));
             if(name!=null)for(var lane:lanes){
@@ -125,13 +154,20 @@ final class ChartWater {
     static int legend(GuiGraphics g,Font f,int x,int y,int right){
         var river=Waystation.msg("water.river");
         var lane=Waystation.msg("water.lane");
-        int middle=x+23+f.width(river),end=middle+20+f.width(lane);
-        if(end>right)return x;
+        var boat=Waystation.msg("water.packet");
+        int middle=x+23+f.width(river),outer=middle+21+f.width(boat),end=outer+20+f.width(lane);
+        if(outer>right)return x;
+        boolean sea=end<=right;
+        if(!sea)end=outer;
         g.fill(x,y+1,end,y+17,0xf5e6d3a9);
         g.fill(x+4,y+8,x+14,y+10,RIVER);
-        for(int i=0;i<3;i++)dot(g,middle+4+i*4,y+10);
         g.drawString(f,river,x+17,y+5,INK,false);
-        g.drawString(f,lane,middle+16,y+5,INK,false);
+        packet(g,middle+6,y+9);
+        g.drawString(f,boat,middle+15,y+5,INK,false);
+        if(sea){
+            for(int i=0;i<3;i++)dot(g,outer+4+i*4,y+10);
+            g.drawString(f,lane,outer+16,y+5,INK,false);
+        }
         return end+4;
     }
 }

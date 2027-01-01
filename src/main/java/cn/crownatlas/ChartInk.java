@@ -6,6 +6,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.core.BlockPos;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.List;
 
 import static cn.crownatlas.ChartScreen.*;
@@ -21,6 +22,19 @@ final class ChartInk {
     private record Name(int x,int y,int half,Symbol symbol){}
     private record Hit(Box box,BlockPos point){}
     private final ArrayList<Hit> hits=new ArrayList<>();
+    record Dock(PacketChart.Stop stop,int x,int y){}
+    private final ArrayList<Dock> docks=new ArrayList<>(3);
+    private int packetLegs;
+    int packetLegs(){return packetLegs;}
+    Dock dock(PacketChart.Stop stop,ChartView view){
+        if(view.equals(painted))for(var mark:docks)if(mark.stop==stop)return mark;
+        return null;
+    }
+    PacketChart.Stop packetAt(double x,double y,ChartView view){
+        if(view.equals(painted))for(var p:docks)
+            if(x>=p.x-4&&x<p.x+5&&y>=p.y-4&&y<p.y+5)return p.stop;
+        return null;
+    }
     private ChartView painted;
     private int crowns;
     private int royalLabels;
@@ -39,6 +53,8 @@ final class ChartInk {
     private record Flag(int x,int y,int footX,int footY,boolean outside){}
     private final ArrayList<Box> taken=new ArrayList<>();
     private final ArrayList<Name> names=new ArrayList<>();
+    private ChartView reserved;
+    private final BitSet routes=new BitSet();
     private List<Component> tooltip=List.of();
     private Component focus;
     Component focus(){return focus;}
@@ -56,9 +72,11 @@ final class ChartInk {
     @SuppressWarnings("deprecation")
     void paint(GuiGraphics g,Font font,Source source,ChartView v,double px,double pz,double yaw,int mx,int my,boolean routes,boolean water){
         names.clear();taken.clear();hits.clear();tooltip=List.of();focus=null;painted=v;crowns=royalLabels=realmLabels=0;
+        docks.clear();packetLegs=0;
         if(water)g.drawManaged(()->ChartWater.draw(g,v));
         if(routes&&v.scale()>=64)g.drawManaged(()->southeast(g,v));
         if(routes)ChartRoutes.draw(g,v,source.roads());
+        if(water)g.drawManaged(()->packetLegs=ChartWater.packetLines(g,v));
         int x=(int)floor(v.screenX(px)),y=(int)floor(v.screenY(pz));
         if(v.contains(x,y)){
             taken.add(new Box(x-4,y-4,x+5,y+5));
@@ -82,7 +100,7 @@ final class ChartInk {
             for(int t=0;t<(v.scale()<=2?3:2);t++){
                 for(int i=0;i<visible.size();i++){
                     var s=visible.get(i);
-                    if(s==aboard||t!=tier(s.kind())||water&&s.kind()==Kind.PORT)continue;
+                    if(s==aboard||s.kind()==Kind.LANDING||t!=tier(s.kind())||water&&s.kind()==Kind.PORT)continue;
                     if(s.kind()==Kind.CITY&&RoadCharts.capital(RoadCharts.centre((int)floor(s.x()),(int)floor(s.z()))))continue;
                     double sx=v.screenX(s.x()),sy=v.screenY(s.z());
                     if(!v.contains(sx,sy))continue;
@@ -107,14 +125,55 @@ final class ChartInk {
             // this one point is drawn over the player's bearing.
             if(mark!=null)g.fill(mark.footX,mark.footY,mark.footX+1,mark.footY+1,FLAG);
         });
-        for(var n:names)label(g,font,n,v,mx,my,water);
-        if(water)g.drawManaged(()->{
-            for(var port:ChartWater.ports)port(g,v,port,visible,mx,my);
+        for(var n:names)label(g,font,n,v,mx,my);
+        // Country captions and all ordinary destinations get their first
+        // choice of space. The passenger symbols never become pin targets.
+        if(water||v.scale()<=16)g.drawManaged(()->{
+            for(var stop:PacketChart.stops){
+                if(!water&&!surveyed(stop,visible))continue;
+                landing(g,v,stop,water);
+            }
+            // South Bay's passenger slip replaces the grey inner-lake dot.
+            if(water)for(var port:ChartWater.ports)
+                if(port.id()!=3)port(g,v,port,visible,mx,my);
         });
+        if(!water)for(var d:docks){
+            var p=d.stop;
+            label(g,font,new Name(d.x,d.y,4,new Symbol(p.x+.5,p.z+.5,Kind.LANDING,p.title(),0)),v,mx,my);
+        }
+        var landing=packetAt(mx,my,v);
+        if(landing!=null){
+            tooltip=PacketChart.tip(landing,source);
+            focus=tooltip.get(0);
+        }
         if(focus==null&&v.contains(mx,my)){
             int wx=(int)floor(v.worldX(mx)),wz=(int)floor(v.worldZ(my));
             focus=source.known(wx,wz)?position(wx,wz):!SurveySheet.inside(wx,wz)?
                     Component.translatable("journey.crownatlas.roads.edge"):text("unknown");
+        }
+    }
+    private static boolean surveyed(PacketChart.Stop stop,List<Symbol> visible){
+        for(var s:visible)if(s.kind()==Kind.LANDING&&s.x()==stop.x+.5&&s.z()==stop.z+.5)return true;
+        return false;
+    }
+    private static final int[] SIDE={1,-1,0,0,1,-1,1,-1},BANK={0,0,-1,1,1,1,-1,-1};
+    private void landing(GuiGraphics g,ChartView v,PacketChart.Stop stop,boolean overview){
+        int ax=(int)floor(v.screenX(stop.x+.5)),ay=(int)floor(v.screenY(stop.z+.5));
+        if(!v.contains(ax,ay))return;
+        // Keep the short, westbound first leg visible even at realm scale.
+        int side=stop==PacketChart.Stop.BAY?1:-1;
+        for(int r=overview?8:0;r<=28;r+=4)for(int i=0;i<(r==0?1:SIDE.length);i++){
+            int dx=SIDE[i]*side,dy=BANK[i];
+            int x=ax+r*dx,y=ay+r*dy;
+            if(!v.contains(x-4,y-4)||!v.contains(x+4,y+4)||!clear(x-4,y-4,x+5,y+5))continue;
+            for(int k=0;k<r-4;k++){
+                int u=ax+dx*k,w=ay+dy*k;
+                if(clear(u,w,u,w))g.fill(u,w,u+1,w+1,ROOF);
+            }
+            taken.add(new Box(x-4,y-4,x+5,y+5));
+            docks.add(new Dock(stop,x,y));
+            ChartWater.packet(g,x,y);
+            return;
         }
     }
     // A berth and a crown may round to the same pixel. Offset the harbour
@@ -204,7 +263,11 @@ final class ChartInk {
         if(royal)crowns++;
         glyph(g,symbol,x,y);
         if(tooltip.isEmpty()&&inside(mx,my,box.l,box.t,box.r,box.b))hover(symbol);
-        names.add(new Name(x,y,r,symbol));
+        var name=new Name(x,y,r,symbol);
+        // This seat is hemmed in by the road junction, river and bay. Fit
+        // its caption before the coastal seats with open water behind them.
+        if(royal&&town.id()==RealmAtlas.SAND.capital&&v.scale()>=64)names.add(0,name);
+        else names.add(name);
     }
     private static Symbol overlap(Source source,List<Symbol> visible,ChartView v,double x,double z){
         Symbol ship=null;
@@ -251,47 +314,75 @@ final class ChartInk {
             tooltip=r==null?List.of(focus,at):List.of(focus,Waystation.msg(r.key),at);
         }
     }
-    private static boolean overRiver(ChartView v,int l,int t,int w,int h){
-        double x0=v.worldX(l-1),x1=v.worldX(l+w+1),z0=v.worldZ(t-1),z1=v.worldZ(t+h+1);
-        for(var river:ChartWater.rivers)for(var p:river)
-            if(p.x()+.5>=x0&&p.x()+.5<x1&&p.z()+.5>=z0&&p.z()+.5<z1)return true;
+    private void reserve(ChartView v,double x,double z){
+        int u=(int)floor(v.screenX(x)),j=(int)floor(v.screenY(z));
+        if(v.contains(u,j))routes.set((j-v.top())*v.width()+u-v.left());
+    }
+    // Keep the same caption positions when folding the water layer. Cache
+    // the public ink once per projection; no terrain or discovery reads.
+    private boolean overRoute(ChartView v,int l,int t,int w,int h){
+        if(!v.equals(reserved)){
+            routes.clear();reserved=v;
+            for(var river:ChartWater.rivers)for(var p:river)reserve(v,p.x()+.5,p.z()+.5);
+            for(var port:ChartWater.ports)reserve(v,port.x()+.5,port.z()+.5);
+            for(var leg:PacketChart.legs())for(var p:leg.track())reserve(v,p.x(),p.z());
+            for(var road:RoadCharts.southeast())for(var p:road.line())reserve(v,p.x()+.5,p.z()+.5);
+        }
+        for(int y=t-2;y<t+h+2;y++){
+            int a=(y-v.top())*v.width()+l-v.left()-2;
+            int found=routes.nextSetBit(a);
+            if(found>=a&&found<a+w+4)return true;
+        }
         return false;
     }
-    private void label(GuiGraphics g,Font f,Name n,ChartView v,int mx,int my,boolean water){
+    // Each capital's first choice faces the nearest open bank. These are
+    // offsets from its rendered crown, never hard-coded screen coordinates.
+    private record Bank(int side,int gap,int slide){}
+    private static Bank firstBank(RealmAtlas realm,int scale,int width){
+        return switch(realm){
+            case RED->new Bank(1,13,3);
+            case MAPLE->new Bank(1,13,-5);
+            case GRAIN->new Bank(0,19,3);
+            case IRON->new Bank(1,13,-9);
+            case FIR->new Bank(3,12,-5);
+            case FROST->new Bank(0,18,-6);
+            case RIVER->new Bank(0,15,-9);
+            case WHEAT->new Bank(1,25,-7);
+            case COPPER->new Bank(0,18,16);
+            // On compact maps the river, SAND and RIVER occupy both nearby
+            // banks. Step past one caption towards the clear eastern margin.
+            case BAY->scale>=288?new Bank(0,width+15,-2):new Bank(0,20,20);
+            case SAND->new Bank(0,28,18);
+        };
+    }
+    boolean marginFree(int l,int t,int w,int h){return clear(l,t,l+w,t+h);}
+    private void label(GuiGraphics g,Font f,Name n,ChartView v,int mx,int my){
         Component title=ChartFrame.shorten(f,n.symbol.label(),min(v.width()/3,112));
         boolean royal=n.symbol.kind()==Kind.CAPITAL;
         var r=royal?realm(n.symbol):null;
         boolean east=r==RealmAtlas.WHEAT||r==RealmAtlas.COPPER;
-        var country=r!=null&&v.scale()>=64&&(east||v.width()>=380&&v.height()>=180)?
-                ChartFrame.shorten(f,Waystation.msg(r.key),112):null;
+        var country=r!=null&&v.scale()>=64&&(east||v.width()>=300&&v.height()>=145)?
+                ChartFrame.shorten(f,Waystation.msg(r.key),min(112,max(50,v.width()/7))):null;
         int tw=f.width(title),cw=country==null?0:f.width(country);
         // Prefer a close caption. In the northern cluster, allow an offset
         // label with a fine leader. Fall back to just the seat if crowded.
-        for(int attempt=country==null?0:-36;attempt<(royal?100:4);attempt++){
+        for(int attempt=country==null?0:-229;attempt<(royal?100:4);attempt++){
             boolean two=attempt<0;
-            int trial=two?attempt+36:attempt;
+            int trial=two?attempt+228:attempt;
+            if(trial>=128)trial-=128;
             int w=max(tw,two?cw:0)+(royal?6:4),h=f.lineHeight+2+(two?f.lineHeight+1:0);
             int i=trial&3,band=trial>>2;
             int dx=n.half+3+(band==0?0:((band-1)/8)*9+3);
             int slide=band==0?0:(((band-1)%8)/2+1)*7*((band&1)==1?1:-1);
             if(r==RealmAtlas.MAPLE||r==RealmAtlas.IRON||r==RealmAtlas.FIR||r==RealmAtlas.WHEAT)i^=1;
-            // Leave the eastbound road and the mouth of the inner sea open.
-            if(attempt==-36&&r==RealmAtlas.WHEAT){band=1;slide=-14;}
-            if(attempt==-36&&r==RealmAtlas.RIVER){band=1;slide=-9;}
+            if(trial<0){
+                var bank=firstBank(r,v.scale(),w);
+                i=bank.side;dx=bank.gap;slide=bank.slide;band=1;
+            }
             int l=i==0?n.x+dx:i==1?n.x-dx-w:n.x-w/2+slide;
             int t=i<2?n.y-h/2+slide:i==2?n.y+dx:n.y-dx-h;
             if(l<v.left()+2||l+w>v.right()-2||t<v.top()+2||t+h>v.bottom()-2||!clear(l,t,l+w,t+h))continue;
-            // Keep a readable two-line position as a fallback. If a nearby
-            // bank is clear, slide both the label and its hit box together.
-            if(two&&water&&v.width()>=420&&v.height()>=216&&overRiver(v,l,t,w,h)){
-                bank:for(int d=2;d<=28;d+=2)for(int axis=0;axis<3;axis++){
-                    int a=axis==0?l+(i==0?d:-d):l,b=axis==0?t:axis==1?t+d:t-d;
-                    if(a<v.left()+2||a+w>v.right()-2||b<v.top()+2||b+h>v.bottom()-2||
-                            !clear(a,b,a+w,b+h)||overRiver(v,a,b,w,h))continue;
-                    l=a;t=b;band=1;
-                    break bank;
-                }
-            }
+            if(attempt< -100&&overRoute(v,l,t,w,h))continue;
             if(band!=0){
                 int ax=min(l+w-1,max(l,n.x)),ay=min(t+h-1,max(t,n.y));
                 int vx=ax-n.x,vy=ay-n.y,steps=max(abs(vx),abs(vy));

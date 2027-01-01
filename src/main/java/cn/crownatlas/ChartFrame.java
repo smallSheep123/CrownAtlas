@@ -76,6 +76,46 @@ final class ChartFrame {
         if(room<font.width(ellipsis))return Component.empty();
         return Component.literal(font.plainSubstrByWidth(label.getString(),room-font.width(ellipsis))+ellipsis);
     }
+    // A wide map often has spare binding paper beside the world. Use only
+    // that paper; when zoomed or panned into a bank, keep the native tooltip.
+    static boolean packetCard(GuiGraphics g,Font f,ChartView v,ChartInk ink,int anchor,List<Component> lines){
+        if(v.scale()<64||lines.isEmpty())return false;
+        boolean preferLeft=anchor>=v.left()+v.width()/2;
+        for(int attempt=0;attempt<2;attempt++){
+            boolean left=attempt==0?preferLeft:!preferLeft;
+            double edge=left?v.screenX(-SurveySheet.HALF_X)-v.left():v.right()-v.screenX(SurveySheet.HALF_X);
+            int w=Math.min(162,(int)Math.min(edge,v.width())-9);
+            if(w<64)continue;
+            int x=left?v.left()+4:v.right()-4-w;
+            var rows=new java.util.ArrayList<List<net.minecraft.util.FormattedCharSequence>>();
+            int h=12,step=f.lineHeight+1;
+            for(var line:lines){
+                var split=f.split(line,w-(rows.isEmpty()?22:10));
+                rows.add(split);h+=step*split.size()+3;
+            }
+            int y=v.top()+(v.height()-h)/2;
+            if(h>v.height()-8||!ink.marginFree(x,y,w,h))continue;
+            int head=y+rows.get(0).size()*step+7;
+            g.fill(x,y,x+w,y+h,EDGE);
+            g.fill(x+1,y+1,x+w-1,y+h-1,BRASS);
+            g.fill(x+2,y+2,x+w-2,head,WOOD);
+            g.fill(x+2,head+1,x+w-2,y+h-2,0xffefdeb6);
+            ChartWater.packet(g,x+9,(y+head)/2);
+            int cursor=y+5;
+            for(int i=0;i<rows.size();i++){
+                if(i==1)cursor=head+5;
+                if(i>1&&i==rows.size()-1&&lines.size()>=4)
+                    g.fill(x+5,cursor-3,x+w-5,cursor-2,BRASS);
+                for(var row:rows.get(i)){
+                    g.drawString(f,row,x+(i==0?16:5),cursor,i==0?CREAM:i==1?0xff215355:EDGE,false);
+                    cursor+=step;
+                }
+                cursor+=3;
+            }
+            return true;
+        }
+        return false;
+    }
     @SuppressWarnings("deprecation")
     static List<Component> paint(GuiGraphics g,Font font,ChartCamera camera,int hover,int mx,int my,Component focus){
         var v=camera.view();
