@@ -97,6 +97,7 @@ final class AtlasSmokeFreeMarchSave {
 
     private Path tripMarker(){
         if(relief!=null&&reliefEnd)return save.resolve(".atlas-relief-truce");
+        if(office!=null)return save.resolve(".atlas-birch-office");
         // The qualification leg of this same world owns .atlas-south.
         return coverWear>0?save.resolve(".atlas-guard"):marker;
     }
@@ -242,6 +243,12 @@ final class AtlasSmokeFreeMarchSave {
         trip.warning=Objects.requireNonNull(receipt).copy();
         return trip;
     }
+    private AtlasSmokeBirchOffice office;
+    static AtlasSmokeFreeMarchSave atBirch(Minecraft mc,Path save,String scratch,long seed,AtlasSmokeBirchOffice office){
+        var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,false);
+        trip.office=Objects.requireNonNull(office);
+        return trip;
+    }
     private UUID ledHorse;
     static AtlasSmokeFreeMarchSave afterCoach(Minecraft mc,Path save,String scratch,long seed,UUID horse){
         var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.LED);
@@ -309,6 +316,13 @@ final class AtlasSmokeFreeMarchSave {
             var p=host(s,back);
             var l=p.serverLevel();
             var b=VoyageBook.get(l);
+            if(office!=null){
+                check(p.position().distanceToSqr(feet)<.04&&p.getInventory().isEmpty(),"moved from forge");
+                var receipt=office.receipt(b,l.getDayTime());
+                if(back)check(receipt.equals(before.roster()),"changed appointment or iron on rejoin");
+                else before=new Snapshot(receipt,b.coins(owner),new CompoundTag(),List.of(),List.of());
+                return true;
+            }
             if(ledHorse!=null){
                 check(p.position().distanceToSqr(feet)<.04&&p.getInventory().isEmpty(),"moving after coach");
                 AtlasSmokeFarrier.receipt(b,owner,ledHorse);
@@ -804,6 +818,12 @@ final class AtlasSmokeFreeMarchSave {
             return;
         }
         var raw=NbtIo.readCompressed(save.resolve("data/crownatlas_voyages_v1.dat").toFile()).getCompound("data");
+        if(office!=null){
+            check(office.receipt(VoyageBook.read(raw),world.getLong("DayTime")).equals(before.roster())&&
+                    player.getList("Inventory",Tag.TAG_COMPOUND).isEmpty(),"forge differs on disk");
+            log("OFFICE_DISK world="+scratch+" silver="+before.silver()+" stock=1 serving=true ready=true");
+            return;
+        }
         if(ledHorse!=null){
             AtlasSmokeFarrier.receipt(VoyageBook.read(raw),owner,ledHorse);
             check(!player.contains("RootVehicle")&&player.getList("Inventory",Tag.TAG_COMPOUND).isEmpty(),"coach saved as mount");
@@ -901,7 +921,7 @@ final class AtlasSmokeFreeMarchSave {
                     mc.player.position().distanceToSqr(feet)<.04&&mc.player.isAlive(),"march owner or position changed");
             if(!mc.player.onGround()||mc.player.tickCount<12)return false;
             if(!inspect(s,true))return false;
-            log((cache!=null?"CACHE_":guiding?"TRAIL_":holding?"HOLD_":mount==null?label:"SADDLE_")+"LOGIN world="+scratch+" silver="+before.silver()+" feet="+mc.player.position());
+            log((office!=null?"OFFICE_":cache!=null?"CACHE_":guiding?"TRAIL_":holding?"HOLD_":mount==null?label:"SADDLE_")+"LOGIN world="+scratch+" silver="+before.silver()+" feet="+mc.player.position());
             step=Step.DONE;
             return true;
         }

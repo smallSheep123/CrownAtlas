@@ -31,10 +31,10 @@ final class VoyageBook extends SavedData {
     private final Map<UUID,Long> purses=new HashMap<>();
     private final Map<UUID,RoadCharts> roadCharts=new HashMap<>();
     final SaddleBook mounts=new SaddleBook();
-    final BridgeRoad bridge=new BridgeRoad();
+    final BirchWorks works=new BirchWorks();
+    final BridgeRoad bridge=new BridgeRoad(works.office);
     final LandLedger land=new LandLedger();
     final HousePurchase house=new HousePurchase();
-    final BirchWorks works=new BirchWorks();
     final GrainOrders orders=new GrainOrders();
     final ReedPledge pledge=new ReedPledge();
     final MarchDelivery parcels=new MarchDelivery();

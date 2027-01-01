@@ -12,7 +12,7 @@ final class BirchWorks {
     private static final long DAY=24_000L;
     private static final int VERSION=15;
     private static final String KEY="birchWorks",PREVIOUS="beforeBirchWorks";
-    enum Act {BUY,TOOLS,ARMS,PAUSE,COLLECT,SELL}
+    enum Act {BUY,TOOLS,ARMS,PAUSE,COLLECT,SELL,TAKE,LEAVE,FIT}
     enum Mode {TOOLS,ARMS,PAUSE}
     record View(long revision,UUID owner,Mode mode,int stock,long till,long made,long day,
                 long supplied,int price,int local,int arms,int tools){}
@@ -26,11 +26,12 @@ final class BirchWorks {
         }
     }
     private Shop shop;
+    final BirchOffice office=new BirchOffice();
     // A second purchase on the same day must not revive the first deed's
     // quote, even if the new owner, stock, mode and purse all match.
     private long soldRevision;
     UUID owner(){return shop==null?null:shop.owner;}
-    void clear(){shop=null;soldRevision=0;}
+    void clear(){shop=null;soldRevision=0;office.clear();}
     static boolean canSell(long cash,long till){
         return cash>=0&&till>=0&&cash<=Long.MAX_VALUE-SALE-till;
     }
@@ -89,7 +90,13 @@ final class BirchWorks {
             if(!canSell(cash,s.till))return false;
             book.credit(who,SALE+s.till);
             soldRevision=s.revision+1;
+            office.relinquish();
             shop=null;
+        }else if(act==Act.TAKE||act==Act.LEAVE||act==Act.FIT){
+            if(!office.order(book,who,offer,act))return false;
+            shop=new Shop(s.owner,s.since,s.opening,s.revision+1,s.days,s.supplied,s.mode,
+                    s.stock-(act==Act.FIT?1:0),s.till,s.made);
+            book.setDirty();
         }else if(act==Act.COLLECT){
             if(s.till==0||cash>Long.MAX_VALUE-s.till)return false;
             book.credit(who,s.till);
@@ -128,7 +135,7 @@ final class BirchWorks {
         if(shop==null&&soldRevision==0){t.remove(KEY);t.remove(PREVIOUS);return;}
         t.putInt(PREVIOUS,t.getInt("version"));
         t.putInt("version",VERSION);
-        t.put(KEY,shop==null?sold(soldRevision):row(shop));
+        t.put(KEY,office.attach(shop==null?sold(soldRevision):row(shop)));
     }
     int unwrap(CompoundTag t,int version){
         if(version!=VERSION){
@@ -139,9 +146,10 @@ final class BirchWorks {
         var tag=t.getCompound(KEY);
         if(!t.contains("version",Tag.TAG_INT)||!t.contains(PREVIOUS,Tag.TAG_INT)||
                 previous<1||previous>=VERSION)throw invalid();
+        office.read(tag);
         if(tag.contains("sold")){
             long revision=tag.getLong("sold");
-            if(revision<2||revision>Freight.LIMIT||!sold(revision).equals(tag))throw invalid();
+            if(revision<2||revision>Freight.LIMIT||!office.attach(sold(revision)).equals(tag))throw invalid();
             soldRevision=revision;
             return previous;
         }
@@ -153,15 +161,19 @@ final class BirchWorks {
                 s.opening<0||s.supplied<s.opening||s.supplied>Freight.LIMIT||
                 s.revision<1||s.revision>Freight.LIMIT||s.made<0||s.made>s.days||
                 s.till<0||s.till>s.made*ARMS||s.stock<0||s.stock>CAP||
-                s.stock+s.made>INITIAL+s.days+(s.supplied-s.opening)||
+                s.stock+s.made+office.issued()>INITIAL+s.days+(s.supplied-s.opening)||
                 s.revision==1&&(s.days!=0||s.supplied!=s.opening||s.mode!=Mode.TOOLS)||
-                s.days==0&&s.stock!=Math.min(CAP,INITIAL+s.supplied-s.opening)||!row(s).equals(tag))
+                // An issued fitting can open room in an otherwise full
+                // store. Excess iron received before that point stays lost.
+                s.days==0&&s.stock+office.issued()<Math.min(CAP,INITIAL+s.supplied-s.opening)||
+                !office.attach(row(s)).equals(tag))
             throw invalid();
         shop=s;
         return previous;
     }
     void verify(VoyageBook book){
         if(shop!=null&&(!book.account(shop.owner)||shop.supplied!=book.ironSupply()))throw invalid();
+        office.verify(book,owner(),shop==null?soldRevision:shop.revision);
     }
     private static IllegalArgumentException invalid(){return new IllegalArgumentException("invalid smithy deed");}
 }

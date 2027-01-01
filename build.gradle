@@ -1,7 +1,7 @@
 plugins {
     id 'net.minecraftforge.gradle' version '[6.0.24,6.2)'
 }
-version = '0.7.0-alpha.129-host.1'
+version = '0.7.0-alpha.130-office.1'
 group = 'cn.crownatlas'
 base { archivesName = 'crownatlas' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
@@ -52,6 +52,7 @@ sourceSets {
         java.include 'BridgeConsignmentCheck.java','BridgeCargoTagCheck.java','GreenHomeCheck.java'
         java.include 'BridgeJourneyCheck.java'
         java.include 'ReedFrontCheck.java','ReedPledgeCheck.java','ReedServiceCheck.java','ReedFareCheck.java','ReedRollCheck.java'
+        java.include 'BirchOfficeCheck.java'
         java.include 'SandCampaignCheck.java','SandWingCheck.java'
         java.include 'ReedScoutCheck.java'
         java.include 'ShoalRunCheck.java'
@@ -244,7 +245,7 @@ tasks.register('conflictCheck', JavaExec) {
 }
 tasks.named('check') { dependsOn 'conflictCheck' }
 
-['SandCampaignCheck','SandWingCheck','ReedScoutCheck','ShoalRunCheck','BirchCacheCheck','SandPactCheck','CoachLeadCheck','ReedReliefCheck','RiverDuelCheck','RiverDuelAimCheck','EastPassageCheck','BayKitCheck','RoadSneakCheck','RugStallCheck','SandIntelCheck','SandSupplyCheck','BivouacCheck','SandLensCheck','ReedOrderCheck','QuarryCheck','CapitalLockerCheck','SandMarchCheck','WingBowmanCheck','CapeGuardCheck','SandAidCheck','ScopeSurveyCheck','CompanionWatchCheck','JourneyLanguageCheck','BirchGuideCheck','SandWagonCheck','CoachTurnCheck','FenWatchCheck','DeckArrowCheck','CapeKitCheck','SandFlankCheck','CapeConvoyCheck','RallyRoadCheck','ReedRescueCheck','FleeceOrderCheck','SandStalkCheck','ReedPatrolCheck','SandDispatchCheck','CreekLandingCheck','CapeBeaconCheck','AbbeyRangeCheck','LakeSpanCourseCheck','LakeSpanBookCheck','EscortPassingCheck','AbbeyBowCheck','SandReserveCheck','PacketCallCheck','DeltaCourseCheck','DeltaBookCheck','PacketChartCheck','SpindleRestCheck','SpindleCourseCheck','SpindleBookCheck','SandWagesCheck','SandFieldCheck','SandFrontCheck','SouthConvoyCheck','ReedPostCheck','HouseDisplayCheck','ReedPayCheck','SouthPacketCheck','SouthLandingCheck','ReedFieldCheck','WatchGroundCheck','FieldSignsCheck','GroundTrailCheck','BridgeWarningCheck','ReedCommandCheck','LakeConvoyCheck','ReedMusterCheck','IsleChartsCheck','MarchDeliveryCheck','LakeCourseCheck','LakeLaunchCheck','ReedBowCheck','ReedServiceCheck','ReedFareCheck','ReedRollCheck','ReedFrontCheck','ReedPledgeCheck','GrainOrdersCheck','ReedWatchCheck','ReedSwordCheck','RegionalRoadCheck','RegionalChartCheck','RoadCampCheck','CoachMotionCheck','LocalCraftCheck','WaystationSitesCheck',
+['BirchOfficeCheck','SandCampaignCheck','SandWingCheck','ReedScoutCheck','ShoalRunCheck','BirchCacheCheck','SandPactCheck','CoachLeadCheck','ReedReliefCheck','RiverDuelCheck','RiverDuelAimCheck','EastPassageCheck','BayKitCheck','RoadSneakCheck','RugStallCheck','SandIntelCheck','SandSupplyCheck','BivouacCheck','SandLensCheck','ReedOrderCheck','QuarryCheck','CapitalLockerCheck','SandMarchCheck','WingBowmanCheck','CapeGuardCheck','SandAidCheck','ScopeSurveyCheck','CompanionWatchCheck','JourneyLanguageCheck','BirchGuideCheck','SandWagonCheck','CoachTurnCheck','FenWatchCheck','DeckArrowCheck','CapeKitCheck','SandFlankCheck','CapeConvoyCheck','RallyRoadCheck','ReedRescueCheck','FleeceOrderCheck','SandStalkCheck','ReedPatrolCheck','SandDispatchCheck','CreekLandingCheck','CapeBeaconCheck','AbbeyRangeCheck','LakeSpanCourseCheck','LakeSpanBookCheck','EscortPassingCheck','AbbeyBowCheck','SandReserveCheck','PacketCallCheck','DeltaCourseCheck','DeltaBookCheck','PacketChartCheck','SpindleRestCheck','SpindleCourseCheck','SpindleBookCheck','SandWagesCheck','SandFieldCheck','SandFrontCheck','SouthConvoyCheck','ReedPostCheck','HouseDisplayCheck','ReedPayCheck','SouthPacketCheck','SouthLandingCheck','ReedFieldCheck','WatchGroundCheck','FieldSignsCheck','GroundTrailCheck','BridgeWarningCheck','ReedCommandCheck','LakeConvoyCheck','ReedMusterCheck','IsleChartsCheck','MarchDeliveryCheck','LakeCourseCheck','LakeLaunchCheck','ReedBowCheck','ReedServiceCheck','ReedFareCheck','ReedRollCheck','ReedFrontCheck','ReedPledgeCheck','GrainOrdersCheck','ReedWatchCheck','ReedSwordCheck','RegionalRoadCheck','RegionalChartCheck','RoadCampCheck','CoachMotionCheck','LocalCraftCheck','WaystationSitesCheck',
  'HouseholdCheck','LandCharterCheck','WildReachCheck','RoadLoadCheck','RoadFlankCheck','FreeMarchCheck','WoodlandWatchCheck','CompanionCheck','GuardLaneCheck','RoadBladePoseCheck','StreetAttentionCheck','HouseholdSleepCheck','CounterShiftCheck','CompanionBearingCheck','SaddleCheck','SaddleMarchCheck','SaddleFreightCheck','SaddleFreightWireCheck','BridgePartyCheck','BridgeMarketCheck','BridgeConsignmentCheck','BridgeCargoTagCheck','GreenHomeCheck','BridgeJourneyCheck','LandLedgerCheck','LandTradeWireCheck','BirchWorksCheck','BirchWorksWireCheck','PatrolBookCheck','FirstEstateCheck','HouseSiteCheck','HousePurchaseCheck','PostDirectionsCheck','ReedChamberCheck','ReedChamberDataCheck','ReedSluiceCheck','ReedVaultCheck','HouseDeedCheck'].each { probe ->
     def verification = tasks.register(probe.uncapitalize(), JavaExec) {
         dependsOn 'surveyToolsClasses'

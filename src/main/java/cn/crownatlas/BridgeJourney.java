@@ -31,6 +31,10 @@ final class BridgeJourney {
     // day crossed in bed, so an old print cannot jump over a departure.
     private long previousDeparture=-1;
     private boolean robbed;
+    private final BirchOffice office;
+    BridgeJourney(){this(null);}
+    BridgeJourney(BirchOffice office){this.office=office;}
+    long loaded(){return trip==null||finished()?market.serial():market.serial()+1;}
     BridgeConsignment trip(){return trip;}
     boolean robbed(){return robbed;}
     long deadline(){return deadline;}
@@ -129,8 +133,12 @@ final class BridgeJourney {
         // Start the window on the exact intercepted step, as on foot.
         else if(deadline==0)deadline=trip.time()+WAIT;
         else if(now>=deadline){
-            if(guards==1)resolve(now,1,Decision.CONTINUE);
-            else resolve(now,2,Decision.RETREAT);
+            // Only an unresolved road ambush spends the town's fitting.
+            // Forest traffic, an actual rescue and personal theft bypass it.
+            boolean covered=office!=null&&office.protects(loaded());
+            int lost=(guards==1?1:2)-(covered?1:0);
+            resolve(now,lost,lost==2?Decision.RETREAT:Decision.CONTINUE);
+            if(covered)office.spent();
         }
         if(!local)away();
     }

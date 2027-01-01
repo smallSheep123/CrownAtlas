@@ -24,8 +24,8 @@ final class BirchWorksClient extends Screen {
     private final EnumMap<Act,Button> buttons=new EnumMap<>(Act.class);
     private Page page;
     private Act selected;
-    private Button cancel;
-    private boolean confirming;
+    private Button cancel,officeButton;
+    private boolean confirming,office;
     private Component notice;
     private int age,wait,x,y,w,portrait,left,room;
 
@@ -42,6 +42,8 @@ final class BirchWorksClient extends Screen {
     View snapshot(){return page.view();}
     Button action(Act a){return buttons.get(a);}
     Button cancel(){return cancel;}
+    Button officeButton(){return officeButton;}
+    BirchOffice.Status status(){return page.office();}
 
     static void receive(Page next){
         var mc=Minecraft.getInstance();
@@ -68,6 +70,7 @@ final class BirchWorksClient extends Screen {
             case BUY->msg("bought");
             case COLLECT->msg("paid",snapshot().till());
             case SELL->msg("sold",next.cash()-page.cash());
+            case TAKE,LEAVE,FIT->null;
             default->msg("changed",order(next.view().mode()));
         };
         page=next;confirming=false;selected=null;wait=0;
@@ -75,17 +78,23 @@ final class BirchWorksClient extends Screen {
     }
     private void send(Act a){
         if(waiting()||!allowed(page,a))return;
-        if((a==Act.BUY||a==Act.SELL)&&!confirming){
+        if((a==Act.BUY||a==Act.SELL||a==Act.FIT)&&!confirming){
             confirming=true;rebuildWidgets();return;
         }
         selected=a;wait=80;notice=null;
         for(var b:buttons.values())b.active=false;
+        if(officeButton!=null)officeButton.active=false;
         if(cancel!=null)cancel.active=false;
         choose(page,a);
     }
     private void decline(){
         if(waiting())return;
         confirming=false;
+        rebuildWidgets();
+    }
+    private void office(boolean open){
+        if(waiting())return;
+        office=open;confirming=false;
         rebuildWidgets();
     }
     private Button slot(int col,int n,int top,Component title,Button.OnPress press){
@@ -103,7 +112,7 @@ final class BirchWorksClient extends Screen {
         w=Math.min(width-10,454);portrait=Math.min(105,w/4);
         x=(width-w)/2;y=Math.max(3,height-HEIGHT-14);
         left=x+portrait+11;room=w-portrait-22;
-        buttons.clear();cancel=null;
+        buttons.clear();cancel=officeButton=null;
         if(snapshot().owner()==null){
             if(confirming){
                 // Swap the purchase and cancel sides. A rapid second click
@@ -117,12 +126,29 @@ final class BirchWorksClient extends Screen {
             }
             return;
         }
+        if(office){
+            if(confirming){
+                add(Act.FIT,0,2,179,msg("office.forge"));
+                cancel=slot(1,2,179,msg("cancel"),b->decline());
+                cancel.active=!waiting();
+            }else{
+                if(status().serving()){
+                    add(Act.FIT,0,1,155,msg("office.forge"));
+                    add(Act.LEAVE,1,2,179,msg("office.leave"));
+                }else add(Act.TAKE,0,1,155,msg("office.take"));
+                officeButton=slot(0,status().serving()?2:1,179,msg("office.back"),b->office(false));
+                officeButton.active=!waiting();
+            }
+            return;
+        }
         if(confirming){
             add(Act.SELL,0,2,179,msg("sellConfirm"));
             cancel=slot(1,2,179,msg("cancel"),b->decline());
             cancel.active=!waiting();
             return;
         }
+        officeButton=slot(2,3,132,msg("office.open"),b->office(true));
+        officeButton.active=!waiting();
         add(Act.TOOLS,0,3,155,order(Mode.TOOLS));
         add(Act.ARMS,1,3,155,order(Mode.ARMS));
         add(Act.PAUSE,2,3,155,order(Mode.PAUSE));
@@ -201,9 +227,20 @@ final class BirchWorksClient extends Screen {
         }
         line(g,msg("made",v.made()),67,MUTED);
         line(g,msg("till",v.till()),80,GOLD);
-        forecastLine(g,93,MUTED);
-        pair(g,msg("supply"),115,MUTED);
-        line(g,msg("mode",order(v.mode())),140,GOLD);
+        forecastLine(g,90,MUTED);
+        pair(g,msg("supply"),111,MUTED);
+        g.drawString(font,ChartFrame.shorten(font,msg("mode",order(v.mode())),officeButton.getX()-left-4),
+                left,y+137,GOLD,false);
+    }
+    private void appointment(GuiGraphics g){
+        var state=status();
+        pair(g,msg("office."+(state.serving()?"current":"need")),29,
+                state.serving()?GREEN:state.qualified()?INK:WARN);
+        pair(g,msg("office.offer"),54,MUTED);
+        pair(g,msg("office.effect"),79,INK);
+        pair(g,msg("office.stock",snapshot().stock()),104,snapshot().stock()==0?WARN:MUTED);
+        if(confirming)pair(g,msg("office.confirm"),129,GOLD);
+        else if(state.ready()||state.used())pair(g,msg("office."+(state.ready()?"ready":"used")),129,GREEN);
     }
     @Override public void render(GuiGraphics g,int mx,int my,float dt){
         g.fillGradient(0,0,width,height,0x10090a09,0x8b0e100f);
@@ -222,10 +259,11 @@ final class BirchWorksClient extends Screen {
         g.drawCenteredString(font,ChartFrame.shorten(font,actor.line("name"),portrait-8),center,y+HEIGHT-18,GOLD);
         var purse=ChartFrame.shorten(font,EscortWire.msg("purse",cash()),room/2);
         int span=font.width(purse);
-        g.drawString(font,ChartFrame.shorten(font,getTitle(),room-span-8),left,y+9,GOLD,false);
+        g.drawString(font,ChartFrame.shorten(font,office?msg("office.title"):getTitle(),room-span-8),left,y+9,GOLD,false);
         g.drawString(font,purse,left+room-span,y+9,GOLD,false);
         g.fill(left,y+22,left+room,y+23,0xff715c40);
         if(snapshot().owner()==null)deed(g);
+        else if(office)appointment(g);
         else if(confirming)transfer(g);
         else shop(g);
         super.render(g,mx,my,dt);

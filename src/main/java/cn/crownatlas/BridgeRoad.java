@@ -9,8 +9,9 @@ import static cn.crownatlas.Waystation.msg;
 /** Server-only link between the single grain ledger, the persistent picket
  * and the two visible bodies. Only nearby, ticking columns get actors. */
 final class BridgeRoad {
-    final BridgeJourney journey=new BridgeJourney();
+    final BridgeJourney journey;
     final BridgeParty party=new BridgeParty();
+    BridgeRoad(BirchOffice office){journey=new BridgeJourney(office);}
 
     private BridgeParty.Leg leg(long step){
         var trip=journey.trip();
@@ -83,11 +84,13 @@ final class BridgeRoad {
             local=observed.local();
             reached=observed.reached(to);
         }
+        boolean fitted=trip.stage()==INTERCEPTED&&guards>0&&book.works.office.protects(journey.loaded());
         if(!journey.tick(now,clock,guards,local,reached))return;
         book.setDirty();
         if(journey.trip().stage()!=trip.stage()&&local&&party.merchant()!=null&&
                 player.distanceToSqr(party.merchant())<=24*24&&player.hasLineOfSight(party.merchant()))
-            player.displayClientMessage(trip.stage()==INTERCEPTED&&journey.trip().stage()==CLEAR&&
+            player.displayClientMessage(fitted?msg("works.office.used"):
+                    trip.stage()==INTERCEPTED&&journey.trip().stage()==CLEAR&&
                     journey.trip().stolen()==0?msg("bridge.saved"):notice(now),false);
     }
 }
