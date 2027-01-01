@@ -126,7 +126,12 @@ final class AtlasSmokeFreeMarchSave {
         trip.stalk=Objects.requireNonNull(stalk);
         return trip;
     }
-    private boolean holding;
+    private boolean holding,guiding;
+    static AtlasSmokeFreeMarchSave guided(Minecraft mc,Path save,String scratch,long seed){
+        var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,false);
+        trip.guiding=true;
+        return trip;
+    }
     static AtlasSmokeFreeMarchSave waiting(Minecraft mc,Path save,String scratch,long seed){
         var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,false);
         trip.holding=true;
@@ -237,6 +242,13 @@ final class AtlasSmokeFreeMarchSave {
             var p=host(s,back);
             var l=p.serverLevel();
             var b=VoyageBook.get(l);
+            if(guiding){
+                check(p.position().distanceToSqr(feet)<.04,"left woodland shelter");
+                var tag=AtlasSmokeCompanionTrail.receipt(p);
+                if(back)check(before.roster().equals(tag),"altered traveller or food on login");
+                else before=new Snapshot(tag,b.coins(owner),new CompoundTag(),List.of(),List.of());
+                return true;
+            }
             if(fleece!=null){
                 check(p.position().distanceToSqr(feet)<.04,"left the fletcher");
                 var receipt=fleece.inventory(p);
@@ -563,6 +575,12 @@ final class AtlasSmokeFreeMarchSave {
             return;
         }
         var raw=NbtIo.readCompressed(save.resolve("data/crownatlas_voyages_v1.dat").toFile()).getCompound("data");
+        if(guiding){
+            var stored=NbtIo.readCompressed(save.resolve("data/"+Companion.KEY+".dat").toFile()).getCompound("data");
+            AtlasSmokeCompanionTrail.disk(player,stored,before.roster(),VoyageBook.read(raw));
+            log("TRAIL_DISK world="+scratch+" owner="+owner+" v=1 revision=1 silver=4");
+            return;
+        }
         if(holding){
             var stored=NbtIo.readCompressed(save.resolve("data/"+Companion.KEY+".dat").toFile()).getCompound("data");
             check(stored.equals(before.roster())&&heldAccount(VoyageBook.read(raw),Companion.load(stored)).equals(before)&&
@@ -642,7 +660,7 @@ final class AtlasSmokeFreeMarchSave {
                     mc.player.position().distanceToSqr(feet)<.04&&mc.player.isAlive(),"march owner or position changed");
             if(!mc.player.onGround()||mc.player.tickCount<12)return false;
             if(!inspect(s,true))return false;
-            log((holding?"HOLD_":mount==null?label:"SADDLE_")+"LOGIN world="+scratch+" silver="+before.silver()+" feet="+mc.player.position());
+            log((guiding?"TRAIL_":holding?"HOLD_":mount==null?label:"SADDLE_")+"LOGIN world="+scratch+" silver="+before.silver()+" feet="+mc.player.position());
             step=Step.DONE;
             return true;
         }

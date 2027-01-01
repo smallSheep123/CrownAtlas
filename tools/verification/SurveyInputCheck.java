@@ -214,6 +214,13 @@ public final class SurveyInputCheck {
         reject(()->AtlasSmokeViews.parse(List.of(company,hunt)),"overlapping woodland rewards");
         reject(()->AtlasSmokeViews.parse(List.of(company.replace(".5 84 64.5","-82.5 113 -788.5"))),"starting at Birch");
         var wild=rye.replace("rye_safe","regional_wild");
+        var trail=rye.replace("rye_safe",AtlasSmokePreflight.TRAIL);
+        if(!AtlasSmokePreflight.survival(AtlasSmokePreflight.TRAIL)||!AtlasSmokePreflight.naturalClock(AtlasSmokePreflight.TRAIL)||
+                !AtlasSmokeViews.read(p.resolve(AtlasSmokePreflight.TRAIL+".tsv").toString()).equals(AtlasSmokeViews.parse(List.of(trail))))
+            throw new AssertionError("traveller needs a fresh daytime survival walk and an ordinary paid coach");
+        reject(()->AtlasSmokeViews.parse(List.of(trail,wild)),"shared cake and guest");
+        reject(()->AtlasSmokeViews.parse(List.of(trail.replace(".5 84 64.5","-82.5 113 -788.5"))),"starting by companion");
+        reject(()->AtlasSmokeViews.parse(List.of(trail.replace("HUD","F1"))),"hidden directions");
         if(!AtlasSmokePreflight.survival("regional_hunt")||AtlasSmokePreflight.survival("regional_wild")||
                 !AtlasSmokeViews.read(p.resolve("regional_hunt.tsv").toString()).equals(AtlasSmokeViews.parse(List.of(hunt))))
             throw new AssertionError("hunt must start in survival at the public spawn, original trail in adventure");

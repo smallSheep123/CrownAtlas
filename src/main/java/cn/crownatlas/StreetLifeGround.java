@@ -324,7 +324,20 @@ final class StreetLifeGround {
     boolean onSteps(ServerLevel level,Wayfarer mob,PilgrimWay.Point point){
         return advance(level,mob,point.x(),point.z(),false,false,false,true);
     }
+    // Only the inn traveller follows the player's real grounded footsteps
+    // up or down a one-block woodland bank. A fence or unrelated stump at the
+    // same horizontal location is not enough to authorise climbing.
+    boolean onFootprint(ServerLevel level,Wayfarer mob,Vec3 print){
+        return advance(level,mob,print.x,print.z,false,false,false,true,print.y);
+    }
+    static boolean supportedStep(double here,double next,double footprint){
+        double step=Math.abs(next-here);
+        return step<=.601||step<=1.001&&Math.abs(next-footprint)<=.601;
+    }
     private boolean advance(ServerLevel level,Wayfarer mob,double x,double z,boolean urgent,boolean road,boolean traveller,boolean narrow){
+        return advance(level,mob,x,z,urgent,road,traveller,narrow,Double.NaN);
+    }
+    private boolean advance(ServerLevel level,Wayfarer mob,double x,double z,boolean urgent,boolean road,boolean traveller,boolean narrow,double footprint){
         var here=mob.position();
         if(previous!=null&&previous.distanceToSqr(here)<.0004)stalled++;
         else stalled=0;
@@ -379,7 +392,7 @@ final class StreetLifeGround {
         }
         // On a narrow route a short last step can end just before a
         // tabletop. Probe the footfall, not the collision beyond the goal.
-        double reach=narrow&&CounterFolk.member(mob.identity())!=null?
+        double reach=narrow&&(Double.isFinite(footprint)||CounterFolk.member(mob.identity())!=null)?
                 Math.min(.5,diff.horizontalDistance()):.5;
         Vec3 forward=here.add(v.scale(reach));
         // The mob remains on its last support when the next chunk is not
@@ -388,7 +401,7 @@ final class StreetLifeGround {
         if(yieldTicks>0)yieldTicks--;
         if(!wait&&mob.onGround()){
             var under=probe(level,forward.x,here.y,forward.z);
-            wait=under==null||Math.abs(under.y-here.y)>.601;
+            wait=under==null||!supportedStep(here.y,under.y,footprint);
         }
         if(wait){
             mob.setActivity(Wayfarer.Activity.IDLE);

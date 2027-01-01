@@ -205,6 +205,11 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
         }
         if(RoadLanternLayer.carried(npc))RoadLanternLayer.pose(this,npc,stride,speed,age);
         else if(npc.greeting()!=0&&attackTime<=0)acknowledge(npc,age);
+        if(npc.activity()==Wayfarer.Activity.WORK&&Companion.ID.equals(npc.identity())){
+            float point=Mth.clamp((npc.actingFor(age)-3)/9,0,1);
+            rightArm.setRotation(Mth.lerp(point,-.18f,-1.5f+head.xRot),-.13f*point,.12f*point);
+            leftArm.setRotation(-.11f,0,-.06f);
+        }
         if(npc.onWindship()&&attackTime<=0&&!npc.isSwimming()&&npc.isAlive())cover(npc,age);
     }
     private void cover(Wayfarer npc,float age){

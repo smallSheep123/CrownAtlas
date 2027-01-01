@@ -19,8 +19,12 @@ final class CompanionBearing {
         var world = player.serverLevel();
         if (world.dimension() != Level.OVERWORLD || !RoadCamp.single(world)
                 || player.isCreative() || player.isSpectator() || !player.isAlive()) return null;
-        var last = Companion.get(world).lastFootprint(player.getUUID());
-        return note(player.position(), last, player.isPassenger());
+        var companion = Companion.get(world);
+        var last = companion.lastFootprint(player.getUUID());
+        var normal = note(player.position(), last, player.isPassenger());
+        if (normal == null || player.isPassenger()) return normal;
+        var direction = companion.trailNote(player);
+        return direction == null ? normal : direction.copy().append("\n").append(normal);
     }
 
     static Component note(Vec3 viewer, Vec3 last, boolean riding) {

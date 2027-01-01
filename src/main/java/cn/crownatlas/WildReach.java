@@ -16,8 +16,8 @@ import static net.minecraft.world.level.block.state.properties.BlockStatePropert
  * entire shelter belong to a single chunk. Only new terrain is painted. */
 final class WildReach {
     private WildReach(){}
-    private record Blaze(int x,int z,boolean lamp){}
-    private static final List<Blaze> TRAIL=List.of(
+    record Blaze(int x,int z,boolean lamp){}
+    static final List<Blaze> TRAIL=List.of(
             new Blaze(2,-484,true),new Blaze(7,-495,false),
             new Blaze(17,-506,false),new Blaze(27,-516,false),
             new Blaze(38,-527,true),new Blaze(46,-539,false),

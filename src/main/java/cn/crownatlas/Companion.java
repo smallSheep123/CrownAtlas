@@ -6,6 +6,7 @@ import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
@@ -31,6 +32,7 @@ final class Companion extends SavedData {
     private final RecentHit<ServerPlayer> injury = new RecentHit<>();
     private final StreetLifeGround gait = new StreetLifeGround();
     private final FreeMarchTrail trail = new FreeMarchTrail();
+    private final BirchGuide guide = new BirchGuide();
     private FreeMarchTrail.Mark cursor, landing;
     private Vec3 lastPlayerFoot;
     private int still;
@@ -71,6 +73,13 @@ final class Companion extends SavedData {
     // footprint. No lookup of the body or its chunk is needed after a ride.
     Vec3 lastFootprint(UUID visitor) {
         return !locked() && visitor != null && visitor.equals(pact.owner()) ? feet : null;
+    }
+
+    Component trailNote(ServerPlayer player) {
+        if (holding || lastFootprint(player.getUUID()) == null || body == null) return null;
+        var actor = body.get();
+        return actor != null && present(actor) && player.serverLevel().getEntity(actor.getUUID()) == actor
+                ? guide.ask(player, actor) : null;
     }
 
     static Vec3 meeting() {
@@ -196,6 +205,7 @@ final class Companion extends SavedData {
 
     private void stop(Wayfarer actor) {
         forgetTrail();
+        guide.clear();
         if (actor != null && !actor.isRemoved()) {
             gait.stop(actor);
             if (!actor.busy()) actor.setActivity(Wayfarer.Activity.IDLE);
@@ -217,6 +227,7 @@ final class Companion extends SavedData {
         if (feet == null && StreetLifeGround.visible(level, spot)) return;
         if (level.getEntity(Wayfarer.stableId(level, ID)) != null) return;
         var actor = Wayfarer.create(level, Wayfarer.Role.TRAVELLER, ID);
+        actor.setMaxUpStep(1f);
         actor.moveTo(spot.x, spot.y, spot.z, 90, 0);
         actor.setYBodyRot(90);
         actor.setYHeadRot(90);
@@ -271,6 +282,7 @@ final class Companion extends SavedData {
             if (!data.holding && !actor.busy()) actor.noticeCustomer(player);
             return;
         }
+        data.guide.pass(player, actor);
         data.walk(level, actor, player);
     }
 
@@ -329,9 +341,9 @@ final class Companion extends SavedData {
         boolean visible = step != null && distanceSq <= 4 * 4 && actor.hasLineOfSight(player);
         var goal = arrival(here, step, print, visible);
         if (goal == null || (visible && distanceSq < 4) || here.distanceToSqr(goal) < .16
-                || !gait.onSteps(level, actor, new PilgrimWay.Point(goal.x, goal.z))) {
+                || !gait.onFootprint(level, actor, goal)) {
             gait.stop(actor);
-            actor.setActivity(Wayfarer.Activity.IDLE);
+            if (!guide.gesture(player, actor)) actor.setActivity(Wayfarer.Activity.IDLE);
             return;
         }
         // Keep the inn's floor and pedestrian checks in charge of every
