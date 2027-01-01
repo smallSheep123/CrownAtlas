@@ -106,6 +106,10 @@ public final class ChartClient {
     static void accept(SurveyChannel.Sheets m){
         if(chart!=null&&chart.valid()&&chart.token.equals(m.token()))chart.roads=RoadCharts.restore(m.ids());
     }
+    static void accept(SurveyChannel.Note m){
+        if(chart!=null&&chart.valid()&&chart.token.equals(m.token())&&m.report()!=null&&
+                (chart.intel==null||chart.intel.heard()<=m.report().heard()))chart.intel=m.report();
+    }
     static RoadCharts roads(){return chart!=null&&chart.valid()?chart.roads:RoadCharts.empty();}
     static int miniMode(){return chart!=null&&chart.valid()?chart.mini.mode():-1;}
     static void accept(SurveyChannel.Frame f){
@@ -129,6 +133,8 @@ public final class ChartClient {
         final PostDirections directions=new PostDirections();
         final ChartTrail trail=new ChartTrail();
         RoadCharts roads=RoadCharts.empty();
+        private SandIntel intel;
+        @Override public SandIntel intel(){return intel;}
         final SurveyWake wake=new SurveyWake();
         int[] course=new int[0];
         final List<Symbol> landmarks=new ArrayList<>(),visible=new ArrayList<>();

@@ -54,7 +54,10 @@ final class ScopeSurvey {
         if(soldier!=null){
             var face=soldier.face();
             if(!face.equals(focus))start=soldier.soldier().position();
-            if(steady(face,tick))p.displayClientMessage(soldier.reading(eye,start),true);
+            if(steady(face,tick)){
+                p.displayClientMessage(soldier.reading(eye,start),true);
+                SurveyWalk.learn(p,SandIntel.glass(soldier.phase(),tick));
+            }
             return false;
         }
         var hit=firstSurface(p,map,eye,reach);

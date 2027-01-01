@@ -18,13 +18,18 @@ import net.minecraftforge.network.simple.SimpleChannel;
 final class SurveyChannel {
     private SurveyChannel(){}
     private static final SimpleChannel WIRE=NetworkRegistry.newSimpleChannel(
-            ResourceLocation.tryParse("crownatlas:travel"),()->"3","3"::equals,"3"::equals);
+            ResourceLocation.tryParse("crownatlas:travel"),()->"4","4"::equals,"4"::equals);
+    record Note(UUID token,SandIntel report){}
     record Sheets(UUID token,int[] ids){}
     record Frame(UUID token,UUID owner,ResourceLocation world,boolean start,int range,
                  BlockPos pin,int[] changes,int page,int[] swatches,int[] wake,List<SurveySites.Site> places){}
     record Mark(UUID token,BlockPos point){}
 
     static void register(){
+        WIRE.registerMessage(3,Note.class,(m,b)->b.writeUUID(m.token).writeNbt(m.report.save()),
+                b->new Note(b.readUUID(),SandIntel.read(b.readNbt())),(m,s)->{
+                    var ctx=s.get();ctx.enqueueWork(()->ChartClient.accept(m));ctx.setPacketHandled(true);
+                },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         WIRE.registerMessage(2,Sheets.class,(m,b)->{b.writeUUID(m.token);ints(b,m.ids);},
                 b->new Sheets(b.readUUID(),ints(b,RoadCharts.LIMIT)),(m,s)->{
                     var ctx=s.get();ctx.enqueueWork(()->ChartClient.accept(m));ctx.setPacketHandled(true);
@@ -80,6 +85,10 @@ final class SurveyChannel {
         return new Frame(id,owner,level,first,range,pin,delta,page,values,wake,List.copyOf(sites));
     }
     static void send(ServerPlayer p,Frame f){WIRE.send(PacketDistributor.PLAYER.with(()->p),f);}
+    static void note(ServerPlayer p,UUID token,SandIntel report){
+        if(report!=null&&report.heard()<=p.serverLevel().getGameTime())
+            WIRE.send(PacketDistributor.PLAYER.with(()->p),new Note(token,report));
+    }
     static void sheets(ServerPlayer p,UUID token,RoadCharts charts){
         WIRE.send(PacketDistributor.PLAYER.with(()->p),new Sheets(token,charts.ids()));
     }

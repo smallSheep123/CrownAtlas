@@ -73,6 +73,11 @@ final class SurveyWalk {
         if(s!=null&&!s.start&&s.world==p.serverLevel())
             SurveyChannel.sheets(p,s.token,VoyageBook.get(s.world).charts(p.getUUID()));
     }
+    static void learn(ServerPlayer p,SandIntel report){
+        if(!SurveyMap.available(p)||report.heard()!=p.serverLevel().getGameTime()||!SurveyMap.get(p).learn(report))return;
+        var s=active.get(p);
+        if(s!=null&&!s.start&&s.world==p.serverLevel())SurveyChannel.note(p,s.token,report);
+    }
     // Same ceiling as ChartClient.detects. A scope put away or a storm
     // arriving between survey ticks can narrow sight immediately. Neither
     // an old chart nor bought road directions grant a live observation.
@@ -173,6 +178,7 @@ final class SurveyWalk {
         if(start){
             var owned=VoyageBook.get(world).charts(p.getUUID());
             if(owned.any())SurveyChannel.sheets(p,token,owned);
+            SurveyChannel.note(p,token,map.intel());
         }
         start=false;dirtyPin=false;newSites.clear();
         if(extra){

@@ -352,12 +352,13 @@ function Assert-SurveySeedRelay {
     }
 }
 function Assert-SurveySandNews {
-    param([string[]]$Section,[string[]]$Order)
+    param([string[]]$Section,[string[]]$Order,[switch]$Intel)
+    $route=if($Intel){'regional_sand_intel'}else{'regional_sand_news'}
     $frames='ask','march','muster','battle','fares','ticket' | ForEach-Object {"regional_alarm_$_"}
     $rows=@($Section -cmatch '^\[ATLAS\] (ALARM_|REGIONAL_SAND_NEWS_OK )')
     if(($Order -join ',') -cne ($frames -join ',') -or $rows.Count -ne 9 -or
             @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:wheat ').Count -ne 1 -or
-            @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_sand_news .* mode=SURVIVAL ').Count -ne 1 -or
+            @($Section -cmatch "^\[ATLAS\] REGIONAL_SPAWN route=$route .* mode=SURVIVAL ").Count -ne 1 -or
             $rows[0] -cnotmatch '^\[ATLAS\] ALARM_CLOCK world=AtlasQA-[a-f0-9-]{36} localQA=true before=(\d+) at=15540 first=16000 silver=6$' -or
             [int]$Matches[1] -lt 1 -or [int]$Matches[1] -ge 2000 -or
             $rows[1] -cnotmatch '^\[ATLAS\] ALARM_NEWS n=1 key=march gate=coach/115/123 tick=(\d+) troops=0/0 west=3 south=4 silver=6$' -or
@@ -421,6 +422,51 @@ function Assert-SurveyPatrolOrder {
         $rows[13] -cnotmatch " REGIONAL_PATROL_ORDER_OK batch=$batch run=$run owner=true prior=2 posted=true returned=true clicks=2 orders=2 silver=6 natural=true walked=([\d.]+)$" -or
         [double]$Matches[1] -le 560){throw 'No actual return march or changed captain, clock or purse'}
 }
+function Assert-SurveySandIntel {
+    param([string[]]$Section,[string[]]$Order)
+    Assert-SurveySandNews $Section @($Order -clike 'regional_alarm_*') -Intel
+    $frames='intel_empty','alarm_ask','alarm_march','intel_march','alarm_muster','alarm_battle',
+        'intel_battle','alarm_fares','alarm_ticket','intel_fares','intel_again' | ForEach-Object {"regional_$_"}
+    $rows=@($Section -cmatch '^\[ATLAS\] (INTEL_|REGIONAL_SAND_INTEL_OK )')
+    $world=@($Section -cmatch '^\[ATLAS\] ALARM_CLOCK world=')[0]
+    if(($Order -join ',') -cne ($frames -join ',') -or $rows.Count -ne 12 -or
+        $world -cnotmatch ' world=(AtlasQA-[a-f0-9-]{36}) localQA=true '){throw 'Missing Sandford note frames or world'}
+    $id=$Matches[1]
+    if($rows[0] -cnotmatch ' INTEL_PAGE page=EMPTY news=NONE at=(\d+) heard=-1 pin=(\d+) hidden=true$'){
+        throw 'A report before asking the coachman'
+    }
+    $empty=[long]$Matches[1];$pin=$Matches[2]
+    if($rows[1] -cnotmatch ' INTEL_HEARD n=1 news=MARCH tick=(\d+) west=0 south=0$' -or
+        [long]$Matches[1] -le $empty -or [long]$Matches[1] -ge 16000){throw 'No dated march rumour'}
+    $march=$Matches[1]
+    if($rows[2] -cnotmatch " INTEL_PAGE page=MARCH news=MARCH at=(\d+) heard=$march pin=$pin hidden=true$" -or
+        [long]$Matches[1] -le 16000){throw 'Unasked muster update or lost marker'}
+    $at=[long]$Matches[1]
+    if($rows[3] -cnotmatch ' INTEL_HEARD n=2 news=MUSTER tick=(\d+) west=0 south=0$' -or
+        [long]$Matches[1] -le $at -or [long]$Matches[1] -ge 17400 -or
+        $rows[4] -cnotmatch ' INTEL_HEARD n=3 news=BATTLE tick=(\d+) west=0 south=0$' -or
+        [long]$Matches[1] -lt 18300 -or [long]$Matches[1] -ge 18900){throw 'Wrong reports or times'}
+    $war=$Matches[1]
+    if($rows[5] -cnotmatch " INTEL_PAGE page=BATTLE news=BATTLE at=(\d+) heard=$war pin=$pin hidden=true$" -or
+        [long]$Matches[1] -le 18900){throw 'Unasked truce update'}
+    $at=[long]$Matches[1]
+    if(@($Section -cmatch '^\[ATLAS\] ALARM_TRUCE .* winner=1 ').Count -eq 1){$side='WHEAT';$cost='west=2 south=4'}
+    else{$side='COPPER';$cost='west=3 south=3'}
+    if($rows[6] -cnotmatch " INTEL_HEARD n=4 news=$side tick=(\d+) $cost$" -or
+        [long]$Matches[1] -le $at){throw 'Winning road or remembered fare changed'}
+    $stamp=$Matches[1]
+    if($rows[7] -cnotmatch " INTEL_PAGE page=FARES news=$side at=(\d+) heard=$stamp pin=$pin hidden=true$" -or
+        [long]$Matches[1] -le [long]$stamp){throw 'Missing fare page'}
+    $at=[long]$Matches[1]
+    if($rows[8] -cne "[ATLAS] INTEL_DISK world=$id heard=$stamp pin=$pin" -or
+        $rows[9] -cnotmatch " INTEL_LOGIN world=$id silver=6 feet=" -or
+        $rows[10] -cnotmatch " INTEL_PAGE page=AGAIN news=$side at=(\d+) heard=$stamp pin=$pin hidden=true$" -or
+        [long]$Matches[1] -le $at -or
+        $rows[11] -cne "[ATLAS] REGIONAL_SAND_INTEL_OK asks=4 maps=5 winner=$side $cost heard=$stamp pin=$pin loaded=0 silver=6"){
+        throw 'Chart note, timestamp or pin changed across a real login'
+    }
+}
+
 function Assert-SurveySandScope {
     param([string[]]$Section,[string[]]$Order)
     $frames=foreach($name in 'price','buy','post','march','bow','choice'){"regional_sand_scope_$name"}
@@ -2193,6 +2239,8 @@ function Assert-SurveyRegional {
         Assert-SurveySandJoin $Section $order -Paid -Reserve -Flank
     } elseif ($Name -ceq 'regional_sand_news') {
         Assert-SurveySandNews $Section $order
+    } elseif ($Name -ceq 'regional_sand_intel') {
+        Assert-SurveySandIntel $Section $order
     } elseif ($Name -ceq 'regional_sand_join') {
         Assert-SurveySandJoin $Section $order
     } elseif ($Name -ceq 'regional_sand_field') {
@@ -3621,7 +3669,7 @@ try {
     $regional+='regional_quarry'
     $regional+='regional_camp_night'
     $regional+='regional_front_bows','regional_front_muster','regional_front_captain','regional_front_patrol','regional_front_rescue','regional_front_field','regional_sand_field','regional_sand_join','regional_sand_hire'
-    $regional+='regional_sand_reserve','regional_sand_news'
+    $regional+='regional_sand_reserve','regional_sand_news','regional_sand_intel'
     $regional+='regional_sand_flank'
     $regional+='regional_sand_aid'
     $regional+='regional_patrol_order'

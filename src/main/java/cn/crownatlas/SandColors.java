@@ -172,7 +172,10 @@ final class SandColors {
         SandArms.cancelSale(p);
         if(f.locked()||f.batch()==null||f.remaining(now)<=0){p.sendSystemMessage(msg("invalid"));return;}
         if(f.phase()==Phase.TRUCE){
-            if(!SandArms.claim(p,f,side,now))p.sendSystemMessage(result(f.owner()));
+            if(!SandArms.claim(p,f,side,now)){
+                p.sendSystemMessage(result(f.owner()));
+                SurveyWalk.learn(p,SandIntel.flag(f.phase(),f.owner(),now));
+            }
             return;
         }
         SandArms.cancelPay(p);
@@ -197,7 +200,10 @@ final class SandColors {
                 // an early signal on the first tick of the fight.
                 if(!p.isShiftKeyDown()||old!=null&&now-old.at<=360)p.sendSystemMessage(waiting(f,now));
                 else p.sendSystemMessage(msg(f.reserve.release(who,f.batch(),side,now)?"reserve.sent":"invalid"));
-            }else p.sendSystemMessage(msg("war",f.alive(1),f.alive(2)));
+            }else{
+                p.sendSystemMessage(msg("war",f.alive(1),f.alive(2)));
+                SurveyWalk.learn(p,SandIntel.flag(f.phase(),f.owner(),now));
+            }
             return;
         }
         if(f.phase()!=Phase.STANDOFF||!f.scene.active()){
@@ -226,6 +232,7 @@ final class SandColors {
         if(p.isShiftKeyDown()){p.sendSystemMessage(msg("look"));return;}
         offers.put(p,new Offer(f.batch(),side,stance,stone,plan,now));
         p.sendSystemMessage(muster(f,now));
+        SurveyWalk.learn(p,SandIntel.flag(f.phase(),f.owner(),now));
         if(plan!=0){
             p.sendSystemMessage(plan>0?msg("reserve.offer",SandReserve.AUTO/20):msg("reserve.cancel"));
             return;

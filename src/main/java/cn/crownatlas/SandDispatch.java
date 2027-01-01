@@ -39,11 +39,14 @@ final class SandDispatch {
     }
     static void answer(ServerPlayer p){
         var l=p.serverLevel();
-        var r=RoadCamp.single(l)&&l.players().get(0)==p?report(SandFront.get(l),l.getGameTime()):null;
+        var f=RoadCamp.single(l)&&l.players().get(0)==p?SandFront.get(l):null;
+        long now=l.getGameTime();
+        var r=report(f,now);
         p.displayClientMessage(r==null?msg(KEY+"unknown"):r.news(),false);
         if(r!=null){
             p.displayClientMessage(r.fares(),false);
             SandWagon.brief(p,SandFront.get(l));
+            if(r.west()>0&&r.south()>0)SurveyWalk.learn(p,SandIntel.coach(f.phase(),f.owner(),now,r.west(),r.south()));
         }
     }
 }

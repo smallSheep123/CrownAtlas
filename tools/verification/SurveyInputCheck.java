@@ -66,6 +66,7 @@ public final class SurveyInputCheck {
                 "regional_capital_locker 7746.5 107 8782.5 90 0 morning HUD 0 32",
                 "regional_copper_locker 12047.5 82 10956.5 180 0 morning HUD 0 32",
                 "regional_sand_news 7746.5 107 8782.5 90 0 morning HUD 0 32",
+                "regional_sand_intel 7746.5 107 8782.5 90 0 morning HUD 0 32",
                 "regional_copper 12047.5 82 10956.5 180 0 morning HUD 0 32",
                 "regional_quarry 12047.5 82 10956.5 180 0 morning HUD 0 32",
                 "regional_camp_night 0.5 84 64.5 180 0 dusk HUD 0 32",
@@ -117,10 +118,11 @@ public final class SurveyInputCheck {
         if(!AtlasSmokePreflight.naturalClock("regional_patrol_order")||!AtlasSmokePreflight.survival("regional_patrol_order"))
             throw new AssertionError("order must walk on a natural clock");
         reject(()->AtlasSmokeViews.parse(List.of("regional_sand_scope 11742.5 70 8209.5 0 0 morning HUD 0 32")),"scope at battle");
-        for(String name:List.of("regional_sand_field","regional_sand_join","regional_sand_hire","regional_sand_reserve","regional_sand_flank","regional_sand_news","regional_sand_aid","regional_sand_march","regional_sand_scope"))
+        for(String name:List.of("regional_sand_field","regional_sand_join","regional_sand_hire","regional_sand_reserve","regional_sand_flank","regional_sand_news","regional_sand_intel","regional_sand_aid","regional_sand_march","regional_sand_scope"))
             if(!AtlasSmokePreflight.naturalClock(name)||AtlasSmokePreflight.reed(name))
                 throw new AssertionError("wrong Sandford clock or area "+name);
         reject(()->AtlasSmokeViews.parse(List.of("regional_sand_news 11721.5 71 8124.5 0 0 morning HUD 0 32")),"skip distant report");
+        reject(()->AtlasSmokeViews.parse(List.of("regional_sand_intel 11721.5 71 8124.5 0 0 morning HUD 0 32")),"skip chart report");
         if(!AtlasSmokePreflight.naturalClock("regional_packet_call"))throw new AssertionError("packet clock");
         for(var name:List.of("regional_capital_locker","regional_copper_locker")){
             if(!AtlasSmokePreflight.naturalClock(name))throw new AssertionError("changed capital clock "+name);

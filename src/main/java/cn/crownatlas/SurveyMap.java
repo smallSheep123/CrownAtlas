@@ -24,6 +24,8 @@ final class SurveyMap extends SavedData {
     private final String dimension;
     private ExplorationLedger visits=new ExplorationLedger();
     private CompoundTag preserved;
+    private SandIntel intel;
+    private Tag unreadNote;
     private BlockPos pin;
     // Keep public landmarks separate from the v1 "pin" tag. An old reader
     // must never mistake an unvisited city for a corrupt terrain sample.
@@ -48,6 +50,13 @@ final class SurveyMap extends SavedData {
         return available(p)?get(p).pin:null;
     }
     BlockPos pin(){return pin;}
+    SandIntel intel(){return intel;}
+    boolean learn(SandIntel next){
+        if(locked()||unreadNote!=null||next==null||next.equals(intel)||intel!=null&&intel.heard()>next.heard())return false;
+        intel=next;
+        setDirty();
+        return true;
+    }
     boolean locked(){return preserved!=null;}
     boolean mark(BlockPos at){
         if(locked()||at!=null&&(at.getY()!=0||!sheet.known(at.getX(),at.getZ())))return false;
@@ -98,6 +107,13 @@ final class SurveyMap extends SavedData {
                     tag.hasUUID("owner")&&tag.getUUID("owner").equals(who)&&
                     tag.getString("world").equals(dimension));
             SurveyMap m=new SurveyMap(who,dimension);
+            // An unknown annotation must not lock the chart, hide a pin or
+            // be rewritten by ordinary exploration on this version.
+            if(tag.contains("sandNote")){
+                var raw=tag.get("sandNote");
+                m.intel=SandIntel.read(raw);
+                if(m.intel==null)m.unreadNote=raw.copy();
+            }
             for(var value:list(tag,"pages")){
                 CompoundTag t=(CompoundTag)value;
                 require(t.contains("page",Tag.TAG_INT)&&t.contains("swatches",Tag.TAG_INT_ARRAY));
@@ -138,6 +154,9 @@ final class SurveyMap extends SavedData {
         if(locked())return preserved.copy();
         t.putInt("format",FORMAT);
         t.putUUID("owner",owner);t.putString("world",dimension);
+        if(intel!=null)t.put("sandNote",intel.save());
+        else if(unreadNote!=null)t.put("sandNote",unreadNote.copy());
+        else t.remove("sandNote");
         if(!wake.empty())t.putIntArray("wake",wake.snapshot());
         t.remove("destination");t.remove("pin");
         if(destination>=0)t.putInt("destination",destination);
