@@ -26,6 +26,7 @@ final class VoyageBook extends SavedData {
     final BridgeRoad bridge=new BridgeRoad();
     final LandLedger land=new LandLedger();
     final BirchWorks works=new BirchWorks();
+    final GrainOrders orders=new GrainOrders();
     private final Map<UUID,Long> passages=new HashMap<>();
     long completed(UUID who){return passages.getOrDefault(who,0L);}
     private Freight freight=Freight.open();
@@ -56,7 +57,8 @@ final class VoyageBook extends SavedData {
         book.whiteSail=QuayRelay.read(t);
         book.packWork=PackWork.read(t);
         try{
-            int cargo=book.works.unwrap(t,t.getInt("version"));
+            int civic=book.orders.unwrap(t,t.getInt("version"));
+            int cargo=book.works.unwrap(t,civic);
             int bridge=book.land.unwrap(t,cargo);
             int stable=book.bridge.journey.unwrap(t,bridge);
             int outer=SaddleBook.unwrap(t,stable);
@@ -148,12 +150,14 @@ final class VoyageBook extends SavedData {
             TravelTime.verify(t,book.consignment);
             book.land.verify(book);
             book.works.verify(book);
+            book.orders.verify(book);
             if(t.contains(ConsignmentSave.KEY)!=book.consignment.used())
                 throw new IllegalArgumentException("invalid carrier receipts");
         }catch(RuntimeException invalid){
             book.ships.clear();book.purses.clear();book.passages.clear();book.roadCharts.clear();book.mounts.clear();
             book.land.clear();
             book.works.clear();
+            book.orders.clear();
             book.locked=true;book.unsupported=t.copy();
             com.mojang.logging.LogUtils.getLogger().error("Cannot safely resume shipping. Leaving the original ledger untouched.",invalid);
         }
@@ -217,6 +221,7 @@ final class VoyageBook extends SavedData {
         bridge.journey.wrap(t);
         land.wrap(t);
         works.wrap(t);
+        orders.wrap(t);
         return t;
     }
     RoadCharts charts(UUID who){

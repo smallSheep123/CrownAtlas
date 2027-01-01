@@ -252,6 +252,7 @@ final class EscortWire {
         var kit=m.act.personal()?RoadKit.assemble(p,m.act):null;
         if(m.act.personal()&&kit==null){show(p,w,RoadKit.msg("full"));return;}
         var owner=p.getUUID();var before=book.escorts.view(owner);
+        var priorOrder=book.orders.view(owner);
         int reward=before.pay();boolean moved=before.stage!=Stage.ROAD;
         UUID run=before.run;boolean woods=before.woods;
         var answer=book.escorts.act(book,owner,q.place,m.act,m.index,q.revision,q.cash,level.getDayTime(),
@@ -273,6 +274,7 @@ final class EscortWire {
                     RoadVigor.delivered(p,run,woods);
                     tell(p,"paid",reward,book.coins(owner));
                     tell(p,"nextCheap");
+                    GrainDesk.receipt(p,book,priorOrder);
                     show(p,w,msg("received"));
                     return;
                 }

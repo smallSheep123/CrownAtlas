@@ -206,11 +206,13 @@ final class LandTradeWire {
         if(SaddleFreight.inspect(p,h)==null){reply(p,c.token,Result.AWAY,null,null);return;}
         var b=VoyageBook.get(level);
         var live=preview(p,h);
+        var priorOrder=b.orders.view(p.getUUID());
         if(!q.unchanged(live,b.coins(p.getUUID()),b.market().revision)||
                 !LandLedger.transaction(b,p.getUUID(),c.horse,live.stop(),level.getDayTime(),q.page.view,q.page.cash,c.action)){
             reply(p,c.token,Result.STALE,null,null);return;
         }
         FreightWire.sync(p);
+        if(c.action==Action.DELIVER)GrainDesk.receipt(p,b,priorOrder);
         if(c.action==Action.SELL_IRON&&b.ironSupply()==1&&b.works.owner()==null)
             p.displayClientMessage(Waystation.msg("works.hint",BirchWorks.PRICE),false);
         reply(p,c.token,Result.MOVED,h,preview(p,h));

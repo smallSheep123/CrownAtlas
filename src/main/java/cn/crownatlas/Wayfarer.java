@@ -46,6 +46,7 @@ public final class Wayfarer extends PathfinderMob {
     private int ledMule=-1;
     private int talkUntil,session;
     InnWire.View innOffer;
+    GrainDesk.Pending grainOffer;
     int conversation(){return session;}
     private Activity before=Activity.IDLE;
 
@@ -373,6 +374,7 @@ public final class Wayfarer extends PathfinderMob {
     }
     void endConversation(){
         innOffer=null;
+        grainOffer=null;
         if(speaker==null)return;
         speaker=null;
         setActivity(before);

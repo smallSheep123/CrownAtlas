@@ -60,6 +60,9 @@ public final class TravellerClient {
     static void inn(InnWire.View view){
         if(Minecraft.getInstance().screen instanceof Conversation ui)ui.receiveInn(view);
     }
+    static void grain(GrainDesk.Page page){
+        if(Minecraft.getInstance().screen instanceof Conversation ui)ui.receiveOrder(page);
+    }
 
     @Mod.EventBusSubscriber(modid="crownatlas",value=Dist.CLIENT)
     public static final class DialogueNames {
@@ -114,13 +117,21 @@ public final class TravellerClient {
         private final BridgeWire.Offer bridge;
         private ReeveReport news;
         private int leaf;
-        private Button grain,ledger,back;
+        private Button grain,ledger,back,work,sign,claim;
+        private GrainDesk.Page order;
+        private int orderRequest,orderWait;
+        private boolean confirmQuit;
+        Button reeveWork(){return work;}
+        Button reeveSign(){return sign;}
+        Button reeveClaim(){return claim;}
+        GrainOrders.Stage reeveOrderStage(){return order==null?null:order.view().stage();}
         Button reeveGrain(){return grain;}
         Button reeveLedger(){return ledger;}
         Button reeveBack(){return back;}
         int reevePage(){return leaf;}
         private void leaf(int page){
             leaf=page;
+            confirmQuit=false;order=null;orderWait=0;
             asked=switch(page){
                 case 1->"reeve.question";
                 case 2->"reeve.browse";
@@ -128,21 +139,60 @@ public final class TravellerClient {
                 default->null;
             };
             scroll=0;
+            if(page==3&&news.today()>0)requestOrder(null);
+            else rebuildWidgets();
+        }
+        private void requestOrder(GrainOrders.Act action){
+            if(orderWait>0)return;
+            GrainDesk.ask(actor,session,++orderRequest,order,action);
+            orderWait=100;
+            order=null;confirmQuit=false;
+            scroll=0;
             rebuildWidgets();
+        }
+        private void receiveOrder(GrainDesk.Page page){
+            if(leaf!=3||news==null||orderWait==0||page.request()!=orderRequest||page.session()!=session||
+                    page.actor()!=actor.getId()||!actor.getUUID().equals(page.id()))return;
+            orderWait=0;
+            news=page.news();
+            order=page;
+            scroll=0;
+            rebuildWidgets();
+        }
+        private void confirmExit(boolean show){
+            confirmQuit=show;scroll=0;
+            rebuildWidgets();
+        }
+        private Component terms(){
+            if(order==null)return text("order.reading");
+            if(confirmQuit)return text("order.confirm");
+            if(order.reply()==GrainDesk.Reply.CLOSED)return text("reeve.closed");
+            if(order.reply()==GrainDesk.Reply.CANCELLED)return text("order.cancelled");
+            var v=order.view();
+            var line=switch(v.stage()){
+                case OPEN->text("order."+order.demand().name().toLowerCase(java.util.Locale.ROOT)).copy()
+                        .append(" ").append(Waystation.msg("order.offer",v.bonus()))
+                        .append("\n").append(text("order.terms"));
+                case ACTIVE->text(order.reply()==GrainDesk.Reply.SIGNED?"order.signed":"order.active").copy()
+                        .append("\n").append(Waystation.msg("order.progress",v.done(),v.bonus()));
+                case READY->order.reply()==GrainDesk.Reply.FULL?text("order.paidFull"):Waystation.msg("order.ready",v.bonus());
+                case PAID->order.reply()==GrainDesk.Reply.PAID?Waystation.msg("order.paid",v.bonus()):text("order.later");
+            };
+            return order.reply()==GrainDesk.Reply.STALE?text("order.stale").copy().append("\n").append(line):line;
         }
         private void bearing(PostDirections.Place place){
             ChartClient.ask(place);
             onClose();
         }
         private void reeveOptions(int a,int bottom,int available){
-            grain=ledger=back=null;
+            grain=ledger=back=work=sign=claim=null;
             int step=smallPack?19:21;
             optionTop=bottom;
             if(leaf==0){
                 optionTop-=step*3;
                 grain=addRenderableWidget(new Reply(a,optionTop,available,text("reeve.question"),b->leaf(1)));
                 ledger=addRenderableWidget(new Reply(a,optionTop+step,available,text("reeve.browse"),b->leaf(2)));
-                addRenderableWidget(new Reply(a,bottom-step,available,text("reeve.work"),b->leaf(3)));
+                work=addRenderableWidget(new Reply(a,bottom-step,available,text("reeve.work"),b->leaf(3)));
                 choice("stop",null,a,bottom,available);
                 return;
             }
@@ -153,9 +203,32 @@ public final class TravellerClient {
                 addRenderableWidget(new Reply(a,optionTop+step,available,Waystation.msg("reeve.saddle",SaddleBook.PRICE),
                         b->bearing(PostDirections.Place.STABLE)));
                 addRenderableWidget(new Reply(a,bottom-step,available,text("reeve.inn"),b->bearing(PostDirections.Place.INN)));
-            }else if(leaf==3&&news.today()>0){
-                optionTop-=step;
-                addRenderableWidget(new Reply(a,optionTop,available,text("reeve.mark"),b->bearing(PostDirections.Place.GRAIN)));
+            }else if(leaf==3&&order!=null&&order.reply()!=GrainDesk.Reply.CLOSED&&order.reply()!=GrainDesk.Reply.CANCELLED){
+                switch(order.view().stage()){
+                    case OPEN->{
+                        optionTop-=step;
+                        sign=addRenderableWidget(new Reply(a,optionTop,available,text("order.sign"),b->requestOrder(GrainOrders.Act.SIGN)));
+                        back=addRenderableWidget(new Reply(a,bottom,available,text("order.refuse"),b->leaf(0)));
+                        return;
+                    }
+                    case ACTIVE->{
+                        if(confirmQuit){
+                            optionTop-=step;
+                            addRenderableWidget(new Reply(a,optionTop,available,text("order.keep"),b->confirmExit(false)));
+                            addRenderableWidget(new Reply(a,bottom,available,text("order.leave"),b->requestOrder(GrainOrders.Act.CANCEL)));
+                            return;
+                        }
+                        optionTop-=3*step;
+                        addRenderableWidget(new Reply(a,optionTop,available,text("reeve.mark"),b->bearing(PostDirections.Place.GRAIN)));
+                        addRenderableWidget(new Reply(a,optionTop+step,available,text("order.stable"),b->bearing(PostDirections.Place.STABLE)));
+                        addRenderableWidget(new Reply(a,bottom-step,available,text("order.quit"),b->confirmExit(true)));
+                    }
+                    case READY->{
+                        optionTop-=step;
+                        claim=addRenderableWidget(new Reply(a,optionTop,available,text("order.claim"),b->requestOrder(GrainOrders.Act.CLAIM)));
+                    }
+                    case PAID->{}
+                }
             }
             back=addRenderableWidget(new Reply(a,bottom,available,text("reeve.back"),b->leaf(0)));
         }
@@ -206,7 +279,8 @@ public final class TravellerClient {
         }
         @Override public boolean keyPressed(int key,int scan,int mods){
             if(news!=null&&leaf>0&&key==org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE){
-                leaf(0);
+                if(confirmQuit)confirmExit(false);
+                else leaf(0);
                 return true;
             }
             if(innPage!=null&&key==org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE){
@@ -286,6 +360,7 @@ public final class TravellerClient {
             if(!toWorks&&minecraft.getConnection()!=null)Travellers.close(actor,session);
         }
         @Override public void tick(){
+            if(orderWait>0&&--orderWait==0)leaf(0);
             if(waitInn>0&&--waitInn==0){
                 innClick(-2,false);
                 if(minecraft.player!=null)minecraft.player.displayClientMessage(text("inn.timeout"),true);
@@ -471,7 +546,7 @@ public final class TravellerClient {
                 return switch(leaf){
                     case 1->news.road().copy().append("\n").append(Waystation.msg("reeve.price",news.today(),news.tomorrow()));
                     case 2->text("reeve.talk");
-                    default->text("reeve.job");
+                    default->terms();
                 };
             }
             if(bridge!=null&&saying.equals("talk")&&bridge.state()==BridgeWire.State.WOODS)

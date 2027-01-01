@@ -94,6 +94,7 @@ final class LandLedger {
         }else if(act==Action.DELIVER){
             land.delivered++;
             land.pending=Math.min(2,land.pending+1);
+            book.orders.delivered(rider,false);
         }
         if(feed+iron==0)land.loads.remove(horse);
         else land.loads.put(horse,new Cargo(rider,feed,iron));

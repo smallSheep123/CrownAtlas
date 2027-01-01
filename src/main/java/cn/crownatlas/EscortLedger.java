@@ -228,7 +228,10 @@ final class EscortLedger {
         if(!c.active()||book.escorts!=this||c!=people.get(c.owner)||book.locked())return;
         if(!EscortCapacity.finish(this,c,why==Result.DELIVERED,day(clock)==day?pending:0))return;
         // Cancelling at the gate must not inflate tomorrow's prices.
-        if(why==Result.DELIVERED)receipt(clock,-1);
+        if(why==Result.DELIVERED){
+            receipt(clock,-1);
+            book.orders.delivered(c.owner,true);
+        }
         else if(c.stage!=Stage.ROAD)receipt(clock,1);
         c.end(why);revision++;book.setDirty();
     }

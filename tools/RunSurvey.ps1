@@ -128,10 +128,11 @@ function Assert-SurveyRegional {
             @($Section -cmatch '^\[ATLAS\] REGIONAL_COACH_OK rides=3 arrivals=2 shift=1 silver=2 ').Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] COACH_CHANGE from=1 here=0 next=2 gap=240').Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] COACH_TICKET ').Count -ne 3) {throw 'Incomplete coach journey'}
-    } elseif ($Name -in 'regional_saddle','regional_saddlebags','regional_land','regional_iron','regional_estate') {
+    } elseif ($Name -in 'regional_saddle','regional_saddlebags','regional_land','regional_iron','regional_order','regional_estate') {
         $bags=$Name -eq 'regional_saddlebags'
         $estate=$Name -eq 'regional_estate'
-        $iron=$estate -or $Name -eq 'regional_iron'
+        $commission=$Name -eq 'regional_order'
+        $iron=$estate -or $commission -or $Name -eq 'regional_iron'
         $land=$iron -or $Name -eq 'regional_land'
         $expected=if ($land) {
             'regional_saddle_paid,regional_saddle_quote,regional_saddle_bought,regional_land_accept,regional_saddle_ride,regional_saddle_park,regional_saddle_rejoin,regional_land_road,regional_land_deliver,regional_land_iron'
@@ -142,7 +143,7 @@ function Assert-SurveyRegional {
             $expected=$expected.Replace('regional_land_road,','regional_land_road,regional_iron_goal_feed,')
             $expected+=',regional_iron_road,regional_iron_goal_iron,regional_iron_north,regional_iron_sold'
         }
-        $outcome=if ($estate) {'REGIONAL_IRON_OK'} else {$Name.ToUpperInvariant()+'_OK'}
+        $outcome=if ($estate -or $commission) {'REGIONAL_IRON_OK'} else {$Name.ToUpperInvariant()+'_OK'}
         $proof=if ($iron) {
             'deliveries=1 cost=12 advance=0 wage=4 sold=1 silver=7 supplied=1 next=5 woods=true same=true rejoin=true '
         } elseif ($land) {
@@ -166,6 +167,22 @@ function Assert-SurveyRegional {
                 $legs[2] -cne "[ATLAS] LAND_DELIVER silver=4 feed=0 iron=0 revision=2 horse=$deed" -or
                 $legs[3] -cne "[ATLAS] LAND_IRON silver=1 feed=0 iron=1 revision=3 horse=$deed") {
                 throw 'Changed packhorse, lost cargo or incorrect real payment'
+            }
+        }
+        if ($commission) {
+            $expected='regional_order_offer,regional_order_signed,'+$expected+',regional_order_ready,regional_order_paid,regional_order_again'
+            $receipts=@($Section -cmatch '^\[ATLAS\] (ORDER_|REGIONAL_ORDER_OK )')
+            if ($receipts.Count -ne 5 -or @($Section -cmatch '^\[ATLAS\] .*(_FIXTURE|WORKS_CLOCK) ').Count -or
+                $receipts[0] -cnotmatch '^\[ATLAS\] ORDER_SIGN declined=true bonus=([1-9]\d*) silver=6$') {
+                throw 'Incomplete commission acceptance'
+            }
+            $bonus=[long]$Matches[1]
+            $paid=7+$bonus
+            if ($receipts[1] -cne '[ATLAS] ORDER_LOAD done=1 escort=1 freight=0 silver=12' -or
+                $receipts[2] -cne "[ATLAS] ORDER_REJOIN done=1 bonus=$bonus horse=$deed" -or
+                $receipts[3] -cne '[ATLAS] ORDER_LOAD done=2 escort=1 freight=1 silver=4' -or
+                $receipts[4] -cnotmatch "^\[ATLAS\] REGIONAL_ORDER_OK fixture=false escort=1 freight=1 rejoin=true repeat=false before=7 bonus=$bonus silver=$paid walked=[\d.]+ horse=$deed$") {
+                throw 'Lost commission, skipped delivery or incorrect bonus'
             }
         }
         if ($estate) {
@@ -841,7 +858,7 @@ try {
         'helm','helm_posts','helm_bindings','helm_handoff','shoal_salt','shoal_signal'
     $rye='rye_rearm','rye_safe','rye_battle','rye_flee','rye_loss','rye_free','rye_slain','rye_bow','rye_guard','rye_lane','rye_mail','rye_loot','rye_use'
     $regional='regional_map','regional_coach','regional_block','regional_west','regional_load','regional_charter','regional_wild','regional_inn','regional_village','regional_picket','regional_guide','regional_shops','regional_day','regional_patrol','regional_march','regional_hunt','regional_company','regional_stride'
-    $regional+='regional_saddle','regional_saddlebags','regional_land','regional_iron','regional_estate','regional_works','regional_relief','regional_bridge','regional_home','regional_grain'
+    $regional+='regional_saddle','regional_saddlebags','regional_land','regional_iron','regional_order','regional_estate','regional_works','regional_relief','regional_bridge','regional_home','regional_grain'
     $regional+='regional_vault','regional_vault_guard','regional_asking','regional_east_coach','regional_locker','regional_reeve','regional_skiff'
     if ($Then -and ($Then -in $regional -or $Route -in $regional)) {throw 'Use -NextWorld for independent regional journeys'}
     if ($Then -and ($Then -in $rye -or $Route -in $rye)) {throw 'Use -NextWorld for independent escort worlds'}
