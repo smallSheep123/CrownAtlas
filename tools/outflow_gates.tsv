@@ -1,0 +1,5 @@
+# North, South, East. View downstream along the river from about 56 m upstream.
+# Each outlet row also scans the generated water and mast opening at that bridge.
+outlet_3 6716.5 90 -12952.5 147.995 11 3000 F1 0 42
+outlet_4 5695.5 90 2585.5 -23.860 11 9300 F1 0 42
+outlet_10 16402.5 90 -1599.5 -132.138 11 8900 F1 0 42

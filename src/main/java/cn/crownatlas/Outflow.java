@@ -11,8 +11,11 @@ import static java.lang.Math.*;
  * Surveyed bends avoid the existing settlements, their approaches and docks.
  * Channels are immutable after initialization, independent of chunk order. */
 final class Outflow {
-    // Half-width kept free of piers and low bridge braces.
+    // The original small-craft survey is a fixed strip along X or Z.
+    // Shipping is measured normal to each bend. Four 14.5-wide yards,
+    // three gaps of two and a two-block steering margin at each bank.
     static final int FAIRWAY=14;
+    static final int SHIPPING=34;
     static final Channel[] channels={
         new Channel("北出河",-1,
             2190,6330, 2740,6365, 3330,6310, 3530,6330, 4250,6090,
@@ -36,12 +39,12 @@ final class Outflow {
     static final class Channel {
         final String name;
         final int axis,head,end;
-        private final int[] center;
+        private final int[] center,clear;
         private final double[] span;
         Channel(String name,int axis,int... nodes){
             this.name=name;this.axis=axis;
             head=nodes[0];end=nodes[nodes.length-2];
-            center=new int[end-head+1];span=new double[center.length];
+            center=new int[end-head+1];span=new double[center.length];clear=new int[center.length];
             // Cubic interpolation with the slope of adjacent reaches. The
             // small sinuous component breaks up the straighter valley floors.
             for(int i=0;i<nodes.length-2;i+=2){
@@ -55,28 +58,46 @@ final class Outflow {
                     double u=mix(from,to,fade(f))+f*(1-f)*((1-f)*m-f*n);
                     double bend=noise(610+axis,v,0,171)*24+noise(675+axis,v,0,96)*7;
                     center[v-head]=(int)round(u+bend);
-                    // Braided shores narrow in the high passes and widen out at sea.
-                    span[v-head]=41+8*sin(v*.0051+axis)+7*noise(619,v,axis*271,216)
-                            +55*fade((head+670-v)/508.)+95*fade((v-end+3180)/1690.);
                 }
+            }
+            // Sweep a circular reserve down the whole line once. At tight
+            // bends a fixed east-west cut narrows in the vessel's frame.
+            // Include rounding of the banks and the 12 m chart chords.
+            int r=SHIPPING+3;
+            int[] radius=new int[r+1];
+            for(int i=0;i<=r;i++)radius[i]=(int)ceil(sqrt(r*r-i*i));
+            for(int i=0;i<center.length;i++){
+                int lo=max(0,i-r),hi=min(center.length-1,i+r);
+                int edge=0;
+                for(int j=lo;j<=hi;j++)
+                    edge=max(edge,abs(center[i]-center[j])+radius[abs(j-i)]);
+                clear[i]=edge;
+                int v=i+head;
+                // Wider low reaches and a tidal fan, with independent
+                // bank noise below. Preserve existing valley shoulders.
+                double skew=hypot(hi-lo,center[hi]-center[lo])/(hi-lo);
+                double reach=57+9*sin(v*.0051+axis)+8*noise(619,v,axis*271,216);
+                span[i]=max(edge+10,skew*reach)+42*fade((head+670-v)/508.)
+                        +95*fade((v-end+3180)/1690.);
             }
         }
         int x(int v){return axis==0?v:center[v-head];}
         int z(int v){return axis==0?center[v-head]:axis*v;}
+        // Chart estimate on the same X/Z axis as east/south. Actual
+        // banks also reflect the relief, islands and local bed noise.
+        double nominalHalfWidth(int v){return span[v-head];}
         int v(int x,int z){return axis==0?x:axis*z;}
         int u(int x,int z){return axis==0?z:x;}
         int distance(int x,int z){
             int v=v(x,z);
             return v<head||v>end?Integer.MAX_VALUE:abs(u(x,z)-center[v-head]);
         }
-        int lightOffset(int v){
-            return Tidewater.buoyGap(19,center[v+6-head]-center[v-6-head]);
-        }
+        int lightOffset(int v){return clear[v-head]+4;}
         int east(int v,int cross){return x(v)+(axis==0?0:axis*cross);}
         int south(int v,int cross){return z(v)+(axis==0?-cross:0);}
         double carve(int x,int z,double land){
             int v=v(x,z),offset=v-head,d=distance(x,z);
-            if(d>478)return land;
+            if(d==Integer.MAX_VALUE)return land;
             double core=span[offset];
             if(d>core+318)return land;
             // Vary the bank independently of the central sounding; keep a
@@ -84,9 +105,10 @@ final class Outflow {
             double bank=d-core+noise(604,x,z,68)*7+noise(311,x,z,15)*2;
             double bankHeight=52+12*fade((bank+23)/28)+.19*max(0,bank)
                     +noise(631,x,z,31)*1.4+noise(726,x,z,9)*.55;
-            // Keep the buoy chains in at least four blocks of water. Even at
-            // the narrowest bends they sit outside the clear bridge opening.
-            if(d<=28)bankHeight=min(bankHeight,55+13*fade((d-15)/14.));
+            // Preserve the natural floor and allow the shallows to form
+            // outside the navigation marks, even on the inner bend.
+            int fringe=d-clear[offset];
+            if(fringe<=17)bankHeight=min(bankHeight,54+13*fade((fringe-1)/15.));
             double bed=min(bankHeight,land);
             double shoulders=175+110*fade((land-73)/160.);
             double erosion=1-fade((bank-8)/shoulders);
@@ -122,7 +144,7 @@ final class Outflow {
             }
             int v=c.end-1860;
             for(int i=0;i<=1;i++) {
-                int u=i==0?42:-42;
+                int u=(i==0?1:-1)*(c.lightOffset(v)+12);
                 lamps.add(new Tidewater.Beacon(c.east(v,u),c.south(v,u),2,i));
             }
         }
@@ -132,7 +154,6 @@ final class Outflow {
     // in a shoal. Keep both marks together and try nearby stations,
     // downstream first. The channel cut is available before Atlas.at().
     private static int station(Channel c,int slot){
-        if(c.lightOffset(slot)==19)return slot;
         search:for(int i=0;i<=24;i++){
             int v=slot+((i&1)==0?-i/2:(i+1)/2);
             if(!clear(c,v))continue;
@@ -147,8 +168,10 @@ final class Outflow {
         return -1;
     }
     private static boolean clear(Channel c,int v){
-        int x=c.x(v),z=c.z(v);
-        for(var r:Atlas.tile(x,z).roads)if(r.distanceSq(x,z,r.factor(x,z))<45*45)return false;
+        for(int d:new int[]{0,-c.lightOffset(v),c.lightOffset(v)}){
+            int x=c.east(v,d),z=c.south(v,d);
+            for(var r:Atlas.tile(x,z).roads)if(r.distanceSq(x,z,r.factor(x,z))<45*45)return false;
+        }
         return true;
     }
 }

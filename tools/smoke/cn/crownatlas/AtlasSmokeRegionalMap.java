@@ -20,6 +20,7 @@ final class AtlasSmokeRegionalMap implements AtlasSmokeRegional {
     private final Vec3 start;
     private static BlockPos site(int id){var t=RoadCharts.town(id);return new BlockPos(t.x(),0,t.z());}
     private static final BlockPos CAPITAL=site(2),BIRCH=site(1);
+    private static final int SEATS=11;
     private int stage,age,crowns;
     private volatile BlockPos pin;
     private volatile long cash;
@@ -95,8 +96,9 @@ final class AtlasSmokeRegionalMap implements AtlasSmokeRegional {
                 if(shot.test(mc,SHOTS.get(1))){click(s,s.view().left()+25,s.view().top()-15);next();}
             }
             case 2->{
-                if(s==null||s.crownCount()!=9)break;
-                check(s.crownLabelCount()==9,"only "+s.crownLabelCount()+" capital labels visible");
+                if(s==null||s.crownCount()!=SEATS)break;
+                check(s.crownLabelCount()==SEATS,"only "+s.crownLabelCount()+" capital labels visible");
+                check(!s.source.canPin(site(134).getX(),site(134).getZ()),"public outline exposed a private stop");
                 for(var town:RoadCharts.capitals())check(marker(s,site(town.id()),false),"unclickable crown "+town.id());
                 if(shot.test(mc,SHOTS.get(2)))next();
             }
@@ -106,6 +108,11 @@ final class AtlasSmokeRegionalMap implements AtlasSmokeRegional {
                 if(crowns>0){
                     var prior=site(capitals.get(capitals.size()-crowns).id());
                     if(!prior.equals(pin)||!prior.equals(ChartClient.pin()))break;
+                    var leg=s.source.trail();
+                    int goal=capitals.get(capitals.size()-crowns).id();
+                    check(leg!=null&&leg.goal()==goal,"no road directions to "+goal);
+                    if(goal==115||goal==135)check(leg.next()==3&&!s.source.canPin(site(3).getX(),site(3).getZ()),
+                            "expected road towards Reed Bay without revealing it");
                 }
                 if(crowns<capitals.size()){
                     var wanted=site(capitals.get(capitals.size()-1-crowns).id());
@@ -113,7 +120,7 @@ final class AtlasSmokeRegionalMap implements AtlasSmokeRegional {
                     crowns++;age=0;
                     break;
                 }
-                check(CAPITAL.equals(pin)&&crowns==9,"wrong last capital");
+                check(CAPITAL.equals(pin)&&crowns==SEATS,"wrong last capital");
                 check(!ChartClient.known(CAPITAL.getX(),CAPITAL.getZ()),"pin revealed terrain");
                 if(shot.test(mc,SHOTS.get(3))){press(mc,GLFW_KEY_HOME);next();}
             }
@@ -155,6 +162,7 @@ final class AtlasSmokeRegionalMap implements AtlasSmokeRegional {
             }
             case 12->{
                 if(!BIRCH.equals(pin)||!BIRCH.equals(ChartClient.pin()))break;
+                check(s!=null&&s.source.trail()==null,"regional pin still points to a capital");
                 press(mc,GLFW_KEY_M);next();
             }
             case 13->{if(mc.screen==null&&talk(mc))next();}
@@ -169,6 +177,6 @@ final class AtlasSmokeRegionalMap implements AtlasSmokeRegional {
     }
     @Override public void verify(ServerPlayer p){
         check(BIRCH.equals(pin)&&cash==5&&bought&&ticks>40&&p.serverLevel().getGameTime()>first+35,"missing receipt");
-        log("REGIONAL_MAP_OK capitals=9 labels=9 selected=9 silver=5 unvisited=true duplicate=false minimap=2 peak="+peak+" ticks="+ticks);
+        log("REGIONAL_MAP_OK capitals="+SEATS+" labels="+SEATS+" selected="+crowns+" silver=5 unvisited=true duplicate=false minimap=2 peak="+peak+" ticks="+ticks);
     }
 }

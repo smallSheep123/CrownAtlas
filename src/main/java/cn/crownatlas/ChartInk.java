@@ -54,6 +54,7 @@ final class ChartInk {
     @SuppressWarnings("deprecation")
     void paint(GuiGraphics g,Font font,Source source,ChartView v,double px,double pz,double yaw,int mx,int my,boolean routes){
         names.clear();taken.clear();hits.clear();tooltip=List.of();focus=null;painted=v;crowns=royalLabels=0;
+        if(routes&&v.scale()>=64)g.drawManaged(()->southeast(g,v));
         if(routes)ChartRoutes.draw(g,v,source.roads());
         int x=(int)floor(v.screenX(px)),y=(int)floor(v.screenY(pz));
         if(v.contains(x,y)){
@@ -66,7 +67,7 @@ final class ChartInk {
         }
         var pin=source.pin();
         var mark=pin!=null&&source.canPin(pin.getX(),pin.getZ())?
-                flag(g,font,v,pin.getX()+.5,pin.getZ()+.5,px,pz,mx,my):null;
+                flag(g,font,v,pin.getX()+.5,pin.getZ()+.5,px,pz,mx,my,source.trail()):null;
         north(g,font,v);
         var visible=source.symbols();
         var aboard=v.contains(x,y)&&v.scale()<=4&&source.sailing()?overlap(source,visible,v,px,pz):null;
@@ -84,6 +85,10 @@ final class ChartInk {
                     if(!v.contains(sx,sy))continue;
                     int ix=(int)floor(sx),iy=(int)floor(sy),half=3-t;
                     if(!source.known((int)floor(s.x()),(int)floor(s.z())))continue;
+                    if(s.kind()==Kind.OFFICE||s.kind()==Kind.REEVE){
+                        civic(g,v,s,ix,iy,mx,my);
+                        continue;
+                    }
                     if(!clear(ix-half,iy-half,ix+half+1,iy+half+1))continue;
                     taken.add(new Box(ix-half,iy-half,ix+half+1,iy+half+1));
                     glyph(g,s,ix,iy);
@@ -104,6 +109,49 @@ final class ChartInk {
             int wx=(int)floor(v.worldX(mx)),wz=(int)floor(v.worldZ(my));
             focus=source.known(wx,wz)?position(wx,wz):!SurveySheet.inside(wx,wz)?
                     Component.translatable("journey.crownatlas.roads.edge"):text("unknown");
+        }
+    }
+    // At the threshold both symbols can coincide with the player arrow.
+    // Give the door and the resident separate labels. Only a building
+    // label pins a location, always the actual threshold.
+    private void civic(GuiGraphics g,ChartView v,Symbol s,int ix,int iy,int mx,int my){
+        boolean door=s.kind()==Kind.OFFICE;
+        int r=door?3:2;
+        for(int trial=0;trial<5;trial++){
+            int dx=trial==1?1:trial==2?-1:0,dy=trial==3?-1:trial==4?1:0;
+            int x=ix+dx*11,y=iy+dy*11;
+            if(!v.contains(x-r,y-r)||!v.contains(x+r,y+r)||!clear(x-r,y-r,x+r+1,y+r+1))continue;
+            if(trial!=0)for(int k=0;k<11-r;k++){
+                int u=ix+dx*k,w=iy+dy*k;
+                if(clear(u,w,u,w))g.fill(u,w,u+1,w+1,ROOF);
+            }
+            var box=new Box(x-r,y-r,x+r+1,y+r+1);
+            taken.add(box);
+            if(door)hits.add(new Hit(box,BlockPos.containing(s.x(),0,s.z())));
+            glyph(g,s,x,y);
+            if(tooltip.isEmpty()&&inside(mx,my,box.l,box.t,box.r,box.b))hover(s);
+            names.add(new Name(x,y,r,s));
+            return;
+        }
+    }
+    // Follow the surveyed bends even in the public overview. This mark is
+    // purely ink. Only a crown, a purchased stop or visited land can be pinned.
+    private static void southeast(GuiGraphics g,ChartView v){
+        for(var road:RoadCharts.southeast()){
+            var points=road.line();
+            int x=(int)floor(v.screenX(points.get(0).x()+.5)),y=(int)floor(v.screenY(points.get(0).z()+.5));
+            for(int i=1;i<points.size();i++){
+                var p=points.get(i);
+                int u=(int)floor(v.screenX(p.x()+.5)),w=(int)floor(v.screenY(p.z()+.5));
+                int length=max(abs(u-x),abs(w-y));
+                for(int k=0;k<length;k++){
+                    int a=x+(u-x)*k/length,b=y+(w-y)*k/length;
+                    if(!v.contains(a,b))continue;
+                    g.fill(a+1,b+1,a+2,b+2,0xff906136);
+                    g.fill(a,b,a+1,b+1,0xffffefbb);
+                }
+                x=u;y=w;
+            }
         }
     }
     private void publicSite(GuiGraphics g,ChartView v,Routes.Town town,boolean royal,int mx,int my){
@@ -157,6 +205,9 @@ final class ChartInk {
         }
         taken.add(new Box(x-12,y-12,x+13,y+13));
     }
+    private static RealmAtlas realm(Symbol s){
+        return RealmAtlas.of(RoadCharts.centre((int)floor(s.x()),(int)floor(s.z())));
+    }
     private void hover(Symbol s){
         focus=s.label();
         var at=position((int)floor(s.x()),(int)floor(s.z()));
@@ -165,19 +216,31 @@ final class ChartInk {
             var p=net.minecraft.client.Minecraft.getInstance().player;
             var range=Waystation.msg("royal.asCrow",(int)round(hypot(p.getX()-s.x(),p.getZ()-s.z())));
             var entry=type.copy().append("  ").append(focus);
-            if(s.kind()==Kind.CAPITAL){
-                var style=Tradition.region((int)floor(s.x()),(int)floor(s.z()));
-                tooltip=List.of(entry,Waystation.msg("realm."+style.name().toLowerCase(java.util.Locale.ROOT)),at,range);
-            }else tooltip=List.of(entry,Waystation.msg("roads.charted"),at,range);
-        }else tooltip=List.of(focus,at);
+            var r=realm(s);
+            tooltip=r==null?List.of(entry,at,range):s.kind()==Kind.CAPITAL?
+                    List.of(entry,Waystation.msg(r.key),at,range):
+                    List.of(entry,Waystation.msg(r.key),Waystation.msg("roads.charted"),at,range);
+        }else{
+            var r=switch(s.kind()){
+                case CITY,TOWN,VILLAGE,CROSSING->realm(s);
+                default->null;
+            };
+            tooltip=r==null?List.of(focus,at):List.of(focus,Waystation.msg(r.key),at);
+        }
     }
     private void label(GuiGraphics g,Font f,Name n,ChartView v,int mx,int my){
         Component title=ChartFrame.shorten(f,n.symbol.label(),min(v.width()/3,112));
-        int w=f.width(title)+4,h=f.lineHeight+2;
         boolean royal=n.symbol.kind()==Kind.CAPITAL;
+        var r=royal?realm(n.symbol):null;
+        var country=r!=null&&v.scale()>=64&&v.width()>=440&&v.height()>=250?
+                ChartFrame.shorten(f,Waystation.msg(r.key),112):null;
+        int tw=f.width(title),cw=country==null?0:f.width(country);
         // Prefer a close caption. In the northern cluster, allow an offset
-        // label with a fine leader. Never cover a neighbouring crown.
-        for(int trial=0;trial<(royal?100:4);trial++){
+        // label with a fine leader. Fall back to just the seat if crowded.
+        for(int attempt=country==null?0:-16;attempt<(royal?100:4);attempt++){
+            boolean two=attempt<0;
+            int trial=two?attempt+16:attempt;
+            int w=max(tw,two?cw:0)+(royal?6:4),h=f.lineHeight+2+(two?f.lineHeight+1:0);
             int i=trial&3,band=trial>>2;
             int dx=n.half+3+(band==0?0:((band-1)/8)*9+3);
             int slide=band==0?0:(((band-1)%8)/2+1)*7*((band&1)==1?1:-1);
@@ -199,15 +262,15 @@ final class ChartInk {
                 }
             }
             taken.add(new Box(l,t,l+w,t+h));
-            if(royal||n.symbol.kind()==Kind.GUIDE)
+            if(royal||n.symbol.kind()==Kind.GUIDE||n.symbol.kind()==Kind.OFFICE)
                 hits.add(new Hit(new Box(l,t,l+w,t+h),BlockPos.containing(n.symbol.x(),0,n.symbol.z())));
             g.fill(l,t,l+w,t+h,royal?0xfa58301d:0xdce4d4ae);
             if(royal){
                 royalLabels++;
-                var style=Tradition.region((int)floor(n.symbol.x()),(int)floor(n.symbol.z()));
-                g.fill(l,t,l+2,t+h,0xff000000|style.colour);
+                if(r!=null)g.fill(l,t,l+2,t+h,0xff000000|r.colour);
+                if(two)g.drawString(f,country,l+4,t+f.lineHeight+2,0xffefd29b,false);
             }
-            g.drawString(f,title,l+2,t+1,royal?HIGH:INK,false);
+            g.drawString(f,title,l+(royal?4:2),t+1,royal?HIGH:INK,false);
             if(tooltip.isEmpty()&&inside(mx,my,l,t,l+w,t+h))hover(n.symbol);
             return;
         }
@@ -251,7 +314,7 @@ final class ChartInk {
         return new Flag(bx,by,ax,ay,outside);
     }
     @SuppressWarnings("deprecation")
-    private Flag flag(GuiGraphics g,Font f,ChartView v,double wx,double wz,double px,double pz,int mx,int my){
+    private Flag flag(GuiGraphics g,Font f,ChartView v,double wx,double wz,double px,double pz,int mx,int my,ChartTrail.Step leg){
         var p=placeFlag(v,v.screenX(wx),v.screenY(wz),taken.isEmpty()?null:taken.get(0));
         int x=p.x,y=p.y;
         int dx=x-p.footX,dy=y-p.footY,n=max(abs(dx),abs(dy));
@@ -269,7 +332,8 @@ final class ChartInk {
         g.fill(x,y-7,x+7,y-4,INK);g.fill(x,y-7,x+5,y-4,FLAG);
         g.fill(x+5,y-6,x+6,y-5,FLAG);g.fill(x-1,y-8,x,y-7,HIGH);
         boolean hot=inside(mx,my,x-2,y-9,x+8,y+2);
-        var distance=text("distance",(int)round(hypot(wx-px,wz-pz)));
+        int direct=(int)round(hypot(wx-px,wz-pz));
+        var distance=leg==null?text("distance",direct):Waystation.msg("royal.asCrow",direct);
         if(p.outside){
             int w=f.width(distance)+4,h=f.lineHeight+2;
             int side=x>v.left()+v.width()/2?x-w-3:x+9;
@@ -285,7 +349,9 @@ final class ChartInk {
         }
         if(hot&&tooltip.isEmpty()){
             focus=text("pin");
-            tooltip=List.of(focus,position((int)floor(wx),(int)floor(wz)),distance,text("pinHint"));
+            var at=position((int)floor(wx),(int)floor(wz));
+            tooltip=leg==null?List.of(focus,at,distance,text("pinHint")):
+                    List.of(focus,at,distance,itinerary(leg),text("pinHint"));
         }
         return p;
     }
@@ -297,6 +363,16 @@ final class ChartInk {
                 g.fill(x-1,y-1,x+2,y+2,ROOF);
             }
             case NPC -> g.fill(x-1,y-1,x+2,y+2,PINE);
+            case OFFICE -> {
+                // Open ledger with a red seal.
+                g.fill(x-3,y-3,x+4,y+3,INK);g.fill(x-1,y+3,x+2,y+4,INK);
+                g.fill(x-2,y-2,x,y+2,HIGH);g.fill(x+1,y-2,x+3,y+2,BRASS);
+                g.fill(x+1,y,x+3,y+2,FLAG);
+            }
+            case REEVE -> {
+                g.fill(x-1,y-2,x+2,y+2,INK);g.fill(x-2,y,x+3,y+3,INK);
+                g.fill(x,y-1,x+1,y,HIGH);g.fill(x-1,y+1,x+2,y+2,0xff65edd2);
+            }
             case HOSTILE -> {
                 g.fill(x-2,y-1,x+3,y+2,INK);g.fill(x-1,y-2,x+2,y+3,INK);
                 g.fill(x-1,y-1,x+2,y+2,0xffed5947);

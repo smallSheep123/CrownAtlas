@@ -221,6 +221,11 @@ function Assert-SurveyRegional {
             @($Section -cmatch '^\[ATLAS\] WORKS_CLOCK localQA=true').Count -ne 2 -or
             @($Section -cmatch '^\[ATLAS\] WORKS_KEEP owner=true silver=5').Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] REGIONAL_WORKS_OK cost=36 earned=5 silver=29 made=1 arms=true paused=true rejoin=true duplicate=false sold=24').Count -ne 1) {throw 'Missing smithy purchase, settlement or sale'}
+    } elseif ($Name -eq 'regional_reeve') {
+        $frames='office','door','contact','greet','grain','ledger','back'
+        if (($order -join ',') -cne ('regional_reeve_'+($frames -join ',regional_reeve_')) -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_reeve .* mode=SURVIVAL ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_REEVE_OK office=true sight=true worked=true grain=true ledger=true back=true silver=6 ').Count -ne 1) {throw 'Incomplete reeve visit or map evidence'}
     } elseif ($Name -eq 'regional_locker') {
         $frames='greet','heavy','stored','directions','rejoin','full','returned'
         if (($order -join ',') -cne ('regional_locker_'+($frames -join ',regional_locker_')) -or
@@ -813,7 +818,7 @@ try {
     $rye='rye_rearm','rye_safe','rye_battle','rye_flee','rye_loss','rye_free','rye_slain','rye_bow','rye_guard','rye_lane','rye_mail','rye_loot','rye_use'
     $regional='regional_map','regional_coach','regional_block','regional_west','regional_load','regional_charter','regional_wild','regional_inn','regional_village','regional_picket','regional_guide','regional_shops','regional_day','regional_patrol','regional_march','regional_hunt','regional_company','regional_stride'
     $regional+='regional_saddle','regional_saddlebags','regional_land','regional_iron','regional_estate','regional_works','regional_relief','regional_bridge','regional_home','regional_grain'
-    $regional+='regional_vault','regional_vault_guard','regional_asking','regional_locker'
+    $regional+='regional_vault','regional_vault_guard','regional_asking','regional_locker','regional_reeve'
     if ($Then -and ($Then -in $regional -or $Route -in $regional)) {throw 'Use -NextWorld for independent regional journeys'}
     if ($Then -and ($Then -in $rye -or $Route -in $rye)) {throw 'Use -NextWorld for independent escort worlds'}
     $jobs=@($Route)

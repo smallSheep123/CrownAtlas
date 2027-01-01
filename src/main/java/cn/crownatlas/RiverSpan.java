@@ -10,8 +10,10 @@ import static cn.crownatlas.Relief.*;
  * across the water, so even the diagonal crossings keep their clear width. */
 final class RiverSpan {
     enum Form { VAULT, BRACE, TRESTLE, NEEDLE }
-    static final int RUN=184;
-    static final int AIR=16;
+    static final int RUN=272;
+    // PassageClearance tests every column from sea + 1 up to and
+    // including y=86. Older low arches admitted only rowing craft.
+    static final int AIR=86-SEA;
     final Outflow.Channel river;
     final int x,z,route,a,b;
     final double station,skew;
@@ -54,11 +56,11 @@ final class RiverSpan {
             // Rounded crest and short vertical curves on each approach.
             // Limit the steepest part of the ramp to one metre in eight.
             double rise=min(limit,.125);
-            double peak=SEA+1+AIR+5.75;
+            double peak=SEA+1+AIR+8.75;
             for(int j=0;j<d.length;j++){
                 double run=abs(d[j]-s);
                 if(run>=RUN)continue;
-                double curve=run<=30?run*run/60:run-15;
+                double curve=run<=64?run*run/128:run-32;
                 double y=peak-rise*curve;
                 // Smooth maximum retains the existing grade on higher banks.
                 double k=max(0,1.5-abs(y-h[j]));
@@ -85,7 +87,7 @@ final class RiverSpan {
     int cross(int x,int z){
         return (int)round(river.distance(x,z)/skew);
     }
-    int half(){return switch(form){case VAULT -> 22;case BRACE -> 20;case TRESTLE -> 19;case NEEDLE -> 18;};}
+    int half(){return Outflow.SHIPPING+switch(form){case VAULT -> 12;case BRACE -> 10;case TRESTLE -> 9;case NEEDLE -> 8;};}
     int shaft(){return switch(form){case NEEDLE -> 2;case TRESTLE -> 3;default -> 4;};}
     // First solid course below the deck in the navigation opening.
     // Both the actual block writer and the offline ship survey use this.
@@ -93,14 +95,14 @@ final class RiverSpan {
         double u=min(1,across/(double)half());
         int rib=switch(form){
             case VAULT -> 3+(int)round(min(18,c.y()-SEA-9)*(1-sqrt(max(0,1-u*u))));
-            case BRACE -> 2+max(0,across-9);
-            case TRESTLE -> 3+max(0,across-11)*2/3;
-            case NEEDLE -> 2+max(0,across-6);
+            case BRACE -> 2+max(0,across-half()+11);
+            case TRESTLE -> 3+max(0,across-half()+8)*2/3;
+            case NEEDLE -> 2+max(0,across-half()+12);
         };
         int floor=c.y()-rib;
         // When a diagonal meets a lower bank, retain a rectangle for the
         // full mast. Do not shave the crown beam on an invalid approach.
-        if(across<=Outflow.FAIRWAY)floor=min(c.y()-2,max(floor,SEA+1+AIR));
+        if(across<=Outflow.SHIPPING+4)floor=min(c.y()-2,max(floor,SEA+1+AIR));
         return max(floor,c.bed()+1);
     }
     static int air(int x,int z,Atlas.Cell c){

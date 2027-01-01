@@ -148,7 +148,7 @@ public final class Wayfarer extends PathfinderMob {
     private boolean keepsFooting(){
         String id=identity();
         return GreyHunter.ID.equals(id)||Waystation.is(id)||EscortMarch.named(id)||PackRoad.GUIDE.equals(id)||
-                BridgeParty.is(id)||id.startsWith("deck/")||ShipGuest.street(id);
+                GreenReeve.ID.equals(id)||BridgeParty.is(id)||id.startsWith("deck/")||ShipGuest.street(id);
     }
     @Override public boolean isPushable(){return !keepsFooting()&&super.isPushable();}
     @Override public void push(net.minecraft.world.entity.Entity other){
@@ -238,6 +238,7 @@ public final class Wayfarer extends PathfinderMob {
     static String resident(String id){
         return switch(id){
             case "household/green/1"->"household.green";
+            case GreenReeve.ID->"reeve";
             case "household/birch/3"->"household.birch";
             case "household/green/bake"->"household.baker";
             case "household/birch/forge"->"household.smith";

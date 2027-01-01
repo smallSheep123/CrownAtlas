@@ -17,10 +17,19 @@ final class ChartCompass {
     private ChartCompass(){}
     // Keep the range intact when a translated destination has a long name.
     static Component caption(Font font,PostDirections.Place target,int metres,int room){
+        return caption(font,Waystation.msg("find."+target.key()),metres,room);
+    }
+    static Component caption(Font font,ChartTrail.Step step,int room){
+        var station=ChartScreen.text("site."+step.next());
+        var next=Waystation.msg("roads.next",station);
+        int used=font.width(next)+font.width(" ")+font.width(Waystation.msg("roads.metres",step.metres()));
+        return caption(font,used>room?station:next,step.metres(),room);
+    }
+    private static Component caption(Font font,Component name,int metres,int room){
         var range=Waystation.msg("roads.metres",metres);
         int space=room-font.width(range)-font.width(" ");
         if(space<font.width("…")+8)return range;
-        var label=ChartFrame.shorten(font,Waystation.msg("find."+target.key()),space);
+        var label=ChartFrame.shorten(font,name,space);
         return label.copy().append(" ").append(range);
     }
 
@@ -42,8 +51,9 @@ final class ChartCompass {
         double yaw=toRadians(p.getViewYRot(partialTick)),sn=sin(yaw),cs=cos(yaw);
         var guide=ChartClient.guide();
         var asked=guide==null?ChartClient.asking():null;
-        var pin=guide!=null?CoachGuide.location(guide):asked!=null?asked.pos():source.pin();
-        boolean marked=guide!=null||asked!=null||pin!=null&&source.canPin(pin.getX(),pin.getZ());
+        var trail=source.trail();
+        var pin=guide!=null?CoachGuide.location(guide):asked!=null?asked.pos():trail!=null?trail.pointer():source.pin();
+        boolean marked=guide!=null||asked!=null||trail!=null||pin!=null&&source.canPin(pin.getX(),pin.getZ());
         var pos=marked?p.getPosition(partialTick):null;
         double dx=marked?pin.getX()+.5-pos.x:0,dz=marked?pin.getZ()+.5-pos.z:0;
         double distance=marked?hypot(dx,dz):0;
@@ -51,7 +61,9 @@ final class ChartCompass {
         int room=x-21-(sailing?(row==7?width/2:274):width/2);
         Component label=guide!=null?Waystation.msg("coach.stopNumber",metres):
                 asked!=null?caption(mc.font,asked,asked.metres(pos),room):
+                trail!=null?caption(mc.font,trail,room):
                 marked?ChartScreen.text("distance",metres):null;
+        int tip=asked!=null||trail!=null?ASK:ROSE;
         int w=marked?mc.font.width(label):0;
         boolean showDistance=marked&&w<=room;
         // North uses the inner needle. The waypoint needle rides the rim,
@@ -71,10 +83,9 @@ final class ChartCompass {
             g.fill(x-11,y,x-9,y+1,BRASS);g.fill(x+10,y,x+12,y+1,BRASS);
             g.fill(x,y+10,x+1,y+12,BRASS);
             pointer(g,x,y,sn,cs,false,HIGH);
-            if(marked&&distance>=1)pointer(g,x,y,(-cs*dx-sn*dz)/distance,(sn*dx-cs*dz)/distance,true,
-                    asked==null?ROSE:ASK);
+            if(marked&&distance>=1)pointer(g,x,y,(-cs*dx-sn*dz)/distance,(sn*dx-cs*dz)/distance,true,tip);
             g.fill(x-1,y-1,x+2,y+2,EDGE);
-            g.fill(x,y,x+1,y+1,marked&&distance<1?(asked==null?ROSE:ASK):BRASS);
+            g.fill(x,y,x+1,y+1,marked&&distance<1?tip:BRASS);
         });
         if(showDistance)g.drawString(mc.font,label,x-16-w,row+3,0xfff7da9e,false);
     }

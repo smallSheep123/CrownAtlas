@@ -12,7 +12,7 @@ import java.util.Optional;
 
 /** Personal chart. The client may move a viewport and edit a pin, never the actor. */
 public final class ChartScreen extends Screen {
-    public enum Kind { CITY,PORT,TOWN,VILLAGE,CROSSING,LANDMARK,SHIP,NPC,CAPITAL,GUIDE,HOSTILE,STOP }
+    public enum Kind { CITY,PORT,TOWN,VILLAGE,CROSSING,LANDMARK,SHIP,NPC,CAPITAL,GUIDE,HOSTILE,STOP,OFFICE,REEVE }
     public record Symbol(double x,double z,Kind kind,Component label,double yaw,boolean aboard) {
         public Symbol(double x,double z,Kind kind,Component label,double yaw){this(x,z,kind,label,yaw,false);}
     }
@@ -21,6 +21,7 @@ public final class ChartScreen extends Screen {
         boolean sailing();
         boolean known(int x,int z);
         default RoadCharts roads(){return RoadCharts.empty();}
+        default ChartTrail.Step trail(){return null;}
         default boolean canPin(int x,int z){return known(x,z)||roads().allows(x,z);}
         /** Paint only explored terrain. The paper underlay and scissor are already in place. */
         void paint(GuiGraphics g,ChartView view);
@@ -41,6 +42,12 @@ public final class ChartScreen extends Screen {
         this.source=Objects.requireNonNull(source);
     }
     static Component text(String key,Object... args){return Component.translatable("chart.crownatlas."+key,args);}
+    static Component itinerary(ChartTrail.Step leg){
+        var next=text("site."+leg.next());
+        return leg.goal()==leg.next()?Waystation.msg("roads.next",next).copy().append(" ")
+                .append(Waystation.msg("roads.metres",leg.metres())):
+                Waystation.msg("roads.via",text("site."+leg.goal()),next,leg.total());
+    }
     public ChartView view(){return camera.view();}
     int crownCount(){return ink.crownCount();}
     int crownLabelCount(){return ink.crownLabels();}
@@ -88,6 +95,8 @@ public final class ChartScreen extends Screen {
         }
         int start=l+(source.roads().any()?260:90);
         var hint=label(v.scale()>=64?"royal.focus":"royal.all");
+        var leg=source.trail();
+        if(leg!=null)hint=itinerary(leg);
         int end=Math.min(v.right(),start+font.width(hint)+12);
         if(end-start>78){
             g.fill(start,t+1,end,t+17,0xda2b231c);

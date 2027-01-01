@@ -1,7 +1,7 @@
 plugins {
     id 'net.minecraftforge.gradle' version '[6.0.24,6.2)'
 }
-version = '0.7.0-alpha.50-inn.1'
+version = '0.7.0-alpha.51-rivers.1'
 group = 'cn.crownatlas'
 base { archivesName = 'crownatlas' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
@@ -42,6 +42,7 @@ apply from: 'gradle/atlas-models.gradle'
 // No Minecraft bootstrap or test classes in the distributed map.
 sourceSets {
     surveyTools {
+        java.include 'verification/WaterProfileAudit.java'
         java.srcDir 'tools'
         java.include 'RegionalRoadCheck.java','RoadCampCheck.java','CoachMotionCheck.java','RegionalChartCheck.java','LocalCraftCheck.java','WaystationSitesCheck.java'
         java.include 'HouseholdCheck.java','LandCharterCheck.java','WildReachCheck.java','RoadLoadCheck.java','RoadFlankCheck.java'

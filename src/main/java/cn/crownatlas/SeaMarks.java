@@ -36,21 +36,21 @@ final class SeaMarks {
     static java.util.List<Site> sites(){return Reservations.ALL;}
     private static final Site[] SITES={
         // Northern arm. The ribs of a small boat lie below the first bend.
-        new Site(6128,-4259,3,Form.LIGHT,10,1),
-        new Site(5387,-6905,1,Form.RIBS,10,12),
-        new Site(6060,-9079,3,Form.ROOST,11,14),
-        new Site(6325,-12317,1,Form.WINDOW,12,17),
-        new Site(6021,-15994,3,Form.NEEDLES,14,26),
+        new Site(6141,-4260,3,Form.LIGHT,10,1),
+        new Site(5383,-6905,1,Form.RIBS,10,12),
+        new Site(6073,-9082,3,Form.ROOST,11,14),
+        new Site(6310,-12324,1,Form.WINDOW,12,17),
+        new Site(6027,-15997,3,Form.NEEDLES,14,26),
         // Southern arm.
-        new Site(5868,3453,3,Form.LIGHT,11,2),
-        new Site(5230,5640,1,Form.SKERRIES,12,10),
-        new Site(5357,10272,1,Form.BLADE,12,19),
+        new Site(5871,3453,3,Form.LIGHT,11,2),
+        new Site(5218,5636,1,Form.SKERRIES,12,10),
+        new Site(5345,10272,1,Form.BLADE,12,19),
         new Site(5756,15633,3,Form.WINDOW,14,23),
         // Eastern arm.
-        new Site(10354,-1613,0,Form.LIGHT,12,3),
-        new Site(13322,-1722,2,Form.ROOST,12,17),
-        new Site(17678,-2507,0,Form.RIBS,11,8),
-        new Site(20589,-2349,2,Form.NEEDLES,12,20),
+        new Site(10360,-1626,0,Form.LIGHT,12,3),
+        new Site(13322,-1713,2,Form.ROOST,12,17),
+        new Site(17680,-2500,0,Form.RIBS,11,8),
+        new Site(20585,-2354,2,Form.NEEDLES,12,20),
         // Long northern crossing. Open water between banks of rock.
         new Site(-8290,-17570,2,Form.SKERRIES,16,12),
         new Site(-6404,-17147,0,Form.ROOST,14,16),

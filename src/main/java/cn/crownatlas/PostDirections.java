@@ -4,11 +4,12 @@ import java.util.Locale;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
 
-/** A local, temporary bearing to one of five public destinations. No chart
+/** A local, temporary bearing to a public destination. No chart
  * samples, world access, entity IDs, saved markers or transport orders. */
 final class PostDirections {
     enum Place {
-        STABLE(3,79,-115),POST(133,84,-3),SMITH(-109,114,-783),ALLEY(739,70,96),HOME(-13,83,47);
+        STABLE(3,79,-115),POST(133,84,-3),SMITH(-109,114,-783),ALLEY(739,70,96),HOME(-13,83,47),
+        GRAIN(4,83,45),INN(-23,82,17);
         private final BlockPos pos;
         private final String key;
         Place(int x,int y,int z){

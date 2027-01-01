@@ -45,7 +45,9 @@ public final class PostDirectionsCheck {
         }
     }
     public static void main(String... args){
-        check(PostDirections.Place.values().length==5,"destinations are a closed list");
+        check(PostDirections.Place.values().length==7,"destinations are a closed list");
+        destination(GRAIN,"grain",4,83,45);
+        destination(INN,"inn",-23,82,17);
         destination(STABLE,"stable",3,79,-115);
         destination(POST,"post",133,84,-3);
         destination(SMITH,"smith",-109,114,-783);
@@ -59,6 +61,6 @@ public final class PostDirectionsCheck {
         guide.clear();
         check(guide.current()==null&&guide.tick(green,false)==null,"manual pin or coach stand");
         edge();
-        System.out.println("POST_DIRECTIONS_OK checks="+checks+" destinations=5 angles="+angles);
+        System.out.println("POST_DIRECTIONS_OK checks="+checks+" destinations=7 angles="+angles);
     }
 }

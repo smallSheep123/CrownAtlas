@@ -9,8 +9,7 @@ final class RoadCharts {
     static final int PRICE=1;
     static final int LIMIT=512;
     private static final class Catalog {
-        static final List<Town> capitals=Atlas.graph.towns.stream().filter(t->t.kind()==4&&
-                CityPlan.rank(t.id())==CityPlan.Rank.CAPITAL).toList();
+        static final List<Town> capitals=Atlas.graph.towns.stream().filter(t->capital(t.id())).toList();
         static final Map<Long,Integer> centres=index();
         static final RoadCharts publicOnly=new RoadCharts(new int[0]);
         private static Map<Long,Integer> index(){
@@ -24,8 +23,28 @@ final class RoadCharts {
     static boolean valid(int id){return id>=0&&id<Atlas.graph.towns.size();}
     static Town town(int id){return Atlas.graph.towns.get(id);}
     static boolean capital(int id){
-        return valid(id)&&town(id).kind()==4&&CityPlan.rank(id)==CityPlan.Rank.CAPITAL;
+        return valid(id)&&town(id).kind()==4&&RealmAtlas.capital(id);
     }
+    // A public outline, separate from purchased sheets. Its intermediate
+    // settlements are never added to listed or made pinnable by this route.
+    private static final class Outline {
+        static final List<RegionalRoads.Exit> southeast=build();
+        private static List<RegionalRoads.Exit> build(){
+            var roads=new ArrayList<RegionalRoads.Exit>();
+            join(roads,2,1,0,3,158,165,167,161,114,115,123,134,135,146,156,157);
+            join(roads,164,161);
+            return List.copyOf(roads);
+        }
+        private static void join(List<RegionalRoads.Exit> roads,int... stops){
+            for(int i=1;i<stops.length;i++){
+                for(int dir=0;dir<4;dir++){
+                    var e=RegionalRoads.at(stops[i-1],dir);
+                    if(e!=null&&e.to()==stops[i]){roads.add(e);break;}
+                }
+            }
+        }
+    }
+    static List<RegionalRoads.Exit> southeast(){return Outline.southeast;}
     private static long key(int x,int z){return ((long)x<<32)^(z&0xffffffffL);}
     static int centre(int x,int z){return Catalog.centres.getOrDefault(key(x,z),-1);}
 

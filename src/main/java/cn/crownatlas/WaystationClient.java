@@ -148,6 +148,8 @@ public final class WaystationClient {
                     case SMITH->Items.ANVIL;
                     case ALLEY->Items.LANTERN;
                     case HOME->Items.OAK_DOOR;
+                    case GRAIN->Items.BREAD;
+                    case INN->Items.CHEST;
                 });
                 note=msg("find."+place.key()+"Note");
                 setTooltip(Tooltip.create(msg("find."+place.key()+"Way")));

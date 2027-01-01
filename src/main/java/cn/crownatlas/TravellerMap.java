@@ -50,6 +50,7 @@ final class TravellerMap implements AutoCloseable {
         boolean marked=pin!=null&&source.canPin(pin.getX(),pin.getZ());
         var guide=ChartClient.guide();
         var asked=guide==null?ChartClient.asking():null;
+        var trail=source.trail();
         g.fill(l-4,t-4,r+4,b+4,WOOD);g.renderOutline(l-3,t-3,span+6,span+6,EDGE);
         g.enableScissor(l,t,r,b);
         try{
@@ -64,13 +65,22 @@ final class TravellerMap implements AutoCloseable {
                     int x=(int)floor(view.screenX(s.x())),y=(int)floor(view.screenY(s.z()));
                     if(!view.contains(x,y)||!source.known((int)floor(s.x()),(int)floor(s.z())))continue;
                     if(s.kind()==Kind.NPC){point(g,x,y,0xff87cf98);continue;}
+                    // In the wide mini view even the far end of the granary
+                    // aisle is five pixels from its door. Keep the seal small.
+                    if(s.kind()==Kind.OFFICE&&scale==2){
+                        g.fill(x-2,y-2,x+3,y+3,WOOD);
+                        g.fill(x-1,y-1,x+2,y+2,PALE);
+                        g.fill(x+1,y,x+2,y+2,0xffa63d2f);
+                        continue;
+                    }
                     if(s.kind()==Kind.CITY&&RoadCharts.capital(RoadCharts.centre((int)floor(s.x()),(int)floor(s.z()))))continue;
                     ChartInk.glyph(g,s,x,y);
                 }
-                if(marked)waypoint(g,view,pin);
+                if(marked&&trail==null)waypoint(g,view,pin);
                 CoachGuide.draw(g,view,source,true);
-                if(asked!=null){
-                    var edge=PostDirections.edge(span,asked.pos().getX()+.5-pos.x,asked.pos().getZ()+.5-pos.z);
+                if(asked!=null||trail!=null){
+                    var target=asked!=null?asked.pos():trail.pointer();
+                    var edge=PostDirections.edge(span,target.getX()+.5-pos.x,target.getZ()+.5-pos.z);
                     if(edge!=null)direction(g,l+span/2+edge.x(),t+span/2+edge.y(),edge);
                 }
                 bearing(g,l+span/2,t+span/2,p.getViewYRot(partial));
@@ -87,11 +97,12 @@ final class TravellerMap implements AutoCloseable {
             var name=Waystation.town(guide.to());
             info=mc.font.width(name)+mc.font.width(metres)+8<=span?
                     name.copy().append(" ").append(metres):metres;
-        }else if(asked!=null){
+        }else if(asked!=null||trail!=null){
             // Use the same narrow strip as the coordinates, expanding left
             // only within the right half. Keep the battle HUD clear.
             int room=w-6-w/2-20;
-            info=ChartCompass.caption(mc.font,asked,asked.metres(pos),room);
+            info=asked!=null?ChartCompass.caption(mc.font,asked,asked.metres(pos),room):
+                    ChartCompass.caption(mc.font,trail,room);
             int width=mc.font.width(info)+10;
             int start=min(mid-width/2,w-6-width);
             g.fill(start,b+3,start+width,b+16,0xe52b2118);

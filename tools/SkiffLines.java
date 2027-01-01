@@ -36,6 +36,12 @@ final class SkiffLines {
     void river(int id,List<Integer> line){link(18+id,21+id,RIVER,id,line);}
     void channel(int port,List<Integer> line){link(9+port,20+port,HAVEN,-1,line);}
     void lane(int left,int right,int id,List<Integer> line){link(20+left,20+right,SEA_LANE,id,line);}
+    static List<Edge> trunks(){
+        var map=new SkiffLines();
+        PassageBook.waters(map);
+        map.fill();
+        return map.edges.stream().filter(e->e.kind==OFFSHORE||e.kind==LAKE&&e.a>=18).toList();
+    }
 
     private void fill(){
         for(var h:HarbourPlan.ALL){

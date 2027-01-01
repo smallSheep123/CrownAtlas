@@ -39,7 +39,11 @@ public final class TravellerClient {
         var mc=Minecraft.getInstance();
         if(mc.level==null||mc.player==null||!(mc.level.getEntity(hello.id()) instanceof Wayfarer actor)||
                 !actor.getUUID().equals(hello.uuid()))return;
-        if(mc.screen==null)mc.setScreen(new Conversation(actor,hello.session(),hello.offer(),hello.pack(),hello.ration()));
+        if(mc.screen==null){
+            var conversation=new Conversation(actor,hello.session(),hello.offer(),hello.pack(),hello.ration());
+            if(GreenReeve.ID.equals(actor.identity()))conversation.news=hello.news();
+            mc.setScreen(conversation);
+        }
         else Travellers.close(actor,hello.session());
     }
     static void bridge(BridgeWire.Offer offer){
@@ -107,6 +111,53 @@ public final class TravellerClient {
         private final PackWork.Offer escort;
         private final Rations.Offer ration;
         private final BridgeWire.Offer bridge;
+        private ReeveReport news;
+        private int leaf;
+        private Button grain,ledger,back;
+        Button reeveGrain(){return grain;}
+        Button reeveLedger(){return ledger;}
+        Button reeveBack(){return back;}
+        int reevePage(){return leaf;}
+        private void leaf(int page){
+            leaf=page;
+            asked=switch(page){
+                case 1->"reeve.question";
+                case 2->"reeve.browse";
+                case 3->"reeve.work";
+                default->null;
+            };
+            scroll=0;
+            rebuildWidgets();
+        }
+        private void bearing(PostDirections.Place place){
+            ChartClient.ask(place);
+            onClose();
+        }
+        private void reeveOptions(int a,int bottom,int available){
+            grain=ledger=back=null;
+            int step=smallPack?19:21;
+            optionTop=bottom;
+            if(leaf==0){
+                optionTop-=step*3;
+                grain=addRenderableWidget(new Reply(a,optionTop,available,text("reeve.question"),b->leaf(1)));
+                ledger=addRenderableWidget(new Reply(a,optionTop+step,available,text("reeve.browse"),b->leaf(2)));
+                addRenderableWidget(new Reply(a,bottom-step,available,text("reeve.work"),b->leaf(3)));
+                choice("stop",null,a,bottom,available);
+                return;
+            }
+            if(leaf==2&&news.today()>0){
+                optionTop-=step*3;
+                addRenderableWidget(new Reply(a,optionTop,available,Waystation.msg("reeve.food",news.today()),
+                        b->bearing(PostDirections.Place.GRAIN)));
+                addRenderableWidget(new Reply(a,optionTop+step,available,Waystation.msg("reeve.saddle",SaddleBook.PRICE),
+                        b->bearing(PostDirections.Place.STABLE)));
+                addRenderableWidget(new Reply(a,bottom-step,available,text("reeve.inn"),b->bearing(PostDirections.Place.INN)));
+            }else if(leaf==3&&news.today()>0){
+                optionTop-=step;
+                addRenderableWidget(new Reply(a,optionTop,available,text("reeve.mark"),b->bearing(PostDirections.Place.GRAIN)));
+            }
+            back=addRenderableWidget(new Reply(a,bottom,available,text("reeve.back"),b->leaf(0)));
+        }
         private boolean smallPack;
         private FreightClient counter;
         FreightWire.View freight(){return counter==null?null:counter.snapshot();}
@@ -153,6 +204,10 @@ public final class TravellerClient {
             return true;
         }
         @Override public boolean keyPressed(int key,int scan,int mods){
+            if(news!=null&&leaf>0&&key==org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE){
+                leaf(0);
+                return true;
+            }
             if(innPage!=null&&key==org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE){
                 innClick(-2,false);
                 return true;
@@ -258,14 +313,14 @@ public final class TravellerClient {
                         this::rebuildWidgets,this::onClose);
                 return;
             }
-            smallPack=escort!=null&&height<210||ration!=null&&height<230;
+            smallPack=escort!=null&&height<210||ration!=null&&height<230||news!=null&&height<230;
             w=Math.min(offer==null&&escort==null&&ration==null?402:446,width-(smallPack?10:20));
             portrait=smallPack?Math.min(72,w/4):w/3;
             int column=w-portrait-26;
             int extra=note==null?0:font.wordWrapHeight(note,column)+35;
             boolean smith=HouseholdPlan.SMITH.equals(actor.identity());
             boolean host=InnLocker.ACTOR.equals(actor.identity());
-            h=Math.min(154+extra+(FreightWire.port(actor)==0&&!smith&&!host?0:22),height-(smallPack?8:16));
+            h=Math.min(news!=null?204:154+extra+(FreightWire.port(actor)==0&&!smith&&!host?0:22),height-(smallPack?8:16));
             x=(width-w)/2;
             y=height-h-Math.max(smallPack?4:8,(height-h)/7);
             if(GreyHunter.ID.equals(actor.identity())){
@@ -301,6 +356,10 @@ public final class TravellerClient {
             String third=weather();
             int gap=4,half=(available-gap)/2;
             int bottom=y+h-(smallPack?22:26),questionY=bottom-(smallPack?20:22);
+            if(news!=null){
+                reeveOptions(a,bottom,available);
+                return;
+            }
             if(bridge!=null){
                 if(bridge.token()!=0){
                     optionTop=questionY-22;
@@ -405,6 +464,15 @@ public final class TravellerClient {
             }));
         }
         Component spoken(){
+            if(news!=null){
+                if(leaf==0)return actor.line("greet");
+                if(news.today()==0)return text("reeve.closed");
+                return switch(leaf){
+                    case 1->news.road().copy().append("\n").append(Waystation.msg("reeve.price",news.today(),news.tomorrow()));
+                    case 2->text("reeve.talk");
+                    default->text("reeve.job");
+                };
+            }
             if(bridge!=null&&saying.equals("talk")&&bridge.state()==BridgeWire.State.WOODS)
                 return actor.line("prior");
             if(saying.equals("talk")&&actor.role()==Wayfarer.Role.FOREMAN&&Wayfarer.resident(actor.identity())==null)

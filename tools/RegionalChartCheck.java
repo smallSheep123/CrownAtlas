@@ -20,7 +20,7 @@ import org.apache.logging.log4j.core.filter.AbstractFilter;
 public final class RegionalChartCheck {
     private static final UUID OWNER=new UUID(10,1),OTHER=new UUID(10,2),CAPTAIN=new UUID(10,3);
     private static final String WORLD="minecraft:overworld";
-    private static final Set<Integer> CAPITALS=Set.of(2,37,39,76,86,94,105,163,164);
+    private static final Set<Integer> CAPITALS=Set.of(2,37,39,76,86,94,105,115,135,163,164);
     private static final int COUNT=168;
     private static int checks,binary,locked;
 
@@ -43,6 +43,122 @@ public final class RegionalChartCheck {
         return new BlockPos(t.x(),0,t.z());
     }
     private static int edge(int a,int b){return Math.min(a,b)*COUNT+Math.max(a,b);}
+    private static Set<Integer> reachable(int start,RealmAtlas within){
+        var reached=new HashSet<Integer>();
+        var next=new ArrayDeque<Integer>();
+        next.add(start);
+        while(!next.isEmpty()){
+            int id=next.remove();
+            if(!reached.add(id))continue;
+            for(int d=0;d<4;d++){
+                var e=RegionalRoads.at(id,d);
+                if(e!=null&&(within==null||RealmAtlas.of(e.to())==within))next.add(e.to());
+            }
+        }
+        return reached;
+    }
+    private static void realms(){
+        check(RealmAtlas.of(-1)==null&&RealmAtlas.of(COUNT)==null,"outside the atlas");
+        check(RealmAtlas.values().length==CAPITALS.size(),"two seats per realm");
+        check(reachable(2,null).size()==COUNT,"disconnected roads");
+        int seats=0,cities=0;
+        for(var t:Atlas.graph.towns){
+            var r=RealmAtlas.of(t.id());
+            check(r!=null&&CAPITALS.contains(r.capital)&&RealmAtlas.of(r.capital)==r,t);
+            if(t.kind()==4){
+                cities++;
+                if(CityPlan.rank(t.id())==CityPlan.Rank.CAPITAL)seats++;
+                if(t.id()==115||t.id()==135)check(CityPlan.rank(t.id())==CityPlan.Rank.KEEP,t);
+                else check(Tradition.region(t.x(),t.z()).name().equals(r.name()),t);
+            }else{
+                var course=RegionalRoads.city(t.id());
+                for(int stop:course.stops())check(RealmAtlas.of(stop)==r,"cross-border local road "+t);
+            }
+        }
+        check(seats==9&&cities==24,"building ranks changed");
+        check(reachable(115,RealmAtlas.WHEAT).equals(Set.of(98,106,114,115,116,117,123,124,125)),"Wheat charter");
+        check(reachable(135,RealmAtlas.COPPER).equals(Set.of(134,135,136,145,146,156,157)),"Copper charter");
+        var roads=RoadCharts.southeast();
+        int[] path={2,1,0,3,158,165,167,161,114,115,123,134,135,146,156,157};
+        check(roads.size()==path.length,"east road and spur");
+        for(int i=0;i<roads.size();i++){
+            var e=roads.get(i);
+            int a=i==path.length-1?164:path[i],b=i==path.length-1?161:path[i+1];
+            check(e.from()==a&&e.to()==b&&e==RegionalRoads.at(a,e.dir()),"wrong road "+a);
+            var start=RoadCharts.town(a);
+            var end=RoadCharts.town(b);
+            var line=e.line();
+            check(line.size()>2&&line.get(0).equals(new Routes.Point(start.x(),start.z()))&&
+                    line.get(line.size()-1).equals(new Routes.Point(end.x(),end.z())),"broken outline "+a);
+        }
+    }
+    private static ChartTrail.Step at(ChartTrail trail,BlockPos pin,int town){
+        var t=RoadCharts.town(town);
+        return trail.step(pin,t.x(),t.z());
+    }
+    private static void directions(){
+        var trail=new ChartTrail();
+        for(int goal:CAPITALS){
+            var pin=centre(goal);
+            int[] remaining=new int[COUNT];
+            for(int i=0;i<COUNT;i++){
+                var step=at(trail,pin,i);
+                if(i==goal){check(step==null,"arrival");continue;}
+                check(step!=null&&step.goal()==goal&&step.next()!=i&&step.metres()>0,i+" to "+goal);
+                check(step==at(trail,pin,i),"stationary redraw");
+                remaining[i]=step.total();
+            }
+            for(int i=0;i<COUNT;i++)if(i!=goal){
+                var step=at(trail,pin,i);
+                boolean found=false;
+                for(int dir=0;dir<4;dir++){
+                    var e=RegionalRoads.at(i,dir);
+                    if(e==null)continue;
+                    int cost=e.metres()+remaining[e.to()];
+                    check(cost>=remaining[i],"unnecessary detour "+i);
+                    if(e.to()==step.next())found=step.metres()==e.metres()&&remaining[i]==cost;
+                }
+                check(found,"no matching sign "+i);
+            }
+        }
+        for(int[] path:new int[][]{{115,123,134,135},{135,134,123,115}}){
+            var pin=centre(path[3]);
+            check(at(trail,pin,path[0]).total()==7442,"Wheat to Copper road length");
+            for(int n=1;n<path.length;n++){
+                int from=path[n-1],to=path[n];
+                var step=at(trail,pin,from);
+                check(step.next()==to,"missed transfer "+from);
+                for(int d=0;d<4;d++){
+                    var e=RegionalRoads.at(from,d);
+                    if(e==null||e.to()!=to)continue;
+                    var t=RoadCharts.town(from);
+                    var gate=t.entrance(d);
+                    int x=(int)gate.x(),z=(int)gate.z();
+                    var post=RoadGuide.near(x,Atlas.at(x,z).y()+1,z,d);
+                    check(post!=null&&post.gate()&&post.exit()==e,"wrong gate "+from);
+                    int previous=step.total();
+                    for(var p:e.line()){
+                        var q=trail.step(pin,(int)Math.round(p.x()),(int)Math.round(p.z()));
+                        if(p.dist(e.line().get(e.line().size()-1))<14)continue;
+                        var town=RoadCharts.town(to);
+                        boolean inside=Math.abs(Math.round(p.x())-town.x())<=town.edge()&&
+                                Math.abs(Math.round(p.z())-town.z())<=town.edge();
+                        int expected=inside&&n+1<path.length?path[n+1]:to;
+                        check(q!=null&&q.next()==expected&&q.total()<=previous+1,"backtrack at "+p);
+                        check(Math.hypot(q.pointer().getX()-p.x(),q.pointer().getZ()-p.z())<=26,"skipped bend");
+                        previous=q.total();
+                    }
+                }
+            }
+        }
+        var start=trail.step(centre(135),0,64);
+        check(start.next()==3&&start.total()==22733+64&&start.pointer().getX()==0&&
+                start.pointer().getZ()==40,"take village street to Reed Bay");
+        check(trail.step(centre(2),0,64).next()==1,"different road at same position");
+        check(at(trail,centre(135),115)!=null&&at(trail,null,115)==null,"clear pin");
+        check(at(trail,centre(123),115)==null&&at(trail,centre(135).east(),115)==null,"manual pin");
+        check(trail.step(centre(135),21000,16000)==null,"open sea");
+    }
     private static void catalogue(){
         var blank=RoadCharts.empty();
         check(!blank.any()&&blank.ids().length==0&&blank.stops().isEmpty()&&blank.routes().isEmpty(),"blank");
@@ -312,7 +428,7 @@ public final class RegionalChartCheck {
         }finally{logger.getContext().getConfiguration().getLoggerConfig(logger.getName()).removeFilter(filter);}
     }
     public static void main(String... args)throws IOException{
-        catalogue();camera();stands();survey();purchases();legacy();malformed();
+        catalogue();realms();directions();camera();stands();survey();purchases();legacy();malformed();
         System.out.printf("REGIONAL_CHART_OK settlements=%d capitals=%d links=239 versions=1..10 checks=%d binary=%d locked=%d%n",
                 COUNT,CAPITALS.size(),checks,binary,locked);
     }

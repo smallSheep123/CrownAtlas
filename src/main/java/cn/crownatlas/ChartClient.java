@@ -127,10 +127,13 @@ public final class ChartClient {
         final TravellerMap mini=new TravellerMap();
         final CoachGuide guide=new CoachGuide();
         final PostDirections directions=new PostDirections();
+        final ChartTrail trail=new ChartTrail();
         RoadCharts roads=RoadCharts.empty();
         final SurveyWake wake=new SurveyWake();
         int[] course=new int[0];
         final List<Symbol> landmarks=new ArrayList<>(),visible=new ArrayList<>();
+        private final Symbol office=new Symbol(GreenReeve.door().getX()+.5,GreenReeve.door().getZ()+.5,
+                Kind.OFFICE,Waystation.msg("reeve.office"),0);
         BlockPos pin;
         int range;
         long lastActors=Long.MIN_VALUE;
@@ -153,6 +156,10 @@ public final class ChartClient {
         }
         @Override public boolean known(int x,int z){return sheet.known(x,z);}
         @Override public RoadCharts roads(){return roads;}
+        @Override public ChartTrail.Step trail(){
+            if(pin==null||guide.current()!=null||directions.current()!=null||interrupted(sailing()))return null;
+            return trail.step(pin,mc.player.getBlockX(),mc.player.getBlockZ());
+        }
         @Override public BlockPos pin(){return pin;}
         @Override public void pin(BlockPos value){
             if(!valid()||value!=null&&!canPin(value.getX(),value.getZ()))return;
@@ -193,6 +200,9 @@ public final class ChartClient {
             var provisions=RationClient.destination();
             if(provisions!=null)visible.add(provisions);
             visible.addAll(landmarks);
+            // A surveyed public door remains on the map even after the
+            // workday ends. The person follows normal live sight below.
+            if(lastScale<=4&&known(GreenReeve.door().getX(),GreenReeve.door().getZ()))visible.add(office);
             var p=mc.player;
             if(range<=0)return visible;
             int radius=Math.min(64,range);
@@ -212,6 +222,11 @@ public final class ChartClient {
                 // the 12 px ship emblem. No need to raycast hidden marks.
                 if(badge&&actor.onWindship()&&actor.distanceToSqr(p)<400)continue;
                 if(!detects(actor,radius))continue;
+                if(GreenReeve.ID.equals(actor.identity())){
+                    visible.add(new Symbol(actor.getX(),actor.getZ(),Kind.REEVE,
+                            Waystation.msg("reeve.contact"),actor.getYRot()));
+                    continue;
+                }
                 Component label=actor.getCustomName();
                 visible.add(new Symbol(actor.getX(),actor.getZ(),Waystation.is(actor.identity())?Kind.STOP:Kind.NPC,
                         label==null?text("person"):label,actor.getYRot()));

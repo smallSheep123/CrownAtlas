@@ -182,7 +182,8 @@ public final class Survey {
     }
     private static void surveyPassages() throws Exception {
         RoadNotesCheck.main();
-        RoadSurvey.main("6bcde3f01cbce3e5");
+        // Raised river arches and their longer grade transitions.
+        RoadSurvey.main("8559572f75d55734");
         FenRoadCheck.main();
         RoadAirCheck.main();
         VoyageAudit.main(new String[]{"tools/seatrials.tsv","tools/shoals.tsv"});
@@ -574,5 +575,6 @@ public final class Survey {
         if(crossings!=11||Atlas.graph.spans.size()!=crossings)throw new AssertionError("Uncertified water crossing");
         System.out.println("Lake to ocean: "+Outflow.channels.length+" rivers, "+crossings+" bridges, "+
                 lights.size()+" lights, "+samples+" soundings");
+        WaterProfileAudit.main();
     }
 }
