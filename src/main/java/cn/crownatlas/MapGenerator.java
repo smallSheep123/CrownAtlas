@@ -128,6 +128,7 @@ public final class MapGenerator extends ChunkGenerator {
                 else if(p.intersects(t.x()-183,t.z()-183,t.x()+183,t.z()+183))SlopingStreet.pasture(p,t);
             }
             FenLanding.paint(p);
+            CreekLanding.paint(p);
             ReedLane.paint(p);
             RidgeRefuge.paint(p);
             PackWayhouse.paint(p);

@@ -103,4 +103,18 @@ final class Painter {
             do {section.setBlockState(x&15,y&15,z&15,state,false);} while (++y<=end);
         }
     }
+
+    // Only the unrotated terrain pass can stock a barrel. Refuse an existing
+    // container, even an empty one. There is no load-time or use-time refill.
+    boolean stockBarrel(BlockPos at,net.minecraft.core.Direction front,net.minecraft.world.item.ItemStack... cargo){
+        int x=at.getX(),y=at.getY(),z=at.getZ();
+        if(target!=null||!intersects(x,z,x,z)||!localState(x,y,z).isAir()||chunk.getBlockEntity(at)!=null)return false;
+        var barrel=net.minecraft.world.level.block.Blocks.BARREL.defaultBlockState().setValue(
+                net.minecraft.world.level.block.state.properties.BlockStateProperties.FACING,front);
+        set(x,y,z,barrel);
+        if(!(chunk.getBlockEntity(at) instanceof net.minecraft.world.level.block.entity.BarrelBlockEntity box))
+            throw new IllegalStateException("generated barrel missing at "+at);
+        for(int i=0;i<cargo.length;i++)box.setItem(i,cargo[i]);
+        return true;
+    }
 }

@@ -284,39 +284,48 @@ public final class AtlasSmokeHarbourSkiff implements AtlasSmokeRegional {
     private static final double[][] BACK={{2656.5,-80.5},{2500.5,38.5},{2469.5,38.5},
             {2428.5,38.5},{2366.5,38.5},{2356.5,53.5}};
     private static final double[][] DOCK={{2356.5,53.5},{2350.62,53.5}};
-    private int segment,lastTurn,lag;
-    private double yaw;
-    void start(BridgeSkiff boat){segment=1;lastTurn=0;yaw=boat.getYRot();}
+    private final Rudder rudder=new Rudder();
+    void start(BridgeSkiff boat){rudder.start(boat);}
     private boolean row(Minecraft mc,BridgeSkiff boat){
         return row(mc,boat,step==Step.OUT?OUT:step==Step.BACK?BACK:DOCK);
     }
     boolean row(Minecraft mc,BridgeSkiff boat,double[][] route){
-        double[] a=route[segment-1],b=route[segment];
-        double length=hypot(b[0]-a[0],b[1]-a[1]);
-        double tx=(b[0]-a[0])/length,tz=(b[1]-a[1])/length;
-        double dx=b[0]-boat.getX(),dz=b[1]-boat.getZ();
-        double along=tx*dx+tz*dz,cross=tz*dx-tx*dz;
-        check(abs(cross)<9,"left harbour channel "+step+" segment="+segment+" at "+boat.position());
-        var v=boat.getDeltaMovement();
-        double speed=v.horizontalDistance(),rate=Mth.wrapDegrees(boat.getYRot()-yaw);
-        yaw=boat.getYRot();
-        if(step==Step.OUT&&age==2)lag=speed<.001?1:0;
-        boolean end=segment==route.length-1;
-        double reach=end?min(8,max(2,along)):max(5,min(9,along));
-        double aim=-toDegrees(atan2(tx*reach+tz*cross,tz*reach-tx*cross));
-        double err=Mth.wrapDegrees(aim-yaw-9*rate-10*lastTurn*lag);
-        int turn=err>5.5?1:err< -5.5?-1:0;
-        boolean up=abs(Mth.wrapDegrees(aim-yaw))<(step==Step.DOCK?12:55);
-        if(!end&&along<3)segment++;
-        if(end&&along<8){
-            if(along<2.5&&abs(cross)<.7&&step!=Step.DOCK)turn=0;
-            if(along-9*(v.x*tx+v.z*tz)<.18)up=false;
-            if(speed<.009&&along<.25)return true;
+        return rudder.row(mc,boat,route,step==Step.OUT&&age==2,step==Step.DOCK);
+    }
+
+    /** W plus the two turning keys. Neither control path writes to the hull. */
+    static final class Rudder {
+        private int segment,lastTurn,lag;
+        private double yaw;
+        void start(BridgeSkiff boat){segment=1;lastTurn=0;yaw=boat.getYRot();}
+        boolean row(Minecraft mc,BridgeSkiff boat,double[][] route,boolean learn,boolean dock){
+            double[] a=route[segment-1],b=route[segment];
+            double length=hypot(b[0]-a[0],b[1]-a[1]);
+            double tx=(b[0]-a[0])/length,tz=(b[1]-a[1])/length;
+            double dx=b[0]-boat.getX(),dz=b[1]-boat.getZ();
+            double along=tx*dx+tz*dz,cross=tz*dx-tx*dz;
+            check(abs(cross)<9,"left skiff channel segment="+segment+" at "+boat.position());
+            var v=boat.getDeltaMovement();
+            double speed=v.horizontalDistance(),rate=Mth.wrapDegrees(boat.getYRot()-yaw);
+            yaw=boat.getYRot();
+            if(learn)lag=speed<.001?1:0;
+            boolean end=segment==route.length-1;
+            double reach=end?min(8,max(2,along)):max(5,min(9,along));
+            double aim=-toDegrees(atan2(tx*reach+tz*cross,tz*reach-tx*cross));
+            double err=Mth.wrapDegrees(aim-yaw-9*rate-10*lastTurn*lag);
+            int turn=err>5.5?1:err< -5.5?-1:0;
+            boolean up=abs(Mth.wrapDegrees(aim-yaw))<(dock?12:55);
+            if(!end&&along<3)segment++;
+            if(end&&along<8){
+                if(along<2.5&&abs(cross)<.7&&!dock)turn=0;
+                if(along-9*(v.x*tx+v.z*tz)<.18)up=false;
+                if(speed<.009&&along<.25)return true;
+            }
+            var p=mc.player;
+            p.setYRot((float)yaw);p.setYHeadRot((float)yaw);p.setXRot(dock?17:6);
+            mc.options.keyLeft.setDown(turn<0);mc.options.keyRight.setDown(turn>0);
+            mc.options.keyUp.setDown(up);lastTurn=turn;
+            return false;
         }
-        var p=mc.player;
-        p.setYRot((float)yaw);p.setYHeadRot((float)yaw);p.setXRot(step==Step.DOCK?17:6);
-        mc.options.keyLeft.setDown(turn<0);mc.options.keyRight.setDown(turn>0);
-        mc.options.keyUp.setDown(up);lastTurn=turn;
-        return false;
     }
 }

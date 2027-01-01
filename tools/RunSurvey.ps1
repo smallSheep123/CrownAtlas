@@ -1943,6 +1943,29 @@ function Assert-SurveyRegional {
             $events[7] -cnotmatch "^\[ATLAS\] REGIONAL_BEACON_OK flights=4 chart=116 clicks=2 rejoin=true remoteFog=true silver=6 items=0 ship=$ship walked=") {
             throw 'Lost the western chart, original packet or return walk'
         }
+    } elseif ($Name -ceq 'regional_fen_skiff') {
+        $frames=foreach($n in 'flag','out','straight','hut','barrel','cast','path','road','empty','return','west','dry'){"regional_fen_$n"}
+        $rows=@($Section -cmatch '^\[ATLAS\] (FEN_(SIGNS|BOARD|CHANNEL|LAND|DISK|LOGIN|CAST|LINK)|REGIONAL_FEN_OK) ')
+        if (($order -join ',') -cne ($frames -join ',') -or
+            @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:reed ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_fen_skiff .* mode=SURVIVAL ').Count -ne 1 -or
+            $rows.Count -ne 13 -or
+            $rows[0] -cnotmatch ' FEN_SIGNS lang=zh_cn rows=8 maxPx=([1-8]?\d|90)$' -or
+            $rows[1] -cnotmatch ' FEN_SIGNS lang=en_us rows=8 maxPx=([1-8]?\d|90)$' -or
+            $rows[2] -cnotmatch ' FEN_BOARD leg=1 charter=true silver=6 ' -or
+            $rows[3] -cnotmatch ' FEN_CHANNEL leg=1 ' -or $rows[4] -cnotmatch ' FEN_LAND leg=1 dry=true ' -or
+            $rows[5] -cnotmatch ' FEN_DISK world=(AtlasQA-[a-f0-9-]{36}) owner=[a-f0-9-]{36} rods=1 cod=1 feet=') {
+            throw 'Wrong fen origin, signs, skiff or saved barrel inventory'
+        }
+        $fenWorld=$Matches[1]
+        if ($rows[6] -cnotmatch " FEN_LOGIN world=$fenWorld silver=6 feet=" -or
+            $rows[7] -cnotmatch ' FEN_CAST live=true source=true ' -or
+            $rows[8] -cnotmatch ' FEN_LINK old=true held=true ' -or
+            $rows[9] -cnotmatch ' FEN_BOARD leg=2 charter=true silver=6 ' -or
+            $rows[10] -cnotmatch ' FEN_CHANNEL leg=2 ' -or $rows[11] -cnotmatch ' FEN_LAND leg=2 dry=true ' -or
+            $rows[12] -cnotmatch ' REGIONAL_FEN_OK board=2 narrow=2 dry=2 silver=6 rods=1 cod=1 empty=true reload=true cast=true road=true ghost=false fixture=false walked=') {
+            throw 'Missing fen reload, live hook, road link or dry return'
+        }
     } elseif ($Name -ceq 'regional_delta_down' -or $Name -ceq 'regional_delta_up') {
         Assert-SurveyDelta $Section $order ($Name -ceq 'regional_delta_up')
     } elseif ($Name -ceq 'regional_span_out' -or $Name -ceq 'regional_span_back') {
@@ -2726,6 +2749,7 @@ try {
     $regional+='regional_spindle_coach'
     $regional+='regional_canvas_take','regional_canvas_drop'
     $regional+='regional_delta_down','regional_delta_up'
+    $regional+='regional_fen_skiff'
     $regional+='regional_cape_beacon'
     $regional+='regional_packet_call'
     $regional+='regional_abbey_bow'

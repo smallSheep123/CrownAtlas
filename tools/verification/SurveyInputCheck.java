@@ -81,6 +81,7 @@ public final class SurveyInputCheck {
                 "regional_spindle_coach 5370.5 66 8528.5 -90 0 morning HUD 0 32",
                 "regional_delta_down 5370.5 66 8528.5 -90 0 morning HUD 0 32",
                 "regional_delta_up 5569.5 66 15514.5 -90 0 morning HUD 0 32",
+                "regional_fen_skiff 746.5 70 42.5 110 0 morning HUD 0 32",
                 "regional_cape_beacon 5569.5 66 15514.5 -90 0 morning HUD 0 32",
                 "regional_seed 7746.5 107 8782.5 90 0 morning HUD 0 32",
                 "regional_pad 12047.5 82 10956.5 180 0 morning HUD 0 32")){
@@ -95,6 +96,9 @@ public final class SurveyInputCheck {
             if(!AtlasSmokePreflight.naturalClock(name)||AtlasSmokePreflight.reed(name))
                 throw new AssertionError("wrong Sandford clock or area "+name);
         if(!AtlasSmokePreflight.naturalClock("regional_packet_call"))throw new AssertionError("packet clock");
+        if(!AtlasSmokePreflight.naturalClock("regional_fen_skiff")||!AtlasSmokePreflight.reed("regional_fen_skiff"))
+            throw new AssertionError("wrong west fen origin or time");
+        reject(()->AtlasSmokeViews.parse(List.of("regional_fen_skiff 556.5 64.5 72.5 110 0 morning HUD 0 32")),"start at raft");
         if(!AtlasSmokePreflight.naturalClock("regional_cape_beacon"))throw new AssertionError("beacon clock");
         reject(()->AtlasSmokeViews.parse(List.of("regional_cape_beacon 5513.5 84 15508.5 -90 0 morning HUD 0 32")),"spawn on gallery");
         var canvas="regional_canvas_span 0.5 84 64.5 180 0 morning HUD 0 32";
