@@ -200,6 +200,38 @@ public final class GreenBountyCheck {
                 !arrow.matches(A,new Band(B,0),99,B,100)&&
                 !new Flight(A,same,99,B,98).matches(A,same,99,B,100),"wrong arrow or duty");
     }
+    // A v3 band can outlive its contract. A pending receipt must survive
+    // a bad camp read, but it cannot pay against a fabricated new band.
+    private void closedDisk()throws IOException{
+        sign(20);finish(30,true);
+        var due=offer();var original=post();var before=purse();long silver=book.coins(A);
+        check(original.getInt("format")==3&&due!=null,"ready commission");
+        var root=java.nio.file.Files.createTempDirectory("green-commission-");
+        var file=root.resolve("picket.dat");
+        try{
+            var envelope=new CompoundTag();
+            envelope.put("data",original);
+            NbtIo.writeCompressed(envelope,file.toFile());
+            byte[] saved=java.nio.file.Files.readAllBytes(file);
+            byte[] truncated=java.util.Arrays.copyOf(saved,8);
+            java.nio.file.Files.write(file,truncated);
+            var broken=RoadCamp.missing(file);
+            check(broken.count()==RoadCamp.BROKEN&&status(book,broken,A)==Status.CLOSED&&
+                    quote(book,broken,A)==null&&!collect(book,broken,A,due,40),"stale pay at damaged post");
+            broken.setDirty();broken.save(file.toFile());
+            check(java.util.Arrays.equals(truncated,java.nio.file.Files.readAllBytes(file))&&
+                    book.coins(A)==silver&&purse().equals(before),"truncated camp or purse changed");
+            java.nio.file.Files.write(file,saved);
+            camp=RoadCamp.read(NbtIo.readCompressed(file.toFile()).getCompound("data"));
+            check(original.equals(post())&&status(book,camp,A)==Status.READY,"restored commission");
+            check(collect(book,camp,A,offer(),42)&&!collect(book,camp,A,due,43)&&
+                    book.coins(A)==silver+PAY,"single payment on restored post");
+            reload();
+        }finally{
+            java.nio.file.Files.deleteIfExists(file);
+            java.nio.file.Files.delete(root);
+        }
+    }
     private void earlierCamp()throws IOException{
         sign(100);
         var backup=RoadCamp.read(zip(post()));
@@ -249,6 +281,7 @@ public final class GreenBountyCheck {
     public static void main(String[] args)throws IOException{
         flight();
         new GreenBountyCheck().earlierCamp();
+        new GreenBountyCheck().closedDisk();
         new GreenBountyCheck().legacy();
         for(boolean personal:new boolean[]{false,true})for(boolean local:new boolean[]{false,true})
             new GreenBountyCheck().patrol(personal,local);

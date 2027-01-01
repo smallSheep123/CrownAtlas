@@ -21,7 +21,8 @@ final class WestClash {
     private final int[] spent=new int[COUNT];
     private final Vec3[] feet=new Vec3[COUNT];
     private final long[][] bars=new long[COUNT][];
-    private int rounds,chosen;
+    private int rounds,chosen,withdrawing;
+    int withdrawing(){return withdrawing;}
     private boolean local,stoodDown,pact;
     private UUID helper;
     private long pledged,ended;
@@ -96,7 +97,23 @@ final class WestClash {
         }
         return diff;
     }
+    // After settlement only the actual position can change. Preserve
+    // combat HP, cooldowns and ammunition even across a mid-retreat save.
+    boolean returned(int i,Vec3 at,RoadReserve bar){
+        if(withdrawing==0||hp(i)<=0||!WestMelee.inside(at)||at.equals(feet[i]))return false;
+        if(bars[i]==null){
+            if(bar==null)return false;
+            var state=bar.save();
+            if(state[4]>0&&spent[i]==0)return false;
+            bars[i]=state;
+        }
+        feet[i]=at;return true;
+    }
     private boolean defeated(){return alive(1)==0||alive(2)==0;}
+    private boolean broken(){
+        withdrawing=WestRally.retreat(this);
+        return withdrawing!=0||defeated();
+    }
     private int next(int i){
         // Fight the opposing file before turning on its neighbour.
         for(int j=0;j<4;j++){
@@ -140,15 +157,15 @@ final class WestClash {
         long elapsed=Math.min(LIMIT,now-opened);
         int due=(int)(elapsed/INTERVAL);
         int last=rounds;boolean prior=local;
-        if(defeated()||here){
+        if(here||broken()){
             rounds=due;
             local=here&&elapsed%INTERVAL!=0;
         }else while(rounds<due){
             if(!local)exchange();
             local=false;rounds++;
-            if(defeated()){elapsed=(long)rounds*INTERVAL;break;}
+            if(broken()){elapsed=(long)rounds*INTERVAL;break;}
         }
-        if(defeated()||elapsed>=LIMIT){
+        if(broken()||elapsed>=LIMIT){
             ended=opened+elapsed;local=false;
         }
         return last!=rounds||prior!=local||ended!=0;
@@ -158,6 +175,7 @@ final class WestClash {
         var t=new CompoundTag();t.putInt("v",1);t.putUUID("batch",batch);
         t.putLong("open",opened);t.putInt("period",rounds);t.putBoolean("seen",local);
         t.putBoolean("pact",pact);t.putLong("settled",ended);
+        if(withdrawing!=0)t.putInt("fall",withdrawing);
         if(helper!=null){
             t.putUUID("helper",helper);t.putLong("at",pledged);
             t.putInt("side",chosen);t.putBoolean("withdrew",stoodDown);
@@ -199,7 +217,12 @@ final class WestClash {
                 require(life>0&&WestMelee.inside(r.feet[i])&&r.effort(i)!=null&&(n>0||r.bars[i][4]==0));
             }
         }
-        require(r.ended==0||r.pact||r.defeated()||r.ended==r.opened+LIMIT);
+        // Older victories, ties and agreements never become retreats.
+        if(t.contains("fall")){
+            r.withdrawing=t.getInt("fall");
+            require(r.ended!=0&&!r.pact&&r.withdrawing>0&&r.withdrawing==WestRally.retreat(r));
+        }
+        require(r.ended==0||r.pact||r.defeated()||r.withdrawing!=0||r.ended==r.opened+LIMIT);
         require(t.equals(r.save()));
         return r;
     }

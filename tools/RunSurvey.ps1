@@ -865,11 +865,13 @@ function Assert-SurveyWestJoin {
 }
 
 function Assert-SurveyWestBattle {
-    param($Section,$Order,[switch]$Bypass)
-    $route=if($Bypass){'regional_west_bypass'}else{'regional_west_battle'}
+    param($Section,$Order,[switch]$Bypass,[switch]$Rally)
+    $route=if($Bypass){'regional_west_bypass'}elseif($Rally){'regional_west_rally'}else{'regional_west_battle'}
     $list=@('watch','detour','wheat','copper','ranks','draw','volley','clash')
     if($Bypass){$list+=@('north','reply','rear','east')}
-    $photos=foreach ($n in ($list+@('loss','rest'))) {"${route}_$n"}
+    $list+=@('loss','rest')
+    if($Rally){$list+=@('withdraw','formed','back','reply')}
+    $photos=foreach ($n in $list) {"${route}_$n"}
     $rows=@($Section -cmatch '^\[ATLAS\] (WEST_BATTLE_(FIXTURE|PASS|CALL|LINE|WAR|HIT|END)|REGIONAL_WEST_BATTLE_OK) ')
     if (($Order -join ',') -cne ($photos -join ',') -or $rows.Count -ne 9 -or
         @($Section -cmatch "^\[ATLAS\] REGIONAL_SPAWN route=$route .* mode=SURVIVAL ").Count -ne 1 -or
@@ -915,6 +917,9 @@ function Assert-SurveyWestBattle {
         ($copper -gt $wheat -and $winner -ne 2) -or
         $rows[8] -cnotmatch " REGIONAL_WEST_BATTLE_OK batch=$batch at=(\d+) winner=$winner stable=24 neutral=true hp=20 silver=6 rest=true announced=true onlyClock=12000$" -or
         [int]$Matches[1] -lt ($ended+24)) {throw 'Inconsistent losses, result or civilian at rest'}
+    if($Rally){
+        & (Join-Path $PSScriptRoot 'AssertWestRally.ps1') -Section $Section -Batch $batch -Ended $ended -Winner $winner -Wheat $wheat -Copper $copper
+    }
     if(!$Bypass){return}
     $finish=[int]$Matches[1]
     $cross=@($Section -cmatch '^\[ATLAS\] (WEST_BYPASS_(LINE|ASK|EAST|FAR)|REGIONAL_WEST_BYPASS_OK) ')
@@ -3707,6 +3712,8 @@ function Assert-SurveyRegional {
         Assert-SurveyWestGuide $Section $order
     } elseif ($Name -ceq 'regional_west_join') {
         Assert-SurveyWestJoin $Section $order
+    } elseif ($Name -ceq 'regional_west_rally') {
+        Assert-SurveyWestBattle $Section $order -Rally
     } elseif ($Name -ceq 'regional_west_battle') {
         Assert-SurveyWestBattle $Section $order
     } elseif ($Name -ceq 'regional_west_bypass') {
@@ -5290,7 +5297,7 @@ try {
     $regional+='regional_west_trade'
     $regional+='regional_west_guide'
     $regional+='regional_west_bypass'
-    $regional+='regional_west_battle'
+    $regional+='regional_west_battle','regional_west_rally'
     $regional+='regional_lake_trial','regional_lake_wings','regional_south_packet','regional_south_return','regional_south_wings','regional_spindle_down','regional_spindle_up','regional_spindle_rest','regional_water_guide'
     $regional+='regional_bay_bow'
     $regional+='regional_river_duel'

@@ -164,6 +164,9 @@ final class WestColumn implements LineCommand {
             if(f!=null)continue;
             if(added>=ADD_LIMIT||allowance<=0||next[i]>now){full=false;continue;}
             var at=w.feet(i);
+            // A battle resolved entirely out of sight has no saved feet.
+            // Once enough time has passed, show the two resting companies.
+            if(at==null&&w.withdrawing()!=0&&now-w.ended()>=300)at=WestRally.post(w,i);
             if(!restore(l,i,at==null?WestMelee.post(i):at)){
                 next[i]=now+5;full=false;continue;
             }

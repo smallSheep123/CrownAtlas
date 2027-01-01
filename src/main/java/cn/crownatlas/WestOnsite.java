@@ -24,6 +24,7 @@ final class WestOnsite implements View {
     private final int[] foes=new int[COUNT];
     private final WeakHashMap<AbstractArrow,UUID> releases=new WeakHashMap<>();
     private boolean live,finished;
+    private final Vec3[] posts=new Vec3[COUNT];
     private ServerPlayer witness;
     private int offer=-1;
     private long through;
@@ -33,12 +34,21 @@ final class WestOnsite implements View {
     }
     void reset(){
         live=finished=false;offer=-1;witness=null;arrows=null;
+        Arrays.fill(posts,null);
         Arrays.fill(foes,NONE);
         releases.clear();
     }
     void inspect(ServerPlayer p,int i,long now){
         var w=c.fight();var who=p.getUUID();
-        if(w.ended()!=0){arrows=WestArrows.inspect(p,c,i,now,arrows);return;}
+        if(w.ended()!=0){
+            if(w.withdrawing()==SandFront.side(i)){
+                arrows=null;
+                var soldier=line.fighter(i);
+                if(soldier!=null&&p.distanceToSqr(soldier)<=4.5*4.5&&p.hasLineOfSight(soldier))
+                    p.sendSystemMessage(msg("yield",SandColors.name(w.withdrawing()),w.alive(w.withdrawing())));
+            }else arrows=WestArrows.inspect(p,c,i,now,arrows);
+            return;
+        }
         if(!WestColumn.captain(i)){p.sendSystemMessage(msg("line"));return;}
         int side=SandFront.side(i);
         c.meet(who);
@@ -128,6 +138,17 @@ final class WestOnsite implements View {
             f.gateEnemy(live&&w.ally(p.getUUID())==3-side);
             if(!live){
                 f.standDownBow();
+                if(w.withdrawing()!=0){
+                    var post=posts[i];
+                    if(post==null)post=posts[i]=WestRally.post(w,i);
+                    double dx=f.getX()-post.x,dz=f.getZ()-post.z;
+                    boolean stepping=now-w.ended()>=WestRally.PAUSE&&dx*dx+dz*dz>.45*.45;
+                    if((!stepping||(now+i)%5==0)&&w.returned(i,f.position(),f.effort()))c.setDirty();
+                    if(stepping){
+                        f.order(p,post,null,side==w.withdrawing());
+                        continue;
+                    }
+                }
                 f.order(p,f.position(),null,false);
                 f.holdSand(side==1?-90:90);
                 continue;
@@ -143,6 +164,8 @@ final class WestOnsite implements View {
         if(w.ended()!=0&&!finished){
             finished=true;releases.clear();
             p.sendSystemMessage(c.result());
+            if(w.withdrawing()!=0&&now==w.ended())
+                p.sendSystemMessage(msg("fall",SandColors.name(w.withdrawing()),w.alive(w.withdrawing())));
             WestArrows.hint(p,c,now);
         }
     }

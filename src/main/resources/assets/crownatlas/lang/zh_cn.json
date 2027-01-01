@@ -1,4 +1,6 @@
 {
+  "journey.crownatlas.west.fall": "%s驻守这里的队伍只剩%s人，正在往后撤。",
+  "journey.crownatlas.west.yield": "我们是%s派来这儿的一小队，就剩%s个人，先撤了。",
   "journey.crownatlas.west.guide.notice": "车夫：你先前包扎的麦原第 %1$s 号会在北边小径候着，约莫 %2$s 秒后去西站黄旗草垛往西四十步找东行领队吧。",
   "journey.crownatlas.west.guide.now": "车夫：你救下的麦原 %1$s 号在北边等候。麦原队伍已上路，趁没过黄旗草垛，空手找领队搭话。",
   "journey.crownatlas.west.guide.offer": "领队：我们走官道。%1$s 号在北边小径等，想顺路接他，请在 %2$s 秒内空手潜行右击我。",

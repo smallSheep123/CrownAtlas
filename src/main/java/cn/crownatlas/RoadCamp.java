@@ -1,9 +1,15 @@
 package cn.crownatlas;
 
+import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.storage.LevelResource;
 import static cn.crownatlas.EscortLedger.*;
 
 /** One Greenfield picket per dimension, independent of contracts and purses.
@@ -38,7 +44,21 @@ final class RoadCamp extends SavedData {
     PatrolBook patrol=new PatrolBook();
 
     static RoadCamp get(ServerLevel level){
-        return level.getDataStorage().computeIfAbsent(RoadCamp::read,RoadCamp::new,KEY);
+        return level.getDataStorage().computeIfAbsent(RoadCamp::read,()->{
+            var root=level.getServer().getWorldPath(LevelResource.ROOT);
+            return missing(DimensionType.getStorageFolder(level.dimension(),root).resolve("data").resolve(KEY+".dat"));
+        },KEY);
+    }
+    // Vanilla also calls the factory after a read error. Only a confirmed
+    // absence is a new post. Preserve unreadable files and unknown formats
+    // even if a patrol subsequently dirties the shared SavedData.
+    static RoadCamp missing(Path file){
+        var camp=new RoadCamp();
+        if(!Files.notExists(file,LinkOption.NOFOLLOW_LINKS))camp.damaged=new CompoundTag();
+        return camp;
+    }
+    @Override public void save(File file){
+        if(damaged==null)super.save(file);
     }
     static boolean single(ServerLevel level){
         var players=level.players();
