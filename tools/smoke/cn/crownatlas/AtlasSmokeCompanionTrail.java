@@ -71,6 +71,18 @@ public final class AtlasSmokeCompanionTrail implements AtlasSmokeRegional {
         active=new WeakReference<>(this);
     }
     @Override public List<String> frames(){return PHOTOS;}
+    List<String> approachFrames(){return PHOTOS.subList(0,PHOTOS.indexOf(PREFIX+"meal"));}
+    boolean atLodge(){return step==Step.WALK_IN;}
+    void handOver(ServerPlayer p){
+        int climbed=(int)Math.floor(lampY-forkY);
+        check(atLodge()&&photos==approachFrames().size()&&seen==8&&asks==3&&turns==1&&meals==0&&
+                walked>390&&followed>380&&climbed>=5&&highSteps>0&&bites(p)==0&&
+                p.position().distanceToSqr(71.5,101,-562.5)<3&&p.getInventory().isEmpty()&&
+                p.serverLevel().getEntity(guest) instanceof Wayfarer w&&Companion.get(p.serverLevel()).present(w),
+                "incomplete journey to the porch "+p.position());
+        active.clear();
+        log("CACHE_APPROACH guest="+guest+" marks=8 asks=3 bites=0 silver=4 walked="+walked+" followed="+followed);
+    }
     @SubscribeEvent public static void line(ClientChatReceivedEvent.System e){
         var a=active.get();
         if(a==null||!(e.getMessage().getContents() instanceof TranslatableContents t)||

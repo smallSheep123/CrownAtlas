@@ -278,6 +278,13 @@ public final class SurveyInputCheck {
         reject(()->AtlasSmokeViews.parse(List.of(company.replace(".5 84 64.5","-82.5 113 -788.5"))),"starting at Birch");
         var wild=rye.replace("rye_safe","regional_wild");
         var trail=rye.replace("rye_safe",AtlasSmokePreflight.TRAIL);
+        var cache=rye.replace("rye_safe",AtlasSmokePreflight.CACHE);
+        if(!AtlasSmokePreflight.naturalClock(AtlasSmokePreflight.CACHE)||!AtlasSmokePreflight.survival(AtlasSmokePreflight.CACHE)||
+                !AtlasSmokeViews.read(p.resolve(AtlasSmokePreflight.CACHE+".tsv").toString()).equals(AtlasSmokeViews.parse(List.of(cache))))
+            throw new AssertionError("fold must start on foot at the public spawn");
+        reject(()->AtlasSmokeViews.parse(List.of(cache,trail)),"shared traveller");
+        reject(()->AtlasSmokeViews.parse(List.of(cache.replace(".5 84 64.5","68.5 101 -564.5"))),"skip to woodpile");
+        reject(()->AtlasSmokeViews.parse(List.of(cache.replace("HUD","F1"))),"hidden harvest");
         var watch=rye.replace("rye_safe",AtlasSmokePreflight.WATCH);
         if(!AtlasSmokePreflight.survival(AtlasSmokePreflight.WATCH)||!AtlasSmokePreflight.naturalClock(AtlasSmokePreflight.WATCH)||
                 !AtlasSmokeViews.read(p.resolve(AtlasSmokePreflight.WATCH+".tsv").toString()).equals(AtlasSmokeViews.parse(List.of(watch))))

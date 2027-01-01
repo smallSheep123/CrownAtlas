@@ -1663,6 +1663,58 @@ function Assert-SurveyCompanionWatch {
         [double]$Matches[1] -le 320 -or [double]$Matches[2] -le 300){throw 'Companion trip or ending unverified'}
 }
 
+function Assert-SurveyCompanionCache {
+    param([string[]]$Section,[string[]]$Order)
+    $frames=foreach($n in 'desk','road','birch','invite','joined','fork','cloth','point','path','lantern','lodge'){
+        "regional_companion_trail_$n"
+    }
+    $frames+=@(foreach($n in 'wood','side','cache','open','empty','fold','shear','wool','back'){"regional_cache_$n"})
+    $id='[a-f0-9-]{36}'
+    $a=@($Section -cmatch '^\[ATLAS\] (HOLD_(PACT|SIGNAL)|TRAIL_(ORDER|SIGHT|HEARD|SLICE)|CACHE_(APPROACH|FOLD|ASK|TAKE|SHEAR|WOOL|DISK|LOGIN)|REGIONAL_COMPANION_CACHE_OK) ')
+    if (($Order -join ',') -cne ($frames -join ',') -or $a.Count -ne 23 -or
+        @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:main ').Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_companion_cache .* mode=SURVIVAL ').Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] COACH_(TICKET|DEPART|ALIGHT) ').Count -ne 3 -or
+        @($Section -ceq '[ATLAS] COACH_TICKET from=0 to=1 price=2 purse=6').Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] COACH_DEPART from=0 to=1 feet=').Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] COACH_ALIGHT leg=1 at=[\d.]+ shift=false feet=').Count -ne 1 -or
+        $a[0] -cnotmatch " HOLD_PACT actor=($id) revision=1 together=true silver=4$"){
+        throw 'Missing southbound coach, accepted companion or cache photos'
+    }
+    $guest=$Matches[1]
+    foreach($n in 1..8){
+        $i=$n+2+[int]($n -gt 4)
+        if($a[$i] -cnotmatch " TRAIL_SIGHT n=$n from=.+ marker=.+ companion="){throw 'Missing blaze before the fold'}
+    }
+    if ($a[1] -cnotmatch ' TRAIL_HEARD key=journey\.crownatlas\.companion\.trail\.turn words=' -or
+        $a[2] -cnotmatch ' TRAIL_ORDER n=1 target=cloth1 raised=true at=' -or
+        $a[7] -cnotmatch ' TRAIL_ORDER n=2 target=cloth5 raised=true at=' -or
+        $a[12] -cnotmatch ' TRAIL_ORDER n=3 target=lamp raised=true at=' -or
+        $a[13] -cnotmatch " CACHE_APPROACH guest=$guest marks=8 asks=3 bites=0 silver=4 walked=([\d.]+) followed=([\d.]+)$" -or
+        [double]$Matches[1] -le 390 -or [double]$Matches[2] -le 380 -or
+        $a[14] -cnotmatch " CACHE_FOLD sheep=($id) grass=true sealed=true at="){
+        throw 'Incomplete woodland hike or missing grazer'
+    }
+    $sheep=$Matches[1]
+    if ($guest -ceq $sheep -or
+        $a[15] -cne '[ATLAS] CACHE_ASK n=1 mark=wood visible=false pointing=true' -or
+        $a[16] -cne '[ATLAS] CACHE_ASK n=2 mark=cache visible=true pointing=true' -or
+        $a[17] -cne '[ATLAS] CACHE_TAKE shears=1 wear=0 empty=true hint=false silver=4' -or
+        $a[18] -cnotmatch " CACHE_SHEAR sheep=$sheep health=8\.0 wear=1 drops=([1-3]) at="){
+        throw 'Missing hidden woodpile, physical container or live shearing'
+    }
+    $drops=[int]$Matches[1]
+    if ($a[19] -cnotmatch " CACHE_WOOL sheep=$sheep wool=([1-3]) alive=true trade=true silver=4$" -or
+            [int]$Matches[1] -gt $drops){throw 'Missing harvest or extra wool'}
+    $wool=$Matches[1]
+    if ($a[20] -cnotmatch " CACHE_DISK world=(AtlasQA-$id) owner=($id) v=1 revision=1 silver=4$"){
+        throw 'Missing saved equipment and agreement'
+    }
+    $world=$Matches[1]
+    if ($Matches[2] -in @($sheep,$guest) -or $a[21] -cnotmatch " CACHE_LOGIN world=$world silver=4 feet=" -or
+        $a[22] -cnotmatch " REGIONAL_COMPANION_CACHE_OK sheep=$sheep wool=$wool shears=1 wear=1 empty=true guest=$guest silver=4 reload=true metres=([\d.]+)$" -or
+        [double]$Matches[1] -le 22 -or [double]$Matches[1] -ge 60){throw 'Changed harvest or identities on rejoin'}
+}
 function Assert-SurveyCompanionTrail {
     param([string[]]$Section,[string[]]$Order)
     $frames='desk','road','birch','invite','joined','fork','cloth','point','path','lantern','lodge','meal','bite','back'
@@ -3452,6 +3504,8 @@ function Assert-SurveyRegional {
             @($Section -cmatch '^\[ATLAS\] REGIONAL_STRIDE_OK ').Count -ne 1) {throw 'Incomplete continuous party walk'}
     } elseif ($Name -ceq 'regional_companion_hold') {
         Assert-SurveyCompanionHold -Section $Section -Order $order
+    } elseif ($Name -ceq 'regional_companion_cache') {
+        Assert-SurveyCompanionCache $Section $order
     } elseif ($Name -ceq 'regional_companion_trail') {
         Assert-SurveyCompanionTrail -Section $Section -Order $order
     } elseif ($Name -ceq 'regional_companion_watch') {
@@ -3998,6 +4052,7 @@ try {
     $rye='rye_rearm','rye_safe','rye_battle','rye_flee','rye_loss','rye_free','rye_slain','rye_bow','rye_guard','rye_lane','rye_mail','rye_loot','rye_use'
     $regional='regional_map','regional_coach','regional_block','regional_west','regional_load','regional_charter','regional_wild','regional_inn','regional_village','regional_picket','regional_guide','regional_shops','regional_day','regional_patrol','regional_march','regional_hunt','regional_tracks','regional_tracks_east','regional_company','regional_stride'
     $regional+='regional_companion_hold','regional_companion_trail','regional_companion_watch'
+    $regional+='regional_companion_cache'
     $regional+='regional_escort_passing'
     $regional+='regional_saddle','regional_saddlebags','regional_land','regional_iron','regional_coach_horse','regional_order','regional_estate','regional_works','regional_relief','regional_bridge','regional_home','regional_grain'
     $regional+='regional_vault','regional_vault_guard','regional_vault_watch','regional_vault_reply','regional_asking','regional_house','regional_house_display','regional_house_legacy','regional_house_earned','regional_house_estate','regional_east_coach','regional_locker','regional_reeve','regional_skiff'

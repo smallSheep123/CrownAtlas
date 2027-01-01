@@ -156,6 +156,11 @@ final class AtlasSmokeFreeMarchSave {
         trip.stalk=Objects.requireNonNull(stalk);
         return trip;
     }
+    private AtlasSmokeCompanionCache cache;
+    static AtlasSmokeFreeMarchSave afterShearing(Minecraft mc,Path save,String scratch,long seed,AtlasSmokeCompanionCache cache){
+        var a=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,false);
+        a.cache=Objects.requireNonNull(cache);return a;
+    }
     private boolean holding,guiding;
     static AtlasSmokeFreeMarchSave guided(Minecraft mc,Path save,String scratch,long seed){
         var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,false);
@@ -302,6 +307,13 @@ final class AtlasSmokeFreeMarchSave {
                 var tag=AtlasSmokeSandIntel.receipt(SurveyMap.get(p));
                 if(back)check(tag.equals(before.roster()),"different report on login");
                 else before=new Snapshot(tag,b.coins(owner),new CompoundTag(),List.of(),List.of());
+                return true;
+            }
+            if(cache!=null){
+                check(p.position().distanceToSqr(feet)<.04,"moved at the fold");
+                var receipt=cache.receipt(p);
+                if(back)check(receipt.equals(before.roster()),"changed sheep, shears or wool on login");
+                else before=new Snapshot(receipt,b.coins(owner),new CompoundTag(),List.of(),List.of());
                 return true;
             }
             if(guiding){
@@ -765,6 +777,12 @@ final class AtlasSmokeFreeMarchSave {
             log("LEAD_DISK world="+scratch+" horse="+ledHorse+" silver=4 feed=1");
             return;
         }
+        if(cache!=null){
+            var stored=NbtIo.readCompressed(save.resolve("data/"+Companion.KEY+".dat").toFile()).getCompound("data");
+            cache.disk(player,Companion.load(stored),VoyageBook.read(raw));
+            log("CACHE_DISK world="+scratch+" owner="+owner+" v=1 revision=1 silver=4");
+            return;
+        }
         if(guiding){
             var stored=NbtIo.readCompressed(save.resolve("data/"+Companion.KEY+".dat").toFile()).getCompound("data");
             AtlasSmokeCompanionTrail.disk(player,stored,before.roster(),VoyageBook.read(raw));
@@ -850,7 +868,7 @@ final class AtlasSmokeFreeMarchSave {
                     mc.player.position().distanceToSqr(feet)<.04&&mc.player.isAlive(),"march owner or position changed");
             if(!mc.player.onGround()||mc.player.tickCount<12)return false;
             if(!inspect(s,true))return false;
-            log((guiding?"TRAIL_":holding?"HOLD_":mount==null?label:"SADDLE_")+"LOGIN world="+scratch+" silver="+before.silver()+" feet="+mc.player.position());
+            log((cache!=null?"CACHE_":guiding?"TRAIL_":holding?"HOLD_":mount==null?label:"SADDLE_")+"LOGIN world="+scratch+" silver="+before.silver()+" feet="+mc.player.position());
             step=Step.DONE;
             return true;
         }

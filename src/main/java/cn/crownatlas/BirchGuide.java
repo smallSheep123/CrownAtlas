@@ -107,6 +107,11 @@ final class BirchGuide {
     }
     Component ask(ServerPlayer p,Wayfarer w){
         if(!near(p.position())||!together(p,w))return null;
+        var mark=BirchCache.trace(p,w);
+        if(mark!=null){
+            point(p,mark);
+            return msg(mark.equals(BirchCache.CASK)?"trail.cache":"trail.wood");
+        }
         var at=next(p.position());
         if(at==null||!there(p.serverLevel(),at))return null;
         point(p,at);
@@ -118,6 +123,7 @@ final class BirchGuide {
         if(p.serverLevel().getGameTime()>=until||p.distanceToSqr(w)>25||!near(p.position())){
             clear();return false;
         }
+        BirchCache.chips(p,w,pointing,until-p.serverLevel().getGameTime());
         double dx=pointing.getX()+.5-w.getX(),dz=pointing.getZ()+.5-w.getZ();
         float yaw=(float)Math.toDegrees(Math.atan2(-dx,dz));
         w.setYRot(Mth.approachDegrees(w.getYRot(),yaw,18));

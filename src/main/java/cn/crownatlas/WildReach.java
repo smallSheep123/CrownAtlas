@@ -27,7 +27,7 @@ final class WildReach {
     enum Part {
         CLEAR, PLINTH, FOOTING, UPRIGHT, CROSS, JOIST, CLOTH, CAP, LAMP,
         BOARD, ROOF_E, ROOF_W, BRACE_E, BRACE_W, SEAT, MAT,
-        PILLOW, BLANKET, BENCH, RATIONS, LOGS;
+        PILLOW, BLANKET, BENCH, RATIONS, LOGS, CACHE, STUMP;
         BlockState state(){
             return switch(this){
                 case CLEAR -> AIR.defaultBlockState();
@@ -51,6 +51,8 @@ final class WildReach {
                 case BENCH -> CRAFTING_TABLE.defaultBlockState();
                 case RATIONS -> CAKE.defaultBlockState();
                 case LOGS -> axis(BIRCH_LOG,NORTH);
+                case STUMP -> BIRCH_LOG.defaultBlockState();
+                case CACHE -> BARREL.defaultBlockState().setValue(net.minecraft.world.level.block.BarrelBlock.FACING,WEST);
             };
         }
     }
@@ -63,7 +65,11 @@ final class WildReach {
     }
     static void paint(Painter p){
         if(!p.intersects(2,-573,74,-484))return;
-        draw(p.x0,p.z0,p::ground,(x,y,z,part)->p.set(x,y,z,part.state()));
+        draw(p.x0,p.z0,p::ground,(x,y,z,part)->{
+            if(part==CACHE)BirchCache.stock(p);
+            else p.set(x,y,z,part.state());
+        });
+        BirchCache.pen(p);
     }
     static void draw(int x0,int z0,IntBinaryOperator ground,Plan p){
         for(var b:TRAIL){
@@ -123,7 +129,10 @@ final class WildReach {
         p.set(72,102,-570,RATIONS);
         p.set(72,101,-568,SEAT);
         p.box(71,101,-569,71,101,-568,MAT);
-        p.box(68,101,-571,68,101,-569,LOGS);
+        p.set(69,101,-566,STUMP);
+        p.set(68,101,-571,LOGS);
+        p.set(68,101,-570,CACHE);
+        p.set(68,101,-569,LOGS);
         p.set(68,102,-570,LOGS);
     }
 }

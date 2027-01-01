@@ -36,6 +36,8 @@
   "journey.crownatlas.sand.pact.done": "Both armies stand down. Carriage fares out of the crossing drop by 1 silver on each road. The next clash runs as usual.",
   "journey.crownatlas.sand.pact.news": "Those two armies at Sandstone Crossing finally talked it out and sheathed their blades.",
   "journey.crownatlas.sand.intel.pact": "Truce Agreed",
+  "journey.crownatlas.companion.trail.wood": "Firewood's stacked against the left wall—let's circle out and check it.",
+  "journey.crownatlas.companion.trail.cache": "Shears in this barrel—we can get wool without killing any sheep.",
   "journey.crownatlas.skiff.east_step": "The skiff is alongside the low platform. Press [%1$s] to step ashore.",
   "generator.crownatlas.amberford": "Crown Atlas Amberford",
   "generator.crownatlas.amberford.info": "Head west down the pier, turn right at the fork then cut left to the low landing for a skiff",

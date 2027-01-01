@@ -44,7 +44,7 @@ public final class MapGenerator extends ChunkGenerator {
     @Override public void applyCarvers(WorldGenRegion r,long s,RandomState a,BiomeManager m,StructureManager structures,ChunkAccess c,GenerationStep.Carving v){}
     @Override public void buildSurface(WorldGenRegion r,StructureManager m,RandomState a,ChunkAccess c){}
     @Override public void applyBiomeDecoration(WorldGenLevel l,ChunkAccess c,StructureManager m){}
-    @Override public void spawnOriginalMobs(WorldGenRegion r){SandStalk.seed(r);}
+    @Override public void spawnOriginalMobs(WorldGenRegion r){SandStalk.seed(r);BirchCache.seed(r);}
     private static final WeightedRandomList<MobSpawnSettings.SpawnerData> WATCHED=WeightedRandomList.create();
     @Override public WeightedRandomList<MobSpawnSettings.SpawnerData> getMobsAt(
             Holder<Biome> biome,StructureManager structures,MobCategory kind,BlockPos pos){
