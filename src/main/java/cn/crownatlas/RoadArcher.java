@@ -39,7 +39,7 @@ final class RoadArcher {
     private ArrowHandoff draw;
     private FlightArrow airborne;
     private long weapon,serial,revision;
-    private int spent,backed,blocked;
+    private int spent,backed,blocked,limit=QUIVER;
 
     RoadArcher(RoadFighter body){
         this.body=body;
@@ -48,10 +48,26 @@ final class RoadArcher {
         revision=(long)(body.getId()&Integer.MAX_VALUE)<<32;
     }
     int spent(){return spent;}
-    void resume(int used){
-        if(used<0||used>QUIVER||spent!=0||draw!=null)throw new IllegalStateException("invalid quiver");
-        spent=used;
-        if(used==QUIVER||body.effort().keepBlade())equip(blade);
+    void resume(int used){resume(used,0);}
+    void resume(int used,int supplied){
+        if(!ReedPatrol.validQuiver(used,supplied)||spent!=0||limit!=QUIVER||draw!=null)
+            throw new IllegalStateException("invalid quiver");
+        spent=used;limit+=supplied;
+        if(used==limit||body.effort().keepBlade())equip(blade);
+    }
+    // Do not interrupt an existing draw, clear a missile in flight, cancel
+    // a weapon change or re-credit recovery time. A reload grants no shot.
+    boolean canReceive(ReedPatrol r){
+        return r.bow(body.slot())&&spent==r.spent()&&limit==QUIVER+r.supplied()&&
+                draw==null&&(airborne==null||airborne.isRemoved())&&!body.isUsingItem()&&!body.swinging&&
+                !body.effort().keepBlade()&&!body.effort().recovering()&&body.pose()==Duelist.Pose.OPEN&&
+                (body.getMainHandItem()==blade||body.getMainHandItem()==bow);
+    }
+    boolean receive(ReedPatrol r,java.util.UUID owner,int count){
+        if(!canReceive(r)||!r.replenish(body.run(),owner,body.slot(),spent,limit-QUIVER,count))return false;
+        limit+=count;
+        equip(bow);
+        return true;
     }
     private static long life(LivingEntity e){return 1+Integer.toUnsignedLong(e.getId());}
     private ArrowHandoff.Equipment equipment(){return new ArrowHandoff.Equipment(weapon,spent);}
@@ -106,9 +122,9 @@ final class RoadArcher {
         var held=body.getMainHandItem();
         if(held!=bow&&held!=blade){interrupt();return false;}
         double distance=body.distanceTo(enemy);
-        if(held==blade&&(spent>=QUIVER||distance<RANGE.backTo()||body.effort().keepBlade()||
+        if(held==blade&&(spent>=limit||distance<RANGE.backTo()||body.effort().keepBlade()||
                 body.pose()!=Duelist.Pose.OPEN))return false;
-        if(spent>=QUIVER||distance<=2.8)return blade();
+        if(spent>=limit||distance<=2.8)return blade();
         equip(bow);
         if(draw!=null&&(!body.isUsingItem()||body.getUseItem()!=bow))interrupt();
 

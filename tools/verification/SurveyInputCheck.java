@@ -116,6 +116,8 @@ public final class SurveyInputCheck {
                 "regional_patrol_advance 746.5 70 42.5 110 0 morning HUD 0 32",
                 "regional_patrol_scout 746.5 70 42.5 110 0 morning HUD 0 32",
                 "regional_patrol_bow 746.5 70 42.5 110 0 morning HUD 0 32",
+                "regional_patrol_supply 746.5 70 42.5 110 0 morning HUD 0 32",
+                "regional_patrol_rearm 746.5 70 42.5 110 0 morning HUD 0 32",
                 "regional_patrol_screen 746.5 70 42.5 110 0 morning HUD 0 32",
                 "regional_sand_scope 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_sand_aid 11721.5 71 8124.5 0 0 morning HUD 0 32",
@@ -181,6 +183,11 @@ public final class SurveyInputCheck {
         if(!AtlasSmokePreflight.naturalClock("regional_patrol_scout")||!AtlasSmokePreflight.reed("regional_patrol_scout"))
             throw new AssertionError("scout must start in Reed Bay on a natural clock");
         reject(()->AtlasSmokeViews.parse(List.of("regional_patrol_bow 1045.5 80 39.5 110 0 morning HUD 0 32")),"archer deployed");
+        for(String key:List.of("regional_patrol_supply","regional_patrol_rearm")){
+            reject(()->AtlasSmokeViews.parse(List.of(key+" 1061.5 97 84.5 110 0 morning HUD 0 32")),"direct to lookout");
+            if(!AtlasSmokePreflight.naturalClock(key)||!AtlasSmokePreflight.reed(key)||!AtlasSmokePreflight.survival(key))
+                throw new AssertionError("resupply skipped the old patrol route");
+        }
         reject(()->AtlasSmokeViews.parse(List.of("regional_patrol_screen 1045.5 80 39.5 110 0 morning HUD 0 32")),"already in formation");
         if(!AtlasSmokePreflight.naturalClock("regional_patrol_screen")||!AtlasSmokePreflight.reed("regional_patrol_screen")||
                 !AtlasSmokePreflight.naturalClock("regional_patrol_bow")||!AtlasSmokePreflight.reed("regional_patrol_bow"))

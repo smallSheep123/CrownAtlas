@@ -168,6 +168,11 @@ final class AtlasSmokeFreeMarchSave {
         var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.SAND);
         trip.pact=Objects.requireNonNull(note);return trip;
     }
+    private AtlasSmokePatrolSupply fletch;
+    static AtlasSmokeFreeMarchSave fletching(Minecraft mc,Path save,String scratch,long seed,AtlasSmokePatrolSupply route){
+        var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.DETAIL);
+        trip.fletch=Objects.requireNonNull(route);return trip;
+    }
     private AtlasSmokePatrolBow patrolBow;
     static AtlasSmokeFreeMarchSave bowDetail(Minecraft mc,Path save,String scratch,long seed,AtlasSmokePatrolBow route){
         var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.DETAIL);
@@ -606,7 +611,8 @@ final class AtlasSmokeFreeMarchSave {
                 return true;
             }
             if(service){
-                check(p.position().distanceToSqr(feet)<.04&&(patrolScout==null?p.getInventory().isEmpty():AtlasSmokePatrolScout.kit(p))&&
+                check(p.position().distanceToSqr(feet)<.04&&(fletch!=null?fletch.inventory(p):
+                        patrolScout==null?p.getInventory().isEmpty():AtlasSmokePatrolScout.kit(p))&&
                         !b.locked()&&b.coins(owner)==(pay?12:post?9:6)&&
                         b.escorts.live(owner)==null,"unexpected soldier, escort or purse");
                 // Survivors can still be leaving the arch when the player exits.
@@ -616,6 +622,7 @@ final class AtlasSmokeFreeMarchSave {
                 if(patrolAdvance!=null)patrolAdvance.checkpoint(ReedFront.get(l),ReedPatrol.get(l));
                 if(patrolScout!=null)patrolScout.checkpoint(ReedFront.get(l),ReedPatrol.get(l));
                 if(patrolBow!=null)patrolBow.checkpoint(ReedFront.get(l),ReedPatrol.get(l));
+                if(fletch!=null)fletch.checkpoint(ReedFront.get(l),ReedPatrol.get(l));
                 if(pay)check(b.payments.paid(owner,ReedFront.get(l).batch()),"lost the earned gate receipt");
                 if(post)AtlasSmokeFrontPost.receipt(b,ReedFront.get(l),owner);
                 if(back&&bows)checkBows(ReedFront.read(data));
@@ -897,6 +904,7 @@ final class AtlasSmokeFreeMarchSave {
                         "changed commission on disk");
                 var raw=NbtIo.readCompressed(save.resolve("data/crownatlas_reed_patrol.dat").toFile()).getCompound("data");
                 var r=ReedPatrol.read(raw);
+                if(fletch!=null){fletch.disk(f,r,player);return;}
                 if(patrolBow!=null){
                     patrolBow.checkpoint(f,r);
                     check(player.getList("Inventory",Tag.TAG_COMPOUND).isEmpty(),"patrol recovered arrows");

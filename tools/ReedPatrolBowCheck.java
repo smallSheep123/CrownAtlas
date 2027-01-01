@@ -141,9 +141,74 @@ public final class ReedPatrolBowCheck {
         f.step(50+3*PERIOD-ReedFront.REST,false,0);
         ok(issue(f,r,side,false)&&!r.bow(REAR)&&!r.shot(run,REAR,1),"stale bow on next pair");
     }
+    private static void resupply(int side)throws Exception{
+        var f=captain(side);
+        var r=new ReedPatrol();
+        ok(issue(f,r,side,true)&&r.needs(4)==0&&r.supplied()==0,"new detail already full");
+        UUID id=r.run();
+        var post=GATE.add(1,0,-1);
+        var enemy=post.add(17,0,0);
+        ok(ReedSupply.safe(GATE,post,enemy,false,true)&&ReedSupply.safe(GATE,post,null,false,true)&&
+                !ReedSupply.safe(GATE,post,enemy,true,true)&&!ReedSupply.safe(GATE,post,enemy,false,false)&&
+                !ReedSupply.safe(GATE,post,post.add(16,0,0),false,true)&&
+                !ReedSupply.safe(GATE,post,GATE.add(-16,0,0),false,true)&&
+                !ReedSupply.safe(GATE,post.add(3,0,0),null,false,true),"distance, cover or enemy");
+        ok(!r.replenish(id,WHO,REAR,0,0,1),"full quiver credited");
+        for(int i=0;i<8;i++)ok(r.shot(id,REAR,i+1),"original shot");
+        var raw=r.save(new CompoundTag());
+        ok(!raw.contains("bowSupply")&&raw.getInt("bowShots")==8,"changed old patrol save");
+        r=copy(r);
+        ok(r.arrows()==0&&r.needs(0)==0&&r.needs(1)==1&&r.needs(16)==4,"dry patrol needs at most four");
+        var offer=new ReedSupply.Offer(new ReedScreen.Offer(id,B,GATE,10),17,2,3,8,0,3);
+        ok(offer.matches(r,B,17,GATE,18,2,3)&&offer.matches(r,B,17,GATE,210,2,3)&&
+                !offer.matches(r,B,17,GATE,17,2,3)&&!offer.matches(r,B,17,GATE,211,2,3)&&
+                !offer.matches(r,A,17,GATE,18,2,3)&&!offer.matches(r,B,22,GATE,18,2,3)&&
+                !offer.matches(r,B,17,GATE,18,1,3)&&!offer.matches(r,B,17,GATE,18,2,4)&&
+                !offer.matches(r,B,17,GATE.add(0,0,2),18,2,3),"changed quote");
+        ok(!r.replenish(id,A,REAR,8,0,1)&&!r.replenish(B,WHO,REAR,8,0,1)&&
+                !r.replenish(id,WHO,0,8,0,1)&&!r.replenish(id,WHO,REAR,7,0,1)&&
+                !r.replenish(id,WHO,REAR,8,0,5)&&!r.replenish(id,WHO,REAR,8,0,0)&&
+                !r.replenish(id,WHO,REAR,8,0,-1)&&r.save(new CompoundTag()).equals(raw),"invalid handoff");
+        var exhausted=copy(r);
+        ok(exhausted.remember(id,REAR,post,0,r.reserve(REAR))&&!exhausted.replenish(id,WHO,REAR,8,0,2),
+                "fallen bowman");
+        var hand=r.reserve(REAR);
+        hand.advance(40,false);
+        ok(hand.commit(true)&&r.remember(id,REAR,post,17,hand),"paid last release");
+        ok(r.replenish(id,WHO,REAR,8,0,3)&&!r.replenish(id,WHO,REAR,8,0,3)&&
+                !offer.matches(r,B,17,GATE,18,2,3)&&r.needs(5)==1,"replayed supply");
+        r=copy(r);
+        ok(r.arrows()==3&&r.spent()==8&&r.supplied()==3&&r.hp(REAR)==17&&
+                Arrays.equals(r.reserve(REAR).save(),hand.save()),"supply reset health or cooldown");
+        ok(!r.shot(id,REAR,8)&&r.shot(id,REAR,9)&&r.replenish(id,WHO,REAR,9,3,1)&&r.needs(64)==0,
+                "non-monotone shot or extra credit");
+        for(int n=10;n<=12;n++){
+            ok(r.shot(id,REAR,n)&&!r.shot(id,REAR,n),"invalid rearmed release");
+            r=copy(r);
+            ok(r.arrows()+r.spent()==8+r.supplied()&&r.spent()==n,"arrow imbalance");
+        }
+        ok(r.arrows()==0&&!r.shot(id,REAR,13)&&!r.replenish(id,WHO,REAR,12,4,1),"fifth extra arrow");
+        for(int i=0;i<7;i++){
+            var invalid=r.save(new CompoundTag());
+            switch(i){
+                case 0->invalid.remove("bowSupply");
+                case 1->invalid.putInt("bowSupply",5);
+                case 2->invalid.putInt("bowSupply",-1);
+                case 3->invalid.putString("bowSupply","4");
+                case 4->invalid.putInt("bowShots",3);
+                case 5->invalid.putInt("bowShots",13);
+                case 6->invalid.remove("bowShots");
+            }
+            ok(load(invalid).locked(),"corrupt paid arrows "+i);
+        }
+        ok(r.end(id,false)&&r.needs(4)==0&&!r.replenish(id,WHO,REAR,12,4,1),"retired bow");
+        f.step(50+2*PERIOD,true,0);f.step(50+3*PERIOD-ReedFront.REST,false,0);
+        ok(issue(f,r,side,true)&&!id.equals(r.run())&&r.arrows()==8&&r.spent()==0&&r.supplied()==0&&
+                !r.save(new CompoundTag()).contains("bowSupply"),"supply carried between patrols");
+    }
     private static Vec3 ground(int x,int z){return new Vec3(x+.5,Atlas.at(x,z).y()+1,z+.5);}
     public static void main(String... args)throws Exception{
-        fireLane();round(1);round(2);
+        fireLane();round(1);round(2);resupply(1);resupply(2);
         System.out.println("REED_PATROL_BOW_OK checks="+checks+" reads="+reads+" quiver=8 sides=2");
     }
 }

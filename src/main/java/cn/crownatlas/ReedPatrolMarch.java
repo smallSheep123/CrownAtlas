@@ -30,6 +30,7 @@ final class ReedPatrolMarch {
     private int settled;
     private long nextOrder;
     private ReedScreen.Offer offer;
+    private ReedSupply.Offer supply;
 
     ReedPatrolMarch(ReedPatrol saved){roster=saved;}
     private static class Road {
@@ -103,6 +104,7 @@ final class ReedPatrolMarch {
         p.displayClientMessage(bow?msg("patrol.bow.go",roster.arrows()):msg("patrol.go"),false);
         p.displayClientMessage(msg("patrol.order.hint"),false);
         p.displayClientMessage(msg(bow?"patrol.screen.hint":"patrol.advance.hint"),false);
+        if(bow)p.displayClientMessage(msg("patrol.bow.tip"),false);
         return true;
     }
     boolean give(ServerPlayer p,ReedFront f,int side){
@@ -155,14 +157,14 @@ final class ReedPatrolMarch {
         var f=units[slot];
         if(f==null)return;
         report(f);
-        if(slot<2)offer=null;
+        if(slot<2){offer=null;supply=null;}
         units[slot]=null;
         if(!f.isRemoved()&&f.isAlive())f.discard();
     }
     private void release(){
         retire(0);retire(1);retire(RUNNER);retire(BANDIT);
         Arrays.fill(cursors,-1);trail.clear();settled=0;waiting=contact=behind=false;scout.clear();
-        offer=null;heldTicks=0;
+        offer=null;supply=null;heldTicks=0;
     }
     private void finish(ServerPlayer p,boolean returned){
         finish(p,returned,false);
@@ -216,6 +218,59 @@ final class ReedPatrolMarch {
                 units[i].getX()>1103||across(units[i].position())==null)return false;
         return true;
     }
+    private boolean noEnemy(ServerPlayer p,RoadFighter f){
+        Vec3 threat=null;
+        if(roster.hp(BANDIT)>0){
+            var r=units[BANDIT];
+            threat=matching(r)?r.position():roster.feet(BANDIT);
+            // If the raider has not yet materialised, use the known post;
+            // a dormant chunk must not be loaded for this check.
+            if(threat==null){
+                var at=Road.LOOKOUT;
+                if(at==null)return false;
+                threat=new Vec3(at.x(),p.getY(),at.z()+.7);
+            }
+        }
+        return ReedSupply.safe(p.position(),f.position(),threat,contact,p.hasLineOfSight(f)&&f.hasLineOfSight(p));
+    }
+    void resupply(ServerPlayer p,RoadFighter f,RoadArcher bow){
+        var l=p.serverLevel();
+        long now=l.getGameTime();
+        if(!matching(f)||!roster.bow(f.slot())||!roster.owner().equals(p.getUUID())||f.detailSide()!=roster.side()||
+                !close(p,f.slot(),3.25)||!RoadCamp.single(l)||l.getEntity(f.getUUID())!=f||
+                now<nextOrder)return;
+        var pending=supply;
+        supply=null;offer=null;
+        boolean confirm=p.isShiftKeyDown();
+        if(confirm&&pending==null)return;
+        nextOrder=now+8;
+        var held=p.getMainHandItem();
+        int slot=p.getInventory().selected;
+        if(!ReedSupply.plain(held)){p.displayClientMessage(msg("patrol.bow.plain"),true);return;}
+        var front=ReedFront.get(l);
+        if(!p.onGround()||!pedestrian(p)||!path(p.position())&&!ReedScout.hillside(p.position())||
+                p.hurtTime>0||f.hurtTime>0||p.isUsingItem()||p.containerMenu!=p.inventoryMenu||
+                !roster.inService(front)||!front.mayPatrol(p.getUUID(),roster.batch(),roster.side(),
+                RoadFighter.id(l,roster.run(),0),f.getUUID())||ReedGateDesk.occupied(p,VoyageBook.get(l))||
+                !noEnemy(p,f)||!bow.canReceive(roster)){
+            p.displayClientMessage(msg("patrol.bow.unready"),true);return;
+        }
+        int amount=roster.needs(held.getCount());
+        if(amount==0){p.displayClientMessage(msg("patrol.bow.full"),true);return;}
+        if(!confirm){
+            var visit=new ReedScreen.Offer(f.run(),f.getUUID(),p.position(),now);
+            supply=new ReedSupply.Offer(visit,f.getId(),slot,held.getCount(),roster.spent(),roster.supplied(),amount);
+            p.displayClientMessage(msg("patrol.bow.give",amount,roster.arrows()),false);
+            return;
+        }
+        if(!pending.matches(roster,f.getUUID(),f.getId(),p.position(),now,slot,held.getCount())||
+                !bow.receive(roster,p.getUUID(),amount)){
+            p.displayClientMessage(msg("patrol.bow.unready"),true);return;
+        }
+        held.shrink(amount);
+        p.getInventory().setChanged();p.inventoryMenu.broadcastChanges();
+        p.displayClientMessage(msg("patrol.bow.filled",amount,roster.arrows()),true);
+    }
     void direct(ServerPlayer p,RoadFighter f){
         int i=f.slot();
         var l=p.serverLevel();
@@ -231,7 +286,7 @@ final class ReedPatrolMarch {
         nextOrder=now+8;
         boolean hold=p.isShiftKeyDown();
         var pending=offer;
-        offer=null;
+        offer=null;supply=null;
         if(!hold&&canAdvance(p)){
             offer=new ReedScreen.Offer(f.run(),f.getUUID(),p.position(),now);
             p.displayClientMessage(msg("patrol.advance.offer"),false);
@@ -312,7 +367,7 @@ final class ReedPatrolMarch {
         var at=ground(l,old);
         if(at==null||abs(at.y-old.y)>.61)return;
         f=roster.bow(i)?RoadFighter.spawnPatrolBow(l,roster.run(),roster.owner(),at,180,roster.hp(i),
-                roster.reserve(i),roster.spent()):
+                roster.reserve(i),roster.spent(),roster.supplied()):
                 RoadFighter.spawn(l,roster.run(),roster.owner(),i,bandit,at,runner?-125:bandit?-90:180,
                 runner?6:roster.hp(i),runner?null:roster.reserve(i));
         if(f==null)return;
@@ -351,6 +406,7 @@ final class ReedPatrolMarch {
                 target=units[i];
             if(target!=null&&!contact)p.displayClientMessage(msg("patrol.danger"),true);
             contact=target!=null;
+            if(contact)supply=null;
             r.order(p,r.position(),target,false);
         }else contact=false;
         int offset=VoyageBook.get(p.serverLevel()).march.free.present();

@@ -35,6 +35,8 @@ final class ReedPatrol extends SavedData {
     private UUID batch,owner,run;
     private int side;
     private int shots=-1; // -1 is the original two swords, including old saves.
+    private int supplied; // paid arrows, never a reset of shot receipts
+    static final int EXTRA=4;
     private State state=State.NONE;
     private Rescue rescue=Rescue.ABSENT;
     private ReedOrder order;
@@ -62,7 +64,20 @@ final class ReedPatrol extends SavedData {
     Vec3 feet(int i){return feet[i];}
     boolean bow(int slot){return slot==REAR&&shots>=0;}
     int spent(){return shots;}
-    int arrows(){return shots<0?0:EscortLedger.QUIVER-shots;}
+    int supplied(){return supplied;}
+    int arrows(){return shots<0?0:EscortLedger.QUIVER+supplied-shots;}
+    static boolean validQuiver(int spent,int given){
+        return given>=0&&given<=EXTRA&&spent>=given&&spent<=EscortLedger.QUIVER+given;
+    }
+    int needs(int stack){
+        return !active()||!bow(REAR)||hp[REAR]<=0||stack<=0?0:
+                Math.min(stack,Math.min(EXTRA-supplied,shots-supplied));
+    }
+    boolean replenish(UUID id,UUID who,int i,int spent,int given,int count){
+        if(!active()||!run.equals(id)||!owner.equals(who)||!bow(i)||spent!=shots||given!=supplied||
+                count<=0||needs(count)!=count)return false;
+        supplied+=count;setDirty();return true;
+    }
     RoadReserve reserve(int i){
         return bow(i)?RoadReserve.restorePatrolBow(run,effort[i]):RoadReserve.restore(run,i,effort[i]);
     }
@@ -75,7 +90,7 @@ final class ReedPatrol extends SavedData {
         return lead+(bow(REAR)?1:0)+(slot==RUNNER?1:0);
     }
     boolean shot(UUID id,int slot,int count){
-        if(!active()||!run.equals(id)||!bow(slot)||hp[slot]<=0||count!=shots+1||count>EscortLedger.QUIVER)return false;
+        if(!active()||!run.equals(id)||!bow(slot)||hp[slot]<=0||count!=shots+1||arrows()<=0)return false;
         shots=count;setDirty();return true;
     }
     static UUID identity(UUID battle,UUID who,int side){
@@ -103,7 +118,7 @@ final class ReedPatrol extends SavedData {
         if(!available(battle)||front==null||!front.mayPatrol(who,battle,banner,first,second)||
                 !local(a)||!local(b)||!FreeMarchTrail.apart(a,b))return false;
         owner=who;side=banner;batch=battle;run=identity(batch,owner,side);state=State.OUT;
-        rescue=Rescue.WAITING;feet[RUNNER]=null;order=null;advancing=false;shots=withBow?0:-1;
+        rescue=Rescue.WAITING;feet[RUNNER]=null;order=null;advancing=false;shots=withBow?0:-1;supplied=0;
         for(int i:SLOTS){
             hp[i]=RoadFighter.HEALTH;feet[i]=i==0?a:i==1?b:null;
             effort[i]=new RoadReserve(run,i).save();
@@ -175,6 +190,7 @@ final class ReedPatrol extends SavedData {
         if(order!=null)t.put("watch",order.write());
         if(advancing)t.putBoolean("advance",true);
         if(shots>=0)t.putInt("bowShots",shots);
+        if(supplied>0)t.putInt("bowSupply",supplied);
         if(rescue!=Rescue.ABSENT){
             var row=new CompoundTag();
             row.putString("state",rescue.name());
@@ -204,7 +220,8 @@ final class ReedPatrol extends SavedData {
             p.run=identity(p.batch,p.owner,p.side);
             if(t.contains("bowShots")){
                 p.shots=t.getInt("bowShots");
-                require(p.shots>=0&&p.shots<=EscortLedger.QUIVER&&t.contains("runner"));
+                p.supplied=t.getInt("bowSupply");
+                require(validQuiver(p.shots,p.supplied)&&t.contains("runner"));
             }
             for(int i:SLOTS){
                 var row=t.getCompound("slot"+i);

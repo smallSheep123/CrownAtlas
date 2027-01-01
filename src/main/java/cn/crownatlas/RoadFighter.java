@@ -87,6 +87,11 @@ public final class RoadFighter extends PathfinderMob {
     }
     boolean courier(){return detailSide()!=0&&slot()==ReedPatrol.RUNNER;}
     @Override protected InteractionResult mobInteract(Player player,InteractionHand hand){
+        if(detailSide()!=0&&slot()==ReedPatrol.REAR&&isAlive()&&hand==InteractionHand.MAIN_HAND&&
+                player.getMainHandItem().getItem() instanceof net.minecraft.world.item.ArrowItem){
+            if(patrol!=null&&archer!=null&&player instanceof ServerPlayer p)patrol.resupply(p,this,archer);
+            return InteractionResult.sidedSuccess(level().isClientSide);
+        }
         if(gateSide()>=3&&hand==InteractionHand.MAIN_HAND&&isAlive()&&
                 (player.getMainHandItem().isEmpty()||SandArms.plain(player.getMainHandItem()))){
             if(field!=null&&player instanceof ServerPlayer p)field.inspect(p,this);
@@ -193,24 +198,29 @@ public final class RoadFighter extends PathfinderMob {
                                      float hp,RoadReserve last,ReedGate scene,int spent){
         if(run==null||slot<0||slot>=(scene==null?EscortLedger.MULE:ReedField.LIMIT)||
                 raider!=(scene==null?slot>=3:ReedFront.formationSide(slot)==2))return null;
-        return stage(level,run,owner,slot,feet,yaw,hp,last,scene,null,-1,spent,false);
+        return stage(level,run,owner,slot,feet,yaw,hp,last,scene,null,-1,spent,-1);
     }
     static RoadFighter spawnPatrolBow(ServerLevel level,UUID run,UUID owner,Vec3 feet,float yaw,float hp,
                                       RoadReserve last,int spent){
-        if(run==null||spent<0||spent>EscortLedger.QUIVER)return null;
-        return stage(level,run,owner,ReedPatrol.REAR,feet,yaw,hp,last,null,null,-1,spent,true);
+        return spawnPatrolBow(level,run,owner,feet,yaw,hp,last,spent,0);
+    }
+    static RoadFighter spawnPatrolBow(ServerLevel level,UUID run,UUID owner,Vec3 feet,float yaw,float hp,
+                                      RoadReserve last,int spent,int supplied){
+        if(run==null||!ReedPatrol.validQuiver(spent,supplied))return null;
+        return stage(level,run,owner,ReedPatrol.REAR,feet,yaw,hp,last,null,null,-1,spent,supplied);
     }
     static RoadFighter spawnSand(ServerLevel level,UUID batch,UUID owner,int index,Vec3 feet,float yaw,float hp,
                                  RoadReserve last,LineCommand scene,int spent){
         if(scene==null||batch==null||index<0||!scene.inCompany(index))return null;
-        return stage(level,SandFront.group(batch,index),owner,index%6,feet,yaw,hp,last,null,scene,index,spent,false);
+        return stage(level,SandFront.group(batch,index),owner,index%6,feet,yaw,hp,last,null,scene,index,spent,-1);
     }
     static RoadFighter spawnBypass(ServerLevel level,UUID run,UUID owner,int i,Vec3 feet,WestBypass escort){
         if(escort==null||run==null||!escort.inCompany(i))return null;
-        return stage(level,run,owner,i,feet,-90,20,null,null,escort,i,0,false);
+        return stage(level,run,owner,i,feet,-90,20,null,null,escort,i,0,-1);
     }
     private static RoadFighter stage(ServerLevel level,UUID run,UUID owner,int slot,Vec3 feet,float yaw,
-                                     float hp,RoadReserve last,ReedGate scene,LineCommand field,int index,int spent,boolean patrolBow){
+                                     float hp,RoadReserve last,ReedGate scene,LineCommand field,int index,int spent,int patrolSupply){
+        boolean patrolBow=patrolSupply>=0;
         var body=new RoadFighter(RoadCompany.FIGHTER.get(),level);
         body.run=run;body.owner=owner;
         body.entityData.set(SLOT,slot);
@@ -235,7 +245,8 @@ public final class RoadFighter extends PathfinderMob {
         if(patrolBow||(field!=null?!(field instanceof WestBypass)&&SandFront.bow(index):
                 scene==null?slot==RoadArcher.SLOT:ReedFront.bowSlot(slot))){
             body.archer=new RoadArcher(body);
-            if(body.formed()||patrolBow)body.resumeQuiver(spent);
+            if(patrolBow)body.archer.resume(spent,patrolSupply);
+            else if(body.formed())body.resumeQuiver(spent);
         }
         return RoadCompany.add(level,body,id(level,run,slot),owner,feet,yaw,hp);
     }

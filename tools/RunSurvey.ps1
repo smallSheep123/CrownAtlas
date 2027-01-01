@@ -417,6 +417,85 @@ function Assert-SurveySandNews {
     }
 }
 
+function Assert-SurveyPatrolSupply {
+    param([string[]]$Section,[string[]]$Order,[bool]$Dry)
+    if($Dry){
+        $route='regional_patrol_rearm';$fixture='priorEight';$prior=8
+        $names='choice','terms','issue','stores','empty','offer','filled','again','held','aim','hit'
+    }else{
+        $route='regional_patrol_supply';$fixture='none';$prior=0
+        $names='choice','terms','issue','stores','held','aim','clear','offer','filled','again'
+    }
+    $frames=foreach($name in $names){"$($route)_$name"}
+    $rows=@($Section -cmatch '^\[ATLAS\] (ORDER_(PAPERS|ISSUE)|PBOW_CANCEL|FLETCH_(PAIR|STORES|POST|SHOT|HIT|CLEAR|OFFER|PAID|DISK|BACK)|DETAIL_LOGIN|REGIONAL_PATROL_SUPPLY_OK) ')
+    if (($Order -join ',') -cne ($frames -join ',') -or $rows.Count -lt 15 -or
+        @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:reed ').Count -ne 1 -or
+        @($Section -cmatch "^\[ATLAS\] REGIONAL_SPAWN route=$route .* mode=SURVIVAL ").Count -ne 1 -or
+        $rows[0] -cnotmatch ' ORDER_PAPERS batch=([a-f0-9-]{36}) at=(\d+) fixture=priorRank merit=2 active=false supply=0 silver=6$'){
+        throw 'Expected the declared prior rank and a fresh Reed Bay supply patrol'
+    }
+    $batch=$Matches[1];$start=[long]$Matches[2]
+    if ($rows[1] -cne "[ATLAS] PBOW_CANCEL batch=$batch issued=false" -or
+        $rows[2] -cnotmatch " ORDER_ISSUE batch=$batch run=([a-f0-9-]{36}) at=(\d+) men=2 silver=6$" -or
+        [long]$Matches[2] -le ($start+3000)){throw 'Missing purchase-free patrol issue'}
+    $run=$Matches[1];$left=8-$prior
+    if ($batch -ceq $run -or
+        $rows[3] -cnotmatch " FLETCH_PAIR run=$run archer=([a-f0-9-]{36}) fixture=$fixture left=$left$" -or
+        $rows[4] -cne "[ATLAS] FLETCH_STORES run=$run arrows=4 breadLeft=2 silver=6"){
+        throw 'Unexpected quiver fixture, or no arrows from the real watch post'
+    }
+    $archer=$Matches[1];$i=5;$shots=0;$hit=$false;$flights=@{}
+    if($Dry){
+        if($rows[$i] -cnotmatch " FLETCH_POST run=$run dry=true range=([\d.]+) arrows=0$" -or [double]$Matches[1] -le 25){
+            throw 'Missing sword and empty quiver outside combat'
+        }
+        $i++
+    }
+    $segments=if($Dry){'supply','fight'}else{'fight','supply'}
+    foreach($segment in $segments){
+        if($segment -ceq 'supply'){
+            $amount=[Math]::Min(4,[int]($shots+$prior));$player=4-$amount;$spent=$prior+$shots;$new=$left+$amount
+            if($amount -le 0 -or $new -gt 8 -or
+                $rows[$i] -cne "[ATLAS] FLETCH_OFFER run=$run given=$amount player=4 quiver=$left" -or
+                $rows[$i+1] -cne "[ATLAS] FLETCH_PAID run=$run archer=$archer given=$amount player=$player quiver=$new spent=$spent" -or
+                $rows[$i+2] -cnotmatch " FLETCH_DISK world=(AtlasQA-[a-f0-9-]{36}) run=$run player=$player quiver=$new spent=$spent$"){
+                throw 'Unpaid, discarded or duplicated arrows'
+            }
+            $world=$Matches[1]
+            if($rows[$i+3] -cnotmatch " DETAIL_LOGIN world=$world silver=6 feet=" -or
+                $rows[$i+4] -cne "[ATLAS] FLETCH_BACK run=$run archer=$archer player=$player quiver=$new"){
+                throw 'Archer or player did not retain the same arrows on rejoin'
+            }
+            $i+=5;$left=$new
+            continue
+        }
+        if ($rows[$i] -cnotmatch " FLETCH_POST run=$run dry=false range=([\d.]+) arrows=$left$" -or
+            [double]$Matches[1] -le 10 -or [double]$Matches[1] -ge 16){throw 'Missing live post outside contact'}
+        $i++
+        while($i -lt $rows.Count -and $rows[$i] -cmatch ' FLETCH_(SHOT|HIT) '){
+            if($rows[$i] -cmatch " FLETCH_SHOT run=$run n=(\d+) left=(\d+) arrow=([a-f0-9-]{36})$"){
+                $left--;$shots++
+                if($left -lt 0 -or [int]$Matches[1] -ne $shots -or [int]$Matches[2] -ne $left -or
+                    $flights.ContainsKey($Matches[3])){throw 'Unpaid or repeated live shot'}
+                $flights[$Matches[3]]=$true
+            }elseif($rows[$i] -cmatch " FLETCH_HIT run=$run arrow=([a-f0-9-]{36}) hpLoss=([\d.]+)$"){
+                if($hit -or !$flights.ContainsKey($Matches[1]) -or [double]$Matches[2] -le 0){throw 'Unobserved arrow hit'}
+                $hit=$true
+            }else{throw 'Malformed patrol shot'}
+            $i++
+        }
+        if(!$hit){throw 'Missing actual hit'}
+        if(!$Dry){
+            if($rows[$i] -cne "[ATLAS] FLETCH_CLEAR run=$run shots=$shots left=$left"){throw 'Skirmish not cleared before resupply'}
+            $i++
+        }
+    }
+    $spent=$prior+$shots;$mode=$Dry.ToString().ToLowerInvariant()
+    if($rows.Count -ne ($i+1) -or $rows[$i] -cne
+        "[ATLAS] REGIONAL_PATROL_SUPPLY_OK run=$run dry=$mode given=$amount spent=$spent player=$player quiver=$left shots=$shots silver=6 rejoined=true"){
+        throw 'Mixed patrol final balance mismatch'
+    }
+}
 function Assert-SurveyPatrolBow {
     param([string[]]$Section,[string[]]$Order,[switch]$Screen)
     $route=if($Screen){'regional_patrol_screen'}else{'regional_patrol_bow'}
@@ -3867,6 +3946,8 @@ function Assert-SurveyRegional {
         Assert-SurveyPatrolAdvance $Section $order
     } elseif ($Name -ceq 'regional_patrol_scout') {
         Assert-SurveyPatrolScout $Section $order
+    } elseif ($Name -cin 'regional_patrol_supply','regional_patrol_rearm') {
+        Assert-SurveyPatrolSupply $Section $order ($Name -ceq 'regional_patrol_rearm')
     } elseif ($Name -ceq 'regional_patrol_bow') {
         Assert-SurveyPatrolBow $Section $order
     } elseif ($Name -ceq 'regional_patrol_screen') {
@@ -5394,6 +5475,7 @@ try {
     $regional+='regional_patrol_advance'
     $regional+='regional_patrol_scout'
     $regional+='regional_patrol_bow','regional_patrol_screen'
+    $regional+='regional_patrol_supply','regional_patrol_rearm'
     $regional+='regional_sand_march','regional_sand_scope'
     $regional+='regional_sand_relief','regional_bench_line','regional_bench_host'
     $regional+='regional_arrow_exit'

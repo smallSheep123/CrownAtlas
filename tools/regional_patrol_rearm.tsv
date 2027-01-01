@@ -1,0 +1,3 @@
+# Historical commission as in regional_patrol_supply. Debit the eight prior shots on the issued archer.
+# Take the real lookout arrows, resupply, rejoin, recall and post. Require real releases and a real hit.
+regional_patrol_rearm 746.5 70 42.5 110 0 morning HUD 0 32
