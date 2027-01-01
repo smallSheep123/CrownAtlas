@@ -27,19 +27,29 @@ final class AtlasSmokeEastCoach implements AtlasSmokeRegional {
     private static final Leg[] PLAN={new Leg(0,3),new Leg(3,158)};
     private static final List<String> SHOTS=List.of("regional_east_desk","regional_east_road","regional_east_reed",
             "regional_east_change","regional_east_alley","regional_east_ticket","regional_east_coast","regional_east_harbour");
-    @Override public List<String> frames(){return SHOTS;}
+    static List<String> transferFrames(){return SHOTS.subList(0,5);}
+    @Override public List<String> frames(){return transferOnly?transferFrames():SHOTS;}
 
     // Sample on the integrated server, including the ticks while a desk is open.
     private final UUID player;
+    private final boolean transferOnly;
+    private final int initial;
     private final CoachEntity[] cars=new CoachEntity[2];
     private Vec3 previous;
-    private int rides,seated,cash=6;
+    private int rides,seated,cash;
     private double progress,driven,walked,peak;
     private volatile int arrivals,quote;
     private volatile boolean guided,alley,cleared,leftSpawn;
-    AtlasSmokeEastCoach(ServerPlayer p){
+    AtlasSmokeEastCoach(ServerPlayer p){this(p,false);}
+    /** The provisions journey walks on from the second stand without buying a second ticket. */
+    static AtlasSmokeEastCoach withProvisions(ServerPlayer p){return new AtlasSmokeEastCoach(p,true);}
+    private AtlasSmokeEastCoach(ServerPlayer p,boolean transferOnly){
         player=p.getUUID();previous=p.position();
-        check(p.getInventory().isEmpty()&&VoyageBook.get(p.serverLevel()).coins(player)==6,"wrong starting purse");
+        this.transferOnly=transferOnly;
+        initial=cash=transferOnly?4:6;
+        var book=VoyageBook.get(p.serverLevel());
+        check(p.getInventory().isEmpty()&&book.coins(player)==initial,"wrong starting purse");
+        if(transferOnly)check(book.escorts.live(player)!=null&&book.escorts.live(player).food==3,"missing provisions");
         for(var t:PLAN)check(t.start()!=null&&t.end()!=null&&CoachMotion.direction(t.from,t.to)==Routes.E&&
                 CoachMotion.direction(t.to,t.from)==Routes.W,"missing east coach "+t);
     }
@@ -95,6 +105,16 @@ final class AtlasSmokeEastCoach implements AtlasSmokeRegional {
         previous=p.position();
     }
     @Override public void verify(ServerPlayer p){
+        if(transferOnly){
+            check(rides==1&&arrivals==1&&guided&&alley&&cleared&&leftSpawn&&cash==3&&quote==1&&
+                    VoyageBook.get(p.serverLevel()).coins(player)==cash&&!p.isPassenger()&&p.onGround()&&
+                    walked>300&&abs(driven-PLAN[0].road().length())<.005&&seated*CoachMotion.STRIDE>=driven&&
+                    cars[1]==null&&cars[0].isRemoved()&&p.serverLevel().getEntity(cars[0].getUUID())==null&&
+                    hypot(p.getX()-PLAN[1].start().x(),p.getZ()-PLAN[1].start().z())<1,"short east transfer");
+            log("FRONT_TRANSFER rides=1 arrivals=1 silver=3 fare=1 guide=true alley=true walked="+walked+
+                    " driven="+driven+" maxStride="+peak+" seated="+seated);
+            return;
+        }
         check(rides==2&&arrivals==2&&guided&&alley&&cleared&&leftSpawn&&cash==5-quote&&
                 VoyageBook.get(p.serverLevel()).coins(player)==cash&&!p.isPassenger()&&p.onGround()&&
                 walked>300&&abs(driven-PLAN[0].road().length()-PLAN[1].road().length())<.005&&
@@ -135,7 +155,7 @@ final class AtlasSmokeEastCoach implements AtlasSmokeRegional {
     private void desk(WaystationClient.Desk ui,int from,int to){
         var o=ui.offer;
         check(o.actor()==actor&&o.npc().equals(ui.actor.getUUID())&&ui.actor.identity().equals(Waystation.id(from,to))&&
-                o.from()==from&&o.to()==to&&o.cash()==(from==0?6:5)&&!o.owned()&&!o.busy(),"wrong desk "+o);
+                o.from()==from&&o.to()==to&&o.cash()==(from==0?initial:initial-1)&&!o.owned()&&!o.busy(),"wrong desk "+o);
     }
     private static void visible(WaystationClient.Desk ui,Button b){
         check(b!=null&&b.active&&b.visible&&b.getX()>=0&&b.getY()>=0&&b.getX()+b.getWidth()<=ui.width&&
@@ -165,7 +185,7 @@ final class AtlasSmokeEastCoach implements AtlasSmokeRegional {
         if(!photo.test(mc,SHOTS.get(3)))return;
         press(ui,row);
         check(mc.screen==null&&ChartClient.guide()==onward&&!mc.player.isPassenger(),"transfer did not guide on foot");
-        log("EAST_CHANGE from=3 to=158 silver=5 guide=true gap="+CoachGuide.distance(onward));
+        log("EAST_CHANGE from=3 to=158 silver="+ui.offer.cash()+" guide=true gap="+CoachGuide.distance(onward));
         guided=true;next();
     }
     private void observe(Minecraft mc){
@@ -210,7 +230,10 @@ final class AtlasSmokeEastCoach implements AtlasSmokeRegional {
                 var aim=trail.at(min(path+2.4,trail.merge()));
                 if(go(mc,aim.x(),aim.z())&&path>=trail.merge()-.5)next();
             }
-            case STAND->{if(go(mc,t.start().x(),t.start().z()))next();}
+            case STAND->{if(go(mc,t.start().x(),t.start().z())){
+                if(transferOnly&&leg==1)return cleared&&p.getDeltaMovement().horizontalDistance()<.015;
+                next();
+            }}
             case TALK->{if(age>5&&talk(mc,t.from,t.to))next();}
             case DESK->{if(ui!=null)buy(mc,ui,t,photo);}
             case BOARD->{
@@ -256,7 +279,7 @@ final class AtlasSmokeEastCoach implements AtlasSmokeRegional {
                 visible(ui,ui.place(ALLEY));visible(ui,ui.place(POST));
                 if(photo.test(mc,SHOTS.get(4))){
                     ui.onClose();
-                    log("EAST_ALLEY town=3 alley=true post=true selected=false silver=5");
+                    log("EAST_ALLEY town=3 alley=true post=true selected=false silver="+ui.offer.cash());
                     alley=true;next();
                 }
             }

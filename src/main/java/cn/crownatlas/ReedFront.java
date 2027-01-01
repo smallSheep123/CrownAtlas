@@ -1,0 +1,302 @@
+package cn.crownatlas;
+
+import cn.crownatlas.conflict.Conflict;
+import cn.crownatlas.conflict.Conflict.Phase;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.util.Arrays;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.UUID;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.dimension.DimensionType;
+import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.storage.LevelResource;
+import net.minecraft.world.phys.Vec3;
+
+/** The east toll gate has one clock and one roster. Scene bodies only report
+ * losses. There is no prize, personal contract or second combat ledger. */
+final class ReedFront extends SavedData {
+    private static final String KEY="crownatlas_reed_front";
+    static final int MUSTER=3000,BATTLE=1100,REST=48000;
+    private static final int PERIOD=100,ROUNDS=(BATTLE-1)/PERIOD,CYCLE=MUSTER+BATTLE+REST;
+    // The existing road slot 4 is an archer. Both gate pairs fight on foot.
+    private static final int[] SLOTS={0,1,3,5};
+    private final float[] life=new float[6];
+    private final Vec3[] feet=new Vec3[6];
+    private final long[][] reserve=new long[6][];
+    // Temporary entities are owned by this level, never by a process-wide map.
+    final ReedGate scene=new ReedGate(this);
+    // Negative = stood down. A volunteer may return to the same banner only.
+    private final Map<UUID,Integer> volunteers=new TreeMap<>();
+    private UUID world,batch;
+    private Conflict conflict;
+    private long opened;
+    private int owner=1,attacker=2,rounds,held,supplied;
+    private boolean observed;
+    private CompoundTag damaged;
+
+    static ReedFront get(ServerLevel level){
+        return level.getDataStorage().computeIfAbsent(ReedFront::read,()->{
+            var root=level.getServer().getWorldPath(LevelResource.ROOT);
+            var file=DimensionType.getStorageFolder(level.dimension(),root).resolve("data").resolve(KEY+".dat");
+            // The loader can return null for an unreadable existing file.
+            return Files.notExists(file,LinkOption.NOFOLLOW_LINKS)?new ReedFront():read(new CompoundTag());
+        },KEY);
+    }
+    boolean locked(){return damaged!=null;}
+    Phase phase(){return conflict==null?Phase.PEACE:conflict.phase();}
+    int owner(){return owner;}
+    int attacker(){return attacker;}
+    UUID batch(){return batch;}
+    static int side(int slot){return switch(slot){case 0,1->1;case 3,5->2;default->0;};}
+    float hp(int slot){return side(slot)==0?0:life[slot];}
+    long remaining(long now){
+        if(conflict==null)return 0;
+        long end=switch(phase()){
+            case STANDOFF->opened+MUSTER;
+            case WAR->opened+MUSTER+BATTLE;
+            case TRUCE->conflict.truceUntil();
+            default->0;
+        };
+        long anchor=phase()==Phase.WAR?conflict.tick()+(long)rounds*PERIOD:conflict.tick();
+        return Math.max(0,end-Math.max(now,anchor));
+    }
+    int allegiance(UUID who){return who==null?0:volunteers.getOrDefault(who,0);}
+    int sideOf(UUID who){return Math.max(0,allegiance(who));}
+    int supplied(){return supplied;}
+    /** A paid, server-side pledge can be presented again after a reload. It
+     * never moves silver here or refreshes a living soldier's hit points. */
+    boolean supply(UUID id,int side){
+        if(locked()||phase()!=Phase.STANDOFF||!batch.equals(id)||supplied!=0||side<1||side>2)return false;
+        supplied=side;setDirty();return true;
+    }
+    float incoming(int slot,float damage){
+        return supplied!=0&&side(slot)==supplied?damage*.75f:damage;
+    }
+    boolean opposing(UUID id,int first,int other){
+        return !locked()&&phase()==Phase.WAR&&batch.equals(id)&&hp(first)>0&&hp(other)>0&&side(first)!=side(other);
+    }
+    boolean opposing(UUID id,int slot,UUID player){
+        int banner=sideOf(player);
+        return !locked()&&phase()==Phase.WAR&&batch.equals(id)&&hp(slot)>0&&banner!=0&&banner!=side(slot);
+    }
+    Vec3 last(int slot){return hp(slot)>0?feet[slot]:null;}
+    RoadReserve effort(int slot){
+        return hp(slot)>0&&reserve[slot]!=null?RoadReserve.restore(batch,slot,reserve[slot]):null;
+    }
+    /** Checkpoint the same fighters that fought locally. A disconnected
+     * witness or an unloaded chunk is never evidence of a casualty. */
+    void remember(UUID id,int slot,Vec3 at,RoadReserve bar){
+        if(locked()||batch==null||!batch.equals(id)||hp(slot)<=0||phase()!=Phase.WAR||
+                bar==null||!ReedGate.inside(at))return;
+        var saved=bar.save();
+        if(at.equals(feet[slot])&&Arrays.equals(saved,reserve[slot]))return;
+        feet[slot]=at;reserve[slot]=saved;setDirty();
+    }
+    private void health(int slot,float hp){
+        life[slot]=hp;
+        if(hp<=0){feet[slot]=null;reserve[slot]=null;}
+    }
+    boolean join(UUID who,int side){
+        if(locked()||!Freight.carrier(who)||side<1||side>2||
+                phase()!=Phase.STANDOFF&&phase()!=Phase.WAR)return false;
+        int old=volunteers.getOrDefault(who,0);
+        if(old!=0&&old!=-side)return false;
+        volunteers.put(who,side);setDirty();return true;
+    }
+    boolean withdraw(UUID who){
+        int side=sideOf(who);
+        if(locked()||side==0)return false;
+        volunteers.put(who,-side);setDirty();return true;
+    }
+    boolean wound(UUID id,int slot,float health){
+        return id!=null&&id.equals(batch)&&wound(slot,health);
+    }
+    boolean wound(int slot,float health){
+        if(locked()||phase()!=Phase.WAR||side(slot)==0||!Float.isFinite(health)||
+                health<0||health>=life[slot])return false;
+        health(slot,health);
+        if(rounds<ROUNDS)observed=true;
+        setDirty();return true;
+    }
+
+    private void transition(long at,Conflict.Action action){
+        var e=new Conflict.Event(conflict.key(),conflict.lastEvent()+1,conflict.version(),at,at+1,action);
+        conflict=conflict.propose(e,at).orElseThrow().after();
+    }
+    private void open(long at,int defender){
+        opened=at;owner=defender;attacker=3-defender;
+        rounds=held=supplied=0;observed=false;
+        Arrays.fill(feet,null);Arrays.fill(reserve,null);
+        volunteers.clear();
+        for(int slot:SLOTS)life[slot]=20;
+        batch=UUID.nameUUIDFromBytes((world+"/reed/"+at).getBytes(StandardCharsets.UTF_8));
+        var key=new Conflict.Key(world.toString(),batch.toString(),"red_ridge","green_bay","reed_east_gate");
+        conflict=Conflict.peace(key,at,REST,2,2);
+        transition(at,Conflict.Signal.DISPUTE);
+    }
+    private void declare(){transition(opened+MUSTER,new Conflict.Declare(true,true,true));}
+    private int red(){return (life[0]>0?1:0)+(life[1]>0?1:0);}
+    private int bay(){return (life[3]>0?1:0)+(life[5]>0?1:0);}
+    private boolean defeated(){return red()==0||bay()==0;}
+    private void clash(){
+        // Simultaneous attacks by the surviving ranks. The attacking column
+        // has the initiative. A casualty cannot strike on later exchanges.
+        float left=red()*(attacker==1?2:1.5f),right=bay()*(attacker==2?2:1.5f);
+        int a=life[0]>0?0:1,b=life[3]>0?3:5;
+        health(a,Math.max(0,life[a]-incoming(a,right)));
+        health(b,Math.max(0,life[b]-incoming(b,left)));
+    }
+    private void close(long at,int holder){
+        int left=red(),right=bay();
+        observed=false;
+        Arrays.fill(feet,null);Arrays.fill(reserve,null);
+        held=left>0&&right>0?holder:0;
+        float a=life[0]+life[1],b=life[3]+life[5];
+        if(held!=0)owner=held;
+        else if(a!=b)owner=a>b?1:2;
+        // No survivors or a tie leaves the original owner in place.
+        transition(at,new Conflict.Clash(2-left,2-right,true));
+        volunteers.clear();
+    }
+    /** holder is the sole side inside the checkpoint, or 0 for neither / contested.
+     * Consume observed rounds even on a quiet local scene. The next remote sample
+     * may only spend the unconsumed part of the same battle. */
+    boolean step(long now,boolean near,int holder){
+        if(locked()||now<0||holder<0||holder>2)return false;
+        var before=conflict;
+        int cursor=rounds;
+        boolean partial=observed;
+        if(conflict==null){
+            if(now>=Long.MAX_VALUE-CYCLE)return false;
+            world=UUID.randomUUID();
+            open(now,1);
+        }
+        while(true){
+            if(phase()==Phase.STANDOFF&&now>=opened+MUSTER)declare();
+            if(phase()==Phase.WAR){
+                long start=opened+MUSTER;
+                long elapsed=now-start;
+                if(elapsed<(long)rounds*PERIOD)return false;
+                int due=(int)Math.min(ROUNDS,elapsed/PERIOD);
+                long end=Math.min(now,start+BATTLE);
+                // Leaving at tick 99 must not charge a full simulated exchange
+                // on tick 100, even if the server restarts between the two.
+                if(observed&&rounds<due){rounds++;observed=false;}
+                if(near||defeated())rounds=due;
+                if(near&&rounds<ROUNDS&&elapsed%PERIOD!=0)observed=true;
+                while(rounds<due){
+                    rounds++;
+                    clash();
+                    if(defeated()){end=start+(long)rounds*PERIOD;break;}
+                }
+                if(defeated()||elapsed>=BATTLE)close(end,near?holder:0);
+            }
+            if(phase()!=Phase.TRUCE||now<conflict.truceUntil())break;
+            long next=conflict.truceUntil();
+            // Complete unseen, fully restocked battles alternate defenders.
+            // Skip only whole cycles, never this battle's real casualties.
+            long skipped=(now-next)/CYCLE;
+            long latest=next+skipped*CYCLE;
+            if(latest>=Long.MAX_VALUE-CYCLE)break;
+            transition(next,Conflict.Signal.REST_FINISHED);
+            open(latest,!near&&(skipped&1)!=0?3-owner:owner);
+        }
+        if(before==conflict&&cursor==rounds&&partial==observed)return false;
+        setDirty();return true;
+    }
+
+    @Override public CompoundTag save(CompoundTag t){
+        if(locked())return damaged.copy();
+        t.putInt("v",1);t.putString("phase",phase().name());
+        if(conflict==null)return t;
+        t.putUUID("world",world);t.putUUID("batch",batch);
+        t.putLong("opened",opened);t.putLong("tick",conflict.tick());
+        t.putInt("owner",owner);t.putInt("attacker",attacker);
+        t.putInt("rounds",rounds);t.putInt("held",held);
+        if(observed)t.putBoolean("observed",true);
+        if(supplied!=0)t.putInt("supplied",supplied);
+        for(int i:SLOTS){
+            t.putFloat("hp"+i,life[i]);
+            var point=feet[i];
+            if(point==null)continue;
+            var record=new CompoundTag();
+            record.putDouble("x",point.x);record.putDouble("y",point.y);record.putDouble("z",point.z);
+            record.putLongArray("effort",reserve[i].clone());
+            t.put("post"+i,record);
+        }
+        var roll=new ListTag();
+        volunteers.forEach((player,side)->{
+            var row=new CompoundTag();row.putUUID("player",player);row.putInt("side",side);roll.add(row);
+        });
+        t.put("volunteers",roll);
+        return t;
+    }
+    private static void require(boolean valid){
+        if(!valid)throw new IllegalArgumentException("invalid Reed gate history");
+    }
+    private void restore(CompoundTag t){
+        var phase=Phase.valueOf(t.getString("phase"));
+        if(phase==Phase.PEACE)return;
+        require(t.hasUUID("world")&&t.hasUUID("batch"));
+        world=t.getUUID("world");
+        int invader=t.getInt("attacker");
+        long start=t.getLong("opened");
+        require(Freight.carrier(world)&&start>=0&&start<Long.MAX_VALUE-CYCLE&&(invader==1||invader==2));
+        // Replay the canonical transitions. The save cannot supply a second
+        // truce deadline, stock account or replacement roster.
+        open(start,3-invader);
+        supplied=t.getInt("supplied");
+        require(supplied>=0&&supplied<=2);
+        if(phase!=Phase.STANDOFF){
+            declare();
+            int n=t.getInt("rounds");
+            require(n>=0&&n<=ROUNDS);
+            rounds=n;
+            observed=t.getBoolean("observed");
+            require(!observed||rounds<ROUNDS);
+            for(int i:SLOTS){
+                float h=t.getFloat("hp"+i);
+                require(Float.isFinite(h)&&h>=0&&h<=20);
+                life[i]=h;
+                if(t.contains("post"+i)){
+                    var record=t.getCompound("post"+i);
+                    var point=new Vec3(record.getDouble("x"),record.getDouble("y"),record.getDouble("z"));
+                    require(phase==Phase.WAR&&h>0&&ReedGate.inside(point));
+                    feet[i]=point;
+                    reserve[i]=RoadReserve.restore(batch,i,record.getLongArray("effort")).save();
+                }
+            }
+        }
+        if(phase==Phase.TRUCE){
+            long end=t.getLong("tick");
+            int holder=t.getInt("held");
+            require(end>=start+MUSTER&&end<=start+MUSTER+BATTLE&&
+                    rounds==Math.min(ROUNDS,(end-start-MUSTER)/PERIOD)&&holder>=0&&holder<=2&&
+                    (defeated()||end==start+MUSTER+BATTLE));
+            close(end,holder);
+        }else for(Tag item:t.getList("volunteers",Tag.TAG_COMPOUND)){
+            var row=(CompoundTag)item;
+            require(row.hasUUID("player"));
+            var who=row.getUUID("player");int side=row.getInt("side");
+            require(Freight.carrier(who)&&side>=-2&&side<=2&&side!=0&&volunteers.putIfAbsent(who,side)==null);
+        }
+    }
+    static ReedFront read(CompoundTag t){
+        var data=new ReedFront();
+        try{
+            data.restore(t);
+            require(t.equals(data.save(new CompoundTag())));
+            return data;
+        }catch(RuntimeException invalid){
+            var broken=new ReedFront();
+            broken.damaged=t==null?new CompoundTag():t.copy();
+            return broken;
+        }
+    }
+}

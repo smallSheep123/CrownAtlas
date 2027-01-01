@@ -146,6 +146,7 @@ final class Travellers {
             book.tick(level);
             book.march.tick(level,book);
             book.bridge.tick(level,book);
+            ReedGate.tick(level);
         }
     }
 }

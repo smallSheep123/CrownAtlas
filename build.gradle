@@ -1,7 +1,7 @@
 plugins {
     id 'net.minecraftforge.gradle' version '[6.0.24,6.2)'
 }
-version = '0.7.0-alpha.54-homeward.1'
+version = '0.7.0-alpha.55-ford.1'
 group = 'cn.crownatlas'
 base { archivesName = 'crownatlas' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
@@ -51,6 +51,7 @@ sourceSets {
         java.include 'WoodlandWatchCheck.java','CompanionCheck.java','GuardLaneCheck.java','RoadBladePoseCheck.java','StreetAttentionCheck.java','HouseholdSleepCheck.java','CounterShiftCheck.java','CompanionBearingCheck.java','SaddleCheck.java','SaddleMarchCheck.java','SaddleFreightCheck.java','SaddleFreightWireCheck.java','BridgePartyCheck.java','BridgeMarketCheck.java'
         java.include 'BridgeConsignmentCheck.java','BridgeCargoTagCheck.java','GreenHomeCheck.java'
         java.include 'BridgeJourneyCheck.java'
+        java.include 'ReedFrontCheck.java','ReedPledgeCheck.java'
         java.include 'LandLedgerCheck.java','LandTradeWireCheck.java','GrainOrdersCheck.java'
         java.include 'BirchWorksCheck.java','BirchWorksWireCheck.java','PatrolBookCheck.java'
         java.include 'FirstEstateCheck.java','HouseSiteCheck.java','HousePurchaseCheck.java','PostDirectionsCheck.java','ReedChamberCheck.java','ReedChamberDataCheck.java','ReedSluiceCheck.java','ReedVaultCheck.java','HouseDeedCheck.java'
@@ -168,7 +169,16 @@ tasks.named('sailingChecks') { dependsOn 'roadVigorCheck','roadCampaignCheck' }
 tasks.named('check') { dependsOn 'escortCapacityCheck','partyTransitionCheck' }
 tasks.named('sailingChecks') { dependsOn 'escortCapacityCheck','partyTransitionCheck' }
 
-['GrainOrdersCheck','ReedWatchCheck','ReedSwordCheck','RegionalRoadCheck','RegionalChartCheck','RoadCampCheck','CoachMotionCheck','LocalCraftCheck','WaystationSitesCheck',
+tasks.register('conflictCheck', JavaExec) {
+    dependsOn 'testClasses'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'cn.crownatlas.conflict.ConflictCheck'
+    enableAssertions = true
+    maxHeapSize = '160m'
+}
+tasks.named('check') { dependsOn 'conflictCheck' }
+
+['ReedFrontCheck','ReedPledgeCheck','GrainOrdersCheck','ReedWatchCheck','ReedSwordCheck','RegionalRoadCheck','RegionalChartCheck','RoadCampCheck','CoachMotionCheck','LocalCraftCheck','WaystationSitesCheck',
  'HouseholdCheck','LandCharterCheck','WildReachCheck','RoadLoadCheck','RoadFlankCheck','FreeMarchCheck','WoodlandWatchCheck','CompanionCheck','GuardLaneCheck','RoadBladePoseCheck','StreetAttentionCheck','HouseholdSleepCheck','CounterShiftCheck','CompanionBearingCheck','SaddleCheck','SaddleMarchCheck','SaddleFreightCheck','SaddleFreightWireCheck','BridgePartyCheck','BridgeMarketCheck','BridgeConsignmentCheck','BridgeCargoTagCheck','GreenHomeCheck','BridgeJourneyCheck','LandLedgerCheck','LandTradeWireCheck','BirchWorksCheck','BirchWorksWireCheck','PatrolBookCheck','FirstEstateCheck','HouseSiteCheck','HousePurchaseCheck','PostDirectionsCheck','ReedChamberCheck','ReedChamberDataCheck','ReedSluiceCheck','ReedVaultCheck','HouseDeedCheck'].each { probe ->
     def verification = tasks.register(probe.uncapitalize(), JavaExec) {
         dependsOn 'surveyToolsClasses'

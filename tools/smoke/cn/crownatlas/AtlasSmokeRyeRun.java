@@ -32,7 +32,7 @@ final class AtlasSmokeRyeRun {
 
     private static void checkOrigin(ServerPlayer p,View view){
         var level=p.serverLevel();
-        var start=AtlasSmokePreflight.vault(view.name())?FirstStop.REED:FirstStop.MAIN;
+        var start=AtlasSmokePreflight.reed(view.name())?FirstStop.REED:FirstStop.MAIN;
         var pos=start.feet();
         check(level.getChunkSource().getGenerator() instanceof MapGenerator gen&&gen.start==start&&
                 level.getSharedSpawnPos().equals(pos)&&p.blockPosition().equals(pos)&&
@@ -75,6 +75,8 @@ final class AtlasSmokeRyeRun {
             case "regional_skiff" -> new AtlasSmokeSkiff(p);
             case "regional_works" -> new AtlasSmokeWorks(p,save,scratch,seed);
             case "regional_relief" -> new AtlasSmokePatrol(p);
+            case "regional_front","regional_front_join" -> new AtlasSmokeFront(p,route.equals("regional_front_join"));
+            case "regional_front_food" -> new AtlasSmokeFront(p,save,scratch,seed);
             case "regional_coach" -> new AtlasSmokeCoach(p);
             case "regional_vault" -> new AtlasSmokeReedVault(p,save,scratch,seed);
             case "regional_vault_guard" -> new AtlasSmokeReedVault(p,save,scratch,seed,true,false);
@@ -110,7 +112,7 @@ final class AtlasSmokeRyeRun {
         driver=guard==null&&lane==null&&regional==null?new AtlasSmokeRye(p,route,save,scratch,seed):null;
     }
     void fallen(ServerPlayer p,RoadFighter f){if(guard!=null)guard.fallen(p,f);else if(driver!=null)driver.fallen(p,f);}
-    boolean atServerEnd(){return regional instanceof AtlasSmokeEastCoach;}
+    boolean atServerEnd(){return regional instanceof AtlasSmokeEastCoach||regional instanceof AtlasSmokeFront;}
     void sample(ServerPlayer p){
         if(fault!=null||!player.equals(p.getUUID()))return;
         try{if(regional!=null)regional.sample(p);else if(lane!=null)lane.sample(p);else if(guard!=null)guard.sample(p);else driver.sample(p);}

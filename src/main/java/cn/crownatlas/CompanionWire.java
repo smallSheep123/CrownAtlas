@@ -72,7 +72,7 @@ final class CompanionWire {
         // A solo traveller has no FreeMarch leader or alert clock.
         var level = player.serverLevel();
         return !level.getEntitiesOfClass(Mob.class, player.getBoundingBox().inflate(12), mob ->
-                mob.isAlive() && (mob.getTarget() == player || mob instanceof RoadFighter f && f.raider())
+                mob.isAlive() && (mob.getTarget() == player || mob instanceof RoadFighter f && f.visibleEnemy())
                         && player.distanceToSqr(mob) <= 12 * 12 && player.hasLineOfSight(mob)).isEmpty();
     }
 

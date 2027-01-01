@@ -1,0 +1,183 @@
+package cn.crownatlas;
+
+import cn.crownatlas.conflict.Conflict.Phase;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.WeakHashMap;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.network.NetworkDirection;
+import net.minecraftforge.network.NetworkRegistry;
+import net.minecraftforge.network.PacketDistributor;
+import net.minecraftforge.network.simple.SimpleChannel;
+
+/** Two physical gateposts, one battle. No active banner merely for entering
+ * the area, and no money, food amount or faction id comes from the client. */
+final class ReedGateDesk {
+    private ReedGateDesk(){}
+    private static final String VERSION="1";
+    private static final Map<ServerPlayer,Pending> open=new WeakHashMap<>();
+    private static final Map<ServerPlayer,Sight> seen=new WeakHashMap<>();
+    private static SimpleChannel wire;
+    private static long serial;
+    private record Sight(UUID batch,Phase phase,boolean atFork,boolean atYard){}
+    private record Pending(Page page,BlockPos post,long foodRevision,long until){}
+    private record Choice(long token,Action action){}
+    enum Action {BACK,REFRESH,JOIN,LEAVE,SUPPLY}
+    enum Notice {NONE,STALE,BUSY,NOFOOD}
+    record Page(long token,long previous,UUID batch,Phase phase,int side,int owner,int attacker,
+                int red,int bay,int allegiance,int supplied,int food,int ticks,boolean active,Notice notice){
+        void write(FriendlyByteBuf b){
+            b.writeLong(token).writeLong(previous);
+            b.writeUUID(batch).writeEnum(phase);
+            b.writeByte(side).writeByte(owner).writeByte(attacker).writeByte(red).writeByte(bay)
+                    .writeByte(allegiance).writeByte(supplied).writeByte(food);
+            b.writeVarInt(ticks).writeBoolean(active);
+            b.writeEnum(notice);
+        }
+        static Page read(FriendlyByteBuf b){
+            return new Page(b.readLong(),b.readLong(),b.readUUID(),b.readEnum(Phase.class),
+                    b.readByte(),b.readByte(),b.readByte(),b.readByte(),b.readByte(),b.readByte(),
+                    b.readByte(),b.readByte(),b.readVarInt(),b.readBoolean(),b.readEnum(Notice.class));
+        }
+        boolean joinable(){
+            return active&&(phase==Phase.STANDOFF||phase==Phase.WAR)&&
+                    (allegiance==0||allegiance==-side);
+        }
+        boolean maySupply(){return active&&phase==Phase.STANDOFF&&allegiance==0&&supplied==0;}
+    }
+    static Component msg(String shortKey,Object... args){return Waystation.msg("front."+shortKey,args);}
+    static Component name(int side){return Waystation.msg(side==1?RealmAtlas.RED.key:RealmAtlas.BAY.key);}
+    static void register(){
+        wire=NetworkRegistry.newSimpleChannel(ResourceLocation.tryParse("crownatlas:reed_gate"),
+                ()->VERSION,VERSION::equals,VERSION::equals);
+        wire.registerMessage(0,Page.class,Page::write,Page::read,(m,s)->{
+            var ctx=s.get();
+            ctx.enqueueWork(()->ReedGateClient.receive(m));
+            ctx.setPacketHandled(true);
+        },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        wire.registerMessage(1,Choice.class,(m,b)->{b.writeLong(m.token);b.writeEnum(m.action);},
+                b->new Choice(b.readLong(),b.readEnum(Action.class)),(m,s)->{
+            var ctx=s.get();var p=ctx.getSender();
+            if(p!=null)ctx.enqueueWork(()->decide(p,m));
+            ctx.setPacketHandled(true);
+        },Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        MinecraftForge.EVENT_BUS.addListener(ReedGateDesk::touch);
+        MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST,ReedGateDesk::watch);
+    }
+    static void send(Page page,Action action){wire.sendToServer(new Choice(page.token,action));}
+
+    private static boolean world(ServerLevel l){
+        return l.dimension()==Level.OVERWORLD&&l.getChunkSource().getGenerator() instanceof MapGenerator&&RoadCamp.single(l);
+    }
+    private static int pillar(BlockPos hit){
+        if(hit.getZ()!=76||(hit.getX()!=1106&&hit.getX()!=1112))return 0;
+        int side=hit.getX()==1106?1:2;
+        int dy=hit.getY()-ReedGate.post(side).getY();
+        return dy>=-1&&dy<=2?side:0;
+    }
+    private static boolean near(ServerPlayer p,BlockPos pos){
+        var l=p.serverLevel();
+        if(p.isRemoved()||!p.isAlive()||p.isSpectator()||p.hasDisconnected()||p.isSleeping()||
+                !p.getMainHandItem().isEmpty()||!world(l)||!ReedGate.intact(l))return false;
+        var eye=p.getEyePosition();var at=Vec3.atCenterOf(pos);
+        if(eye.distanceToSqr(at)>25||l.getBlockState(pos).isAir())return false;
+        var ray=l.clip(new ClipContext(eye,at,ClipContext.Block.OUTLINE,ClipContext.Fluid.NONE,p));
+        return ray.getType()==net.minecraft.world.phys.HitResult.Type.BLOCK&&ray.getBlockPos().equals(pos);
+    }
+    private static void touch(PlayerInteractEvent.RightClickBlock e){
+        if(e.getHand()!=InteractionHand.MAIN_HAND||!(e.getEntity() instanceof ServerPlayer p)||
+                !p.getMainHandItem().isEmpty()||!world(p.serverLevel()))return;
+        int side=pillar(e.getPos());
+        if(side==0||!near(p,e.getPos()))return;
+        var front=ReedFront.get(p.serverLevel());
+        if(front.locked()||front.batch()==null)return;
+        e.setCancellationResult(InteractionResult.SUCCESS);
+        e.setCanceled(true);
+        issue(p,front,side,e.getPos().immutable(),0,Notice.NONE);
+    }
+    private static boolean occupied(ServerPlayer p,VoyageBook book){
+        var id=p.getUUID();
+        return book.locked()||p.isPassenger()||p.isCreative()||book.escorts.active(id)||
+                book.contract(id)!=null||id.equals(book.packWork.helper());
+    }
+    private static void issue(ServerPlayer p,ReedFront f,int side,BlockPos pos,long previous,Notice notice){
+        var l=p.serverLevel();
+        var b=VoyageBook.get(l);
+        long now=l.getGameTime();
+        var c=b.escorts.view(p.getUUID());
+        boolean busy=occupied(p,b);
+        int red=(f.hp(0)>0?1:0)+(f.hp(1)>0?1:0);
+        int bay=(f.hp(3)>0?1:0)+(f.hp(5)>0?1:0);
+        var page=new Page(++serial,previous,f.batch(),f.phase(),side,f.owner(),f.attacker(),red,bay,
+                f.allegiance(p.getUUID()),f.supplied(),c.food,(int)f.remaining(now),
+                !busy&&ReedGate.active(l),busy&&notice==Notice.NONE?Notice.BUSY:notice);
+        open.put(p,new Pending(page,pos,c.revision,now+200));
+        wire.send(PacketDistributor.PLAYER.with(()->p),page);
+    }
+    private static void decide(ServerPlayer p,Choice choice){
+        var prior=open.get(p);
+        if(prior==null||prior.page.token!=choice.token)return;
+        open.remove(p);
+        if(choice.action==Action.BACK||!near(p,prior.post))return;
+        var old=prior.page;
+        var l=p.serverLevel();var f=ReedFront.get(l);var b=VoyageBook.get(l);
+        if(f.locked()||f.batch()==null)return;
+        var id=p.getUUID();
+        Notice result=Notice.NONE;
+        if(choice.action!=Action.REFRESH){
+            if(l.getGameTime()>=prior.until||!old.batch.equals(f.batch())||old.phase!=f.phase()||
+                    old.allegiance!=f.allegiance(id)||!ReedGate.active(l))result=Notice.STALE;
+            else if(occupied(p,b))result=Notice.BUSY;
+            else result=switch(choice.action){
+                case JOIN->old.joinable()&&f.join(id,old.side)?Notice.NONE:Notice.STALE;
+                case LEAVE->old.allegiance>0&&f.withdraw(id)?Notice.NONE:Notice.STALE;
+                case SUPPLY->old.food<ReedPledge.BAGS?Notice.NOFOOD:old.maySupply()&&
+                        b.pledge.send(b,f,id,old.batch,old.side,prior.foodRevision)?Notice.NONE:Notice.STALE;
+                default->Notice.STALE;
+            };
+        }
+        issue(p,f,old.side,prior.post,choice.token,result);
+    }
+
+    // One hint on entering each area. No HUD or chunk loading on other roads.
+    private static void watch(TickEvent.LevelTickEvent e){
+        if(e.phase!=TickEvent.Phase.END||!(e.level instanceof ServerLevel level)||level.getGameTime()%10!=0||!world(level))return;
+        var p=level.players().get(0);
+        if(p.isSpectator()||!p.isAlive()||Math.abs(p.getX()-1109)>110||Math.abs(p.getZ()-75)>110){
+            seen.remove(p);open.remove(p);return;
+        }
+        var f=ReedFront.get(level);
+        if(f.locked()||f.batch()==null)return;
+        boolean fork=Math.abs(p.getX()-1110)<16&&Math.abs(p.getZ()-41)<8;
+        boolean at=ReedGate.inside(p.position());
+        var old=seen.get(p);
+        if(old!=null&&!old.batch.equals(f.batch()))old=null;
+        if(f.phase()==Phase.TRUCE){
+            if(old==null||old.phase!=Phase.TRUCE){
+                // The outer streaming ring is not an encounter. A returning
+                // traveller still needs the result when reaching the fork.
+                if(!at&&!fork&&(old==null||old.phase!=Phase.WAR))return;
+                p.displayClientMessage(msg("result",name(f.owner())),false);
+            }
+        }else if(f.phase()==Phase.WAR&&old!=null&&old.phase==Phase.STANDOFF&&at)
+            p.displayClientMessage(msg("start"),false);
+        else if(at&&(old==null||!old.atYard))p.displayClientMessage(msg("notice"),false);
+        else if(fork&&(old==null||!old.atFork))p.displayClientMessage(msg("turn"),true);
+        seen.put(p,new Sight(f.batch(),f.phase(),fork,at));
+    }
+}

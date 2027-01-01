@@ -61,7 +61,10 @@ final class RoadFighterRenderer extends HumanoidMobRenderer<RoadFighter,RoadFigh
         @Override public void render(PoseStack stack,MultiBufferSource source,int light,RoadFighter mob,
                                 float swing,float amount,float partial,float age,float yaw,float pitch){
             if(mob.isInvisible())return;
+            // At the checkpoint the two colours identify kingdoms regardless
+            // of the spectator's choice. Red bears a pale edge, bay is teal.
             boolean foe=mob.raider();
+            int banner=mob.gateSide();
             var wool=source.getBuffer(RenderType.entityCutoutNoCull(WOOL));
             boolean plate=!mob.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST).isEmpty();
             for(int side=-1;side<=1;side+=2){
@@ -69,7 +72,9 @@ final class RoadFighterRenderer extends HumanoidMobRenderer<RoadFighter,RoadFigh
                 (side<0?getParentModel().rightArm:getParentModel().leftArm).translateAndRotate(stack);
                 stack.translate(side/16f,0,0);
                 if(plate)stack.scale(1.29f,1,1.29f);
-                if(mob.patrolling())cloth.render(stack,wool,light,OverlayTexture.NO_OVERLAY,.89f,.58f,.08f,1);
+                if(banner==1)cloth.render(stack,wool,light,OverlayTexture.NO_OVERLAY,.85f,.13f,.09f,1);
+                else if(banner==2)cloth.render(stack,wool,light,OverlayTexture.NO_OVERLAY,.04f,.71f,.67f,1);
+                else if(mob.patrolling())cloth.render(stack,wool,light,OverlayTexture.NO_OVERLAY,.89f,.58f,.08f,1);
                 else cloth.render(stack,wool,light,OverlayTexture.NO_OVERLAY,foe?.79f:.06f,foe?.12f:.69f,foe?.07f:.68f,1);
                 if(!foe)edge.render(stack,wool,light,OverlayTexture.NO_OVERLAY,1,.91f,.64f,1);
                 stack.popPose();

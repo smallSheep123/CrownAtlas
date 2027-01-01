@@ -233,7 +233,7 @@ public final class ChartClient {
             }
             if(lastScale<=2)for(var body:level.getEntitiesOfClass(RoadFighter.class,box)){
                 if(!detects(body,radius))continue;
-                visible.add(new Symbol(body.getX(),body.getZ(),body.raider()?Kind.HOSTILE:Kind.NPC,
+                visible.add(new Symbol(body.getX(),body.getZ(),body.visibleEnemy()?Kind.HOSTILE:Kind.NPC,
                         body.getDisplayName(),body.getYRot()));
             }
             return visible;

@@ -46,11 +46,13 @@ public final class RoadFighter extends PathfinderMob {
     private static final EntityDataAccessor<Boolean> PATROL=SynchedEntityData.defineId(RoadFighter.class,EntityDataSerializers.BOOLEAN);
     // One change at wind-up, signed for a stepping cut. No per-tick packets.
     private static final EntityDataAccessor<Byte> PREP=SynchedEntityData.defineId(RoadFighter.class,EntityDataSerializers.BYTE);
+    private static final EntityDataAccessor<Byte> BANNER=SynchedEntityData.defineId(RoadFighter.class,EntityDataSerializers.BYTE);
     private static final Pose[] POSES=Pose.values();
     private static final int WITHDRAW=4;
     private static final UUID SERVICE_ID=UUID.fromString("12cdcb2e-4180-4b89-aa9a-bafe236e665a");
     private static final String SERVICE_NAME="crownatlas.guard_service";
     private UUID run,owner;
+    private ReedGate gate;
     private final RoadFooting feet;
     private final GuardLane lane=new GuardLane();
     private final RoadRiposte riposte=new RoadRiposte();
@@ -115,6 +117,7 @@ public final class RoadFighter extends PathfinderMob {
         entityData.define(FREELANCE,false);
         entityData.define(PATROL,false);
         entityData.define(PREP,(byte)13);
+        entityData.define(BANNER,(byte)0);
     }
     @Override public void onSyncedDataUpdated(EntityDataAccessor<?> field){
         super.onSyncedDataUpdated(field);
@@ -151,6 +154,20 @@ public final class RoadFighter extends PathfinderMob {
     UUID owner(){return owner;}
     int slot(){return entityData.get(SLOT);}
     boolean raider(){return slot()>=3;}
+    // Only private sessions stage this fight. A signed banner lets the
+    // witness's existing map show foes without revealing unobserved units.
+    int gateSide(){return abs(entityData.get(BANNER));}
+    boolean visibleEnemy(){int side=entityData.get(BANNER);return side==0?raider():side<0;}
+    void gateEnemy(boolean enemy){
+        int side=gateSide();
+        if(side!=0)entityData.set(BANNER,(byte)(enemy?-side:side));
+    }
+    void atGate(ReedGate scene){
+        if(scene==null||gate!=null||ReedFront.side(slot())==0)throw new IllegalStateException("invalid gate post");
+        gate=scene;
+        entityData.set(BANNER,(byte)ReedFront.side(slot()));
+    }
+    boolean gateHostile(Entity other){return gate!=null&&gate.hostile(this,other);}
     boolean retreating(){return entityData.get(STANCE)==WITHDRAW;}
     Pose pose(){return retreating()?Pose.OPEN:POSES[entityData.get(STANCE)];}
     int gear(){return getMainHandItem().is(Items.IRON_SWORD)?1:0;}
@@ -211,7 +228,7 @@ public final class RoadFighter extends PathfinderMob {
     @SubscribeEvent(priority=EventPriority.LOWEST)
     public static void mainTarget(AttackEntityEvent event){
         if(event.getTarget() instanceof RoadFighter f&&event.getEntity() instanceof ServerPlayer p&&
-                f.raider()&&RoadCompany.hostile(f,p)){
+                (f.raider()||f.gate!=null)&&RoadCompany.hostile(f,p)){
             f.directBy=p.getUUID();
             f.directAt=f.level().getGameTime();
         }
@@ -227,7 +244,7 @@ public final class RoadFighter extends PathfinderMob {
                 !RoadCompany.hostile(this,attacker))return false;
         long now=level().getGameTime();
         var who=attacker.getUUID();
-        boolean primary=melee!=null&&raider()&&!retreating()&&attacker instanceof ServerPlayer&&
+        boolean primary=melee!=null&&(raider()||gate!=null)&&!retreating()&&attacker instanceof ServerPlayer&&
                 directAt==now&&who.equals(directBy)&&source.getDirectEntity()==attacker&&
                 source.is(DamageTypes.PLAYER_ATTACK);
         boolean direct=primary&&distanceToSqr(attacker)<=3.65*3.65&&
@@ -241,7 +258,7 @@ public final class RoadFighter extends PathfinderMob {
         boolean hurt;
         try{
             leverage=factor;
-            hurt=super.hurt(source,amount);
+            hurt=super.hurt(source,gate==null?amount:gate.incoming(this,amount));
         }finally{
             leverage=previous;
         }
@@ -251,6 +268,7 @@ public final class RoadFighter extends PathfinderMob {
         if(hurt||isDeadOrDying()){
             if(!raider()&&isDeadOrDying())applyService(0);
             if(watchmen!=null)watchmen.report(this);
+            if(gate!=null)gate.report(this);
             if(post!=null&&attacker instanceof RoadFighter guard&&guard.patrolling())post.report(this,true);
             else reportPost();
             if(party!=null)party.hurt(this);
@@ -326,7 +344,7 @@ public final class RoadFighter extends PathfinderMob {
     // a shield response, or clear a lane by walking through another body.
     private void makeRoom(ServerLevel level,ServerPlayer player,LivingEntity enemy,
                           long now,float yaw,RoadMelee.Act act){
-        if(raider()||patrolling()||act.locked()||act.swing()||!onGround()||isInWaterOrBubble()||
+        if(gate!=null||raider()||patrolling()||act.locked()||act.swing()||!onGround()||isInWaterOrBubble()||
                 player.isBlocking()||!GuardLane.available(slot(),act.pose(),act.intent(),
                         melee.tired(),effort().recovering()))return;
         Vec3 look=player.getLookAngle();
@@ -379,10 +397,10 @@ public final class RoadFighter extends PathfinderMob {
             stance(Pose.OPEN,retreat);
             if(retreat)sight=null;
             double pace=retreat?1.19:party!=null&&enemy==null?party.stride(this):1;
-            feet.walk(raider()&&!retreat?lost(level,now,waypoint):waypoint,pace,Float.NaN);
+            feet.walk((raider()||gate!=null)&&!retreat?lost(level,now,waypoint):waypoint,pace,Float.NaN);
             return;
         }
-        if(raider()){
+        if(raider()||gate!=null){
             if(sight==null)sight=LastSight.idle(life(this));
             var point=new LastSight.Feet(enemy.getX(),enemy.getY(),enemy.getZ());
             sight=sight.sample(life(this),sight.sequence()+1,now,new LastSight.Visible(life(enemy),point,60)).after();
@@ -420,6 +438,9 @@ public final class RoadFighter extends PathfinderMob {
         super.onRemovedFromWorld();
     }
     @Override public void aiStep(){
+        // PathfinderMob leaves this to subclasses. If the first swing never
+        // finishes, RoadReserve counts every later tick as busy, even at rest.
+        updateSwingTime();
         if(!level().isClientSide&&melee!=null&&level().getGameTime()>last+1){
             if(archer!=null)archer.detach();
             melee.disengage();stance(Pose.OPEN,false);feet.halt();
