@@ -112,6 +112,12 @@ final class AtlasSmokeFreeMarchSave {
         return p;
     }
     private UUID mount;
+    private AtlasSmokeStalk stalk;
+    static AtlasSmokeFreeMarchSave hunting(Minecraft mc,Path save,String scratch,long seed,AtlasSmokeStalk stalk){
+        var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.ABBEY);
+        trip.stalk=Objects.requireNonNull(stalk);
+        return trip;
+    }
     private boolean holding;
     static AtlasSmokeFreeMarchSave waiting(Minecraft mc,Path save,String scratch,long seed){
         var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,false);
@@ -217,7 +223,7 @@ final class AtlasSmokeFreeMarchSave {
             }
             if(abbey){
                 check(p.position().distanceToSqr(feet)<.04,"walked away from the rack");
-                var receipt=range?AtlasSmokeRange.equipped(p):AtlasSmokeAbbey.equipped(p);
+                var receipt=stalk!=null?stalk.inventory(p,back):range?AtlasSmokeRange.equipped(p):AtlasSmokeAbbey.equipped(p);
                 if(back)check(receipt.equals(before.roster()),"abbey receipt changed on login");
                 else before=new Snapshot(receipt,b.coins(owner),new CompoundTag(),List.of(),List.of());
                 return true;
@@ -366,6 +372,10 @@ final class AtlasSmokeFreeMarchSave {
             if(abbey){
                 var row=NbtIo.readCompressed(save.resolve("data/"+AbbeyClaim.KEY+".dat").toFile()).getCompound("data");
                 check(row.equals(before.roster()),"abbey receipt changed on disk");
+                if(stalk!=null){
+                    stalk.disk(player,row);
+                    return;
+                }
                 if(range){
                     int arrows=AtlasSmokeRange.disk(player,owner,row);
                     log("RANGE_DISK world="+scratch+" owner="+owner+" hits=3 arrows="+arrows);

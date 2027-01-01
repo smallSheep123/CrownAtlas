@@ -440,6 +440,46 @@ function Assert-SurveyRange {
         throw 'Range view, unchanged inventory or owner missing on rejoin'
     }
 }
+function Assert-SurveyStalk {
+    param([string[]]$Section,[string[]]$Order)
+    $frames=foreach($name in 'window','wind','ridge','inspect','bow','sign','flock','rush','trail','quiet','draw','wool','spared'){"regional_abbey_stalk_$name"}
+    $rows=@($Section -cmatch '^\[ATLAS\] (ABBEY_(SPUR|SIGHT|RACK|LOGIN)|STALK_(FLOCK|ALERT|RUN|TRACK|QUIET|KILL|LOOT|DISK)|REGIONAL_STALK_OK) ')
+    if (($Order -join ',') -cne ($frames -join ',') -or $rows.Count -ne 16 -or
+        @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:sandford ').Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_abbey_stalk .* mode=SURVIVAL ').Count -ne 1 -or
+        $rows[0] -cnotmatch '^\[ATLAS\] ABBEY_SPUR marker=ruin feet=' -or
+        $rows[1] -cnotmatch '^\[ATLAS\] ABBEY_SIGHT vane=1 hint=true feet=' -or
+        $rows[2] -cnotmatch '^\[ATLAS\] ABBEY_SIGHT vane=2 feet=' -or
+        $rows[3] -cne '[ATLAS] ABBEY_RACK n=1 shift=true reply=take claimed=false' -or
+        $rows[4] -cne '[ATLAS] ABBEY_RACK n=2 shift=false reply=inspect claimed=false' -or
+        $rows[5] -cne '[ATLAS] ABBEY_RACK n=3 shift=true reply=found claimed=true' -or
+        $rows[6] -cnotmatch ' STALK_FLOCK first=([a-f0-9-]{36}) second=([a-f0-9-]{36}) '){
+        throw 'Missing Sandford approach, real kit or wild pair'
+    }
+    $a=$Matches[1];$b=$Matches[2]
+    if ($a -ceq $b -or $rows[7] -cnotmatch " STALK_ALERT sprint=true animal=($a|$b) "){
+        throw 'Missing flight trigger'
+    }
+    $hunted=$Matches[1];$spared=if ($hunted -ceq $a) {$b} else {$a}
+    if ($rows[8] -cnotmatch ' STALK_RUN alive=true end=' -or
+        $rows[9] -cnotmatch ' STALK_TRACK fresh=true feet=' -or
+        $rows[10] -cnotmatch ' STALK_QUIET crouch=true seen=true distance=' -or
+        $rows[11] -cnotmatch " STALK_KILL arrow=true shots=([1-8]) animal=$hunted at="){
+        throw 'Missing natural sprint, hoofprints, approach or arrow damage'
+    }
+    $shots=[int]$Matches[1]
+    if ($rows[12] -cnotmatch ' STALK_LOOT wool=1 meat=([12]) silver=6 feet='){throw 'Missing wool or mutton'}
+    $meat=$Matches[1]
+    if ($rows[13] -cnotmatch " STALK_DISK world=(AtlasQA-[a-f0-9-]{36}) owner=[a-f0-9-]{36} wool=1 meat=$meat arrows=(\d+)$"){
+        throw 'Missing on-disk hunting receipt'
+    }
+    $world=$Matches[1];$arrows=[int]$Matches[2]
+    if ($arrows -lt (12-$shots) -or $arrows -gt 11 -or
+        $rows[14] -cnotmatch " ABBEY_LOGIN world=$world silver=6 feet=" -or
+        $rows[15] -cnotmatch " REGIONAL_STALK_OK hunted=$hunted spared=$spared shots=$shots arrows=$arrows wool=1 meat=$meat silver=6 reload=true practice=0 neutral=true fixture=false walked="){
+        throw 'Changed survivor, ammunition or goods after rejoining'
+    }
+}
 function Assert-SurveyAbbey {
     param([string[]]$Section,[string[]]$Order)
     $frames=foreach($name in 'window','wind','ridge','inspect','bow','again','draw','shot'){"regional_abbey_bow_$name"}
@@ -1427,6 +1467,8 @@ function Assert-SurveyRegional {
         Assert-SurveyAbbey $Section $order
     } elseif ($Name -ceq 'regional_abbey_range') {
         Assert-SurveyRange $Section $order
+    } elseif ($Name -ceq 'regional_abbey_stalk') {
+        Assert-SurveyStalk $Section $order
     } elseif ($Name -ceq 'regional_sand_hire') {
         Assert-SurveySandJoin $Section $order -Paid
     } elseif ($Name -ceq 'regional_sand_reserve') {
@@ -2824,6 +2866,7 @@ try {
     $regional+='regional_packet_call'
     $regional+='regional_abbey_bow'
     $regional+='regional_abbey_range'
+    $regional+='regional_abbey_stalk'
     $regional+='regional_span_out','regional_span_back','regional_canvas_span','regional_canvas_relay'
     $regional+='regional_warning','regional_tracks_report'
     if ($Then -and ($Then -in $regional -or $Route -in $regional)) {throw 'Use -NextWorld for independent regional journeys'}

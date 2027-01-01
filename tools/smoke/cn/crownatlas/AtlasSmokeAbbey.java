@@ -42,6 +42,7 @@ public final class AtlasSmokeAbbey implements AtlasSmokeRegional {
     private final String scratch;
     private final long seed;
     private final AtlasSmokeRange range;
+    private final AtlasSmokeStalk stalk;
     private final AtlasSmokeTrailWalk walk=new AtlasSmokeTrailWalk(false);
     private AtlasSmokeFreeMarchSave reload;
     private volatile Step step=Step.WALK;
@@ -59,6 +60,13 @@ public final class AtlasSmokeAbbey implements AtlasSmokeRegional {
         this(p,save,scratch,seed,false);
     }
     AtlasSmokeAbbey(ServerPlayer p,Path save,String scratch,long seed,boolean practice){
+        this(p,save,scratch,seed,practice,null);
+    }
+    AtlasSmokeAbbey(ServerPlayer p,Path save,String scratch,long seed,AtlasSmokeStalk stalk){
+        this(p,save,scratch,seed,false,stalk);
+    }
+    private AtlasSmokeAbbey(ServerPlayer p,Path save,String scratch,long seed,boolean practice,AtlasSmokeStalk stalk){
+        this.stalk=stalk;
         this.save=save;this.scratch=scratch;this.seed=seed;
         owner=p.getUUID();feet=p.position();
         range=practice?new AtlasSmokeRange(owner,save,scratch,seed):null;
@@ -67,6 +75,7 @@ public final class AtlasSmokeAbbey implements AtlasSmokeRegional {
         active=this;
     }
     @Override public List<String> frames(){
+        if(stalk!=null)return stalk.frames();
         if(range!=null)return range.frames();
         return List.of("window","wind","ridge","inspect","bow","again","draw","shot")
                 .stream().map(n->PREFIX+n).toList();
@@ -105,6 +114,7 @@ public final class AtlasSmokeAbbey implements AtlasSmokeRegional {
         kit(ItemStack.of(bag.getCompound(0)),ItemStack.of(bag.getCompound(1)),false);
     }
     @Override public void sample(ServerPlayer p){
+        if(step==Step.STOW&&stalk!=null){stalk.sample(p);return;}
         if(step==Step.STOW&&range!=null){range.sample(p);return;}
         if(step==Step.SAVE||p.isRemoved())return;
         var l=p.serverLevel();
@@ -144,7 +154,7 @@ public final class AtlasSmokeAbbey implements AtlasSmokeRegional {
     private void next(Step value){step=value;age=0;clicked=-1;reply=null;}
     private boolean photo(Minecraft mc,BiPredicate<Minecraft,String> capture,String name,boolean ready){
         if(!writing&&!ready)return false;
-        writing=!capture.test(mc,(range==null?PREFIX:AtlasSmokeRange.PREFIX)+name);
+        writing=!capture.test(mc,(stalk!=null?AtlasSmokeStalk.PREFIX:range==null?PREFIX:AtlasSmokeRange.PREFIX)+name);
         return !writing;
     }
     private void approach(Minecraft mc,BiPredicate<Minecraft,String> capture){
@@ -189,6 +199,7 @@ public final class AtlasSmokeAbbey implements AtlasSmokeRegional {
         next(switch(step){case EARLY->Step.INSPECT;case INSPECT->Step.TAKE;case TAKE->Step.STOW;default->Step.DRAW;});
     }
     @Override public boolean drive(Minecraft mc,BiPredicate<Minecraft,String> capture){
+        if(step==Step.STOW&&stalk!=null)return stalk.drive(mc,capture);
         if(step==Step.STOW&&range!=null)return range.drive(mc,capture);
         if(step==Step.SAVE){if(reload.rejoin(mc))next(Step.REPEAT);return false;}
         if(mc.player==null||mc.level==null||mc.getOverlay()!=null)return false;
@@ -228,6 +239,10 @@ public final class AtlasSmokeAbbey implements AtlasSmokeRegional {
         return false;
     }
     @Override public void verify(ServerPlayer p){
+        if(stalk!=null){
+            check(claimed&&seen&&clicks==3&&walked>315&&walked<400,"incomplete hunting walk "+walked);
+            stalk.verify(p);active=null;return;
+        }
         if(range!=null){
             check(claimed&&seen&&clicks==3&&walked>315&&walked<400,"incomplete walk "+walked);
             range.verify(p);active=null;return;

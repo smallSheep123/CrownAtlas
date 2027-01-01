@@ -69,6 +69,7 @@ public final class SurveyInputCheck {
                 "regional_sand_join 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_abbey_bow 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_abbey_range 11721.5 71 8124.5 0 0 morning HUD 0 32",
+                "regional_abbey_stalk 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_sand_hire 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_sand_reserve 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_spindle_down 5687.5 66 2754.5 -90 0 morning HUD 0 32",
@@ -101,6 +102,9 @@ public final class SurveyInputCheck {
         if(!AtlasSmokePreflight.naturalClock("regional_fen_skiff")||!AtlasSmokePreflight.reed("regional_fen_skiff"))
             throw new AssertionError("wrong west fen origin or time");
         reject(()->AtlasSmokeViews.parse(List.of("regional_fen_skiff 556.5 64.5 72.5 110 0 morning HUD 0 32")),"start at raft");
+        if(!AtlasSmokePreflight.naturalClock("regional_abbey_stalk")||AtlasSmokePreflight.reed("regional_abbey_stalk"))
+            throw new AssertionError("wrong stalking clock or village");
+        reject(()->AtlasSmokeViews.parse(List.of("regional_abbey_stalk 11583.5 98 8310.5 0 0 morning HUD 0 32")),"hunt at the rack");
         if(!AtlasSmokePreflight.naturalClock("regional_cape_beacon"))throw new AssertionError("beacon clock");
         reject(()->AtlasSmokeViews.parse(List.of("regional_cape_beacon 5513.5 84 15508.5 -90 0 morning HUD 0 32")),"spawn on gallery");
         var canvas="regional_canvas_span 0.5 84 64.5 180 0 morning HUD 0 32";

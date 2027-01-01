@@ -32,6 +32,7 @@ final class AbbeyBow {
         MinecraftForge.EVENT_BUS.addListener(AbbeyBow::use);
         MinecraftForge.EVENT_BUS.addListener(AbbeyBow::pass);
         AbbeyRange.register();
+        SandStalk.register();
     }
     private static Component msg(String key,Object...args){return Component.translatable(TEXT+key,args);}
     private static boolean clear(ServerPlayer p,BlockPos pos){

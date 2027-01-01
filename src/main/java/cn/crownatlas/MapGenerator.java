@@ -44,7 +44,7 @@ public final class MapGenerator extends ChunkGenerator {
     @Override public void applyCarvers(WorldGenRegion r,long s,RandomState a,BiomeManager m,StructureManager structures,ChunkAccess c,GenerationStep.Carving v){}
     @Override public void buildSurface(WorldGenRegion r,StructureManager m,RandomState a,ChunkAccess c){}
     @Override public void applyBiomeDecoration(WorldGenLevel l,ChunkAccess c,StructureManager m){}
-    @Override public void spawnOriginalMobs(WorldGenRegion r){}
+    @Override public void spawnOriginalMobs(WorldGenRegion r){SandStalk.seed(r);}
     private static final WeightedRandomList<MobSpawnSettings.SpawnerData> WATCHED=WeightedRandomList.create();
     @Override public WeightedRandomList<MobSpawnSettings.SpawnerData> getMobsAt(
             Holder<Biome> biome,StructureManager structures,MobCategory kind,BlockPos pos){
@@ -143,6 +143,7 @@ public final class MapGenerator extends ChunkGenerator {
             SpindleLanding.paint(p);
             DeltaLanding.paint(p);
             AbbeyTrail.paint(p);
+            SandStalk.paint(p);
             LakeSpanLanding.paint(p);
             Heightmap.primeHeightmaps(chunk,EnumSet.of(Heightmap.Types.OCEAN_FLOOR_WG,Heightmap.Types.WORLD_SURFACE_WG));
             return chunk;
