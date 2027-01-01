@@ -26,6 +26,27 @@ final class WestClash {
     private boolean local,stoodDown,pact;
     private UUID helper;
     private long pledged,ended;
+    // Optional order on the existing roster. A marching man is still
+    // alive, but cannot attack, block or take fire before reaching the field.
+    private long dispatched=-1;
+    private int entered;
+    boolean wing(){return dispatched>=0;}
+    boolean canSplit(UUID who,long now){
+        return !wing()&&ally(who)==1&&now>=pledged&&now<=opened-500&&ended==0&&!startedFighting();
+    }
+    boolean issueWing(UUID who,long now){
+        if(!canSplit(who,now))return false;
+        dispatched=now;return true;
+    }
+    private static final int REAR=WestRoute.REAR;
+    boolean arrived(int i){
+        return !wing()||!WestRoute.wing(i)||(entered&(1<<(i-REAR)))!=0;
+    }
+    boolean enter(int i,Vec3 at){
+        if(arrived(i)||!WestMelee.inside(at)||at.z<8014)return false;
+        entered|=1<<(i-REAR);return true;
+    }
+    boolean reunited(){return wing()&&entered==7;}
 
     WestClash(UUID batch,long started){
         this.batch=batch;opened=started+MUSTER;
@@ -50,7 +71,7 @@ final class WestClash {
     int rounds(){return rounds;}
     boolean startedFighting(){
         for(int i=0;i<COUNT;i++)if(hp[i]!=20||spent[i]!=0||feet[i]!=null)return true;
-        return local||rounds!=0||ended!=0;
+        return local||rounds!=0||ended!=0||entered!=0;
     }
     int spent(int i){return valid(i)?spent[i]:0;}
     float hp(int i){return valid(i)?hp[i]:0;}
@@ -80,7 +101,7 @@ final class WestClash {
         return live(now)&&ally(who)!=0&&now>=pledged;
     }
     boolean updated(int i,float health,int shots,Vec3 at,RoadReserve bar){
-        if(hp(i)<=0||ended!=0||!Float.isFinite(health)||health<0||health>hp[i]||
+        if(hp(i)<=0||!arrived(i)||ended!=0||!Float.isFinite(health)||health<0||health>hp[i]||
                 shots<spent[i]||shots>spent[i]+1||shots>EscortLedger.QUIVER||!bow(i)&&shots!=0)return false;
         boolean diff=false;
         if(health<hp[i]||shots>spent[i]){
@@ -100,7 +121,7 @@ final class WestClash {
     // After settlement only the actual position can change. Preserve
     // combat HP, cooldowns and ammunition even across a mid-retreat save.
     boolean returned(int i,Vec3 at,RoadReserve bar){
-        if(withdrawing==0||hp(i)<=0||!WestMelee.inside(at)||at.equals(feet[i]))return false;
+        if(withdrawing==0||hp(i)<=0||!arrived(i)||!WestMelee.inside(at)||at.equals(feet[i]))return false;
         if(bars[i]==null){
             if(bar==null)return false;
             var state=bar.save();
@@ -118,12 +139,12 @@ final class WestClash {
         // Fight the opposing file before turning on its neighbour.
         for(int j=0;j<4;j++){
             int base=((i/6+j)%4)*6+(side(i)==1?3:0);
-            if(hp[base]>0)return base;
+            if(hp[base]>0&&arrived(base))return base;
             // The two files mirror their archer, so match by role.
             int shield=bow(base+1)?base+2:base+1;
             int rear=bow(base+1)?base+1:base+2;
-            if(hp[shield]>0)return shield;
-            if(hp[rear]>0)return rear;
+            if(hp[shield]>0&&arrived(shield))return shield;
+            if(hp[rear]>0&&arrived(rear))return rear;
         }
         return -1;
     }
@@ -135,7 +156,7 @@ final class WestClash {
         var rolls=new java.util.SplittableRandom(seed+0x9e3779b97f4a7c15L*(rounds*COUNT));
         for(int i=0;i<COUNT;i++){
             int force=rolls.nextInt(2,6);
-            if(hp[i]<=0)continue;
+            if(hp[i]<=0||!arrived(i))continue;
             int target=next(i);
             if(target<0)continue;
             boolean volley=bow(i)&&spent[i]<EscortLedger.QUIVER;
@@ -161,7 +182,13 @@ final class WestClash {
             rounds=due;
             local=here&&elapsed%INTERVAL!=0;
         }else while(rounds<due){
-            if(!local)exchange();
+            // Only an unwitnessed interval can advance a missing file
+            // by timetable. On site, the actor itself has to cross the edge.
+            if(!local){
+                if(wing()&&rounds>0)entered=7;
+                exchange();
+                if(wing())entered=7; // All three cross before tick 1100.
+            }
             local=false;rounds++;
             if(broken()){elapsed=(long)rounds*INTERVAL;break;}
         }
@@ -175,6 +202,7 @@ final class WestClash {
         var t=new CompoundTag();t.putInt("v",1);t.putUUID("batch",batch);
         t.putLong("open",opened);t.putInt("period",rounds);t.putBoolean("seen",local);
         t.putBoolean("pact",pact);t.putLong("settled",ended);
+        if(wing()){t.putLong("wingAt",dispatched);t.putInt("wingMask",entered);}
         if(withdrawing!=0)t.putInt("fall",withdrawing);
         if(helper!=null){
             t.putUUID("helper",helper);t.putLong("at",pledged);
@@ -206,10 +234,17 @@ final class WestClash {
             require(known(r.helper)&&r.chosen>=1&&r.chosen<=2&&r.pledged>=start&&r.pledged<r.opened+LIMIT&&
                     (r.ended==0||r.pledged<=r.ended));
         }
+        if(t.contains("wingAt")){
+            r.dispatched=t.getLong("wingAt");
+            r.entered=t.getInt("wingMask");
+            require(r.helper!=null&&r.chosen==1&&r.dispatched>=r.pledged&&r.dispatched<=r.opened-500&&
+                    r.entered>=0&&r.entered<=7);
+        }
         var men=t.getList("men",Tag.TAG_COMPOUND);require(men.size()==COUNT);
         for(int i=0;i<COUNT;i++){
             var row=men.getCompound(i);float life=row.getFloat("hp");int n=row.getInt("spent");
             require(Float.isFinite(life)&&life>=0&&life<=20&&n>=0&&n<=(bow(i)?EscortLedger.QUIVER:0));
+            require(r.arrived(i)||life==20&&n==0&&!row.contains("effort"));
             r.hp[i]=life;r.spent[i]=n;
             if(row.contains("effort")){
                 r.feet[i]=new Vec3(row.getDouble("x"),row.getDouble("y"),row.getDouble("z"));

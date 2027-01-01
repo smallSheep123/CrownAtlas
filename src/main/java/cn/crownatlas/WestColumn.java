@@ -167,7 +167,9 @@ final class WestColumn implements LineCommand {
             // A battle resolved entirely out of sight has no saved feet.
             // Once enough time has passed, show the two resting companies.
             if(at==null&&w.withdrawing()!=0&&now-w.ended()>=300)at=WestRally.post(w,i);
-            if(!restore(l,i,at==null?WestMelee.post(i):at)){
+            boolean spawned=w.arrived(i)?restore(l,i,at==null?WestMelee.post(i):at):
+                    add(l,i,WestRoute.wingAt(i,(int)(now-c.started())));
+            if(!spawned){
                 next[i]=now+5;full=false;continue;
             }
             allowance--;added++;
@@ -218,9 +220,11 @@ final class WestColumn implements LineCommand {
                 continue;
             }
             var guide=i==WestGuide.TAIL?c.guide():null;
+            boolean split=c.fight()!=null&&!c.fight().arrived(i);
+            int tick=split?(int)(now-c.started()):age;
             if(f==null){
                 if(next[i]>now||added>=ADD_LIMIT||allowance<=0)continue;
-                var aim=guide==null?WestRoute.at(i,c.plan(),age):guide.at(age);
+                var aim=split?WestRoute.wingAt(i,tick):guide==null?WestRoute.at(i,c.plan(),age):guide.at(age);
                 if(p.distanceToSqr(aim)>ENTER*ENTER){
                     next[i]=now+5;continue;
                 }
@@ -230,7 +234,8 @@ final class WestColumn implements LineCommand {
             if(c.plan()!=Plan.BATTLE&&age>=WestRoute.roadEnd(c.plan())&&f.position().distanceToSqr(
                     WestRoute.at(i,c.plan(),WestRoute.duration(c.plan())))<.4*.4){
                 f.holdSand(WestRoute.facing(i));
-            }else if(guide==null)f.order(p,WestRoute.goal(i,c.plan(),age,f.position()),null,false);
+            }else if(split)f.order(p,WestRoute.wingGoal(i,tick,f.position()),null,false);
+            else if(guide==null)f.order(p,WestRoute.goal(i,c.plan(),age,f.position()),null,false);
             else{
                 var prior=fighter(i-1);
                 var point=guide.goal(age,f.position(),prior==null?null:prior.position());

@@ -1,0 +1,3 @@
+# New single-player Sandford QA world only, same one-time +12000 clock offset as west_join.
+# No sword or extra goods. Walk to the road, meet the same moving officer twice and witness the northern file.
+regional_west_wing 11721.5 71 8124.5 0 0 morning HUD 0 32

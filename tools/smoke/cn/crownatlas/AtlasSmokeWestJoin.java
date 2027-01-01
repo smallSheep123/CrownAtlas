@@ -33,7 +33,8 @@ import static cn.crownatlas.WestCampaign.Phase;
 import static cn.crownatlas.WestRoute.*;
 
 /** Only the same two fixtures already exercised separately at Sandford:
- * advance the fresh world's game clock once and supply one worn iron sword.
+ * advance the fresh world's game clock once and, only for the sword test,
+ * supply one worn iron sword. The northern file is watched empty-handed.
  * Never set the sun, the march, hostility, stamina, injury or a destination. */
 @Mod.EventBusSubscriber(modid="crownatlas",value=Dist.CLIENT)
 public final class AtlasSmokeWestJoin implements AtlasSmokeRegional {
@@ -66,12 +67,17 @@ public final class AtlasSmokeWestJoin implements AtlasSmokeRegional {
     private int age,inputs;
     private long clicked=-1,swung=-100;
     private boolean writing,fullBar,paidBar;
+    private final AtlasSmokeWestWing wing;
 
     AtlasSmokeWestJoin(ServerPlayer p,Path save,String scratch,long seed){
+        this(p,save,scratch,seed,false);
+    }
+    AtlasSmokeWestJoin(ServerPlayer p,Path save,String scratch,long seed,boolean north){
         level=p.serverLevel();owner=p.getUUID();feet=p.position();
         this.save=save;this.scratch=scratch;this.seed=seed;
+        wing=north?new AtlasSmokeWestWing(this,walk):null;
     }
-    @Override public List<String> frames(){return FRAMES;}
+    @Override public List<String> frames(){return wing==null?FRAMES:AtlasSmokeWestWing.FRAMES;}
 
     private void prepare(ServerPlayer p,WestCampaign c){
         var server=level.getServer();var root=server.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize();
@@ -93,10 +99,12 @@ public final class AtlasSmokeWestJoin implements AtlasSmokeRegional {
         tick=level.getGameTime();
         check(tick==first+SKIP&&level.getDayTime()==first,"fixture changed the sun");
         log("WEST_JOIN_FIXTURE world="+scratch+" before="+first+" skip=12000 sun="+first+" muster=16000 silver=6");
-        var sword=new ItemStack(Items.IRON_SWORD);
-        wear=sword.getMaxDamage()-30;
-        sword.setDamageValue(wear);bag.setItem(1,sword);bag.setChanged();p.inventoryMenu.broadcastChanges();
-        log("WEST_JOIN_KIT qa=true iron_sword=1 remaining=30 slot=1 armour=0 other=0 silver=6");
+        if(wing==null){
+            var sword=new ItemStack(Items.IRON_SWORD);
+            wear=sword.getMaxDamage()-30;
+            sword.setDamageValue(wear);bag.setItem(1,sword);bag.setChanged();p.inventoryMenu.broadcastChanges();
+            log("WEST_JOIN_KIT qa=true iron_sword=1 remaining=30 slot=1 armour=0 other=0 silver=6");
+        }
         active=new WeakReference<>(this);fixture=true;
     }
 
@@ -108,6 +116,9 @@ public final class AtlasSmokeWestJoin implements AtlasSmokeRegional {
             case "journey.crownatlas.west.count" -> a.count++;
             case "journey.crownatlas.west.invite" -> a.invited++;
             case "journey.crownatlas.west.sworn" -> a.sworn++;
+            case "journey.crownatlas.west.wing.offer" -> {if(a.wing!=null)a.wing.offers++;}
+            case "journey.crownatlas.west.wing.sent" -> {if(a.wing!=null)a.wing.sent++;}
+            case "journey.crownatlas.west.wing.arrive" -> {if(a.wing!=null)a.wing.arrivals++;}
             case "journey.crownatlas.west.quit" -> a.left++;
             case "journey.crownatlas.west.win","journey.crownatlas.west.tie" -> a.result=e.getMessage().getString();
         }
@@ -118,11 +129,13 @@ public final class AtlasSmokeWestJoin implements AtlasSmokeRegional {
         if(a==null||!(e.getEntity() instanceof ServerPlayer p)||p.serverLevel()!=a.level||!a.owner.equals(p.getUUID()))return;
         var c=WestCampaign.get(a.level);
         var f=c.scene.fighter(0);
+        int before=a.clicks;
         if(a.batch==null||!a.batch.equals(c.batch())||c.phase()!=Phase.MARCH||f==null||e.getTarget()!=f||
                 !WestColumn.captain(f.sandIndex())||f.gateSide()!=3||p.distanceToSqr(f)>3.4*3.4||!p.hasLineOfSight(f)||
-                !p.getMainHandItem().isEmpty()||e.getHand()!=InteractionHand.MAIN_HAND||c.fight().ally(a.owner)!=0||
-                c.met(a.owner)!=(a.clicks==1)||p.isShiftKeyDown()!=(a.clicks==1)||++a.clicks>2)
-            a.fault="not two deliberate empty-hand clicks on the same captain";
+                !p.getMainHandItem().isEmpty()||e.getHand()!=InteractionHand.MAIN_HAND||c.fight().ally(a.owner)!=(before<2?0:1)||
+                c.met(a.owner)!=(before>0)||p.isShiftKeyDown()!=(before%2!=0)||++a.clicks>(a.wing==null?2:4))
+            a.fault="wrong empty-hand click on the captain "+before;
+        else if(a.wing!=null)a.wing.click(f,c.fight(),a.batch,before);
     }
     private CompoundTag bar(ServerPlayer p){
         var record=RoadEffort.profile(p.getPersistentData(),owner,false);
@@ -198,6 +211,7 @@ public final class AtlasSmokeWestJoin implements AtlasSmokeRegional {
             log("WEST_JOIN_CALL batch="+batch+" prior="+prior+" at="+now+" muster=16000 walked="+metres);
         }
         check(batch.equals(c.batch())&&SandFront.get(level).allegiance(owner)==0,"switched battle");
+        if(wing!=null)wing.observe(p,c,w,now);
         if(now<OPEN){
             check(c.phase()==Phase.MARCH&&w.alive(1)==12&&w.alive(2)==12&&
                     !w.permits(owner,now)&&!w.withdrawn(owner)&&p.getHealth()==20,"premature engagement");
@@ -222,6 +236,7 @@ public final class AtlasSmokeWestJoin implements AtlasSmokeRegional {
             }
             return;
         }
+        if(wing!=null)return;
         if(now==OPEN){
             check(c.phase()==Phase.WAR&&c.scene.attended(batch)&&joined&&armed&&w.permits(owner,now)&&
                     WestMelee.inside(p.position())&&w.alive(1)==12&&w.alive(2)==12,"missed real contact");
@@ -260,36 +275,37 @@ public final class AtlasSmokeWestJoin implements AtlasSmokeRegional {
         if(!fixture){prepare(p,c);return;}
         long now=level.getGameTime();
         var blade=p.getInventory().getItem(1);
-        check(now-level.getDayTime()==SKIP&&now==tick+1&&blade.is(Items.IRON_SWORD)&&
-                blade.getDamageValue()>=wear&&p.getInventory().countItem(Items.IRON_SWORD)==1,
-                "changed clock or sword at "+now);
+        check(now-level.getDayTime()==SKIP&&now==tick+1&&(wing!=null?p.getInventory().isEmpty():
+                blade.is(Items.IRON_SWORD)&&blade.getDamageValue()>=wear&&p.getInventory().countItem(Items.IRON_SWORD)==1),
+                "changed clock or kit at "+now);
         crouched=p.isShiftKeyDown();armed=p.getMainHandItem().is(Items.IRON_SWORD);
         metres+=stride;feet=p.position();
         if(p.distanceToSqr(11721.5,p.getY(),7996.5)<1)turn=true;
         if(turn&&p.distanceToSqr(11601.5,71.5,7996.5)<1.45)station=true;
         if(now>=DETOUR&&now<CALL){
-            check(station&&metres>396&&p.distanceToSqr(WATCH)<1&&c.started()==DETOUR&&
+            check(station&&metres>396&&(wing!=null&&now>=CALL-180||p.distanceToSqr(WATCH)<1)&&c.started()==DETOUR&&
                     c.plan()==Plan.DETOUR&&c.batch()!=null&&!c.met(owner),"skipped west watch or detour");
             prior=c.batch();
+            if(wing!=null)wing.neutral(p,c,now);
         }
         if(now>=CALL)battle(p,c,now);
         tick=now;
     }
-    private boolean go(Minecraft mc,double x,double z){
+    boolean go(Minecraft mc,double x,double z){
         if(walk.go(mc,x,z,.26)&&mc.player.onGround())return true;
         mc.options.keyJump.setDown(mc.options.keyUp.isDown()&&mc.player.horizontalCollision&&mc.player.onGround());
         return false;
     }
-    private boolean photo(Minecraft mc,BiPredicate<Minecraft,String> shot,int n,boolean ready){
+    boolean photo(Minecraft mc,BiPredicate<Minecraft,String> shot,int n,boolean ready){
         if(!writing&&!ready)return false;
-        writing=!shot.test(mc,FRAMES.get(n));
+        writing=!shot.test(mc,frames().get(n));
         return !writing;
     }
     private void next(Step value){step=value;age=0;}
-    private RoadFighter body(Minecraft mc,int i){
+    RoadFighter body(Minecraft mc,int i){
         return mc.level.getEntity(ids[i]) instanceof RoadFighter f&&f.isAlive()?f:null;
     }
-    private boolean face(Minecraft mc,RoadFighter f){
+    boolean face(Minecraft mc,RoadFighter f){
         return f!=null&&walk.face(mc,f.getX(),f.getY()+1.1,f.getZ())&&
                 mc.hitResult instanceof EntityHitResult hit&&hit.getEntity()==f;
     }
@@ -338,6 +354,7 @@ public final class AtlasSmokeWestJoin implements AtlasSmokeRegional {
         var p=mc.player;
         walk.stop(mc);mc.options.keyJump.setDown(false);mc.options.keyShift.setDown(false);
         check(mc.screen==null&&mc.options.renderDistance().get()>=8,"wrong west encounter view");
+        if(wing!=null&&step==Step.WATCHING)return wing.drive(mc,shot,tick,crouched,contact&&invited==1,joined&&sworn==1);
         if(++age%300==0)log("WEST_JOIN_WALK step="+step+" at="+tick+" feet="+p.position()+
                 " spoke="+contact+" joined="+joined+" sword="+armed+" meter="+RoadPulse.meter()+" inputs="+inputs);
         check(age<3000&&tick<OPEN+1850,"stalled "+step+" at="+tick+" feet="+p.position());
@@ -405,6 +422,13 @@ public final class AtlasSmokeWestJoin implements AtlasSmokeRegional {
         active.clear();
         var c=WestCampaign.get(level);var w=c.fight();
         var restored=WestCampaign.read(c.save(new CompoundTag()));
+        if(wing!=null){
+            check(fault==null&&clicks==4&&contact&&joined&&!quit&&left==0&&invited==1&&sworn==1&&
+                    attacks==0&&inputs==0&&!armed&&p.getInventory().isEmpty()&&p.getHealth()==20&&
+                    VoyageBook.get(level).coins(owner)==6&&!restored.locked()&&restored.met(owner)&&
+                    batch.equals(restored.batch()),"lost the unarmed western commission");
+            wing.verify(p,w,restored);return;
+        }
         check(step==Step.DONE&&deployed==1&&count==1&&invited==1&&sworn==1&&left==(quit?1:0)&&
                 clicks==2&&contact&&joined&&inputs==attacks&&attacks>0&&hurt&&fullBar&&paidBar&&
                 w.ended()==closed&&c.phase()==Phase.REST&&c.result().getString().equals(result)&&

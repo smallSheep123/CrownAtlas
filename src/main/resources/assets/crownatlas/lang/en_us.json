@@ -1,4 +1,10 @@
 {
+  "journey.crownatlas.west.wing.hint": "To suggest splitting the squad, stand upright before the fork and speak to the officer empty-handed.",
+  "journey.crownatlas.west.wing.offer": "I can send three from the rear over the north slope, leaving us three short in front. Sneak and right-click me before the fork to confirm.",
+  "journey.crownatlas.west.wing.sent": "You three in the rear, take the north slope and charge down once you hear fighting.",
+  "journey.crownatlas.west.wing.late": "The fork is already behind us. It is too late to turn back and split our forces.",
+  "journey.crownatlas.west.wing.march": "Those three have already headed up the north slope to flank around.",
+  "journey.crownatlas.west.wing.arrive": "All three reinforcements from the north slope have made it down to the field.",
   "journey.crownatlas.front.patrol.advance.hint": "Captain, lead both footmen twenty or thirty paces west from the north fork, then right-click either one empty-handed to ask about marching.",
   "journey.crownatlas.front.patrol.advance.offer": "Captain, sneak in place and right-click this same footman empty-handed to send both down the post road toward the wounded courier.",
   "journey.crownatlas.front.patrol.advance.go": "Captain, we are moving out, we will halt if you fall too far behind, and stand upright to right-click empty-handed to recall us.",

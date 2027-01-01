@@ -1,4 +1,10 @@
 {
+  "journey.crownatlas.west.wing.hint": "若想建议分兵，在到岔口前站直身子，空手再去问军官。",
+  "journey.crownatlas.west.wing.offer": "我可以拨后队三人绕北坡包抄，但正面就少三把手。真要这么办，过岔口前潜行右击我。",
+  "journey.crownatlas.west.wing.sent": "后队那三个，改走北坡，听见交手声再压下来。",
+  "journey.crownatlas.west.wing.late": "岔路已经甩在身后了，现在没法再掉头分兵。",
+  "journey.crownatlas.west.wing.march": "他们三个已经往北坡去了，正赶着绕路呢。",
+  "journey.crownatlas.west.wing.arrive": "北坡绕过来的三个援兵全都冲下来了。",
   "journey.crownatlas.front.patrol.advance.hint": "队长，带这两名步兵从北口岔路往西走二三十步，空手右击任一步兵就能商量行军。",
   "journey.crownatlas.front.patrol.advance.offer": "队长，原地潜行并空手右击这名步兵，就能叫两人顺着驿道推进到受伤驿卒附近。",
   "journey.crownatlas.front.patrol.advance.go": "队长，我们动身了，你离太远我们就会停下，站直空手右击就能召回队伍。",

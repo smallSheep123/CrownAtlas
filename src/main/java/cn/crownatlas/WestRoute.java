@@ -15,6 +15,12 @@ final class WestRoute {
     // The .275 movement attribute yields a ground stride close to .163.
     private static final double GAP=2.6,PACE=.16;
     private static final int MEN=24;
+    // The last three western files use a separate clock. The original
+    // BATTLE track still defines every man's formation and rally post.
+    static final int REAR=18;
+    private static final int LOOKOUT=688,WAIT=220;
+    private static final Track[] WINGS=new Track[3];
+    private static final int[] ENTRY=new int[WINGS.length];
     private static final Track[][] ROUTES=new Track[Plan.values().length][MEN];
     private static final int[] TICKS=new int[ROUTES.length];
     private static final int[] ROAD_END=new int[ROUTES.length];
@@ -35,6 +41,28 @@ final class WestRoute {
             ROUTES[k][i]=route;
             TICKS[k]=max(TICKS[k],(int)ceil((route.end-route.start)/PACE));
             if(slot==0)ROAD_END[k]=max(ROAD_END[k],(int)ceil((route.metres[turn]-route.start)/PACE));
+        }
+        for(int j=0;j<WINGS.length;j++){
+            int i=REAR+j;
+            var marks=new ArrayList<Vec3>();
+            westernRoad(marks,line);
+            northShelf(marks);
+            // The lookout is above the same gap used by the main column.
+            // Follow the half-slab rise across the road, then the old slope.
+            marks.add(new Vec3(11440.5,80,7992.5));
+            marks.add(new Vec3(11440.5,79.5,7993.5));
+            marks.add(new Vec3(11440.5,79,7995.5));
+            marks.add(new Vec3(11440.5,79,7996.625));
+            marks.add(new Vec3(11440.5,79.5,7996.75));
+            marks.add(new Vec3(11440.5,79.5,7998.5));
+            deploy(marks,true,i/6,slot(i)%3);
+            var track=WINGS[j]=new Track(marks,slot(i));
+            int t=LOOKOUT+WAIT;
+            while(wingAt(i,t).z<8014){
+                if(track.station(wingTime(t))>=track.end)throw new IllegalStateException("missing field entrance");
+                t++;
+            }
+            ENTRY[j]=t;
         }
     }
     // SandFront files are shield, foot, bow (copper's bow is slot 4).
@@ -57,6 +85,29 @@ final class WestRoute {
         return actual==null?route.point(route.station(age)):route.lead(age,actual);
     }
 
+    // All ages start at departure, including the shared lookout halt.
+    // These methods apply only to the flanking men in a BATTLE.
+    static boolean wing(int i){return i>=REAR&&i<REAR+WINGS.length;}
+    private static int file(int i){
+        if(!wing(i))throw new IllegalArgumentException("western rear file");
+        return i-REAR;
+    }
+    private static int wingTime(int age){
+        return age<=LOOKOUT?age:max(LOOKOUT,age-WAIT);
+    }
+    static int wingEntry(int i){return ENTRY[file(i)];}
+    static Vec3 wingAt(int i,int age){
+        var track=WINGS[file(i)];
+        return track.point(track.station(wingTime(age)));
+    }
+    static Vec3 wingGoal(int i,int age,Vec3 actual){
+        if(actual==null)return wingAt(i,age);
+        var track=WINGS[file(i)];
+        // lead aims one stride ahead. Keep that stride on the shelf at the halt.
+        int step=age>=LOOKOUT&&age<LOOKOUT+WAIT?LOOKOUT-1:wingTime(age);
+        return track.lead(step,actual);
+    }
+
     // Alternating metres from the western coach stand and measured height.
     // Narrow the offset only where the railings pinch the sides of the deck.
     private static void lane(List<Vec3> out,CoachMotion.Line line,boolean west,double... profile){
@@ -69,6 +120,17 @@ final class WestRoute {
             out.add(new Vec3(p.x()+side*cos(yaw),profile[i+1],p.z()+side*sin(yaw)));
         }
     }
+    private static void westernRoad(List<Vec3> out,CoachMotion.Line line){
+        lane(out,line,true,269.6,93.06,241,90,233.8,89.25,210.7,86,191.5,84.34,175,81.75);
+    }
+    private static void northShelf(List<Vec3> out){
+        // Turn up the existing post-house track, then follow the
+        // narrow sandstone shelf above the north side of the road.
+        out.add(new Vec3(11426.5,82.5,7994.5));
+        out.add(new Vec3(11426.5,82.5,7992.5));
+        out.add(new Vec3(11433.25,81.5,7992.5));
+        out.add(new Vec3(11433.5,81,7992.5));
+    }
     private static void road(List<Vec3> out,CoachMotion.Line line,boolean west,Plan plan){
         if(!west){
             lane(out,line,false,12.4,71.31,23,71.25,34,71.5,41,71.25,80.5,71,
@@ -77,14 +139,9 @@ final class WestRoute {
                     217.7,86.81,233.8,89.31,241,90);
             return;
         }
-        lane(out,line,true,269.6,93.06,241,90,233.8,89.25,210.7,86,191.5,84.34,175,81.75);
+        westernRoad(out,line);
         if(plan==Plan.DETOUR){
-            // Turn up the existing post-house track, then follow the
-            // narrow sandstone shelf above the north side of the road.
-            out.add(new Vec3(11426.5,82.5,7994.5));
-            out.add(new Vec3(11426.5,82.5,7992.5));
-            out.add(new Vec3(11433.25,81.5,7992.5));
-            out.add(new Vec3(11433.5,81,7992.5));
+            northShelf(out);
             out.add(new Vec3(11457.75,76.875,7992.5));
             out.add(new Vec3(11461.625,76,7992.5));
             out.add(new Vec3(11468.25,75,7992.5));

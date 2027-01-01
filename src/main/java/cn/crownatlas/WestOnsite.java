@@ -26,14 +26,15 @@ final class WestOnsite implements View {
     private boolean live,finished;
     private final Vec3[] posts=new Vec3[COUNT];
     private ServerPlayer witness;
-    private int offer=-1;
+    private int offer=-1,wingOfficer=-1;
+    private long wingUntil;
     private long through;
     private WestArrows.Offer arrows;
     WestOnsite(WestCampaign campaign,WestColumn line){
         this.c=campaign;this.line=line;reset();
     }
     void reset(){
-        live=finished=false;offer=-1;witness=null;arrows=null;
+        live=finished=false;offer=wingOfficer=-1;witness=null;arrows=null;
         Arrays.fill(posts,null);
         Arrays.fill(foes,NONE);
         releases.clear();
@@ -54,13 +55,15 @@ final class WestOnsite implements View {
         c.meet(who);
         if(w.withdrawn(who)){p.sendSystemMessage(msg("quit"));return;}
         if(w.ally(who)!=0){
-            p.sendSystemMessage(msg("pledged",SandColors.name(w.ally(who))));
+            if(i==0&&w.ally(who)==1&&c.phase()==Phase.MARCH)discussWing(p,w,now);
+            else p.sendSystemMessage(msg("pledged",SandColors.name(w.ally(who))));
             return;
         }
         boolean permitted=!p.isSpectator()&&!p.isCreative()&&p.distanceToSqr(WestRoute.CENTER)<=70*70&&w.canPledge(now);
         if(permitted&&p.isShiftKeyDown()&&offer==i&&now<=through&&w.join(who,side,now)){
             c.setDirty();offer=-1;
             p.sendSystemMessage(msg("sworn",SandColors.name(side)));
+            if(w.canSplit(who,now))p.sendSystemMessage(msg("wing.hint"));
             return;
         }
         offer=-1;
@@ -71,13 +74,29 @@ final class WestOnsite implements View {
             offer=i;through=now+200;p.sendSystemMessage(msg("invite",SandColors.name(side)));
         }
     }
+    private void discussWing(ServerPlayer p,WestClash w,long now){
+        var officer=line.fighter(0);
+        int prior=wingOfficer;wingOfficer=-1;
+        if(officer==null||p.isCreative()||p.isSpectator()||!RoadCamp.single(p.serverLevel())||
+                p.isSleeping()||p.containerMenu!=p.inventoryMenu||p.serverLevel().getEntity(officer.getUUID())!=officer)return;
+        var who=p.getUUID();
+        if(w.wing())p.sendSystemMessage(msg("wing.march"));
+        else if(!w.canSplit(who,now))p.sendSystemMessage(msg("wing.late"));
+        else if(!p.isShiftKeyDown()){
+            wingOfficer=officer.getId();wingUntil=now+200;
+            p.sendSystemMessage(msg("wing.offer"));
+        }else if(prior==officer.getId()&&now<=wingUntil&&w.issueWing(who,now)){
+            c.setDirty();p.sendSystemMessage(msg("wing.sent"));
+        }else p.sendSystemMessage(msg("wing.hint"));
+    }
     boolean attending(){return live;}
     boolean hostile(RoadFighter f,Entity other){
         if(!live||c.phase()!=Phase.WAR||witness==null||!line.belongs(f)||!inside(f.position())||
                 !f.isAlive()||!other.isAlive()||!inside(other.position()))return false;
         var w=c.fight();
+        if(!w.arrived(f.sandIndex()))return false;
         int side=SandFront.side(f.sandIndex());
-        if(other instanceof RoadFighter b)return line.belongs(b)&&w.hp(b.sandIndex())>0&&
+        if(other instanceof RoadFighter b)return line.belongs(b)&&w.arrived(b.sandIndex())&&w.hp(b.sandIndex())>0&&
                 SandFront.side(b.sandIndex())!=side;
         return other==witness&&!witness.isCreative()&&!witness.isSpectator()&&
                 w.ally(witness.getUUID())==3-side&&w.permits(witness.getUUID(),witness.level().getGameTime());
@@ -135,6 +154,16 @@ final class WestOnsite implements View {
             var f=line.fighter(i);
             if(f==null)continue;
             int side=SandFront.side(i);
+            if(!w.arrived(i)){
+                if(!w.enter(i,f.position())){
+                    f.gateEnemy(false);
+                    f.order(p,WestRoute.wingGoal(i,(int)(now-c.started()),f.position()),null,false);
+                    continue;
+                }
+                c.setDirty();
+                report(f);
+                if(w.reunited()&&w.ended()==0)p.sendSystemMessage(msg("wing.arrive"));
+            }
             f.gateEnemy(live&&w.ally(p.getUUID())==3-side);
             if(!live){
                 f.standDownBow();
