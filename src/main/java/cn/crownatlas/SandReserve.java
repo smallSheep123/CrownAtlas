@@ -18,6 +18,7 @@ final class SandReserve {
     private long earliest;
     private record Order(UUID batch,UUID who,int side,long sent){}
     private Order order;
+    private SandFlank flank;
 
     SandReserve(SandFront field){this.field=field;}
     long earliest(){return earliest;}
@@ -71,7 +72,7 @@ final class SandReserve {
     void withdraw(UUID who){
         if(order!=null&&order.who.equals(who))order=null;
     }
-    void clear(){order=null;}
+    void clear(){order=null;flank=null;}
     private static int west(int side){return side==1?1:5;}
     boolean survivors(){
         if(order==null)return false;
@@ -101,10 +102,20 @@ final class SandReserve {
         order=new Order(batch,who,side,now);
         field.setDirty();return true;
     }
+    SandFlank flank(){return flank;}
+    boolean canFlank(UUID who,int side,long now){
+        return sponsor(who,side)&&remaining(now)>0&&field.signalWindow(now)&&
+                new SandFlank(side,now).possible(field);
+    }
+    boolean flank(UUID who,UUID batch,int side,long now){
+        if(!canFlank(who,side,now)||!release(who,batch,side,now))return false;
+        flank=new SandFlank(side,now);
+        return true;
+    }
 
     void save(CompoundTag t){
         if(citations.isEmpty())return;
-        t.putInt("v",2);
+        t.putInt("v",flank==null?2:3);
         var list=new ListTag();
         citations.forEach((who,rows)->{
             for(var win:rows)if(win!=null)list.add(SandWages.row(who,win));
@@ -114,13 +125,15 @@ final class SandReserve {
         var o=new CompoundTag();
         o.putUUID("batch",order.batch);o.putUUID("who",order.who);
         o.putInt("side",order.side);o.putLong("sent",order.sent);
+        if(flank!=null)o.put("west",flank.save());
         t.put("reserve",o);
     }
     private static void require(boolean ok){
         if(!ok)throw new IllegalArgumentException("invalid Sandford reserve");
     }
     void restore(CompoundTag t){
-        if(t.getInt("v")!=2)return;
+        int version=t.getInt("v");
+        if(version!=2&&version!=3)return;
         for(var value:t.getList("citations",Tag.TAG_COMPOUND)){
             var row=(CompoundTag)value;
             var win=SandWages.receipt(row);
@@ -136,5 +149,6 @@ final class SandReserve {
         require(sent==-1||field.phase()==Phase.WAR&&sent>=field.tick()&&sent<field.tick()+AUTO&&
                 sent<=field.signalThrough());
         order=new Order(batch,who,side,sent);
+        if(version==3)flank=SandFlank.read(field,side,sent,o.getCompound("west"));
     }
 }

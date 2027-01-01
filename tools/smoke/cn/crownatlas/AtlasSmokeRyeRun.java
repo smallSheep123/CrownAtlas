@@ -36,7 +36,7 @@ final class AtlasSmokeRyeRun {
             case "regional_copper","regional_pad" -> FirstStop.COPPER;
             case AtlasSmokePreflight.SOUTH_PACKET,AtlasSmokePreflight.SOUTH_RETURN,AtlasSmokePreflight.SOUTH_WINGS -> FirstStop.SOUTHBAY;
             case AtlasSmokePreflight.SAND_FIELD,AtlasSmokePreflight.SAND_JOIN,AtlasSmokePreflight.SAND_HIRE,
-                    AtlasSmokePreflight.SAND_RESERVE,AtlasSmokePreflight.ABBEY_BOW,AtlasSmokePreflight.ABBEY_RANGE,AtlasSmokePreflight.STALK,AtlasSmokePreflight.FLEECE -> FirstStop.SANDFORD;
+                    AtlasSmokePreflight.SAND_RESERVE,AtlasSmokePreflight.SAND_FLANK,AtlasSmokePreflight.ABBEY_BOW,AtlasSmokePreflight.ABBEY_RANGE,AtlasSmokePreflight.STALK,AtlasSmokePreflight.FLEECE -> FirstStop.SANDFORD;
             case AtlasSmokePreflight.SPINDLE_DOWN,AtlasSmokePreflight.SPINDLE_REST,AtlasSmokePreflight.WATER_GUIDE,
                     AtlasSmokePreflight.PACKET_CALL -> FirstStop.VINEYARD;
             case AtlasSmokePreflight.SPAN_OUT -> FirstStop.WHITEPORT;
@@ -148,6 +148,7 @@ final class AtlasSmokeRyeRun {
             case AtlasSmokePreflight.SAND_HIRE -> new AtlasSmokeSandJoin(p,save,scratch,seed);
             case AtlasSmokePreflight.SAND_NEWS -> new AtlasSmokeSandNews(p,save,scratch,seed);
             case AtlasSmokePreflight.SAND_RESERVE -> new AtlasSmokeSandReserve(p,save,scratch,seed);
+            case AtlasSmokePreflight.SAND_FLANK -> new AtlasSmokeSandReserve(p,save,scratch,seed,true);
             case "regional_coach" -> new AtlasSmokeCoach(p);
             case "regional_vault" -> new AtlasSmokeReedVault(p,save,scratch,seed);
             case "regional_vault_guard" -> new AtlasSmokeReedVault(p,save,scratch,seed,true,false);

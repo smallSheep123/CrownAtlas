@@ -182,9 +182,58 @@ final class SandBattle {
         }
         return pick!=null&&seen(p,f,pick)?pick:null;
     }
+    // The defending officer only sees an actual turning movement. A body
+    // in contact or committed to a cut stays with its current opponent.
+    private boolean spare(ServerPlayer p,SandFlank plan,int i){
+        var f=fighter(i);
+        if(f==null||!f.isAlive()||f.pose()==Pose.WINDUP||
+                hostile(f,p)&&f.distanceToSqr(p)<=3.5*3.5)return false;
+        boolean sight=false;
+        for(int j=0;j<LIMIT;j++){
+            var enemy=line[j];
+            if(enemy==null||!enemy.isAlive()||SandFront.side(i)==SandFront.side(j))continue;
+            if(f.distanceToSqr(enemy)<=3.5*3.5)return false;
+            if(!sight&&plan.wing(j)&&plan.exposed(enemy.position())&&hostile(f,enemy)&&seen(p,f,enemy))sight=true;
+        }
+        return sight;
+    }
+    private void answer(ServerPlayer p,SandFlank plan,long now){
+        if(!plan.pending(now))return;
+        for(int i=0;i<12;i++)if(plan.wing(i)){
+            var f=fighter(i);
+            if(f==null||!f.isAlive()||!plan.exposed(f.position()))continue;
+            plan.decide(front,now,j->spare(p,plan,j));
+            if(front.reserve.sponsor(p.getUUID(),SandFront.side(i)))
+                p.sendSystemMessage(SandColors.msg(plan.guard(now)>=0?"flank.screen":"flank.open"));
+            return;
+        }
+    }
+    private LivingEntity flankTarget(ServerPlayer p,SandFlank plan,int i,long now){
+        var f=line[i];
+        var close=target(p,i,now,false,false);
+        if(close!=null&&(f.distanceToSqr(close)<=4*4||f.pose()==Pose.WINDUP||f.pose()==Pose.GUARD))return close;
+        if(!plan.canPursue(i,f.position()))return null;
+        boolean raid=plan.wing(i);
+        if((now+i)%4!=0){
+            return close instanceof RoadFighter prev&&(raid?plan.bowTarget(prev.sandIndex()):
+                    plan.wing(prev.sandIndex()))?prev:null;
+        }
+        RoadFighter pick=null;double best=RANGE;
+        for(int j=0;j<LIMIT;j++){
+            if(!(raid?plan.bowTarget(j):plan.wing(j)))continue;
+            var other=line[j];
+            if(other==null||!other.isAlive())continue;
+            double d=f.distanceToSqr(other);
+            if(d<best&&hostile(f,other)&&seen(p,f,other)){pick=other;best=d;}
+        }
+        return pick;
+    }
     private void orders(ServerPlayer p,long now){
         boolean war=front.phase()==Phase.WAR;
         long elapsed=war?SandFront.BATTLE-front.remaining(now):0;
+        var plan=front.reserve.flank();
+        if(plan!=null&&plan.active(front,now))answer(p,plan,now);
+        else plan=null;
         for(int n=0;n<LIMIT;n++){
             int i=(now&1)==0?n:LIMIT-1-n;
             var f=line[i];
@@ -196,6 +245,9 @@ final class SandBattle {
                 // local defence must not turn into a chase across the field.
                 var close=target(p,i,now,false,false);
                 foe[i]=close!=null&&close.distanceToSqr(goal)<=5*5?close:null;
+            }else if(plan!=null&&(plan.wing(i)||plan.guard(now)==i)){
+                goal=plan.route(i,f.position());
+                foe[i]=flankTarget(p,plan,i,now);
             }else if(war){
                 // Front shields compress, bows get one clear line, the
                 // second rank follows. A nearby attack overrides the wait.

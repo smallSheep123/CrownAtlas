@@ -76,6 +76,9 @@ final class SandColors {
         }
         return 0;
     }
+    // The innermost cloth at the foot of the flag is within vanilla
+    // interaction range even from the shared observation point.
+    static BlockPos hem(int side){return SandField.flag(side).offset(1,3,0);}
     private static boolean real(ServerLevel level,int side){
         var b=SandField.flag(side);
         return level.isPositionEntityTicking(b)&&level.getBlockState(b).is(side==1?MOSSY_STONE_BRICKS:CUT_RED_SANDSTONE)&&
@@ -118,6 +121,8 @@ final class SandColors {
         }else if(f.phase()==Phase.WAR){
             p.sendSystemMessage(msg("go"));
             if(sponsor&&f.reserve.remaining(now)>0)p.sendSystemMessage(waiting(f,now));
+            if(sponsor&&f.reserve.canFlank(p.getUUID(),f.sideOf(p.getUUID()),now))
+                p.sendSystemMessage(msg("flank.hint"));
         }
         else if(f.phase()==Phase.TRUCE&&f.remaining(l.getGameTime())>0){
             p.sendSystemMessage(result(f.owner()));
@@ -136,19 +141,23 @@ final class SandColors {
         if(!(e.getEntity() instanceof ServerPlayer p)||!p.isAlive()||p.isRemoved()||p.isSpectator()||
                 p.isSleeping()||p.hasDisconnected()||p.isPassenger())return;
         int side=at(e.getPos());
+        boolean cloth=side==0&&(e.getPos().equals(hem(1))||e.getPos().equals(hem(2)));
+        if(cloth)side=e.getPos().equals(hem(1))?1:2;
         var product=SandArms.product(e.getPos());
         boolean wool=SandArms.WOOL.equals(e.getPos());
         var l=p.serverLevel();
         if((side==0&&product==null&&!wool)||!local(l)||l.players().get(0)!=p||
                 (side==0?!SandArms.counter(l,e.getPos()):!real(l,side))||
                 !ReedGateDesk.clear(p,p.getEyePosition(),e.getPos()))return;
+        if(cloth&&(!l.getBlockState(e.getPos()).is(side==1?LIME_WOOL:ORANGE_WOOL)||
+                !SandFront.get(l).reserve.canFlank(p.getUUID(),side,l.getGameTime())))return;
         e.setCancellationResult(InteractionResult.SUCCESS);
         e.setCanceled(true);
         if(e.getHand()!=InteractionHand.MAIN_HAND||!p.getMainHandItem().isEmpty())return;
         var f=SandFront.get(l);
         long now=l.getGameTime();
         boolean stone=side!=0&&e.getPos().equals(SandField.flag(side));
-        int target=wool?5:product==null?stone?side+2:side:-product.ordinal()-1;
+        int target=cloth?6+side:wool?5:product==null?stone?side+2:side:-product.ordinal()-1;
         var last=taps.put(p,new Tap(target,p.isShiftKeyDown(),now));
         if(last!=null&&last.sneak==p.isShiftKeyDown()&&last.side==target&&now>=last.tick&&now-last.tick<5)return;
         var old=offers.remove(p);
@@ -165,7 +174,17 @@ final class SandColors {
         var who=p.getUUID();
         var b=VoyageBook.get(l);
         if(f.phase()==Phase.WAR){
-            if(stone&&f.reserve.sponsor(who,side)&&f.reserve.remaining(now)>0){
+            if(cloth){
+                if(!f.scene.active()||ReedGateDesk.occupied(p,b)||p.containerMenu!=p.inventoryMenu){
+                    p.sendSystemMessage(Waystation.msg("coach.busy"));return;
+                }
+                if(!p.isShiftKeyDown()){
+                    offers.put(p,new Offer(f.batch(),side,side,false,2,now));
+                    p.sendSystemMessage(msg("flank.offer"));
+                }else if(old!=null&&old.matches(f.batch(),side,side,false,2,now)){
+                    p.sendSystemMessage(msg(f.reserve.flank(who,old.batch,side,now)?"flank.sent":"invalid"));
+                }else p.sendSystemMessage(msg("look"));
+            }else if(stone&&f.reserve.sponsor(who,side)&&f.reserve.remaining(now)>0){
                 if(!f.scene.active()||ReedGateDesk.occupied(p,b)||p.containerMenu!=p.inventoryMenu){
                     p.sendSystemMessage(Waystation.msg("coach.busy"));return;
                 }

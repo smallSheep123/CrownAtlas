@@ -228,8 +228,11 @@ final class SandFront extends SavedData {
     private void clash(){
         float[] damage=new float[LIMIT];
         long at=tick()+(long)rounds*PERIOD;
+        var flank=reserve.flank();
+        if(flank!=null)flank.unseen(this,at);
         for(int i=0;i<LIMIT;i++)if(life[i]>0){
             int target=target(i);
+            if(flank!=null)target=flank.focus(this,i,at,target);
             // If the shield in front falls the file reaches the rear
             // guard. They can defend their post without a release signal.
             int shield=i/6*6+(side(i)==1?0:3);

@@ -73,6 +73,7 @@ public final class SurveyInputCheck {
                 "regional_abbey_fleece 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_sand_hire 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_sand_reserve 11721.5 71 8124.5 0 0 morning HUD 0 32",
+                "regional_sand_flank 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_spindle_down 5687.5 66 2754.5 -90 0 morning HUD 0 32",
                 "regional_spindle_rest 5687.5 66 2754.5 -90 0 morning HUD 0 32",
                 "regional_packet_call 5687.5 66 2754.5 -90 0 morning HUD 0 32",
@@ -95,7 +96,7 @@ public final class SurveyInputCheck {
             reject(()->AtlasSmokeViews.parse(List.of(rye.replace("rye_safe",name))),"wrong preset "+name);
             reject(()->AtlasSmokeViews.parse(List.of(journey,rye)),"shared save "+name);
         }
-        for(String name:List.of("regional_sand_field","regional_sand_join","regional_sand_hire","regional_sand_reserve","regional_sand_news"))
+        for(String name:List.of("regional_sand_field","regional_sand_join","regional_sand_hire","regional_sand_reserve","regional_sand_flank","regional_sand_news"))
             if(!AtlasSmokePreflight.naturalClock(name)||AtlasSmokePreflight.reed(name))
                 throw new AssertionError("wrong Sandford clock or area "+name);
         reject(()->AtlasSmokeViews.parse(List.of("regional_sand_news 11721.5 71 8124.5 0 0 morning HUD 0 32")),"skip distant report");

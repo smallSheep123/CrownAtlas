@@ -32,9 +32,10 @@ import static cn.crownatlas.SandFront.LIMIT;
 @Mod.EventBusSubscriber(modid="crownatlas",value=Dist.CLIENT)
 public final class AtlasSmokeSandReserve implements AtlasSmokeRegional {
     private enum Step { FIRST,REST,LOOK,JOIN,REGULAR,OFFER,ACCEPT,REVIEW,CANCEL,AGAIN,ADOPT,
-        SAVE,RELOAD,WATCH,MARK,SIGNAL,ADVANCE,SAFE,FINISH,DONE }
+        SAVE,RELOAD,WATCH,MARK,FLAG,SIGNAL,ADVANCE,SCREEN,SAFE,SWEEP,FINISH,DONE }
     private static final Vec3 WATCH=SandField.watch(),CENTER=SandField.center();
-    private static final String PREFIX="regional_sand_reserve_";
+    private final String prefix;
+    private final AtlasSmokeSandFlank flank;
     private static volatile AtlasSmokeSandReserve active;
     private final AtlasSmokeSandJoin first;
     private final AtlasSmokeTrailWalk walk=new AtlasSmokeTrailWalk(false);
@@ -64,24 +65,34 @@ public final class AtlasSmokeSandReserve implements AtlasSmokeRegional {
     private String reply;
 
     AtlasSmokeSandReserve(ServerPlayer p,Path save,String scratch,long seed){
+        this(p,save,scratch,seed,false);
+    }
+    AtlasSmokeSandReserve(ServerPlayer p,Path save,String scratch,long seed,boolean sweep){
+        prefix=sweep?"regional_sand_flank_":"regional_sand_reserve_";
+        flank=sweep?new AtlasSmokeSandFlank():null;
         this.save=save;this.scratch=scratch;this.seed=seed;player=p.getUUID();
         first=new AtlasSmokeSandJoin(p,save,scratch,seed);
         active=this;
     }
     @Override public List<String> frames(){
         var frames=new ArrayList<>(first.frames());
-        for(var name:List.of("normal","offer","cancel","accept","return","hold","sent","advance","result"))
-            frames.add(PREFIX+name);
+        for(var name:List.of("normal","offer","cancel","accept","return","hold"))frames.add(prefix+name);
+        if(flank!=null)frames.add(prefix+"flag");
+        frames.add(prefix+"sent");frames.add(prefix+"advance");
+        if(flank!=null){frames.add(prefix+"screen");frames.add(prefix+"sweep");}
+        frames.add(prefix+"result");
         return frames;
     }
     @SubscribeEvent public static void message(ClientChatReceivedEvent.System e){
         var a=active;
         if(a==null||!(e.getMessage().getContents() instanceof TranslatableContents m))return;
+        if(a.flank!=null&&a.flank.message(m.getKey()))return;
         switch(m.getKey()){
             case "journey.crownatlas.sand.reserve.earned"->a.earned++;
             case "journey.crownatlas.sand.reserve.hint"->a.hints++;
             case "journey.crownatlas.sand.reserve.waiting"->a.waiting++;
             case "journey.crownatlas.sand.reserve.sent"->a.sent++;
+            case "journey.crownatlas.sand.flank.sent"->{if(a.flank!=null)a.sent++;}
         }
         if(a.click>=0&&m.getKey().startsWith("journey.crownatlas.sand.")&&
                 !m.getKey().endsWith(".hint"))a.reply=m.getKey();
@@ -237,6 +248,7 @@ public final class AtlasSmokeSandReserve implements AtlasSmokeRegional {
                     " strides="+steps[0]+","+steps[1]+" maxStep="+jump+" sameBodies=true");
             moved=true;
         }
+        if(flank!=null)flank.sample(f,now,signal,before);
         elapsed=t;
     }
     @Override public void sample(ServerPlayer p){
@@ -267,7 +279,7 @@ public final class AtlasSmokeSandReserve implements AtlasSmokeRegional {
 
     private boolean photo(Minecraft mc,BiPredicate<Minecraft,String> shot,String key,boolean ready){
         if(!writing&&!ready)return false;
-        writing=!shot.test(mc,PREFIX+key);
+        writing=!shot.test(mc,prefix+key);
         return !writing;
     }
     private void move(Step to){step=to;click=-1;reply=null;age=0;}
@@ -275,7 +287,8 @@ public final class AtlasSmokeSandReserve implements AtlasSmokeRegional {
     private void use(Minecraft mc,BiPredicate<Minecraft,String> shot){
         boolean pole=step==Step.LOOK||step==Step.JOIN;
         boolean sneak=step==Step.JOIN||step==Step.ACCEPT||step==Step.CANCEL||step==Step.ADOPT||step==Step.SIGNAL;
-        var pos=pole?SandField.flag(1).above():SandField.flag(1);
+        var pos=flank!=null&&(step==Step.FLAG||step==Step.SIGNAL)?SandColors.hem(1):
+                pole?SandField.flag(1).above():SandField.flag(1);
         mc.options.keyShift.setDown(sneak);
         boolean aim=walk.face(mc,pos.getX()+.5,pos.getY()+.5,pos.getZ()+.5);
         if(click<0){
@@ -296,7 +309,9 @@ public final class AtlasSmokeSandReserve implements AtlasSmokeRegional {
             case CANCEL->{if(photo(mc,shot,"cancel",aim&&reply.endsWith(".reserve.normal")&&changes==2))move(Step.AGAIN);}
             case AGAIN->{if(reply.endsWith(".reserve.offer")&&changes==2)move(Step.ADOPT);}
             case ADOPT->{if(photo(mc,shot,"accept",aim&&reply.endsWith(".reserve.accepted")&&changes==3))move(Step.SAVE);}
-            case SIGNAL->{if(photo(mc,shot,"sent",aim&&reply.endsWith(".reserve.sent")&&signal>=0&&sent==1))move(Step.ADVANCE);}
+            case FLAG->{if(photo(mc,shot,"flag",aim&&reply.endsWith(".flank.offer")&&signal<0))move(Step.SIGNAL);}
+            case SIGNAL->{if(photo(mc,shot,"sent",aim&&reply.endsWith(flank==null?".reserve.sent":".flank.sent")&&
+                    signal>=0&&sent==1))move(Step.ADVANCE);}
             default->throw new AssertionError(step);
         }
     }
@@ -316,13 +331,22 @@ public final class AtlasSmokeSandReserve implements AtlasSmokeRegional {
         check(age<1900,"stalled reserve "+step+" at "+clock+" "+reply);
         switch(step){
             case REST->{if(formed)move(Step.LOOK);}
-            case LOOK,JOIN,OFFER,ACCEPT,REVIEW,CANCEL,AGAIN,ADOPT,SIGNAL->use(mc,shot);
+            case LOOK,JOIN,OFFER,ACCEPT,REVIEW,CANCEL,AGAIN,ADOPT,FLAG,SIGNAL->use(mc,shot);
             case REGULAR->{if(photo(mc,shot,"normal",face(mc)&&joined&&changes==0))move(Step.OFFER);}
             case RELOAD->{if(photo(mc,shot,"return",face(mc)&&restored))move(Step.WATCH);}
             case WATCH->{if(photo(mc,shot,"hold",face(mc)&&held&&waiting==1))move(Step.MARK);}
-            case MARK->{if(face(mc)&&elapsed>=165)move(Step.SIGNAL);}
-            case ADVANCE->{if(photo(mc,shot,"advance",face(mc)&&moved))move(Step.SAFE);}
-            case SAFE->{if(walk.go(mc,11728.5,WATCH.z,.55)&&mc.player.onGround())move(Step.FINISH);}
+            case MARK->{if(face(mc)&&elapsed>=165&&(flank==null||flank.hint()))move(flank==null?Step.SIGNAL:Step.FLAG);}
+            case ADVANCE->{
+                boolean turned=flank==null?face(mc):walk.face(mc,CENTER.x-11,70.5,CENTER.z-8)&&flank.crossed();
+                if(photo(mc,shot,"advance",turned&&moved))move(flank==null?Step.SAFE:Step.SCREEN);
+            }
+            case SCREEN->{
+                if(photo(mc,shot,"screen",walk.face(mc,CENTER.x-10,70,CENTER.z+1)&&flank.answered()))move(Step.SAFE);
+            }
+            case SAFE->{if(walk.go(mc,11728.5,WATCH.z,.55)&&mc.player.onGround())move(flank==null?Step.FINISH:Step.SWEEP);}
+            case SWEEP->{
+                if(photo(mc,shot,"sweep",walk.face(mc,CENTER.x-9,70,CENTER.z+4)&&flank.contact()))move(Step.FINISH);
+            }
             case FINISH->{
                 boolean aim=walk.face(mc,CENTER.x,CENTER.y+1.25,CENTER.z);
                 if(photo(mc,shot,"result",aim&&closed&&sent==1))move(Step.DONE);
@@ -335,10 +359,11 @@ public final class AtlasSmokeSandReserve implements AtlasSmokeRegional {
         active=null;
         var f=SandFront.get(level);var b=VoyageBook.get(level);var east=ReedFront.get(level).service(player,1);
         check(step==Step.DONE&&earned==1&&hints==1&&changes==3&&restored&&waiting==1&&held&&sent==1&&moved&&
-                clicks==9&&closed&&f.phase()==Phase.TRUCE&&f.reserve.side()==0&&f.allegiance(player)==0&&
+                clicks==(flank==null?9:10)&&closed&&f.phase()==Phase.TRUCE&&f.reserve.side()==0&&f.allegiance(player)==0&&
                 b.wages.paid(player,original)&&b.wages.quote(b,f,player,1,clock)==null&&b.coins(player)==7&&
                 east.rank()==ReedService.Rank.CIVILIAN&&east.merit()==0&&!east.pending()&&
                 !SandField.inside(p.position())&&p.isAlive(),"incomplete reserve evidence");
+        if(flank!=null)flank.verify(f,clicks);
         log("REGIONAL_SAND_RESERVE_OK batch="+batch+" original="+original+" owner="+f.owner()+
                 " damage="+damage+" changes=3 saved=true manual=1 freshWages=0 civilian=true silver=7 wear="+wear);
     }
