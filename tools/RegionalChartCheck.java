@@ -159,6 +159,51 @@ public final class RegionalChartCheck {
         check(at(trail,centre(123),115)==null&&at(trail,centre(135).east(),115)==null,"manual pin");
         check(trail.step(centre(135),21000,16000)==null,"open sea");
     }
+    private static void waters(){
+        check(ChartWater.rivers.size()==3&&ChartWater.ports.size()==9,"public hydrography");
+        for(int i=0;i<ChartWater.rivers.size();i++){
+            var c=Outflow.channels[i];
+            var line=ChartWater.rivers.get(i);
+            var start=line.get(0);
+            var end=line.get(line.size()-1);
+            check(Inland.distance(start.x(),start.z())<0&&Relief.coast(end.x(),end.z())<0,c.name);
+            int last=-1;
+            for(var p:line){
+                int v=c.v(p.x(),p.z());
+                check(v>last&&c.x(v)==p.x()&&c.z(v)==p.z()&&p.width()>=Outflow.SHIPPING*2,p);
+                if(last>=0)check(Math.max(Math.abs(p.x()-c.x(last)),Math.abs(p.z()-c.z(last)))<=64,"broken river");
+                last=v;
+            }
+        }
+        check(ChartWater.weight(110,200)==1&&ChartWater.weight(252,200)==2&&
+                ChartWater.weight(252,64)==4,"river weights");
+        var expected=new HashSet<>(Set.of(45,67,78));
+        for(var path:ChartWater.lanes){
+            check(expected.remove(10*path.from()+path.to()),"unscheduled lane");
+            var service=SailingLane.between(path.from(),path.to());
+            check(service!=null&&SailingLane.between(path.to(),path.from())!=null,"ticket missing");
+            int at=0;
+            for(var p:path.marks()){
+                var berth=service.at(at);
+                check(berth.x()==p.x()&&berth.z()==p.z(),"incorrect passage");
+                at+=32;
+            }
+            check(at>=service.length()&&at<service.length()+32,"partial passage");
+        }
+        check(expected.isEmpty(),"missing lane");
+        var blank=new SurveyMap(OWNER,WORLD);
+        var ports=new ArrayList<ChartScreen.Symbol>();
+        for(var p:ChartWater.ports){
+            check(SurveySites.ALL.values().stream().anyMatch(s->s.type()==5&&s.x()==p.x()&&s.z()==p.z()),p);
+            check(!blank.mark(new BlockPos(p.x(),0,p.z()),RoadCharts.empty())&&!blank.sheet.known(p.x(),p.z()),p);
+            check(ChartWater.tip(p,List.of()).size()==1,"unnamed port");
+            ports.add(new ChartScreen.Symbol(p.x()+.5,p.z()+.5,ChartScreen.Kind.PORT,ChartScreen.text("port"),0));
+        }
+        for(var p:ChartWater.ports){
+            int services=p.id()==7?2:p.sea()?1:0;
+            check(ChartWater.tip(p,ports).size()==2+services,"wrong ticket office "+p);
+        }
+    }
     private static void catalogue(){
         var blank=RoadCharts.empty();
         check(!blank.any()&&blank.ids().length==0&&blank.stops().isEmpty()&&blank.routes().isEmpty(),"blank");
@@ -255,7 +300,8 @@ public final class RegionalChartCheck {
             check(s!=null&&seen.add(COUNT*post.from()+post.to()),post);
             var c=Atlas.at(post.x(),post.z());
             check(!c.road()&&!c.water()&&!c.reserved()&&!c.spur()&&!c.span()&&c.y()+1==post.y(),post);
-            boolean cart=post.from()==0&&post.to()==5||post.from()==5&&post.to()==0;
+            boolean cart=post.from()==0&&(post.to()==5||post.to()==3)||
+                    post.to()==0&&(post.from()==5||post.from()==3);
             check(post.turf()==cart&&c.route()==(cart?Routes.CART:Routes.KING)&&
                   RoadWear.edge(c,post.x(),post.z())==(cart?null:RoadWear.COBBLESTONE),post);
             double a=Math.toRadians(s.yaw()),x=post.x()+.5-s.x(),z=post.z()+.5-s.z();
@@ -265,7 +311,7 @@ public final class RegionalChartCheck {
             int d=CoachMotion.direction(post.from(),post.to());
             check(d>=0&&Math.cos(a)*Routes.DZ[d]-Math.sin(a)*Routes.DX[d]>.7,"post faces away from the road");
         }
-        check(seen.size()==8&&seen.size()==CoachMotion.services().size(),"one sign for each departure");
+        check(seen.size()==12&&seen.size()==CoachMotion.services().size(),"one sign for each departure");
     }
     private static void survey()throws IOException{
         var m=new SurveyMap(OWNER,WORLD);
@@ -428,7 +474,7 @@ public final class RegionalChartCheck {
         }finally{logger.getContext().getConfiguration().getLoggerConfig(logger.getName()).removeFilter(filter);}
     }
     public static void main(String... args)throws IOException{
-        catalogue();realms();directions();camera();stands();survey();purchases();legacy();malformed();
+        catalogue();realms();directions();waters();camera();stands();survey();purchases();legacy();malformed();
         System.out.printf("REGIONAL_CHART_OK settlements=%d capitals=%d links=239 versions=1..10 checks=%d binary=%d locked=%d%n",
                 COUNT,CAPITALS.size(),checks,binary,locked);
     }

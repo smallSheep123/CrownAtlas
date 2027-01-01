@@ -836,7 +836,7 @@ public final class AtlasSmoke {
         if(!ENABLED||e.phase!=TickEvent.Phase.END||!(e.player instanceof ServerPlayer))return;
         var current=run;
         var escort=current==null?null:current.rye;
-        if(escort!=null&&!disabled)escort.sample((ServerPlayer)e.player);
+        if(escort!=null&&!disabled&&!escort.atServerEnd())escort.sample((ServerPlayer)e.player);
         var measure=current==null?null:current.walk;
         if(measure!=null&&e.player==measure.walker)measure.step();
         var journey=current==null?null:current.trek;
@@ -847,6 +847,12 @@ public final class AtlasSmoke {
     @SubscribeEvent
     public static void tickCost(TickEvent.ServerTickEvent e){
         if(!ENABLED||disabled||run==null)return;
+        // PlayerTickEvent.END fires inside ServerPlayer.doTick, before
+        // ServerGamePacketListenerImpl restores the passenger's seat.
+        // Sample the actual end-of-tick position with the same tolerances.
+        var trip=run.rye;
+        if(e.phase==TickEvent.Phase.END&&trip!=null&&trip.atServerEnd())
+            for(var p:e.getServer().getPlayerList().getPlayers())trip.sample(p);
         var journey=run.trek;
         if(journey!=null)journey.tick(e.phase==TickEvent.Phase.START);
     }

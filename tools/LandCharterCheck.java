@@ -4,6 +4,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -108,8 +109,47 @@ public final class LandCharterCheck {
         check(blocks.equals(List.of(outside,wilderness)),"blast removed unrelated blocks");
         check(!blocks.removeIf(LandCharter::protectedAt),"repeated filter");
     }
+    private static void ferry(FerryTrail.Dock d,FerryTrail.Dock other)throws IOException{
+        var post=d.post();
+        var sign=new CompoundTag();
+        var parts=new HashMap<BlockPos,FerryCharter.Part>();
+        for(int x=0;x<=4;x++)for(int z=-2;z<=2;z++){
+            var at=new BlockPos(d.lip()-x*d.side(),64,d.z()+z);
+            parts.put(at.below(),FerryCharter.Part.PILE);
+            parts.put(at,x==0?FerryCharter.Part.LIP:FerryCharter.Part.BOARD);
+        }
+        for(int y=61;y<=67;y++)parts.put(post.atY(y),y==65?FerryCharter.Part.COPPER:
+            y==67?FerryCharter.Part.LAMP:FerryCharter.Part.POST);
+        parts.put(d.placard(),FerryCharter.Part.SIGN);
+        check(parts.size()==56,"landing size");
+        for(var pos:parts.keySet()){
+            check(!LandCharter.protectedAt(pos),"old world coordinate reserved "+pos);
+            check(FerryCharter.part(d,pos)==parts.get(pos),"wrong fitting "+pos);
+        }
+        check(!FerryCharter.intact(d,sign,(at,kind)->true),"unmarked imitation");
+        FerryCharter.mark(sign,d);
+        var data=new ByteArrayOutputStream();
+        NbtIo.writeCompressed(sign,data);
+        var saved=NbtIo.readCompressed(new ByteArrayInputStream(data.toByteArray()));
+        check(FerryCharter.intact(d,saved,(at,kind)->parts.get(at)==kind),"marker round trip");
+        check(!FerryCharter.intact(other,saved,(at,kind)->true),"moved sign");
+        for(var missing:parts.keySet())
+            check(!FerryCharter.intact(d,saved,(at,kind)->!at.equals(missing)),"claimed partial landing "+missing);
+        // Check the exact box, including board headroom and both wet layers.
+        for(int x=d.lip()-6;x<=d.lip()+6;x++)for(int z=d.z()-4;z<=d.z()+4;z++)
+            for(int y=60;y<=68;y++){
+                var at=new BlockPos(x,y,z);
+                var expected=parts.get(at);
+                if(d.board(x,z)&&y>=65&&y<=66)expected=FerryCharter.Part.SPACE;
+                if(Math.abs(x-d.berth().getX())<=1&&Math.abs(z-d.z())<=1&&y>=62&&y<=66)
+                    expected=y<64?FerryCharter.Part.WATERWAY:FerryCharter.Part.SPACE;
+                check(FerryCharter.part(d,at)==expected,"bank or berth mismatch "+at);
+            }
+    }
     public static void main(String[] args)throws IOException{
         setting();plots();roads();targets();
+        ferry(FerryTrail.WEST,FerryTrail.EAST);
+        ferry(FerryTrail.EAST,FerryTrail.WEST);
         System.out.println("LAND_CHARTER_OK checks="+checks+" defaults=off reloads=2 liveForge=false");
     }
 }

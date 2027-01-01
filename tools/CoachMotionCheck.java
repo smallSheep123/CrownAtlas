@@ -1,11 +1,29 @@
 package cn.crownatlas;
 
+import java.util.HashMap;
 import java.util.List;
 import static java.lang.Math.*;
 
 /** Survey test, independent of Forge and the actual block collision pass. */
 public final class CoachMotionCheck {
     private static int checks;
+    private static final HashMap<Long,Atlas.Cell> cells=new HashMap<>();
+    private static Atlas.Cell cell(int x,int z){
+        long key=((long)x<<32)|(z&0xffffffffL);
+        return cells.computeIfAbsent(key,k->Atlas.at(x,z));
+    }
+    private static boolean road(Atlas.Cell c){
+        // water() describes the riverbed, not the bridge's running surface.
+        return c.road()&&(!c.water()||c.span()&&c.y()>Relief.SEA);
+    }
+    private static boolean clear(Atlas.Cell c,int x,int z){
+        if(!road(c))return false;
+        // OldBridge leaves five free lanes at Y=73 and an overhead beam at 79.
+        if(x>=196&&x<=280&&abs(z)<=3)
+            return abs(z)<3&&c.y()==72&&!c.step()&&c.y()+1+2.91<79;
+        // Both Surface.bridge and RiverMasonry raise parapets along the edge.
+        return !c.span()||c.dist()<1.85||c.dist()<=Routes.WIDTH[c.route()]-.97;
+    }
     private static void require(boolean ok,String reason){
         if(!ok)throw new AssertionError(reason);
         checks++;
@@ -20,8 +38,8 @@ public final class CoachMotionCheck {
     private static double bed(CoachMotion.Pose pose,double offset,double radius){
         double x=pose.aheadX(offset),z=pose.aheadZ(offset),top=Double.NEGATIVE_INFINITY;
         for(int i=(int)floor(x-radius);i<x+radius;i++)for(int k=(int)floor(z-radius);k<z+radius;k++){
-            var c=Atlas.at(i,k);
-            require(c.road()&&!c.water(),"wheel left road "+i+","+k);
+            var c=cell(i,k);
+            require(clear(c,i,k),"wheel off deck or parapet "+i+","+k);
             top=max(top,c.y()+1+(c.step()?.5:0));
         }
         return top;
@@ -49,10 +67,10 @@ public final class CoachMotionCheck {
             require(hypot(p.x()-back.x(),p.z()-back.z())<1e-6,"route mirror");
             require(cos(toRadians(p.yaw()-back.yaw()))<-.999,"heading mirror");
             maxTurn=max(maxTurn,abs(IEEEremainder(p.yaw()-cur.yaw(),360)));
-            var road=Atlas.at((int)floor(p.x()),(int)floor(p.z()));
-            require(road.road()&&!road.water(),"centre left road "+p);
-            var team=Atlas.at((int)floor(p.aheadX(CoachMotion.TEAM)),(int)floor(p.aheadZ(CoachMotion.TEAM)));
-            require(team.road()&&!team.water(),"horse left road "+p);
+            var road=cell((int)floor(p.x()),(int)floor(p.z()));
+            require(road(road),"centre left road "+p);
+            var team=cell((int)floor(p.aheadX(CoachMotion.TEAM)),(int)floor(p.aheadZ(CoachMotion.TEAM)));
+            require(road(team),"horse left road "+p);
             double axles=bed(p,0,.72),hooves=bed(p,CoachMotion.TEAM,.72);
             require(abs(cart-axles)<=.601&&abs(horse-hooves)<=.601,"wheel step "+p);
             require(abs(bed(p,0,.31)-axles)<=.601,"dismount "+p);
@@ -73,11 +91,55 @@ public final class CoachMotionCheck {
         System.out.println("COACH "+from+" -> "+to+" "+start+" metres="+CoachMotion.metres(from,to)+
                 " ticks="+ticks+" maxRise="+maxRise+" maxYaw="+maxTurn+" maxHorseLift="+maxLift);
     }
+    private static void boarding(int from,int to){
+        var origin=CoachMotion.station(from,to);
+        double yaw=toRadians(origin.yaw()),last=origin.y();
+        // Scan the path to the driver's side, including the clerk's actual
+        // 2.5 m offset. A dry centre alone could leave a desk on the railing.
+        for(int i=0;i<=10;i++){
+            double x=origin.x()+cos(yaw)*i*.25,z=origin.z()+sin(yaw)*i*.25;
+            double top=Double.NEGATIVE_INFINITY;
+            for(int a=(int)floor(x-.31);a<x+.31;a++)for(int b=(int)floor(z-.31);b<z+.31;b++){
+                var c=cell(a,b);
+                require(!c.water()&&!c.span()&&!c.quay()&&!c.spur(),"wet boarding "+a+","+b);
+                top=max(top,c.y()+(c.step()?1.5:1));
+            }
+            require(abs(top-last)<=.501,"step to driver "+x+","+z);
+            last=top;
+        }
+    }
+    private static void reed(){
+        for(int[] p:new int[][]{{0,3},{3,0},{3,158},{158,3}})boarding(p[0],p[1]);
+        var west=CoachMotion.station(3,0);
+        var east=CoachMotion.station(3,158);
+        require(west.z()==east.z()&&west.x()<east.x()&&east.x()-west.x()<512,"transfer");
+        double last=west.y();
+        for(int i=(int)floor(west.x());i<=floor(east.x());i++){
+            var c=cell(i,(int)floor(west.z()));
+            double y=c.y()+(c.step()?1.5:1);
+            require(clear(c,i,(int)floor(west.z()))&&abs(y-last)<=.501,"Reed Bay walk "+i);
+            last=y;
+        }
+        var line=CoachMotion.route(0,3);
+        require(line.at(0,0).x()>175&&line.at(0,0).x()<195,"board past the camp on the west bank");
+        // Recheck both directions on the narrowest bend independently of
+        // the stride phase. A stopped coach can restart on any fraction.
+        for(double d=0;d<line.length();d+=.05){
+            var p=line.at(0,d);
+            if(p.x()<515||p.x()>546)continue;
+            for(var q:List.of(p,line.at(3,line.length()-d)))
+                for(double arm=-1.2;arm<=3.61;arm+=1.2)bed(q,arm,.72);
+        }
+        var gate=CoachMotion.route(3,158).at(3,160);
+        require(hypot(gate.x()-1110.5,gate.z()-41.5)<1,"toll junction");
+    }
     public static void main(String[] args){
-        require(CoachMotion.services().size()==8&&CoachMotion.services(0).size()==2&&
+        require(CoachMotion.services().size()==12&&CoachMotion.services(0).size()==3&&
                 CoachMotion.services(1).size()==2&&CoachMotion.services(5).size()==2&&
+                CoachMotion.services(3).size()==2&&CoachMotion.services(158).size()==1&&
                 CoachMotion.services(78).size()==1&&CoachMotion.services(-1).isEmpty(),"route directory");
-        for(int[] pair:new int[][]{{0,1,Routes.N,606},{1,2,Routes.N,560},{0,5,Routes.W,644},{5,78,Routes.W,2009}}){
+        for(int[] pair:new int[][]{{0,1,Routes.N,606},{1,2,Routes.N,560},{0,5,Routes.W,644},{5,78,Routes.W,2009},
+                {0,3,Routes.E,521},{3,158,Routes.E,1100}}){
             int a=pair[0],b=pair[1],dir=pair[2];
             var road=RegionalRoads.at(a,dir);
             require(road!=null&&road.to()==b&&CoachMotion.direction(a,b)==dir&&
@@ -87,7 +149,8 @@ public final class CoachMotionCheck {
                     road.back(),CoachMotion.station(b,a),pair[3])),"missing return");
             inspect(a,b);inspect(b,a);
         }
-        for(int[] pair:new int[][]{{0,0},{1,1},{0,2},{2,0},{-1,0},{2,3},{3,2},{0,78},{78,0},{5,6},{5,4},{77,78},{Integer.MAX_VALUE,0}})
+        reed();
+        for(int[] pair:new int[][]{{0,0},{1,1},{0,2},{2,0},{-1,0},{2,3},{3,2},{0,78},{78,0},{0,158},{158,0},{5,6},{5,4},{77,78},{Integer.MAX_VALUE,0}})
             require(CoachMotion.station(pair[0],pair[1])==null&&CoachMotion.metres(pair[0],pair[1])==0&&
                     CoachMotion.direction(pair[0],pair[1])==-1,"unsupported line");
         var a=new Routes.Point(0,0);

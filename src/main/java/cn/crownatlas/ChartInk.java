@@ -24,8 +24,10 @@ final class ChartInk {
     private ChartView painted;
     private int crowns;
     private int royalLabels;
+    private int realmLabels;
     int crownCount(){return crowns;}
     int crownLabels(){return royalLabels;}
+    int realmLabels(){return realmLabels;}
     BlockPos destination(double mx,double my,ChartView view){
         if(!view.equals(painted))return null;
         for(var h:hits){
@@ -52,8 +54,9 @@ final class ChartInk {
     }
 
     @SuppressWarnings("deprecation")
-    void paint(GuiGraphics g,Font font,Source source,ChartView v,double px,double pz,double yaw,int mx,int my,boolean routes){
-        names.clear();taken.clear();hits.clear();tooltip=List.of();focus=null;painted=v;crowns=royalLabels=0;
+    void paint(GuiGraphics g,Font font,Source source,ChartView v,double px,double pz,double yaw,int mx,int my,boolean routes,boolean water){
+        names.clear();taken.clear();hits.clear();tooltip=List.of();focus=null;painted=v;crowns=royalLabels=realmLabels=0;
+        if(water)g.drawManaged(()->ChartWater.draw(g,v));
         if(routes&&v.scale()>=64)g.drawManaged(()->southeast(g,v));
         if(routes)ChartRoutes.draw(g,v,source.roads());
         int x=(int)floor(v.screenX(px)),y=(int)floor(v.screenY(pz));
@@ -79,7 +82,7 @@ final class ChartInk {
             for(int t=0;t<(v.scale()<=2?3:2);t++){
                 for(int i=0;i<visible.size();i++){
                     var s=visible.get(i);
-                    if(s==aboard||t!=tier(s.kind()))continue;
+                    if(s==aboard||t!=tier(s.kind())||water&&s.kind()==Kind.PORT)continue;
                     if(s.kind()==Kind.CITY&&RoadCharts.capital(RoadCharts.centre((int)floor(s.x()),(int)floor(s.z()))))continue;
                     double sx=v.screenX(s.x()),sy=v.screenY(s.z());
                     if(!v.contains(sx,sy))continue;
@@ -104,11 +107,31 @@ final class ChartInk {
             // this one point is drawn over the player's bearing.
             if(mark!=null)g.fill(mark.footX,mark.footY,mark.footX+1,mark.footY+1,FLAG);
         });
-        for(var n:names)label(g,font,n,v,mx,my);
+        for(var n:names)label(g,font,n,v,mx,my,water);
+        if(water)g.drawManaged(()->{
+            for(var port:ChartWater.ports)port(g,v,port,visible,mx,my);
+        });
         if(focus==null&&v.contains(mx,my)){
             int wx=(int)floor(v.worldX(mx)),wz=(int)floor(v.worldZ(my));
             focus=source.known(wx,wz)?position(wx,wz):!SurveySheet.inside(wx,wz)?
                     Component.translatable("journey.crownatlas.roads.edge"):text("unknown");
+        }
+    }
+    // A berth and a crown may round to the same pixel. Offset the harbour
+    // towards the sea and never take a capital's hit area or a label's space.
+    private void port(GuiGraphics g,ChartView v,ChartWater.Port port,List<Symbol> seen,int mx,int my){
+        int px=(int)floor(v.screenX(port.x()+.5)),py=(int)floor(v.screenY(port.z()+.5));
+        if(!v.contains(px,py))return;
+        for(int d=0;d<=(port.sea()?16:5);d++){
+            int x=px+d*port.dx(),y=py+d*port.dz();
+            if(!v.contains(x-3,y-3)||!v.contains(x+3,y+3)||!clear(x-3,y-3,x+4,y+4))continue;
+            taken.add(new Box(x-3,y-3,x+4,y+4));
+            ChartWater.harbour(g,x,y,port.sea());
+            if(tooltip.isEmpty()&&abs(mx-x)<=3&&abs(my-y)<=3){
+                tooltip=ChartWater.tip(port,seen);
+                focus=tooltip.get(0);
+            }
+            return;
         }
     }
     // At the threshold both symbols can coincide with the player arrow.
@@ -228,25 +251,47 @@ final class ChartInk {
             tooltip=r==null?List.of(focus,at):List.of(focus,Waystation.msg(r.key),at);
         }
     }
-    private void label(GuiGraphics g,Font f,Name n,ChartView v,int mx,int my){
+    private static boolean overRiver(ChartView v,int l,int t,int w,int h){
+        double x0=v.worldX(l-1),x1=v.worldX(l+w+1),z0=v.worldZ(t-1),z1=v.worldZ(t+h+1);
+        for(var river:ChartWater.rivers)for(var p:river)
+            if(p.x()+.5>=x0&&p.x()+.5<x1&&p.z()+.5>=z0&&p.z()+.5<z1)return true;
+        return false;
+    }
+    private void label(GuiGraphics g,Font f,Name n,ChartView v,int mx,int my,boolean water){
         Component title=ChartFrame.shorten(f,n.symbol.label(),min(v.width()/3,112));
         boolean royal=n.symbol.kind()==Kind.CAPITAL;
         var r=royal?realm(n.symbol):null;
-        var country=r!=null&&v.scale()>=64&&v.width()>=440&&v.height()>=250?
+        boolean east=r==RealmAtlas.WHEAT||r==RealmAtlas.COPPER;
+        var country=r!=null&&v.scale()>=64&&(east||v.width()>=380&&v.height()>=180)?
                 ChartFrame.shorten(f,Waystation.msg(r.key),112):null;
         int tw=f.width(title),cw=country==null?0:f.width(country);
         // Prefer a close caption. In the northern cluster, allow an offset
         // label with a fine leader. Fall back to just the seat if crowded.
-        for(int attempt=country==null?0:-16;attempt<(royal?100:4);attempt++){
+        for(int attempt=country==null?0:-36;attempt<(royal?100:4);attempt++){
             boolean two=attempt<0;
-            int trial=two?attempt+16:attempt;
+            int trial=two?attempt+36:attempt;
             int w=max(tw,two?cw:0)+(royal?6:4),h=f.lineHeight+2+(two?f.lineHeight+1:0);
             int i=trial&3,band=trial>>2;
             int dx=n.half+3+(band==0?0:((band-1)/8)*9+3);
             int slide=band==0?0:(((band-1)%8)/2+1)*7*((band&1)==1?1:-1);
+            if(r==RealmAtlas.MAPLE||r==RealmAtlas.IRON||r==RealmAtlas.FIR||r==RealmAtlas.WHEAT)i^=1;
+            // Leave the eastbound road and the mouth of the inner sea open.
+            if(attempt==-36&&r==RealmAtlas.WHEAT){band=1;slide=-14;}
+            if(attempt==-36&&r==RealmAtlas.RIVER){band=1;slide=-9;}
             int l=i==0?n.x+dx:i==1?n.x-dx-w:n.x-w/2+slide;
             int t=i<2?n.y-h/2+slide:i==2?n.y+dx:n.y-dx-h;
             if(l<v.left()+2||l+w>v.right()-2||t<v.top()+2||t+h>v.bottom()-2||!clear(l,t,l+w,t+h))continue;
+            // Keep a readable two-line position as a fallback. If a nearby
+            // bank is clear, slide both the label and its hit box together.
+            if(two&&water&&v.width()>=420&&v.height()>=216&&overRiver(v,l,t,w,h)){
+                bank:for(int d=2;d<=28;d+=2)for(int axis=0;axis<3;axis++){
+                    int a=axis==0?l+(i==0?d:-d):l,b=axis==0?t:axis==1?t+d:t-d;
+                    if(a<v.left()+2||a+w>v.right()-2||b<v.top()+2||b+h>v.bottom()-2||
+                            !clear(a,b,a+w,b+h)||overRiver(v,a,b,w,h))continue;
+                    l=a;t=b;band=1;
+                    break bank;
+                }
+            }
             if(band!=0){
                 int ax=min(l+w-1,max(l,n.x)),ay=min(t+h-1,max(t,n.y));
                 int vx=ax-n.x,vy=ay-n.y,steps=max(abs(vx),abs(vy));
@@ -268,7 +313,10 @@ final class ChartInk {
             if(royal){
                 royalLabels++;
                 if(r!=null)g.fill(l,t,l+2,t+h,0xff000000|r.colour);
-                if(two)g.drawString(f,country,l+4,t+f.lineHeight+2,0xffefd29b,false);
+                if(two){
+                    realmLabels++;
+                    g.drawString(f,country,l+4,t+f.lineHeight+2,0xffefd29b,false);
+                }
             }
             g.drawString(f,title,l+(royal?4:2),t+1,royal?HIGH:INK,false);
             if(tooltip.isEmpty()&&inside(mx,my,l,t,l+w,t+h))hover(n.symbol);

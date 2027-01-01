@@ -1,7 +1,7 @@
 plugins {
     id 'net.minecraftforge.gradle' version '[6.0.24,6.2)'
 }
-version = '0.7.0-alpha.51-rivers.1'
+version = '0.7.0-alpha.52-crossing.1'
 group = 'cn.crownatlas'
 base { archivesName = 'crownatlas' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
@@ -42,7 +42,7 @@ apply from: 'gradle/atlas-models.gradle'
 // No Minecraft bootstrap or test classes in the distributed map.
 sourceSets {
     surveyTools {
-        java.include 'verification/WaterProfileAudit.java'
+        java.include 'verification/WaterProfileAudit.java','verification/FormationWaterAudit.java'
         java.srcDir 'tools'
         java.include 'RegionalRoadCheck.java','RoadCampCheck.java','CoachMotionCheck.java','RegionalChartCheck.java','LocalCraftCheck.java','WaystationSitesCheck.java'
         java.include 'HouseholdCheck.java','LandCharterCheck.java','WildReachCheck.java','RoadLoadCheck.java','RoadFlankCheck.java'
@@ -67,6 +67,12 @@ tasks.register('surveyMap',JavaExec) {
     classpath = sourceSets.surveyTools.runtimeClasspath + sourceSets.main.compileClasspath
     mainClass = 'cn.crownatlas.Survey'
     maxHeapSize = '1g'
+}
+tasks.register('formationWaterAudit',JavaExec) {
+    dependsOn 'surveyToolsClasses'
+    classpath = sourceSets.surveyTools.runtimeClasspath + sourceSets.main.compileClasspath
+    mainClass = 'cn.crownatlas.FormationWaterAudit'
+    maxHeapSize = '192m'
 }
 tasks.register('chartMap',JavaExec) {
     dependsOn 'surveyToolsClasses'

@@ -38,6 +38,7 @@ public final class CrownAtlas {
         Travellers.register(bus);
         RoadCompany.register(bus);
         CoachTravel.register(bus);
+        StoneFerry.register(bus);
         SaddleYard.register();
         HouseholdLife.register();
         LandCharter.register();

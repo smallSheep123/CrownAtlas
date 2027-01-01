@@ -98,9 +98,21 @@ final class AtlasSmokeRegionalMap implements AtlasSmokeRegional {
             case 2->{
                 if(s==null||s.crownCount()!=SEATS)break;
                 check(s.crownLabelCount()==SEATS,"only "+s.crownLabelCount()+" capital labels visible");
+                check(s.realmLabelCount()>=2,"missing realm names");
+                check(s.waterVisible(),"no water layer in the overview");
+                for(var p:ChartWater.ports)check(!s.source.known(p.x(),p.z())&&!s.source.canPin(p.x(),p.z()),"chart uncovered a port");
                 check(!s.source.canPin(site(134).getX(),site(134).getZ()),"public outline exposed a private stop");
                 for(var town:RoadCharts.capitals())check(marker(s,site(town.id()),false),"unclickable crown "+town.id());
-                if(shot.test(mc,SHOTS.get(2)))next();
+                if(shot.test(mc,SHOTS.get(2))){
+                    var v=s.view();
+                    click(s,v.left()+112,v.top()-15);
+                    check(!s.waterVisible()&&s.view().equals(v)&&s.source.pin()==null,"hide water");
+                    click(s,v.left()+112,v.top()-15);
+                    check(s.waterVisible()&&s.view().equals(v)&&s.source.pin()==null,"show water");
+                    log("REGIONAL_WATER_OK realms="+s.realmLabelCount()+" lanes="+ChartWater.lanes.size()+
+                            " rivers="+ChartWater.rivers.size()+" ports="+ChartWater.ports.size());
+                    next();
+                }
             }
             case 3->{
                 if(s==null)break;

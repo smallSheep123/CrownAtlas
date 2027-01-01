@@ -35,7 +35,7 @@ public final class ChartScreen extends Screen {
     final Source source;
     private final ChartCamera camera=new ChartCamera();
     private final ChartInk ink=new ChartInk();
-    private boolean showRoutes=true;
+    private boolean showRoutes=true,showWater=true;
     private static Component label(String id){return Component.translatable("journey.crownatlas."+id);}
     public ChartScreen(Source source){
         super(text("title"));
@@ -51,6 +51,7 @@ public final class ChartScreen extends Screen {
     public ChartView view(){return camera.view();}
     int crownCount(){return ink.crownCount();}
     int crownLabelCount(){return ink.crownLabels();}
+    int realmLabelCount(){return ink.realmLabels();}
     BlockPos destination(double mx,double my){return ink.destination(mx,my,view());}
     @Override public boolean isPauseScreen(){return false;}
 
@@ -72,30 +73,39 @@ public final class ChartScreen extends Screen {
         if(active()&&view()!=null)camera.local(minecraft.player.getX(),minecraft.player.getZ(),source.sailing());
     }
     private void toggleWorld(){if(view().scale()>=64)recenter();else camera.overview();}
+    boolean waterVisible(){return showWater&&view().scale()>=64;}
+    private int buttons(){return (source.roads().any()?3:1)+(view().scale()>=64?1:0);}
+    private int buttonWidth(){return Math.min(86,(view().width()+3)/buttons()-3);}
+    private int buttonId(int index){return index==1&&!source.roads().any()?7:index+4;}
     private int topControl(double x,double y){
         var v=view();
         if(y<v.top()-26||y>=v.top()-8)return -1;
-        if(x>=v.left()&&x<v.left()+86)return 4;
-        if(source.roads().any()){
-            if(x>=v.left()+89&&x<v.left()+171)return 5;
-            if(x>=v.left()+174&&x<Math.min(v.right(),v.left()+256))return 6;
+        int width=buttonWidth();
+        for(int i=0;i<buttons();i++){
+            int a=v.left()+i*(width+3);
+            if(x>=a&&x<a+width)return buttonId(i);
         }
         return -1;
     }
     private void titleBar(GuiGraphics g,int hover){
-        var v=view();int l=v.left(),t=v.top()-26;
-        for(int i=0;i<(source.roads().any()?3:1);i++){
-            int a=l+(i==0?0:i==1?89:174),b=Math.min(v.right(),a+(i==0?86:82));
+        var v=view();int l=v.left(),t=v.top()-26,width=buttonWidth();
+        for(int i=0;i<buttons();i++){
+            int a=l+i*(width+3),b=a+width,id=buttonId(i);
             if(b<=a+8)continue;
-            var text=ChartFrame.shorten(font,label(i==0?(v.scale()>=64?"royal.nearby":"royal.overview"):
-                    i==1?"roads.showLocal":(showRoutes?"roads.hide":"roads.show")),b-a-4);
-            g.fill(a,t,b,t+18,0xff37291f);g.fill(a+1,t+1,b-1,t+17,hover==i+4?0xff815637:0xff32483f);
+            var text=ChartFrame.shorten(font,label(switch(id){
+                case 4->v.scale()>=64?"royal.nearby":"royal.overview";
+                case 5->"roads.showLocal";
+                case 6->showRoutes?"roads.hide":"roads.show";
+                default->showWater?"water.hide":"water.show";
+            }),b-a-4);
+            g.fill(a,t,b,t+18,0xff37291f);g.fill(a+1,t+1,b-1,t+17,hover==id?0xff815637:0xff32483f);
             g.fill(a+1,t+1,b-1,t+2,0xffd7b56b);
             g.drawCenteredString(font,text,(a+b)/2,t+5,0xffffedbf);
         }
-        int start=l+(source.roads().any()?260:90);
+        int start=l+buttons()*(width+3);
         var hint=label(v.scale()>=64?"royal.focus":"royal.all");
         var leg=source.trail();
+        if(waterVisible())start=ChartWater.legend(g,font,start,t,v.right()-(leg==null?0:84));
         if(leg!=null)hint=itinerary(leg);
         int end=Math.min(v.right(),start+font.width(hint)+12);
         if(end-start>78){
@@ -125,7 +135,8 @@ public final class ChartScreen extends Screen {
             else if(top==5){
                 showRoutes=true;
                 camera.region(source.roads().nearest(minecraft.player.getX(),minecraft.player.getZ()));
-            }else showRoutes=!showRoutes;
+            }else if(top==6)showRoutes=!showRoutes;
+            else showWater=!showWater;
             return true;
         }
         if(v.contains(x,y)&&(button==0||button==1)){
@@ -173,7 +184,7 @@ public final class ChartScreen extends Screen {
         try{
             g.fill(v.left(),v.top(),v.right(),v.bottom(),ChartFrame.PAPER);
             source.paint(g,v);
-            ink.paint(g,font,source,v,p.x,p.z,player.getViewYRot(partial),mx,my,showRoutes);
+            ink.paint(g,font,source,v,p.x,p.z,player.getViewYRot(partial),mx,my,showRoutes,waterVisible());
         }finally{g.disableScissor();}
         var tools=ChartFrame.paint(g,font,camera,control,mx,my,ink.focus());
         int top=topControl(mx,my);
@@ -183,6 +194,7 @@ public final class ChartScreen extends Screen {
             case 4 -> List.of(label("royal.all"),label("royal.zoom"));
             case 5 -> List.of(label("roads.learn"));
             case 6 -> List.of(label("roads.guide"));
+            case 7 -> List.of(label(showWater?"water.hide":"water.show"),label("water.river"),label("water.lane"),label("water.lake"));
             case 0 -> List.of(text("zoomOut"));
             case 1 -> List.of(text("zoomIn"));
             case 2 -> List.of(text("center"),InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_HOME).getDisplayName());

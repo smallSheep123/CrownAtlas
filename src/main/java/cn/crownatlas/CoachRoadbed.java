@@ -45,6 +45,12 @@ final class CoachRoadbed {
         return centre;
     }
 
+    // At rest there is no previous hoof height. The station records the
+    // coarse half-block survey, while sloped paving uses sixteenths.
+    static Ground departure(ServerLevel level,CoachMotion.Pose pose,double y,ServerPlayer rider){
+        var support=StreetLifeGround.laden(level,pose.x(),y,pose.z());
+        return support==null?null:check(level,pose,y,support.y,rider);
+    }
     static Ground check(ServerLevel level,CoachMotion.Pose pose,double y,double horseY,ServerPlayer rider){
         var cart=StreetLifeGround.laden(level,pose.x(),y,pose.z());
         if(cart==null||abs(cart.y-y)>.601)return null;

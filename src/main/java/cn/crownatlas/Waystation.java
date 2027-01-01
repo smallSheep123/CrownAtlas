@@ -31,12 +31,13 @@ final class Waystation {
             return new Board(null,lines);
         }
         CoachMotion.Service transfer(){
-            if(here==null||rows.size()!=2||here.from()!=1&&here.from()!=5)return null;
+            if(here==null||rows.size()!=2||here.from()!=1&&here.from()!=5&&here.from()!=3)return null;
             return rows.get(1);
         }
         Component advice(){
             var next=transfer();
             if(next==null)return null;
+            if(here.from()==3)return msg("coach.changeReed",town(next.to()));
             return switch(next.dir()){
                 case Routes.N->msg("coach.nextNorth");
                 case Routes.S->msg("coach.nextSouth");

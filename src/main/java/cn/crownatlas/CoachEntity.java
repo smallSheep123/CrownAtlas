@@ -81,7 +81,7 @@ final class CoachEntity extends Entity {
         if(line==null)return false;
         var pose=line.at(from,0);
         if(!CoachRoadbed.loaded(level,pose,start.y()))return false;
-        var floor=CoachRoadbed.check(level,pose,start.y(),start.y(),rider);
+        var floor=CoachRoadbed.departure(level,pose,start.y(),rider);
         if(floor==null)return false;
         var feet=floor.centre();
         if(!CoachRoadbed.canBoard(level,rider.position(),feet))return false;

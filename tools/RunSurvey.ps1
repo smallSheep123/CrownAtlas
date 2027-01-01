@@ -221,6 +221,14 @@ function Assert-SurveyRegional {
             @($Section -cmatch '^\[ATLAS\] WORKS_CLOCK localQA=true').Count -ne 2 -or
             @($Section -cmatch '^\[ATLAS\] WORKS_KEEP owner=true silver=5').Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] REGIONAL_WORKS_OK cost=36 earned=5 silver=29 made=1 arms=true paused=true rejoin=true duplicate=false sold=24').Count -ne 1) {throw 'Missing smithy purchase, settlement or sale'}
+    } elseif ($Name -eq 'regional_skiff') {
+        $frames='trail','west','arch','east','return','home'
+        if (($order -join ',') -cne ('regional_skiff_'+($frames -join ',regional_skiff_')) -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_skiff .* mode=SURVIVAL ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] SKIFF_BOARD leg=[12] ').Count -ne 2 -or
+            @($Section -cmatch '^\[ATLAS\] SKIFF_ARCH leg=[12] ').Count -ne 2 -or
+            @($Section -cmatch '^\[ATLAS\] SKIFF_LAND leg=[12] .* dry=true$').Count -ne 2 -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_SKIFF_OK board=2 arches=2 dry=2 silver=6 empty=true ghost=false fixture=false ').Count -ne 1) {throw 'Incomplete skiff trip or loan still active'}
     } elseif ($Name -eq 'regional_reeve') {
         $frames='office','door','contact','greet','grain','ledger','back'
         if (($order -join ',') -cne ('regional_reeve_'+($frames -join ',regional_reeve_')) -or
@@ -248,6 +256,22 @@ function Assert-SurveyRegional {
             @($Section -cmatch '^\[ATLAS\] PATROL_FIGHT ').Count -lt 1 -or
             @($Section -cmatch '^\[ATLAS\] PATROL_VERDICT ').Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] REGIONAL_RELIEF_OK ').Count -ne 1) {throw 'Missing roadside patrol or outcome'}
+    } elseif ($Name -eq 'regional_east_coach') {
+        $sequence='regional_east_desk,regional_east_road,regional_east_reed,regional_east_change,regional_east_alley,regional_east_ticket,regional_east_coast,regional_east_harbour'
+        $tickets=@($Section -cmatch '^\[ATLAS\] EAST_TICKET ')
+        $arrivals=@($Section -cmatch '^\[ATLAS\] EAST_LAND ')
+        if (($order -join ',') -cne $sequence -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_east_coach .* mode=SURVIVAL ').Count -ne 1 -or
+            $tickets.Count -ne 2 -or $arrivals.Count -ne 2 -or
+            $tickets[0] -cnotmatch '^\[ATLAS\] EAST_TICKET from=0 to=3 price=1 purse=6( |$)' -or
+            $arrivals[0] -cnotmatch '^\[ATLAS\] EAST_LAND town=3 silver=5( |$)' -or
+            @($Section -cmatch '^\[ATLAS\] EAST_CHANGE from=3 to=158 silver=5 guide=true( |$)').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] EAST_ALLEY town=3 alley=true post=true selected=false silver=5( |$)').Count -ne 1 -or
+            $tickets[1] -cnotmatch '^\[ATLAS\] EAST_TICKET from=3 to=158 price=([2-4]) purse=5( |$)') {throw 'Incomplete eastern coach transfer'}
+        $cost=[int]$Matches[1]
+        $left=5-$cost
+        if ($arrivals[1] -cnotmatch "^\[ATLAS\] EAST_LAND town=158 silver=$left( |$)" -or
+            @($Section -cmatch "^\[ATLAS\] REGIONAL_EAST_COACH_OK rides=2 arrivals=2 silver=$left fares=1,$cost guide=true alley=true fixture=false ghost=false( |$)").Count -ne 1) {throw 'Eastern ticket mismatch'}
     } elseif ($Name -eq 'regional_west') {
         if (($order -join ',') -cne 'regional_west_desk,regional_west_road,regional_west_stone,regional_west_transfer,regional_west_highland,regional_west_wharf' -or
             @($Section -cmatch '^\[ATLAS\] REGIONAL_WEST_OK rides=2 arrivals=2 silver=0 ').Count -ne 1 -or
@@ -818,7 +842,7 @@ try {
     $rye='rye_rearm','rye_safe','rye_battle','rye_flee','rye_loss','rye_free','rye_slain','rye_bow','rye_guard','rye_lane','rye_mail','rye_loot','rye_use'
     $regional='regional_map','regional_coach','regional_block','regional_west','regional_load','regional_charter','regional_wild','regional_inn','regional_village','regional_picket','regional_guide','regional_shops','regional_day','regional_patrol','regional_march','regional_hunt','regional_company','regional_stride'
     $regional+='regional_saddle','regional_saddlebags','regional_land','regional_iron','regional_estate','regional_works','regional_relief','regional_bridge','regional_home','regional_grain'
-    $regional+='regional_vault','regional_vault_guard','regional_asking','regional_locker','regional_reeve'
+    $regional+='regional_vault','regional_vault_guard','regional_asking','regional_east_coach','regional_locker','regional_reeve','regional_skiff'
     if ($Then -and ($Then -in $regional -or $Route -in $regional)) {throw 'Use -NextWorld for independent regional journeys'}
     if ($Then -and ($Then -in $rye -or $Route -in $rye)) {throw 'Use -NextWorld for independent escort worlds'}
     $jobs=@($Route)

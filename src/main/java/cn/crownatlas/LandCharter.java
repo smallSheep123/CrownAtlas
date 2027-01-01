@@ -95,6 +95,9 @@ final class LandCharter {
     static boolean protectedAt(BlockPos pos){
         return LandCharterSites.at(pos.getX(),pos.getY(),pos.getZ())!=LandCharterSites.Site.OPEN;
     }
+    private static boolean protectedAt(ServerPlayer player,BlockPos pos){
+        return protectedAt(pos)||FerryCharter.protects(player.serverLevel(),pos,java.util.List.of());
+    }
     private static void deny(ServerPlayer player,net.minecraftforge.eventbus.api.Event event){
         event.setCanceled(true);
         // Forge has already restored the pre-use stack for the placement event.
@@ -105,18 +108,19 @@ final class LandCharter {
 
     private static void breaking(BlockEvent.BreakEvent event){
         var p=subject(event.getPlayer(),event.getLevel());
-        if(p!=null&&protectedAt(event.getPos()))deny(p,event);
+        if(p!=null&&protectedAt(p,event.getPos()))deny(p,event);
     }
     private static void placing(BlockEvent.EntityPlaceEvent event){
         var p=subject(event.getEntity(),event.getLevel());
         if(p==null)return;
         // Forge rolls back the entire placement on cancellation. Inspect actual writes,
         // not the adjacent face guessed from a click (in-place slabs, beds, doors).
-        if(event instanceof BlockEvent.EntityMultiPlaceEvent multi){
-            for(var snapshot:multi.getReplacedBlockSnapshots()){
-                if(protectedAt(snapshot.getPos())){deny(p,event);return;}
-            }
-        }else if(protectedAt(event.getPos()))deny(p,event);
+        var changes=event instanceof BlockEvent.EntityMultiPlaceEvent multi?
+                multi.getReplacedBlockSnapshots():java.util.List.of(event.getBlockSnapshot());
+        for(var change:changes){
+            var pos=change.getPos();
+            if(protectedAt(pos)||FerryCharter.protects(p.serverLevel(),pos,changes)){deny(p,event);return;}
+        }
     }
     static BlockPos bucketTarget(BlockHitResult hit,boolean pickup,boolean acceptsLiquid){
         return pickup||acceptsLiquid?hit.getBlockPos():hit.getBlockPos().relative(hit.getDirection());
@@ -133,14 +137,14 @@ final class LandCharter {
         boolean accepts=fluid!=Fluids.EMPTY&&state.getBlock() instanceof LiquidBlockContainer container&&
                 container.canPlaceLiquid(level,at,state,fluid);
         var target=bucketTarget(hit,fluid==Fluids.EMPTY,accepts);
-        if(!protectedAt(target))return;
+        if(!protectedAt(p,target))return;
         deny(p,event);
         if(level.getChunkSource().hasChunk(target.getX()>>4,target.getZ()>>4))
             p.connection.send(new ClientboundBlockUpdatePacket(level,target));
     }
     private static void blast(ExplosionEvent.Detonate event){
         // Only attributed player blasts. Keep entity damage and every unprotected block.
-        if(subject(event.getExplosion().getIndirectSourceEntity(),event.getLevel())!=null)
-            event.getAffectedBlocks().removeIf(LandCharter::protectedAt);
+        var p=subject(event.getExplosion().getIndirectSourceEntity(),event.getLevel());
+        if(p!=null)event.getAffectedBlocks().removeIf(pos->protectedAt(p,pos));
     }
 }
