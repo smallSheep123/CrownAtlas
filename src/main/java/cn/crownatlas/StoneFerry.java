@@ -30,6 +30,7 @@ final class StoneFerry {
     private StoneFerry(){}
     private static final java.util.Map<ServerPlayer,HarbourSlip> notices=new java.util.WeakHashMap<>();
     private static final java.util.Set<ServerPlayer> towerNotices=java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+    private static final java.util.Set<BridgeSkiff> forkNotices=java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
     private static final BlockPos LOOK=new BlockPos(IsleWatch.LOOK_X,IsleWatch.LOOK_Y,IsleWatch.LOOK_Z);
     private static final DeferredRegister<EntityType<?>> TYPES=DeferredRegister.create(ForgeRegistries.ENTITY_TYPES,"crownatlas");
     static final RegistryObject<EntityType<BridgeSkiff>> TYPE=TYPES.register("bridge_skiff",()->
@@ -54,6 +55,15 @@ final class StoneFerry {
                 !p.isPassenger()&&marker(level)){
             if(needsCharts(p))tell(p,"overlook");
             towerNotices.add(p);
+        }
+        if(p.getVehicle() instanceof BridgeSkiff skiff){
+            // A visible fork on this loan, never a waypoint into an unseen or legacy chunk.
+            notices.remove(p);
+            if(!forkNotices.contains(skiff)&&FenWatch.southbound(level,p,skiff)){
+                forkNotices.add(skiff);
+                tell(p,"fen_fork");
+            }
+            return;
         }
         var slip=HarbourSlip.approach(p.getBlockX(),p.getBlockZ());
         if(slip==null){notices.remove(p);return;}

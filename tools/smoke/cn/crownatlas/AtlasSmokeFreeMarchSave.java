@@ -29,11 +29,11 @@ import static cn.crownatlas.EscortLedger.*;
 /** Reopen only the marked solo QA world. No editing of the ledger or
  * player data. Compare the HOME roster and the camp before and after login. */
 final class AtlasSmokeFreeMarchSave {
-    enum Stop { HOME, OUTSIDE, GREY_POST, GRAIN, SERVICE, BOWS, LAKE, ISLAND, MUSTER, WINGS, CAPTAIN, TRACKS, WARNING, RELAY, FIELD, SOUTH, PAY, POST, SOUTH_WINGS, SAND, HIRE, RESERVE, ABBEY, RANGE, BEACON, FEN, DETAIL }
+    enum Stop { HOME, OUTSIDE, GREY_POST, GRAIN, SERVICE, BOWS, LAKE, ISLAND, MUSTER, WINGS, CAPTAIN, TRACKS, WARNING, RELAY, FIELD, SOUTH, PAY, POST, SOUTH_WINGS, SAND, HIRE, RESERVE, ABBEY, RANGE, BEACON, FEN, DETAIL, FEN_WATCH }
     private enum Step { STILL, TITLE, LOGIN, DONE }
     private final Path save,marker;
     private final String scratch,token;
-    private final boolean detail,outside,grain,service,bows,lake,island,muster,wings,captain,tracks,relay,field,south,pay,post,sand,hire,reserve,abbey,range,beacon,fen;
+    private final boolean detail,outside,grain,service,bows,lake,island,muster,wings,captain,tracks,relay,field,south,pay,post,sand,hire,reserve,abbey,range,beacon,fen,fenWatch;
     private CompoundTag warning;
     private final String label;
     private final long seed;
@@ -71,20 +71,21 @@ final class AtlasSmokeFreeMarchSave {
         hire=stop==Stop.HIRE||reserve;
         range=stop==Stop.RANGE;
         abbey=stop==Stop.ABBEY||range;
-        fen=stop==Stop.FEN;
+        fenWatch=stop==Stop.FEN_WATCH;
+        fen=fenWatch||stop==Stop.FEN;
         sand=stop==Stop.SAND||hire||abbey;
         detail=stop==Stop.DETAIL;
         service=detail||stop==Stop.SERVICE||bows||muster||captain||field||pay||post;
         // At the live post, save as soon as we have stopped. Keep both
         // independent client/server position checks before disconnecting.
         stillTicks=stop==Stop.GREY_POST?2:8;
-        label=detail?"DETAIL_":fen?"FEN_":beacon?"BEACON_":range?"RANGE_":abbey?"ABBEY_":reserve?"RESERVE_":hire?"HIRE_":sand?"SAND_":post?"POST_":south?"SOUTH_":stop==Stop.WARNING?"WARNING_":tracks?"TRACKS_":field?"FIELD_":captain?"CAPTAIN_":muster?"MUSTER_":island?"ISLE_":relay?"RELAY_":lake?"LAKE_":bows?"BOW_":service?"SERVICE_":grain?"GRAIN_":stop==Stop.GREY_POST?"HUNT_POST_":outside?"FREE_MARCH_OUTSIDE_":"FREE_MARCH_";
+        label=detail?"DETAIL_":fenWatch?"WATCH_":fen?"FEN_":beacon?"BEACON_":range?"RANGE_":abbey?"ABBEY_":reserve?"RESERVE_":hire?"HIRE_":sand?"SAND_":post?"POST_":south?"SOUTH_":stop==Stop.WARNING?"WARNING_":tracks?"TRACKS_":field?"FIELD_":captain?"CAPTAIN_":muster?"MUSTER_":island?"ISLE_":relay?"RELAY_":lake?"LAKE_":bows?"BOW_":service?"SERVICE_":grain?"GRAIN_":stop==Stop.GREY_POST?"HUNT_POST_":outside?"FREE_MARCH_OUTSIDE_":"FREE_MARCH_";
         var s=mc.getSingleplayerServer();
         check(Boolean.getBoolean("atlas.smoke")&&s!=null&&mc.player!=null&&mc.isLocalServer()
                 &&mc.getCurrentServer()==null&&mc.player.isAlive(),"not a local QA trip");
         owner=mc.player.getUUID();
         old=s.getRunningThread();
-        marker=save.resolve(detail?".atlas-detail":fen?".atlas-fen":beacon?".atlas-beacon":range?".atlas-range":abbey?".atlas-abbey":reserve?".atlas-reserve":hire?".atlas-hire":sand?".atlas-sand":south?".atlas-south":stop==Stop.WARNING?".atlas-warning":tracks?".atlas-tracks":field?".atlas-field":captain?".atlas-captain":muster?".atlas-muster":island?".atlas-island":relay?".atlas-relay":lake?".atlas-lake":bows?".atlas-bows":service?".atlas-service":grain?".atlas-grain":stop==Stop.GREY_POST?".atlas-hunt-post":outside?".atlas-march-outside":".atlas-march-home");
+        marker=save.resolve(detail?".atlas-detail":fenWatch?".atlas-watch":fen?".atlas-fen":beacon?".atlas-beacon":range?".atlas-range":abbey?".atlas-abbey":reserve?".atlas-reserve":hire?".atlas-hire":sand?".atlas-sand":south?".atlas-south":stop==Stop.WARNING?".atlas-warning":tracks?".atlas-tracks":field?".atlas-field":captain?".atlas-captain":muster?".atlas-muster":island?".atlas-island":relay?".atlas-relay":lake?".atlas-lake":bows?".atlas-bows":service?".atlas-service":grain?".atlas-grain":stop==Stop.GREY_POST?".atlas-hunt-post":outside?".atlas-march-outside":".atlas-march-home");
         token=scratch+" "+owner+" "+UUID.randomUUID();
     }
 
@@ -245,7 +246,8 @@ final class AtlasSmokeFreeMarchSave {
             }
             if(fen){
                 check(p.position().distanceToSqr(feet)<.04&&!b.locked()&&b.coins(owner)==6,"changed hut position or purse");
-                AtlasSmokeFenSkiff.supplies(p);
+                if(fenWatch)AtlasSmokeFenWatch.supplies(p);
+                else AtlasSmokeFenSkiff.supplies(p);
                 if(!back)before=new Snapshot(new CompoundTag(),6,new CompoundTag(),List.of(),List.of());
                 return true;
             }
@@ -392,6 +394,11 @@ final class AtlasSmokeFreeMarchSave {
                 &&feet.distanceToSqr(at.getDouble(0),at.getDouble(1),at.getDouble(2))<.04,"wrong saved host");
         feet=new Vec3(at.getDouble(0),at.getDouble(1),at.getDouble(2));
         if(fen){
+            if(fenWatch){
+                AtlasSmokeFenWatch.disk(player);
+                log("WATCH_DISK world="+scratch+" owner="+owner+" spyglass=1 feet="+feet);
+                return;
+            }
             AtlasSmokeFenSkiff.disk(player);
             log("FEN_DISK world="+scratch+" owner="+owner+" rods=1 cod=1 feet="+feet);
             return;

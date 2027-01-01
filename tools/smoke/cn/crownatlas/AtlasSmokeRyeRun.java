@@ -125,6 +125,7 @@ final class AtlasSmokeRyeRun {
             case "regional_skiff" -> new AtlasSmokeSkiff(p);
             case "regional_harbour_skiff" -> new AtlasSmokeHarbourSkiff(p);
             case AtlasSmokePreflight.FEN -> new AtlasSmokeFenSkiff(p,save,scratch,seed);
+            case AtlasSmokePreflight.FEN_WATCH -> new AtlasSmokeFenWatch(p,save,scratch,seed);
             case "regional_skiff_island" -> new AtlasSmokeHarbourSkiff(p,new AtlasSmokeSkiffIsland(save,scratch,seed));
             case "regional_works" -> new AtlasSmokeWorks(p,save,scratch,seed);
             case "regional_relief" -> new AtlasSmokePatrol(p);
@@ -197,7 +198,8 @@ final class AtlasSmokeRyeRun {
             regional instanceof AtlasSmokeSandField||regional instanceof AtlasSmokeSandJoin||regional instanceof AtlasSmokeSandReserve||regional instanceof AtlasSmokeSandNews||regional instanceof AtlasSmokeAbbey||regional instanceof AtlasSmokeFleece||
             regional instanceof AtlasSmokeFrontPost||regional instanceof AtlasSmokeEscortPassing||regional instanceof AtlasSmokePacketCall||regional instanceof AtlasSmokeLakeSpan||regional instanceof AtlasSmokeCapeBeacon||regional instanceof AtlasSmokeCapeBow||regional instanceof AtlasSmokeCapeShoot||
             regional instanceof AtlasSmokeCanvasSpan||regional instanceof AtlasSmokeCanvasRelay||regional instanceof AtlasSmokeRally||
-            regional instanceof AtlasSmokeHarbourSkiff||regional instanceof AtlasSmokeFenSkiff||regional instanceof AtlasSmokeSoutheast||regional instanceof AtlasSmokeSpindleCoach||
+            regional instanceof AtlasSmokeHarbourSkiff||regional instanceof AtlasSmokeFenSkiff||regional instanceof AtlasSmokeFenWatch||
+            regional instanceof AtlasSmokeSoutheast||regional instanceof AtlasSmokeSpindleCoach||
             regional instanceof AtlasSmokeMarchParcel||regional instanceof AtlasSmokeSeedRelay||regional instanceof AtlasSmokeLakeTrial||
             regional instanceof AtlasSmokeCapeWings||regional instanceof AtlasSmokeSouthPacket||regional instanceof AtlasSmokeSouthWings||regional instanceof AtlasSmokeSpindle||regional instanceof AtlasSmokeSpindleRest;}
     void sample(ServerPlayer p){

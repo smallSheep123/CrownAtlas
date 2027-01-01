@@ -27,7 +27,7 @@ final class CreekLanding {
     private static final int[] LINK={610,297,618,307,635,331,648,338,665,340,687,350,705,350};
     private static final int[] LANE={72,558,85,561,175,561,235,564,270,586,280,605,283,610};
     private static final int[] FLOATS={556,94,566,122,556,152,566,181,557,211,570,233,569,251,587,262,592,279,599,271};
-    private static int line(int[] knots,int n){
+    static int line(int[] knots,int n){
         if(n<=knots[0])return knots[1];
         for(int i=2;i<knots.length;i+=2)if(n<=knots[i])
             return knots[i-1]+(int)round((knots[i+1]-knots[i-1])*(n-knots[i-2])/(double)(knots[i]-knots[i-2]));
@@ -41,12 +41,14 @@ final class CreekLanding {
         return RISE[i+1];
     }
     static boolean waterway(int x,int z){
+        if(FenWatch.waterway(x,z))return true;
         if(x<553||x>634||z<68||z>301)return false;
         // Leave the 5 m rowing strip and the casting pool free of lily pads.
         if(x>=606&&z>=279&&z<=300)return true;
         return z<287&&x>=line(LANE,z-2)-4&&x<=line(LANE,z+2)+4;
     }
     static boolean leaveOpen(int x,int z){
+        if(FenWatch.leaveOpen(x,z))return true;
         return x>=603&&x<=712&&z>=280&&z<=358&&
                 (x<=625&&z<=304||abs(z-track(x))<=10);
     }
@@ -55,6 +57,7 @@ final class CreekLanding {
         return false;
     }
     static boolean patrolled(int x,int y,int z){
+        if(x>=492&&x<=550&&z>=335&&z<=383&&y>=60&&y<=79)return true;
         if(y<60||y>77||x<518||x>729||z<35||z>375)return false;
         return x<=582&&z<=99||x>=584&&z>=260&&
                 (x<=638&&z<=320||abs(z-track(x))<=24);
@@ -79,14 +82,17 @@ final class CreekLanding {
     }
     static boolean protects(ServerLevel l,BlockPos a,List<BlockSnapshot> before){
         int x=a.getX(),y=a.getY(),z=a.getZ();
-        if(x<551||x>704||z<58||z>353||y<62||y>74)return false;
+        boolean watch=x>=512&&x<=527&&z>=355&&z<=365&&y>=62&&y<=79;
+        if(!watch&&(x<551||x>704||z<58||z>353||y<62||y>74))return false;
         // The guide signs stand off the walking line. Protect their own
         // supports as well, only in chunks stamped during generation.
         if(a.equals(ENTRY)||x==551&&z==59&&y>=68&&y<=72)
             return stamp(l.getChunkSource().getChunkNow(x>>4,z>>4),ENTRY);
         if(a.equals(JUNCTION)||x==700&&z==352&&y>=64&&y<=71)
             return stamp(l.getChunkSource().getChunkNow(x>>4,z>>4),JUNCTION);
-        var d=x<590?HarbourSlip.FEN:HarbourSlip.HUT;
+        var d=watch?HarbourSlip.WATCH:x<590?HarbourSlip.FEN:HarbourSlip.HUT;
+        if(watch&&x>=517&&y>=64&&(x>=523||z>=358&&z<=362))
+            return stamp(l.getChunkSource().getChunkNow(x>>4,z>>4),FenWatch.CASK.above());
         int u=(x-d.x())*d.ux()+(z-d.z())*d.uz(),v=(x-d.x())*d.vx()+(z-d.z())*d.vz();
         if(abs(u)<=2&&v>=(d==HarbourSlip.FEN?-4:-3)&&v<=3){
             var q=board(d);var c=l.getChunkSource().getChunkNow(q.getX()>>4,q.getZ()>>4);
@@ -111,6 +117,12 @@ final class CreekLanding {
         return y==h/2-1||state.isAir()||y==h/2&&(h&1)==1&&state.is(SPRUCE_SLAB);
     }
     static void paint(Painter p){
+        FenWatch.paint(p);
+        if(p.x0==512&&p.z0==352){
+            Works.dock(p,HarbourSlip.WATCH,2);
+            if(p.stockBarrel(FenWatch.CASK,Direction.NORTH,new ItemStack(Items.SPYGLASS)))
+                Works.sign(p,FenWatch.CASK.above(),Direction.NORTH,"glass","桶内有望远镜","watch","北出石闸");
+        }
         if(!p.intersects(550,57,704,353))return;
         if(p.intersects(550,57,559,74))Works.flag(p);
         if(p.intersects(608,284,619,297))Works.shelter(p);
@@ -142,6 +154,10 @@ final class CreekLanding {
             int x=post.getX(),z=post.getZ();
             p.box(x,65,z,x,67,z,STRIPPED_SPRUCE_LOG);
             p.set(x,68,z,DARK_OAK_FENCE);p.set(x,69,z,WAXED_CUT_COPPER);p.set(x,70,z,LANTERN);
+            if(d==HarbourSlip.WATCH){
+                sign(p,board(d),Direction.EAST,"watch","北出石闸","loan","空手点木桩");
+                return;
+            }
             boolean out=d==HarbourSlip.FEN;
             sign(p,board(d),out?Direction.WEST:Direction.SOUTH,out?"out":"home",out?"南去渔棚":"北返红旗棚","loan","空手点木桩");
         }

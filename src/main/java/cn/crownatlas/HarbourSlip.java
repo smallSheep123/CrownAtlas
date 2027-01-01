@@ -15,9 +15,10 @@ record HarbourSlip(int x,int z,int ux,int uz,int vx,int vz,float heading,String 
     static final HarbourSlip ISLAND=new HarbourSlip(IsleWatch.PIER_X,IsleWatch.LIP_Z,-1,0,0,1,23.2f,"island");
     static final HarbourSlip FEN=new HarbourSlip(556,72,0,-1,1,0,-13f,"fen_out");
     static final HarbourSlip HUT=new HarbourSlip(610,284,-1,0,0,-1,122f,"fen_back");
+    static final HarbourSlip WATCH=new HarbourSlip(515,360,0,-1,-1,0,-175f,"fen_watch");
     private static final HarbourSlip[] OPEN={
         new HarbourSlip(HarbourPlan.ALL[0],"whiteport"),
-        new HarbourSlip(HarbourPlan.ALL[3],"southbay"),ISLAND,FEN,HUT
+        new HarbourSlip(HarbourPlan.ALL[3],"southbay"),ISLAND,FEN,HUT,WATCH
     };
     private HarbourSlip(HarbourPlan p,String name){
         this(p.x(SLIP,LIP),p.z(SLIP,LIP),p.ux,p.uz,p.vx,p.vz,
@@ -44,7 +45,7 @@ record HarbourSlip(int x,int z,int ux,int uz,int vx,int vz,float heading,String 
     BlockPos berth(){return new BlockPos(x+2*vx,64,z+2*vz);}
     boolean intact(ServerLevel level){
         var p=post();
-        return (this!=FEN&&this!=HUT||CreekLanding.sealed(level,this))&&level.getBlockState(p).is(STRIPPED_SPRUCE_LOG)
+        return (this!=FEN&&this!=HUT&&this!=WATCH||CreekLanding.sealed(level,this))&&level.getBlockState(p).is(STRIPPED_SPRUCE_LOG)
             &&level.getBlockState(p.above()).is(STRIPPED_SPRUCE_LOG)
             &&level.getBlockState(p.above(2)).is(STRIPPED_SPRUCE_LOG)
             &&level.getBlockState(p.above(3)).is(DARK_OAK_FENCE)
@@ -69,7 +70,7 @@ record HarbourSlip(int x,int z,int ux,int uz,int vx,int vz,float heading,String 
     static BlockPos landing(ServerLevel level,int x,int z){
         for(var slip:OPEN){
             int u=slip.u(x,z),v=slip.v(x,z);
-            if(Math.abs(u)<=1&&v>=0&&v<=2&&(slip!=ISLAND&&slip!=FEN&&slip!=HUT||slip.ready(level)))
+            if(Math.abs(u)<=1&&v>=0&&v<=2&&(slip!=ISLAND&&slip!=FEN&&slip!=HUT&&slip!=WATCH||slip.ready(level)))
                 return new BlockPos(slip.x+u*slip.ux,64,slip.z+u*slip.uz);
         }
         return null;

@@ -1495,6 +1495,33 @@ function Assert-SurveyRally {
         throw 'Incorrect news, onward terms, civilian status, walk or clock'
     }
 }
+function Assert-SurveyFenWatch {
+    param($Section,$Order)
+    $frames=foreach($n in 'loan','fork','west','steps','cask','scope','empty','post','east','hut','dry'){"regional_watch_$n"}
+    $rows=@($Section -cmatch '^\[ATLAS\] (WATCH_(BOARD|ARCH|LAND|TAKE|DISK|LOGIN|SCOPE|EMPTY)|REGIONAL_WATCH_OK) ')
+    if (($Order -join ',') -cne ($frames -join ',') -or
+        @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:reed ').Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_fen_watch .* mode=SURVIVAL ').Count -ne 1 -or
+        $rows.Count -ne 12 -or
+        $rows[0] -cnotmatch ' WATCH_BOARD leg=1 dry=true silver=6 feet=' -or
+        $rows[1] -cnotmatch ' WATCH_ARCH opening=west depth=1 feet=' -or
+        $rows[2] -cnotmatch ' WATCH_LAND leg=1 dry=true feet=' -or
+        $rows[3] -cnotmatch ' WATCH_TAKE spyglass=1 empty=true protected=true feet=' -or
+        $rows[4] -cnotmatch ' WATCH_DISK world=(AtlasQA-[a-f0-9-]{36}) owner=[a-f0-9-]{36} spyglass=1 feet=') {
+        throw 'Missing Reed Bay origin, west arch, tower supplies or saved inventory'
+    }
+    $towerWorld=$Matches[1]
+    if ($rows[5] -cnotmatch " WATCH_LOGIN world=$towerWorld silver=6 feet=" -or
+        $rows[6] -cnotmatch ' WATCH_SCOPE item=spyglass visible=true tower=true feet=' -or
+        $rows[7] -cnotmatch ' WATCH_EMPTY verified=true spyglass=1$' -or
+        $rows[8] -cnotmatch ' WATCH_BOARD leg=2 dry=true silver=6 feet=' -or
+        $rows[9] -cnotmatch ' WATCH_ARCH opening=east depth=1 feet=' -or
+        $rows[10] -cnotmatch ' WATCH_LAND leg=2 dry=true feet=' -or
+        $rows[11] -cnotmatch ' REGIONAL_WATCH_OK west=1 east=1 hints=1 reload=true spyglass=1 empty=true use=true dry=2 silver=6 ghost=false fixture=false walked=([\d.]+) metres=([\d.]+) strokes=(\d+)$' -or
+        [double]$Matches[1] -le 219 -or [double]$Matches[2] -le 446 -or [double]$Matches[2] -ge 500 -or [int]$Matches[3] -le 760) {
+        throw 'Missing same-world scope use, empty cask, east arch or dry hut landing'
+    }
+}
 function Assert-SurveyRegional {
     param([string]$Name,[string[]]$Section,[string]$Folder,[bool]$Multi)
     $dir=Get-Item -LiteralPath "$Folder/screenshots"
@@ -2304,6 +2331,8 @@ function Assert-SurveyRegional {
             $events[7] -cnotmatch "^\[ATLAS\] REGIONAL_BEACON_OK flights=4 chart=116 clicks=2 rejoin=true remoteFog=true silver=6 items=0 ship=$ship walked=") {
             throw 'Lost the western chart, original packet or return walk'
         }
+    } elseif ($Name -ceq 'regional_fen_watch') {
+        Assert-SurveyFenWatch $Section $order
     } elseif ($Name -ceq 'regional_fen_skiff') {
         $frames=foreach($n in 'flag','out','straight','hut','barrel','cast','path','road','empty','return','west','dry'){"regional_fen_$n"}
         $rows=@($Section -cmatch '^\[ATLAS\] (FEN_(SIGNS|BOARD|CHANNEL|LAND|DISK|LOGIN|CAST|LINK)|REGIONAL_FEN_OK) ')
@@ -3115,6 +3144,7 @@ try {
     $regional+='regional_rally','regional_rally_relay'
     $regional+='regional_delta_down','regional_delta_up'
     $regional+='regional_fen_skiff'
+    $regional+='regional_fen_watch'
     $regional+='regional_cape_beacon','regional_cape_wings','regional_cape_bow','regional_cape_shoot'
     $regional+='regional_packet_call'
     $regional+='regional_abbey_bow'
