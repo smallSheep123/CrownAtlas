@@ -110,6 +110,11 @@ public final class ChartClient {
         if(chart!=null&&chart.valid()&&chart.token.equals(m.token())&&m.report()!=null&&
                 (chart.intel==null||chart.intel.heard()<=m.report().heard()))chart.intel=m.report();
     }
+    static void accept(SurveyChannel.Lore m){
+        if(chart!=null&&chart.valid()&&chart.token.equals(m.token()))chart.lore=m.book();
+    }
+    static TrailLore lore(){return chart!=null&&chart.valid()?chart.lore:null;}
+    static int range(){return chart!=null&&chart.valid()?chart.range:0;}
     static RoadCharts roads(){return chart!=null&&chart.valid()?chart.roads:RoadCharts.empty();}
     static int miniMode(){return chart!=null&&chart.valid()?chart.mini.mode():-1;}
     static void accept(SurveyChannel.Frame f){
@@ -134,6 +139,8 @@ public final class ChartClient {
         final ChartTrail trail=new ChartTrail();
         RoadCharts roads=RoadCharts.empty();
         private SandIntel intel;
+        private TrailLore lore=TrailLore.EMPTY;
+        @Override public TrailLore lore(){return lore;}
         @Override public SandIntel intel(){return intel;}
         final SurveyWake wake=new SurveyWake();
         int[] course=new int[0];

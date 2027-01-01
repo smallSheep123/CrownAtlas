@@ -22,6 +22,7 @@ public final class ChartScreen extends Screen {
         boolean known(int x,int z);
         default RoadCharts roads(){return RoadCharts.empty();}
         default SandIntel intel(){return null;}
+        default TrailLore lore(){return null;}
         default ChartTrail.Step trail(){return null;}
         default boolean canPin(int x,int z){return known(x,z)||roads().allows(x,z);}
         /** Paint only explored terrain. The paper underlay and scissor are already in place. */
@@ -39,6 +40,10 @@ public final class ChartScreen extends Screen {
     private boolean showRoutes=true,showWater=true;
     private PacketChart.Stop reading;
     private boolean readingNote;
+    private boolean readingLore;
+    private TrailLore displayed;
+    private final List<net.minecraft.util.FormattedCharSequence> rows=new java.util.ArrayList<>();
+    private int heading,loreHeight;
     private boolean marginCard;
     boolean marginCard(){return marginCard;}
     private static Component label(String id){return Component.translatable("journey.crownatlas."+id);}
@@ -78,10 +83,44 @@ public final class ChartScreen extends Screen {
         boolean ship=source.sailing();
         int x=Math.max(7,width/(ship?8:12))+ChartFrame.BORDER;
         int y=Math.max(25,height/(ship?8:12))+ChartFrame.BORDER;
-        camera.layout(x,y,Math.max(1,width-x*2),Math.max(1,height-y*2-ChartFrame.FOOTER),
+        int paperWidth=Math.max(1,width-x*2);
+        displayed=source.lore();
+        rows.clear();loreHeight=18;
+        if(displayed==null)readingLore=false;
+        else {
+            var lines=displayed.lines();
+            var header=TrailLore.text("tab").copy().append("    ").append(lines.get(0));
+            int available=Math.max(1,paperWidth-23);
+            if(readingLore){
+                rows.addAll(font.split(header,available));heading=rows.size();
+                for(int i=1;i<lines.size();i++)rows.addAll(font.split(lines.get(i),available));
+                loreHeight=9+rows.size()*(font.lineHeight+1);
+            }else rows.add(ChartFrame.shorten(font,header,available).getVisualOrderText());
+        }
+        // Fold out the binding under the scale. The original top controls,
+        // centre point, zoom level and all marker hitboxes stay on the paper.
+        camera.layout(x,y,paperWidth,Math.max(1,height-y*2-ChartFrame.FOOTER-(loreHeight-18)),
                 ship,minecraft.player.getX(),minecraft.player.getZ());
     }
-    @Override public void tick(){if(!active()||view()==null)onClose();}
+    @Override public void tick(){
+        if(!active()||view()==null)onClose();
+        else if(displayed!=source.lore())init();
+    }
+    int loreY(){return view().bottom()+ChartFrame.FOOTER+ChartFrame.BORDER+2;}
+    List<Component> bearings(){return readingLore&&displayed!=null?displayed.lines():List.of();}
+    private boolean onLore(double x,double y){
+        return displayed!=null&&x>=view().left()&&x<view().right()&&y>=loreY()&&y<loreY()+loreHeight;
+    }
+    private void binding(GuiGraphics g,boolean hover){
+        if(displayed==null)return;
+        int l=view().left(),r=view().right(),t=loreY();
+        g.fill(l,t,r,t+loreHeight,0xff37291f);
+        g.fill(l+1,t+1,r-1,t+loreHeight-1,readingLore||!hover?0xff32483f:0xff815637);
+        g.fill(l+1,t+1,r-1,t+2,0xffd7b56b);
+        for(int i=0;i<rows.size();i++)g.drawString(font,rows.get(i),l+6,t+5+i*(font.lineHeight+1),
+                !readingLore||i<heading?0xffffd780:0xffffedbf,false);
+        g.drawCenteredString(font,readingLore?"×":"+",r-10,t+5,hover?0xffffffff:0xffe8c480);
+    }
     @Override public void removed(){camera.cancel();}
     public void recenter(){
         reading=null;readingNote=false;
@@ -167,6 +206,9 @@ public final class ChartScreen extends Screen {
         if(!active()||v==null)return false;
         reading=null;
         if(button>=2&&ChartClient.matchesMouse(button)){onClose();return true;}
+        if(button==0&&onLore(x,y)){
+            readingLore=!readingLore;init();return true;
+        }
         int top=topControl(x,y);
         if(top!=8)readingNote=false;
         if(button==0&&top>=0){
@@ -233,6 +275,7 @@ public final class ChartScreen extends Screen {
         var tools=ChartFrame.paint(g,font,camera,control,mx,my,ink.focus());
         int top=topControl(mx,my);
         titleBar(g,top);
+        binding(g,onLore(mx,my));
         marginCard=false;
         if(camera.grabbing())return;
         var stop=reading!=null?reading:ink.packetAt(mx,my,v);

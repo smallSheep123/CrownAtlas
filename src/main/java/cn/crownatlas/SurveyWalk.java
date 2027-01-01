@@ -99,6 +99,7 @@ final class SurveyWalk {
     }
 
     private final SurveyMap map;
+    private final TrailLore.Watch observation=new TrailLore.Watch();
     private final ScopeSurvey scope=new ScopeSurvey();
     private final ServerLevel world;
     private final UUID token=UUID.randomUUID();
@@ -127,8 +128,9 @@ final class SurveyWalk {
     }
     private int sight(ServerPlayer p){
         if(p.isSpectator()||!SurveySheet.inside(p.getBlockX(),p.getBlockZ()))return 0;
-        int range=80;
+        int range=TrailLore.BASE;
         if(p.isUsingItem()&&p.getUseItem().is(Items.SPYGLASS))range=MAX;
+        else if(map.lore()!=null&&map.lore().trained()&&TrailLore.outdoors(p))range=TrailLore.TRAINED;
         if(world.isNight())range-=20;
         if(world.isRaining())range-=16;
         if(world.isThundering())range-=12;
@@ -142,6 +144,13 @@ final class SurveyWalk {
         return spare&&!first&&!changed&&cells==0&&wake==0;
     }
     private boolean update(ServerPlayer p,long tick,boolean spare){
+        var exit=observation.study(p,map,tick);
+        if(exit!=null&&map.study(exit)){
+            if(!start)SurveyChannel.lore(p,token,map.lore());
+            var town=TrailLore.place(exit.town());
+            p.displayClientMessage(map.lore().trained()?
+                    TrailLore.text("earned",town,TrailLore.BASE,TrailLore.TRAINED):TrailLore.text("first",town),true);
+        }
         int x=p.getBlockX()&~3,z=p.getBlockZ()&~3;
         boolean sampleNow=start||tick%3==0;
         boolean moved=x!=bx||z!=bz;
@@ -179,6 +188,7 @@ final class SurveyWalk {
             var owned=VoyageBook.get(world).charts(p.getUUID());
             if(owned.any())SurveyChannel.sheets(p,token,owned);
             SurveyChannel.note(p,token,map.intel());
+            SurveyChannel.lore(p,token,map.lore());
         }
         start=false;dirtyPin=false;newSites.clear();
         if(extra){

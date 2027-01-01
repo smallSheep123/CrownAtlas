@@ -18,7 +18,8 @@ import net.minecraftforge.network.simple.SimpleChannel;
 final class SurveyChannel {
     private SurveyChannel(){}
     private static final SimpleChannel WIRE=NetworkRegistry.newSimpleChannel(
-            ResourceLocation.tryParse("crownatlas:travel"),()->"5","5"::equals,"5"::equals);
+            ResourceLocation.tryParse("crownatlas:travel"),()->"6","6"::equals,"6"::equals);
+    record Lore(UUID token,TrailLore book){}
     record Note(UUID token,SandIntel report){}
     record Sheets(UUID token,int[] ids){}
     record Frame(UUID token,UUID owner,ResourceLocation world,boolean start,int range,
@@ -26,6 +27,10 @@ final class SurveyChannel {
     record Mark(UUID token,BlockPos point){}
 
     static void register(){
+        WIRE.registerMessage(4,Lore.class,(m,b)->b.writeUUID(m.token).writeNbt(m.book==null?null:m.book.write()),
+                b->new Lore(b.readUUID(),TrailLore.read(b.readNbt())),(m,s)->{
+                    var ctx=s.get();ctx.enqueueWork(()->ChartClient.accept(m));ctx.setPacketHandled(true);
+                },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         WIRE.registerMessage(3,Note.class,(m,b)->b.writeUUID(m.token).writeNbt(m.report.save()),
                 b->new Note(b.readUUID(),SandIntel.read(b.readNbt())),(m,s)->{
                     var ctx=s.get();ctx.enqueueWork(()->ChartClient.accept(m));ctx.setPacketHandled(true);
@@ -85,6 +90,9 @@ final class SurveyChannel {
         return new Frame(id,owner,level,first,range,pin,delta,page,values,wake,List.copyOf(sites));
     }
     static void send(ServerPlayer p,Frame f){WIRE.send(PacketDistributor.PLAYER.with(()->p),f);}
+    static void lore(ServerPlayer p,UUID token,TrailLore book){
+        if(book==null||!book.bearings().isEmpty())WIRE.send(PacketDistributor.PLAYER.with(()->p),new Lore(token,book));
+    }
     static void note(ServerPlayer p,UUID token,SandIntel report){
         if(report!=null&&report.heard()<=p.serverLevel().getGameTime())
             WIRE.send(PacketDistributor.PLAYER.with(()->p),new Note(token,report));

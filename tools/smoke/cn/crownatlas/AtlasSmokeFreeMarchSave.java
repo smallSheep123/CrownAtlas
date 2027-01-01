@@ -177,6 +177,11 @@ final class AtlasSmokeFreeMarchSave {
         return trip;
     }
     private AtlasSmokeCompanionCache cache;
+    private AtlasSmokeTrailLore wayfinder;
+    static AtlasSmokeFreeMarchSave wayfinding(Minecraft mc,Path save,String scratch,long seed,AtlasSmokeTrailLore route){
+        var a=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,false);
+        a.wayfinder=Objects.requireNonNull(route);return a;
+    }
     static AtlasSmokeFreeMarchSave afterShearing(Minecraft mc,Path save,String scratch,long seed,AtlasSmokeCompanionCache cache){
         var a=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,false);
         a.cache=Objects.requireNonNull(cache);return a;
@@ -326,6 +331,14 @@ final class AtlasSmokeFreeMarchSave {
                 var receipt=office.receipt(b,l.getDayTime());
                 if(back)check(receipt.equals(before.roster()),"changed appointment or iron on rejoin");
                 else before=new Snapshot(receipt,b.coins(owner),new CompoundTag(),List.of(),List.of());
+                return true;
+            }
+            if(wayfinder!=null){
+                check(p.position().distanceToSqr(feet)<.04&&p.getInventory().isEmpty()&&!b.locked()&&
+                        b.coins(owner)==6,"wayfarer moved or changed purse");
+                var appearance=wayfinder.receipt(SurveyMap.get(p));
+                if(back)check(appearance.equals(before.roster()),"different bearings on return");
+                else before=new Snapshot(appearance,b.coins(owner),new CompoundTag(),List.of(),List.of());
                 return true;
             }
             if(ledHorse!=null){
@@ -572,6 +585,15 @@ final class AtlasSmokeFreeMarchSave {
                 &&owner.equals(player.getUUID("UUID"))&&at.size()==3&&player.getFloat("Health")>0
                 &&feet.distanceToSqr(at.getDouble(0),at.getDouble(1),at.getDouble(2))<.04,"wrong saved host");
         feet=new Vec3(at.getDouble(0),at.getDouble(1),at.getDouble(2));
+        if(wayfinder!=null){
+            var file=save.resolve("data/crownatlas_chart_"+owner+".dat");
+            var data=NbtIo.readCompressed(file.toFile()).getCompound("data");
+            var chart=SurveyMap.read(data,owner,"minecraft:overworld");
+            check(wayfinder.receipt(chart).equals(before.roster())&&player.getList("Inventory",Tag.TAG_COMPOUND).isEmpty(),
+                    "different bearings on disk");
+            log("LORE_DISK world="+scratch+" pin="+chart.pin().asLong()+" gates=2");
+            return;
+        }
         if(intel){
             var file=save.resolve("data/crownatlas_chart_"+owner+".dat");
             var data=NbtIo.readCompressed(file.toFile()).getCompound("data");

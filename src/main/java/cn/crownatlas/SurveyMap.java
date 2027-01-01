@@ -26,6 +26,8 @@ final class SurveyMap extends SavedData {
     private CompoundTag preserved;
     private SandIntel intel;
     private Tag unreadNote;
+    private TrailLore lore=TrailLore.EMPTY;
+    private Tag unreadLore;
     private BlockPos pin;
     // Keep public landmarks separate from the v1 "pin" tag. An old reader
     // must never mistake an unvisited city for a corrupt terrain sample.
@@ -51,6 +53,13 @@ final class SurveyMap extends SavedData {
     }
     BlockPos pin(){return pin;}
     SandIntel intel(){return intel;}
+    TrailLore lore(){return lore;}
+    boolean study(TrailLore.Bearing b){
+        if(locked()||lore==null||b==null||!lore.needs(b.town())||!sheet.known(b.x(),b.z())||!b.valid())return false;
+        lore=lore.add(b);
+        setDirty();
+        return true;
+    }
     boolean learn(SandIntel next){
         if(locked()||unreadNote!=null||next==null||next.equals(intel)||intel!=null&&intel.heard()>next.heard())return false;
         intel=next;
@@ -119,6 +128,14 @@ final class SurveyMap extends SavedData {
                 require(t.contains("page",Tag.TAG_INT)&&t.contains("swatches",Tag.TAG_INT_ARRAY));
                 m.sheet.restore(t.getInt("page"),t.getIntArray("swatches"));
             }
+            if(tag.contains("trailLore")){
+                var raw=tag.get("trailLore");
+                m.lore=TrailLore.read(raw);
+                if(m.lore==null||!m.lore.supported(m.sheet)){
+                    m.unreadLore=raw.copy();
+                    m.lore=null;
+                }
+            }
             if(tag.contains("wake")){
                 require(tag.contains("wake",Tag.TAG_INT_ARRAY));
                 m.wake.restore(tag.getIntArray("wake"),m.sheet);
@@ -157,6 +174,9 @@ final class SurveyMap extends SavedData {
         if(intel!=null)t.put("sandNote",intel.save());
         else if(unreadNote!=null)t.put("sandNote",unreadNote.copy());
         else t.remove("sandNote");
+        if(unreadLore!=null)t.put("trailLore",unreadLore.copy());
+        else if(!lore.bearings().isEmpty())t.put("trailLore",lore.write());
+        else t.remove("trailLore");
         if(!wake.empty())t.putIntArray("wake",wake.snapshot());
         t.remove("destination");t.remove("pin");
         if(destination>=0)t.putInt("destination",destination);

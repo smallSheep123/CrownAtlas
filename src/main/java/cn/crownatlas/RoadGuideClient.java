@@ -18,7 +18,7 @@ public final class RoadGuideClient {
     private static RoadGuide.View view;
     private static Component first,second;
     private static int x,y,z,dir=-1,quiet;
-    private static boolean shown;
+    private static boolean shown,advice;
 
     private static Component label(String key,Object... args){
         return Component.translatable("journey.crownatlas.roads."+key,args);
@@ -33,7 +33,7 @@ public final class RoadGuideClient {
         second=next==null?null:label("city",place(next.city()),place(next.via()));
     }
     private static void hide(){
-        shown=false;
+        shown=advice=false;
         dir=-1;
         view=null;
         first=second=null;
@@ -62,9 +62,10 @@ public final class RoadGuideClient {
         int d=RoadGuide.facing(p.getYRot());
         int bx=p.getBlockX(),by=p.getBlockY(),bz=p.getBlockZ();
         if(d<0||!ChartClient.known(bx,bz)){hide();return;}
-        // Cache empty cells too. No level query, entity scan or chunk access
-        // is needed while standing at a junction or waiting for a prompt.
+        // Cache empty cells too. Only a visible, unstudied outbound road
+        // needs the extra sky and sight check for the optional gesture.
         if(d!=dir||bx!=x||by!=y||bz!=z){
+            advice=false;
             dir=d;x=bx;y=by;z=bz;
             var near=RoadGuide.near(x,y,z,dir);
             if(!java.util.Objects.equals(view,near)){
@@ -73,6 +74,9 @@ public final class RoadGuideClient {
             }
         }
         shown=guide.glance(view);
+        var lore=ChartClient.lore();
+        if(!shown||lore==null||!lore.needs(view.town()))advice=false;
+        else if((p.tickCount&3)==0)advice=TrailLore.at(view,x,z)!=null&&TrailLore.clear(p);
     }
     @SubscribeEvent public static void draw(RenderGuiEvent.Post e){
         if(!shown||first==null)return;
@@ -84,9 +88,16 @@ public final class RoadGuideClient {
         int bottom=top+(second==null?16:27);
         int right=left+10+Math.max(font.width(first),second==null?0:font.width(second));
         if(right>g.guiWidth()-148||bottom>=g.guiHeight()/2-8)return;
+        var hint=advice?TrailLore.text("button"):null;
+        if(hint!=null){
+            int fit=left+10+font.width(hint);
+            if(fit>g.guiWidth()-148||bottom+11>=g.guiHeight()/2-8)hint=null;
+            else {right=Math.max(right,fit);bottom+=11;}
+        }
         g.fill(left,top,right,bottom,0xd21d1a16);
         g.fill(left,top,left+2,bottom,0xffc29c5c);
         g.drawString(font,first,left+6,top+4,0xffffe6a8,false);
         if(second!=null)g.drawString(font,second,left+6,top+15,0xffede3c6,false);
+        if(hint!=null)g.drawString(font,hint,left+6,bottom-12,0xffc1e29d,false);
     }
 }

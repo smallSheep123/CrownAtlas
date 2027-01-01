@@ -1876,6 +1876,41 @@ function Assert-SurveyCompanionCache {
         $a[22] -cnotmatch " REGIONAL_COMPANION_CACHE_OK sheep=$sheep wool=$wool shears=1 wear=1 empty=true guest=$guest silver=4 reload=true metres=([\d.]+)$" -or
         [double]$Matches[1] -le 22 -or [double]$Matches[1] -ge 60){throw 'Changed harvest or identities on rejoin'}
 }
+function Assert-SurveyTrailLore {
+    param([string[]]$Section,[string[]]$Order)
+    $expected=foreach($name in 'north','first','route','valley','south','before','learn','after','book','again'){"regional_lore_$name"}
+    $events=@($Section -cmatch '^\[ATLAS\] (LORE_(START|STUDY|REPEAT|FOG|DISK)|FREE_MARCH_LOGIN|REGIONAL_TRAIL_LORE_OK) ')
+    if (($Order -join ',') -cne ($expected -join ',') -or $events.Count -ne 9 -or
+        @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:main ').Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_trail_lore .* mode=SURVIVAL ').Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] MAP_CLICK button=0 world=').Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] COACH_(TICKET|DEPART|ALIGHT) ').Count -ne 0 -or
+        $events[0] -cnotmatch ' LORE_START world=(AtlasQA-[a-f0-9-]{36}) day=\d+ gates=0$'){
+        throw 'Wayfinding needs the ordinary survival start, on foot, with a personal pin'
+    }
+    $world=$Matches[1]
+    if ($events[1] -cnotmatch ' LORE_STUDY town=0 exit=3 to=1 held=(\d+) radius=80$' -or [int]$Matches[1] -lt 40 -or
+        $events[2] -cnotmatch ' LORE_REPEAT held=52 gates=1 radius=80 pin=(-?\d+)$'){
+        throw 'Missing first observation or duplicate safeguard'
+    }
+    $pin=$Matches[1]
+    if ($events[3] -cnotmatch ' LORE_FOG x=(-?\d+) z=(-?\d+) radius=80 west72=true west96=false west112=false actors=64$'){
+        throw 'Missing original western fog edge'
+    }
+    $x=[int]$Matches[1];$z=[int]$Matches[2]
+    if ([Math]::Abs($x+88) -gt 4 -or [Math]::Abs($z+656) -gt 4 -or
+        $events[4] -cnotmatch ' LORE_STUDY town=1 exit=1 to=0 held=(\d+) radius=104$' -or [int]$Matches[1] -lt 40 -or
+        $events[5] -cnotmatch " LORE_FOG x=$x z=$z radius=104 west72=true west96=true west112=false actors=64$"){
+        throw 'Expected only the western 96 m cell to change from the same Birchpost vantage'
+    }
+    if ($events[6] -cnotmatch " LORE_DISK world=$world pin=$pin gates=2$" -or
+        $events[7] -cnotmatch " FREE_MARCH_LOGIN world=$world silver=6 feet=" -or
+        $events[8] -cnotmatch " REGIONAL_TRAIL_LORE_OK world=$world pin=$pin walked=([\d.]+) elapsed=(\d+) radius=104 actors=64 silver=6 gates=2$" -or
+        [double]$Matches[1] -le 750 -or [int]$Matches[2] -le 2200){
+        throw 'Incomplete on-foot travel, missing disk proof or changed pin'
+    }
+}
+
 function Assert-SurveyCompanionTrail {
     param([string[]]$Section,[string[]]$Order)
     $frames='desk','road','birch','invite','joined','fork','cloth','point','path','lantern','lodge','meal','bite','back'
@@ -3714,6 +3749,8 @@ function Assert-SurveyRegional {
             @($Section -cmatch '^\[ATLAS\] REGIONAL_STRIDE_OK ').Count -ne 1) {throw 'Incomplete continuous party walk'}
     } elseif ($Name -ceq 'regional_companion_hold') {
         Assert-SurveyCompanionHold -Section $Section -Order $order
+    } elseif ($Name -ceq 'regional_trail_lore') {
+        Assert-SurveyTrailLore $Section $order
     } elseif ($Name -ceq 'regional_companion_cache') {
         Assert-SurveyCompanionCache $Section $order
     } elseif ($Name -ceq 'regional_companion_trail') {
@@ -4263,6 +4300,7 @@ try {
     $regional='regional_map','regional_coach','regional_block','regional_west','regional_load','regional_charter','regional_wild','regional_inn','regional_village','regional_picket','regional_guide','regional_shops','regional_day','regional_patrol','regional_march','regional_hunt','regional_tracks','regional_tracks_east','regional_company','regional_stride'
     $regional+='regional_companion_hold','regional_companion_trail','regional_companion_watch'
     $regional+='regional_companion_cache'
+    $regional+='regional_trail_lore'
     $regional+='regional_escort_passing'
     $regional+='regional_saddle','regional_saddlebags','regional_land','regional_iron','regional_coach_horse','regional_order','regional_estate','regional_birch_office','regional_works','regional_relief','regional_bridge','regional_home','regional_grain'
     $regional+='regional_vault','regional_vault_guard','regional_vault_watch','regional_vault_reply','regional_asking','regional_house','regional_house_display','regional_house_legacy','regional_house_earned','regional_house_estate','regional_east_coach','regional_locker','regional_reeve','regional_skiff'
