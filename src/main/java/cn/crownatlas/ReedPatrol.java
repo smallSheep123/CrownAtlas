@@ -38,6 +38,7 @@ final class ReedPatrol extends SavedData {
     private State state=State.NONE;
     private Rescue rescue=Rescue.ABSENT;
     private ReedOrder order;
+    private boolean advancing;
     private CompoundTag damaged;
     final ReedPatrolMarch march=new ReedPatrolMarch(this);
 
@@ -54,6 +55,7 @@ final class ReedPatrol extends SavedData {
     boolean locked(){return damaged!=null;}
     boolean active(){return state==State.OUT;}
     ReedOrder order(){return order;}
+    boolean advancing(){return advancing;}
     Rescue rescue(){return rescue;}
     boolean helping(){return rescue==Rescue.ESCORT;}
     float hp(int i){return hp[i];}
@@ -101,7 +103,7 @@ final class ReedPatrol extends SavedData {
         if(!available(battle)||front==null||!front.mayPatrol(who,battle,banner,first,second)||
                 !local(a)||!local(b)||!FreeMarchTrail.apart(a,b))return false;
         owner=who;side=banner;batch=battle;run=identity(batch,owner,side);state=State.OUT;
-        rescue=Rescue.WAITING;feet[RUNNER]=null;order=null;shots=withBow?0:-1;
+        rescue=Rescue.WAITING;feet[RUNNER]=null;order=null;advancing=false;shots=withBow?0:-1;
         for(int i:SLOTS){
             hp[i]=RoadFighter.HEALTH;feet[i]=i==0?a:i==1?b:null;
             effort[i]=new RoadReserve(run,i).save();
@@ -119,7 +121,16 @@ final class ReedPatrol extends SavedData {
         if(front==null||!inService(front)||!run.equals(id)||!owner.equals(who)||
                 slot<0||slot>1||hp[slot]<=0||(order==null)==(next==null))return false;
         if(next!=null&&next.screen()&&(slot!=REAR||!ReedScreen.available(this)))return false;
-        order=next;setDirty();return true;
+        order=next;advancing=false;setDirty();return true;
+    }
+    boolean advance(ReedFront front,UUID id,UUID who,int slot,ReedOrder destination){
+        if(!ReedAdvance.ready(this)||!ReedAdvance.destination(destination)||
+                !direct(front,id,who,slot,destination))return false;
+        advancing=true;return true;
+    }
+    boolean post(UUID id){
+        if(!advancing||!run.equals(id)||!ReedAdvance.formed(order,feet[0],feet[REAR]))return false;
+        advancing=false;setDirty();return true;
     }
     // Only the scene that currently owns the body can call this. Never
     // recreate a casualty or heal from a stale pre-unload snapshot.
@@ -129,6 +140,7 @@ final class ReedPatrol extends SavedData {
         var point=local(at)?at:feet[slot];
         if(point==null||health==hp[slot]&&point.equals(feet[slot])&&Arrays.equals(effort[slot],next))return false;
         hp[slot]=health;feet[slot]=point;effort[slot]=next;
+        if(advancing&&(hp[0]<=4||hp[1]<=4)){advancing=false;order=null;}
         if(hp[0]+hp[1]==0)order=null;
         setDirty();return true;
     }
@@ -150,7 +162,7 @@ final class ReedPatrol extends SavedData {
     boolean end(UUID id,boolean returned,boolean escorted){
         if(!active()||!run.equals(id))return false;
         state=returned&&(hp[0]>0||hp[1]>0)?State.HOME:State.ENDED;
-        order=null;
+        order=null;advancing=false;
         if(helping())rescue=escorted&&state==State.HOME&&ReedPatrolMarch.arrived(feet[RUNNER])?Rescue.SAFE:Rescue.LOST;
         else if(rescue!=Rescue.ABSENT)rescue=Rescue.PASSED;
         setDirty();return true;
@@ -161,6 +173,7 @@ final class ReedPatrol extends SavedData {
         t.putInt("v",1);t.putUUID("batch",batch);t.putUUID("captain",owner);
         t.putInt("side",side);t.putString("state",state.name());
         if(order!=null)t.put("watch",order.write());
+        if(advancing)t.putBoolean("advance",true);
         if(shots>=0)t.putInt("bowShots",shots);
         if(rescue!=Rescue.ABSENT){
             var row=new CompoundTag();
@@ -227,6 +240,11 @@ final class ReedPatrol extends SavedData {
                     case PASSED -> !p.active();
                     default -> false;
                 });
+            }
+            if(t.contains("advance")){
+                require(!p.bow(REAR)&&p.hp[0]>4&&p.hp[REAR]>4&&ReedAdvance.destination(p.order)&&
+                        p.rescue!=Rescue.ABSENT);
+                p.advancing=true;
             }
             require(t.equals(p.save(new CompoundTag())));
             return p;

@@ -1,0 +1,3 @@
+# New Reed Bay, prior service fixture only. No patrol, food, equipment, money or time edits.
+# Walk from the inn to the arch. Dispatch two regulars, take the north bank, save/rejoin, witness the fight, recall and return.
+regional_patrol_advance 746.5 70 42.5 110 0 morning HUD 0 32

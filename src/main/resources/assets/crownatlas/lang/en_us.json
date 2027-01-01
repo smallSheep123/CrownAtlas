@@ -1,4 +1,10 @@
 {
+  "journey.crownatlas.front.patrol.advance.hint": "Captain, lead both footmen twenty or thirty paces west from the north fork, then right-click either one empty-handed to ask about marching.",
+  "journey.crownatlas.front.patrol.advance.offer": "Captain, sneak in place and right-click this same footman empty-handed to send both down the post road toward the wounded courier.",
+  "journey.crownatlas.front.patrol.advance.go": "Captain, we are moving out, we will halt if you fall too far behind, and stand upright to right-click empty-handed to recall us.",
+  "journey.crownatlas.front.patrol.advance.blocked": "Captain, we are not all set here, please gather both footmen west of the fork and ask again.",
+  "journey.crownatlas.front.patrol.advance.wait": "Captain, you are too far away or someone is blocking the road, so the footmen are holding position.",
+  "journey.crownatlas.front.patrol.advance.arrived": "Captain, both footmen are guarding either side of the road near the wounded courier, right-click empty-handed to recall the squad.",
   "journey.crownatlas.west.fall": "Only %2$s left in the %1$s detachment here, and they are pulling back.",
   "journey.crownatlas.west.yield": "We're just a small %s squad sent out here—only %s of us left, we're pulling back.",
   "journey.crownatlas.west.guide.notice": "Driver: Wheatfield No. %1$s, the one you bandaged earlier, will wait along the north trail. In about %2$s seconds, look for the eastbound leader forty paces west of the yellow-flag haystack at West Station.",

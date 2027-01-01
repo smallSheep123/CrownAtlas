@@ -484,6 +484,44 @@ function Assert-SurveyPatrolBow {
         throw 'Quiver changed or escort did not return with the courier'
     }
 }
+function Assert-SurveyPatrolAdvance {
+    param([string[]]$Section,[string[]]$Order)
+    $frames=foreach($name in 'terms','issue','offer','waiting','again','ahead','march','fight','posted','follow','home'){"regional_patrol_advance_$name"}
+    $rows=@($Section -cmatch '^\[ATLAS\] (ORDER_(PAPERS|ISSUE)|ADVANCE_(GO|WAIT|DISK|BACK|AHEAD|MARCH|HIT|POST|FOLLOW|HOME)|DETAIL_LOGIN|REGIONAL_PATROL_ADVANCE_OK) ')
+    if (($Order -join ',') -cne ($frames -join ',') -or $rows.Count -ne 14 -or
+        @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:reed ').Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_patrol_advance .* mode=SURVIVAL ').Count -ne 1 -or
+        $rows[0] -cnotmatch ' ORDER_PAPERS batch=([a-f0-9-]{36}) at=(\d+) fixture=priorRank merit=2 active=false supply=0 silver=6$'){
+        throw 'Missing the isolated captain start or eleven ordered march frames'
+    }
+    $batch=$Matches[1];$start=[long]$Matches[2]
+    if ($rows[1] -cnotmatch " ORDER_ISSUE batch=$batch run=([a-f0-9-]{36}) at=(\d+) men=2 silver=6$"){
+        throw 'No live infantry issue'
+    }
+    $run=$Matches[1];$issued=[long]$Matches[2]
+    if ($batch -ceq $run -or $issued -le ($start+3000) -or
+        $rows[2] -cne "[ATLAS] ADVANCE_GO run=$run clicks=2 confirmed=true assigned=2 raider=20" -or
+        $rows[3] -cnotmatch " ADVANCE_WAIT run=$run ticks=(\d+) first=([\d.]+) second=([\d.]+) enemy=20$" -or
+        [int]$Matches[1] -lt 22 -or [double]$Matches[2] -le 10 -or [double]$Matches[3] -le 10 -or
+        $rows[4] -cnotmatch " ADVANCE_DISK world=(AtlasQA-[a-f0-9-]{36}) batch=$batch run=$run marching=2 raider=20$"){
+        throw 'No independent movement, off-road hold or persisted marching order'
+    }
+    $world=$Matches[1]
+    if ($rows[5] -cnotmatch " DETAIL_LOGIN world=$world silver=6 feet=" -or
+        $rows[6] -cne "[ATLAS] ADVANCE_BACK run=$run uuid=2 feet=2 marching=true raider=20" -or
+        $rows[7] -cnotmatch " ADVANCE_AHEAD run=$run waiting=2 lead=([\d.]+)$" -or [double]$Matches[1] -le 4 -or
+        $rows[8] -cnotmatch " ADVANCE_MARCH run=$run resumed=2 z=([\d.]+)$" -or [double]$Matches[1] -ge 30 -or
+        $rows[9] -cnotmatch " ADVANCE_HIT run=$run target=3 amount=([\d.]+)$" -or [double]$Matches[1] -le 0 -or
+        $rows[10] -cnotmatch " ADVANCE_POST run=$run held=2 enemy=0 hp=([\d.]+),([\d.]+)$" -or
+        [double]$Matches[1] -le 4 -or [double]$Matches[2] -le 4 -or
+        $rows[11] -cne "[ATLAS] ADVANCE_FOLLOW run=$run clicks=3 men=2" -or
+        $rows[12] -cnotmatch " ADVANCE_HOME run=$run first=([\d.]+) second=([\d.]+) men=2 silver=6$" -or
+        [double]$Matches[1] -le 141 -or [double]$Matches[2] -le 141 -or
+        $rows[13] -cnotmatch " REGIONAL_PATROL_ADVANCE_OK batch=$batch run=$run prior=2 clicks=3 signals=63 silver=6 natural=true forkWalk=([\d.]+)$" -or
+        [double]$Matches[1] -le 175){
+        throw 'Missing field defence, same-body resumption, regrouping, recall or handover'
+    }
+}
 function Assert-SurveyPatrolScout {
     param([string[]]$Section,[string[]]$Order)
     $frames=foreach($name in 'terms','issue','fork','slope','slit','stores','edge','again','empty','west','road','home'){"regional_patrol_scout_$name"}
@@ -3763,6 +3801,8 @@ function Assert-SurveyRegional {
         Assert-SurveyArrowExit $Section $order
     } elseif ($Name -ceq 'regional_patrol_order') {
         Assert-SurveyPatrolOrder $Section $order
+    } elseif ($Name -ceq 'regional_patrol_advance') {
+        Assert-SurveyPatrolAdvance $Section $order
     } elseif ($Name -ceq 'regional_patrol_scout') {
         Assert-SurveyPatrolScout $Section $order
     } elseif ($Name -ceq 'regional_patrol_bow') {
@@ -5286,6 +5326,7 @@ try {
     $regional+='regional_sand_flank'
     $regional+='regional_sand_aid'
     $regional+='regional_patrol_order'
+    $regional+='regional_patrol_advance'
     $regional+='regional_patrol_scout'
     $regional+='regional_patrol_bow','regional_patrol_screen'
     $regional+='regional_sand_march','regional_sand_scope'

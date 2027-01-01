@@ -110,6 +110,7 @@ public final class SurveyInputCheck {
                 "regional_stress_48 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_stress_96 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_patrol_order 746.5 70 42.5 110 0 morning HUD 0 32",
+                "regional_patrol_advance 746.5 70 42.5 110 0 morning HUD 0 32",
                 "regional_patrol_scout 746.5 70 42.5 110 0 morning HUD 0 32",
                 "regional_patrol_bow 746.5 70 42.5 110 0 morning HUD 0 32",
                 "regional_patrol_screen 746.5 70 42.5 110 0 morning HUD 0 32",
@@ -168,6 +169,9 @@ public final class SurveyInputCheck {
         reject(()->AtlasSmokeViews.parse(List.of("regional_sand_relief 11721.5 71 8124.5 0 0 evening HUD 0 32")),"relief at dusk");
         reject(()->AtlasSmokeViews.parse(List.of("regional_arrow_exit 11721.5 71 8124.5 0 0 evening HUD 0 32")),"exit at dusk");
         reject(()->AtlasSmokeViews.parse(List.of("regional_patrol_order 1109.5 88 76.5 110 0 morning HUD 0 32")),"patrol order at gate");
+        reject(()->AtlasSmokeViews.parse(List.of("regional_patrol_advance 1086.5 85 40.9 110 0 morning HUD 0 32")),"already on the royal road");
+        if(!AtlasSmokePreflight.naturalClock("regional_patrol_advance")||!AtlasSmokePreflight.reed("regional_patrol_advance")||
+                !AtlasSmokePreflight.survival("regional_patrol_advance"))throw new AssertionError("altered march preset");
         if(!AtlasSmokePreflight.naturalClock("regional_patrol_order")||!AtlasSmokePreflight.survival("regional_patrol_order"))
             throw new AssertionError("order must walk on a natural clock");
         reject(()->AtlasSmokeViews.parse(List.of("regional_patrol_scout 1059.5 100 81.5 110 0 morning HUD 0 32")),"scout at lookout");

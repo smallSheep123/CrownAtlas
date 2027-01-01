@@ -1,4 +1,10 @@
 {
+  "journey.crownatlas.front.patrol.advance.hint": "队长，带这两名步兵从北口岔路往西走二三十步，空手右击任一步兵就能商量行军。",
+  "journey.crownatlas.front.patrol.advance.offer": "队长，原地潜行并空手右击这名步兵，就能叫两人顺着驿道推进到受伤驿卒附近。",
+  "journey.crownatlas.front.patrol.advance.go": "队长，我们动身了，你离太远我们就会停下，站直空手右击就能召回队伍。",
+  "journey.crownatlas.front.patrol.advance.blocked": "队长，人还没齐或者位置不对，请先带步兵到岔口西边集合再下令。",
+  "journey.crownatlas.front.patrol.advance.wait": "队长，你离得太远或者前头有人挡路，步兵先在原地待命。",
+  "journey.crownatlas.front.patrol.advance.arrived": "队长，两名步兵已在受伤驿卒附近分守道路两侧，空手右击就能召回收队。",
   "journey.crownatlas.west.fall": "%s驻守这里的队伍只剩%s人，正在往后撤。",
   "journey.crownatlas.west.yield": "我们是%s派来这儿的一小队，就剩%s个人，先撤了。",
   "journey.crownatlas.west.guide.notice": "车夫：你先前包扎的麦原第 %1$s 号会在北边小径候着，约莫 %2$s 秒后去西站黄旗草垛往西四十步找东行领队吧。",

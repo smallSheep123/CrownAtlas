@@ -26,6 +26,7 @@ final class ReedPatrolMarch {
     private final FreeMarchTrail trail=new FreeMarchTrail();
     private final long[] cursors={-1,-1,-1};
     private boolean waiting,contact,behind;
+    private int heldTicks;
     private int settled;
     private long nextOrder;
     private ReedScreen.Offer offer;
@@ -101,7 +102,7 @@ final class ReedPatrolMarch {
         trail.mark(p.position());
         p.displayClientMessage(bow?msg("patrol.bow.go",roster.arrows()):msg("patrol.go"),false);
         p.displayClientMessage(msg("patrol.order.hint"),false);
-        if(bow)p.displayClientMessage(msg("patrol.screen.hint"),false);
+        p.displayClientMessage(msg(bow?"patrol.screen.hint":"patrol.advance.hint"),false);
         return true;
     }
     boolean give(ServerPlayer p,ReedFront f,int side){
@@ -137,7 +138,16 @@ final class ReedPatrolMarch {
         if(f.slot()==RUNNER){roster.track(f.run(),f.position());return;}
         if(roster.bow(f.slot()))roster.shot(f.run(),f.slot(),f.arrowsSpent());
         float was=roster.hp(f.slot());
-        if(!roster.remember(f.run(),f.slot(),f.position(),f.getHealth(),f.effort())||was<=0||f.getHealth()>0)return;
+        boolean marching=roster.advancing();
+        if(!roster.remember(f.run(),f.slot(),f.position(),f.getHealth(),f.effort()))return;
+        if(marching&&!roster.advancing()){
+            // A downed or critically wounded infantryman ends the sortie.
+            // Return to ordinary following, never march an incapacitated pair.
+            trail.clear();Arrays.fill(cursors,-1);
+            if(f.level() instanceof ServerLevel l&&l.getEntity(f.owner()) instanceof ServerPlayer p)
+                p.displayClientMessage(msg("patrol.order.follow"),false);
+        }
+        if(was<=0||f.getHealth()>0)return;
         if(f.level() instanceof ServerLevel l&&l.getEntity(f.owner()) instanceof ServerPlayer p)
             p.displayClientMessage(f.raider()?msg("patrol.safe"):Waystation.msg("party.casualty",f.getName()),false);
     }
@@ -145,14 +155,14 @@ final class ReedPatrolMarch {
         var f=units[slot];
         if(f==null)return;
         report(f);
-        if(slot==ReedPatrol.REAR)offer=null;
+        if(slot<2)offer=null;
         units[slot]=null;
         if(!f.isRemoved()&&f.isAlive())f.discard();
     }
     private void release(){
         retire(0);retire(1);retire(RUNNER);retire(BANDIT);
         Arrays.fill(cursors,-1);trail.clear();settled=0;waiting=contact=behind=false;scout.clear();
-        offer=null;
+        offer=null;heldTicks=0;
     }
     private void finish(ServerPlayer p,boolean returned){
         finish(p,returned,false);
@@ -200,6 +210,12 @@ final class ReedPatrolMarch {
                 units[0].getHealth()>4&&units[1].getHealth()>4&&units[0].getOffhandItem().is(Items.SHIELD)&&
                 units[1].getMainHandItem().is(Items.BOW)&&ReedScreen.road(p.position());
     }
+    private boolean canAdvance(ServerPlayer p){
+        if(contact||!ReedAdvance.ready(roster)||!ReedAdvance.lane(p.position()))return false;
+        for(int i=0;i<2;i++)if(!close(p,i,12)||units[i].getHealth()<=4||
+                units[i].getX()>1103||across(units[i].position())==null)return false;
+        return true;
+    }
     void direct(ServerPlayer p,RoadFighter f){
         int i=f.slot();
         var l=p.serverLevel();
@@ -216,6 +232,11 @@ final class ReedPatrolMarch {
         boolean hold=p.isShiftKeyDown();
         var pending=offer;
         offer=null;
+        if(!hold&&canAdvance(p)){
+            offer=new ReedScreen.Offer(f.run(),f.getUUID(),p.position(),now);
+            p.displayClientMessage(msg("patrol.advance.offer"),false);
+            return;
+        }
         if(!hold&&roster.order()==null&&roster.bow(i)){
             p.displayClientMessage(msg("patrol.bow.left",roster.arrows(),EscortLedger.QUIVER),true);
             if(canScreen(p)){
@@ -224,28 +245,36 @@ final class ReedPatrolMarch {
             }
             return;
         }
+        if(hold&&roster.advancing())return;
         if(hold==(roster.order()!=null)){
             p.displayClientMessage(msg(!hold?"patrol.order.hint":
                     roster.order().screen()?"patrol.screen.set":"patrol.order.held"),true);
             return;
         }
+        boolean advance=hold&&pending!=null&&!roster.bow(ReedPatrol.REAR);
         boolean screen=hold&&pending!=null&&roster.bow(i);
         ReedOrder post=null;
-        if(screen){
+        if(advance){
+            if(pending.matches(f.run(),f.getUUID(),p.position(),now)&&canAdvance(p))
+                post=clear(l,ReedAdvance.goal(at->ground(l,at)));
+        }else if(screen){
             if(pending.matches(f.run(),f.getUUID(),p.position(),now)&&canScreen(p))
                 post=clear(l,ReedScreen.line(p.position(),at->ground(l,at)));
         }else if(hold)post=shoulders(p);
         if(hold&&post==null){
-            p.displayClientMessage(msg(screen?"patrol.screen.blocked":"patrol.order.blocked"),true);
+            p.displayClientMessage(msg(advance?"patrol.advance.blocked":
+                    screen?"patrol.screen.blocked":"patrol.order.blocked"),true);
             return;
         }
-        if(!roster.direct(front,f.run(),p.getUUID(),i,post))return;
+        if(advance?!roster.advance(front,f.run(),p.getUUID(),i,post):
+                !roster.direct(front,f.run(),p.getUUID(),i,post))return;
         // No follower should retrace the captain's solo baiting loop.
         // A rescued courier, if present, retains its own lead on the way out.
         cursors[0]=cursors[1]=-1;
         if(!hold){trail.clear();trail.mark(p.position());cursors[RUNNER]=-1;}
-        waiting=false;settled=0;
-        p.displayClientMessage(msg(screen?"patrol.screen.set":hold?"patrol.order.held":"patrol.order.follow"),false);
+        waiting=false;settled=heldTicks=0;
+        p.displayClientMessage(msg(advance?"patrol.advance.go":
+                screen?"patrol.screen.set":hold?"patrol.order.held":"patrol.order.follow"),false);
     }
     void rescue(ServerPlayer p,RoadFighter f){
         if(f.slot()!=RUNNER||units[RUNNER]!=f||!close(p,RUNNER,3.25)||!p.getMainHandItem().isEmpty()||
@@ -326,10 +355,27 @@ final class ReedPatrolMarch {
         }else contact=false;
         int offset=VoyageBook.get(p.serverLevel()).march.free.present();
         var post=roster.order();
+        boolean march=roster.advancing();
+        boolean halt=march&&(paused||!close(p,0,ReedAdvance.LEASH)||!close(p,1,ReedAdvance.LEASH)||
+                roster.hp(BANDIT)>0&&(r==null||!r.isAlive()));
+        if(halt&&!contact){
+            if(++heldTicks==12)p.displayClientMessage(msg("patrol.advance.wait"),true);
+        }else heldTicks=0;
+        if(march&&!halt&&!contact&&ReedAdvance.formed(post,units[0].position(),units[1].position())){
+            report(units[0]);report(units[1]);
+            if(roster.post(roster.run()))p.displayClientMessage(msg("patrol.advance.arrived"),false);
+        }
         for(int i=0;i<2;i++){
             var g=units[i];
             if(g==null||!g.isAlive())continue;
             boolean hurt=g.getHealth()<=4;
+            if(march){
+                // Pause the movement order during contact. Both men can
+                // still defend themselves using the ordinary melee rules.
+                var point=contact||halt?g.position():ReedAdvance.step(post,i,g.position(),units[1-i].position());
+                g.order(p,point,contact&&!hurt&&sees(g,r,16)?r:null,hurt);
+                continue;
+            }
             if(post!=null){
                 boolean intercept=!hurt&&r!=null&&(post.covers(i,g.position(),r.position())||
                         roster.bow(i)&&!g.effort().keepBlade()&&cover(post,g.position(),r.position(),roster.arrows(),contact))&&
@@ -372,7 +418,7 @@ final class ReedPatrolMarch {
         if(roster.hp(0)==0&&roster.hp(1)==0){finish(p,false);return;}
         boolean holding=roster.order()!=null;
         boolean lag=!holding&&(roster.hp(0)>0&&!close(p,0,30)||roster.hp(1)>0&&!close(p,1,30));
-        var course=ReedScout.course(p.position(),pedestrian(p),holding,lag,roster.helping());
+        var course=ReedScout.course(p.position(),pedestrian(p),holding&&!roster.advancing(),lag,roster.helping());
         scout.advise(p,course,holding,roster.hp(BANDIT)>0);
         boolean pause=course.stopped();
         if(waiting!=pause){
