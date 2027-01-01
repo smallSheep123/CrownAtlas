@@ -1,4 +1,7 @@
 {
+  "journey.crownatlas.coach.spindleQuay": "Spindle East Quay",
+  "journey.crownatlas.coach.spindleRoad": "Head east out of town and follow the King's Road to the west end of the bridge.",
+  "journey.crownatlas.coach.spindleWalk": "Follow the King's Road east for 40m, then turn right downhill to the passenger pier.",
   "journey.crownatlas.sand.reserve.earned": "Having drawn victory pay, you may suggest a formation to their officer next time you fight for this side.",
   "journey.crownatlas.sand.reserve.hint": "Right-click the flagstone base empty-handed to propose a formation change.",
   "journey.crownatlas.sand.reserve.offer": "Hold two rear footmen on the west wing to advance %s seconds into battle, sneak and right-click the same spot to confirm.",

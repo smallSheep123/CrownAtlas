@@ -150,7 +150,7 @@ public final class CoachMotionCheck {
     private static void relay(){
         for(int[] pair:new int[][]{{115,123},{123,115},{123,134},{134,123},{134,135},{135,134},{135,136},{136,135}}){
             int from=pair[0],to=pair[1];
-            require(CoachMotion.services(from).size()==(from==115||from==136?1:2),"wrong service count "+from);
+            require(CoachMotion.services(from).size()==(from==136?1:2),"wrong service count "+from);
             require((RealmAtlas.of(from)!=RealmAtlas.of(to))==(from==123&&to==134||from==134&&to==123),
                     "wrong border crossing");
             boarding(from,to);
@@ -168,14 +168,33 @@ public final class CoachMotionCheck {
         var copper=CoachMotion.station(135,134);
         require(copper.z()>10641&&copper.z()<10644&&cell((int)copper.x(),10637).span(),"north bridge abutment");
     }
+    private static void spindle(){
+        boarding(107,115);boarding(115,107);
+        var stop=CoachMotion.station(107,115);
+        var west=CoachMotion.station(115,107);var east=CoachMotion.station(115,123);
+        require(RealmAtlas.of(107)==RealmAtlas.RIVER&&RealmAtlas.of(115)==RealmAtlas.WHEAT,"river border");
+        require(hypot(west.x()-east.x(),west.z()-east.z())<512&&west.x()<east.x(),"wheat change");
+        // Walk straight from the old topmost step on the road to the
+        // ticket counter. The centre of the road bends north on this side.
+        double dx=stop.x()-5338.5,dz=stop.z()-8269.5;
+        require(hypot(dx,dz)>39&&hypot(dx,dz)<41&&dx<0,"turn to the quay");
+        double last=84.5;
+        for(int j=0;j<=200;j++){
+            var p=new CoachMotion.Pose(5338.5+dx*j/200,8269.5+dz*j/200,stop.yaw());
+            double top=bed(p,0,.31);
+            require(abs(top-last)<=.501,"steps to Spindle coach");last=top;
+        }
+        require(last==stop.y(),"ticket counter height");
+    }
     public static void main(String[] args){
-        require(CoachMotion.services().size()==20&&CoachMotion.services(0).size()==3&&
+        require(CoachMotion.services().size()==22&&CoachMotion.services(0).size()==3&&
                 CoachMotion.services(1).size()==2&&CoachMotion.services(5).size()==2&&
                 CoachMotion.services(3).size()==2&&CoachMotion.services(158).size()==1&&
+                CoachMotion.services(107).size()==1&&CoachMotion.services(115).size()==2&&
                 CoachMotion.services(78).size()==1&&CoachMotion.services(-1).isEmpty(),"route directory");
         for(int[] pair:new int[][]{{0,1,Routes.N,606},{1,2,Routes.N,560},{0,5,Routes.W,644},{5,78,Routes.W,2009},
                 {0,3,Routes.E,521},{3,158,Routes.E,1100},{115,123,Routes.E,1573},{135,136,Routes.S,1658},
-                {123,134,Routes.E,2370},{134,135,Routes.S,2641}}){
+                {123,134,Routes.E,2370},{134,135,Routes.S,2641},{107,115,Routes.E,2372}}){
             int a=pair[0],b=pair[1],dir=pair[2];
             var road=RegionalRoads.at(a,dir);
             require(road!=null&&road.to()==b&&CoachMotion.direction(a,b)==dir&&
@@ -187,6 +206,8 @@ public final class CoachMotionCheck {
         }
         reed();
         relay();
+        spindle();
+        require(CoachMotion.route(107,123)==null&&CoachMotion.route(123,107)==null,"bypassed wheat change");
         for(int[] pair:new int[][]{{0,0},{1,1},{0,2},{2,0},{-1,0},{2,3},{3,2},{0,78},{78,0},{0,158},{158,0},{5,6},{5,4},{77,78},{115,135},{135,115},{0,115},{135,0},{Integer.MAX_VALUE,0}})
             require(CoachMotion.station(pair[0],pair[1])==null&&CoachMotion.metres(pair[0],pair[1])==0&&
                     CoachMotion.direction(pair[0],pair[1])==-1,"unsupported line");

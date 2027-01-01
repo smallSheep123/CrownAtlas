@@ -49,6 +49,7 @@ public final class WaystationClient {
         int y=top;
         Component guidance;
         if(desk!=null&&desk.transfer!=null)guidance=desk.transfer;
+        else if(id==107)guidance=msg(desk!=null&&desk.board.here()!=null?"coach.spindleWalk":"coach.spindleRoad");
         else if(id==115||id==123||id==134||id==135)guidance=msg("coach.marchChain");
         else if(id==0&&desk!=null&&desk.offer.to()>0){
             int via=desk.offer.to(),end=via==5?78:2;
@@ -102,7 +103,7 @@ public final class WaystationClient {
             var s=route.stop();
             var d=msg("roads."+RegionalRoads.direction(route.dir()));
             int gap=(int)round(hypot(player.getX()-s.x(),player.getZ()-s.z()));
-            var name=town(route.to());
+            var name=coachName(route.to());
             line(g,f,gap<8?msg("roads.stand",name):msg("roads.station",d,name,gap),x,y+1,width,GREEN);
             y+=step;
         }
@@ -201,21 +202,23 @@ public final class WaystationClient {
             }
         }
         private static Component gate(CoachMotion.Service route){
+            if(route.from()==107)return coachName(107);
             return msg("coach.uiStop",msg("roads."+RegionalRoads.direction(route.dir())));
         }
         private static Component stopName(CoachMotion.Service route,boolean here){
             var label=gate(route).copy().append("   ");
             int gap=CoachGuide.distance(route);
-            if(here||gap<7)return label.append(msg("roads.stand",town(route.to())));
-            if(gateLine(route.from(),route.to())||sandLine(route.from(),route.to()))return label.append(msg("coach.routeTo",town(route.to())))
+            if(here||gap<7)return label.append(msg("roads.stand",coachName(route.to())));
+            if(gateLine(route.from(),route.to())||sandLine(route.from(),route.to()))return label.append(msg("coach.routeTo",coachName(route.to())))
                     .append("   ").append(msg("coach.stopNumber",gap));
-            return label.append(msg("coach.setRow",town(route.to()),fare(route.from(),route.to()),gap));
+            return label.append(msg("coach.setRow",coachName(route.to()),fare(route.from(),route.to()),gap));
         }
         Desk(Wayfarer actor,Offer offer){
             this(actor,offer,Board.at(offer.from(),offer.to()));
         }
         private Desk(Wayfarer actor,Offer offer,Board board){
             super(board.here()==null?msg("roads.where",town(offer.from())):
+                    offer.from()==107?coachName(107):
                     town(offer.from()).copy().append("   ").append(gate(board.here())));
             this.actor=actor;this.offer=offer;this.board=board;this.transfer=board.advice();
             onward=board.onward();
@@ -257,7 +260,7 @@ public final class WaystationClient {
             chart.active=!offer.owned()&&offer.cash()>=RoadCharts.PRICE;
             chart.setTooltip(Tooltip.create(msg("coach.availableHint")));
             if(offer.to()>=0){
-                var label=msg("coach.board",town(offer.to()),offer.fare());
+                var label=msg("coach.board",coachName(offer.to()),offer.fare());
                 ticket=addRenderableWidget(new TravellerClient.Reply(left+8+unit,y,unit-3,label,b->buy(true)));
                 ticket.active=!offer.busy()&&offer.cash()>=offer.fare();
                 var terms=msg(offer.busy()?"coach.busy":offer.cash()<offer.fare()?"coach.funds":"coach.terms");
@@ -301,7 +304,7 @@ public final class WaystationClient {
             g.drawString(font,balance,right,top+8,GOLD,false);
             if(!browsing)directions(g,font,offer.from(),left+13,top+29,w-26,top+h-52,this);
             var detail=browsing?msg("find.hint"):offer.to()<0?msg("roads.learn"):offer.busy()?msg("coach.busy"):
-                    offer.cash()<offer.fare()?msg("coach.funds"):msg("coach.destination",town(offer.to())).copy().append("    ")
+                    offer.cash()<offer.fare()?msg("coach.funds"):msg("coach.destination",coachName(offer.to())).copy().append("    ")
                             .append(msg("coach.section",CoachMotion.metres(offer.from(),offer.to()),offer.fare()));
             g.fill(left+13,top+h-48,left+w-13,top+h-47,0x624f3519);
             line(g,font,detail,left+13,top+h-42,w-26,GREEN);
@@ -313,7 +316,7 @@ public final class WaystationClient {
         if(mc.screen!=null||mc.player==null||mc.options.hideGui||mc.options.renderDebug||
                 !(mc.player.getVehicle() instanceof CoachEntity coach)||!RoadCharts.valid(coach.to()))return;
         var g=e.getGuiGraphics();var f=mc.font;
-        var travel=coach.waiting()?msg("coach.load"):msg("coach.ride",town(coach.to()),coach.remaining());
+        var travel=coach.waiting()?msg("coach.load"):msg("coach.ride",coachName(coach.to()),coach.remaining());
         var control=msg("coach.getOff",mc.options.keyShift.getTranslatedKeyMessage());
         int w=min(g.guiWidth()/2,max(f.width(travel),f.width(control))+12);
         g.fill(6,6,6+w,33,0xd51d1a16);g.fill(6,6,8,33,0xffc8974a);

@@ -25,18 +25,21 @@ final class CoachGuide {
         if(p==null||route==null)return;
         if(route.equals(target)){clear();return;}
         int left=distance(route);
-        if(left>512)return;
+        if(left>range(route))return;
         if(left<7){
             p.displayClientMessage(msg("coach.byGate"),false);clear();return;
         }
         target=route;until=p.tickCount+12000;
-        p.displayClientMessage(msg("coach.stationReady",town(route.to()),left),false);
+        p.displayClientMessage(msg("coach.stationReady",coachName(route.to()),left),false);
     }
+    // Allow a traveller at Spindle's map desk to follow the highway to
+    // the landing turn. Elsewhere the local guide still ends at 512 m.
+    private static int range(CoachMotion.Service route){return route.from()==107?960:512;}
     void tick(boolean sailing){
         if(target==null)return;
         var p=Minecraft.getInstance().player;
         if(p==null||!p.isAlive()||p.isSpectator()||p.getVehicle() instanceof CoachEntity||
-                sailing||p.tickCount>until||distance(target)>512){clear();return;}
+                sailing||p.tickCount>until||distance(target)>range(target)){clear();return;}
         var s=target.stop();
         if(p.distanceToSqr(s.x(),s.y(),s.z())<6.5*6.5){
             p.displayClientMessage(msg("coach.byGate"),false);clear();

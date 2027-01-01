@@ -73,6 +73,7 @@ public final class SurveyInputCheck {
                 "regional_packet_call 5687.5 66 2754.5 -90 0 morning HUD 0 32",
                 "regional_water_guide 5687.5 66 2754.5 -90 0 morning HUD 0 32",
                 "regional_spindle_up 5370.5 66 8528.5 -90 0 morning HUD 0 32",
+                "regional_spindle_coach 5370.5 66 8528.5 -90 0 morning HUD 0 32",
                 "regional_delta_down 5370.5 66 8528.5 -90 0 morning HUD 0 32",
                 "regional_delta_up 5569.5 66 15514.5 -90 0 morning HUD 0 32",
                 "regional_seed 7746.5 107 8782.5 90 0 morning HUD 0 32",
@@ -89,6 +90,9 @@ public final class SurveyInputCheck {
                 throw new AssertionError("wrong Sandford clock or area "+name);
         if(!AtlasSmokePreflight.naturalClock("regional_packet_call"))throw new AssertionError("packet clock");
         reject(()->AtlasSmokeViews.parse(List.of("regional_packet_call 5706.5 66 2754.5 -90 0 morning HUD 0 32")),"start at the call plank");
+        if(!AtlasSmokePreflight.naturalClock("regional_spindle_coach"))
+            throw new AssertionError("coach clock");
+        reject(()->AtlasSmokeViews.parse(List.of("regional_spindle_coach 5302 86 8254 -90 0 morning HUD 0 32")),"skipped landing walk");
         for(var travel:List.of("regional_delta_down","regional_delta_up")){
             if(!AtlasSmokePreflight.naturalClock(travel))throw new AssertionError("delta clock");
             reject(()->AtlasSmokeViews.parse(List.of(travel+(travel.endsWith("up")?

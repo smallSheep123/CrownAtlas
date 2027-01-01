@@ -110,7 +110,7 @@ public final class WaystationSitesCheck {
         var gap=hypot(a.x()-b.x(),a.z()-b.z());
         check(gap>150&&gap<510&&DX[gate]*(a.x()-b.x())+DZ[gate]*(a.z()-b.z())>100,"bad guide "+gap);
         var expected=key.equals("coach.relay")?Waystation.msg(key,Waystation.msg("roads."+RegionalRoads.direction(other)),
-                Waystation.town(next),Waystation.fare(from,next)):from==1?Waystation.msg(key):Waystation.msg(key,Waystation.town(next));
+                Waystation.coachName(next),Waystation.fare(from,next)):from==1?Waystation.msg(key):Waystation.msg(key,Waystation.town(next));
         check(hint!=null&&hint.equals(expected),"wrong transfer advice "+from+" -> "+to);
         System.out.printf("WAYSTATION_CHANGE from=%d here=%d gate=%d next=%d other=%d metres=%.2f%n",
                 from,to,gate,next,transfer.dir(),gap);
@@ -124,7 +124,12 @@ public final class WaystationSitesCheck {
         check(Waystation.fare(0,3)==1&&Waystation.fare(3,0)==1&&Waystation.fare(3,158)==2&&
                 Waystation.fare(158,3)==2&&Waystation.fare(0,158)==0,"east fare and no direct shortcut");
         station(2,1,Routes.S,-1,null);station(78,5,Routes.E,-1,null);
-        station(115,123,Routes.E,-1,null);station(136,135,Routes.N,-1,null);
+        station(107,115,Routes.E,-1,null);station(136,135,Routes.N,-1,null);
+        station(115,107,Routes.W,123,"coach.relay");station(115,123,Routes.E,107,"coach.relay");
+        check(Waystation.fare(107,115)==4&&Waystation.fare(115,107)==4&&
+                Waystation.coachName(107).equals(Waystation.msg("coach.spindleQuay"))&&
+                !Waystation.coachName(107).equals(Waystation.town(107))&&
+                Waystation.coachName(115).equals(Waystation.town(115)),"Spindle landing or fare");
         station(123,115,Routes.W,134,"coach.relay");station(123,134,Routes.E,115,"coach.relay");
         station(134,123,Routes.W,135,"coach.relay");station(134,135,Routes.S,123,"coach.relay");
         station(135,134,Routes.N,136,"coach.relay");station(135,136,Routes.S,134,"coach.relay");
@@ -137,7 +142,7 @@ public final class WaystationSitesCheck {
             check(Waystation.msg("coach.via",7,Waystation.town(134),Waystation.town(from==123?135:123)).equals(total)
                     &&Waystation.Board.at(134,from).onward()==null,"show the onward cost before Sandford");
         }
-        int[] towns={115,123,134,135,136};
+        int[] towns={107,115,123,134,135,136};
         for(int i=0;i<towns.length;i++)for(int j=0;j<towns.length;j++)if(Math.abs(i-j)!=1)
             check(Waystation.fare(towns[i],towns[j])==0&&Waystation.Board.at(towns[i],towns[j]).here()==null,
                     "no through ticket");

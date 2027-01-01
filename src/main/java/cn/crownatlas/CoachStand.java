@@ -26,5 +26,7 @@ record CoachStand(int from,int to,int x,int y,int z,boolean unpaved) {
             new CoachStand(134,135,11725,71,8116,false),
             new CoachStand(135,134,12053,82,10641,false),
             new CoachStand(135,136,12051,82,10951,false),
-            new CoachStand(136,135,12688,210,12461,false));
+            new CoachStand(136,135,12688,210,12461,false),
+            new CoachStand(107,115,5303,86,8249,true),
+            new CoachStand(115,107,7385,92,8854,false));
 }

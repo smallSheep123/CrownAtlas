@@ -94,7 +94,7 @@ final class TravellerMap implements AutoCloseable {
         Component info;
         if(guide!=null){
             var metres=Waystation.msg("coach.stopNumber",CoachGuide.distance(guide));
-            var name=Waystation.town(guide.to());
+            var name=Waystation.coachName(guide.to());
             info=mc.font.width(name)+mc.font.width(metres)+8<=span?
                     name.copy().append(" ").append(metres):metres;
         }else if(asked!=null||trail!=null){

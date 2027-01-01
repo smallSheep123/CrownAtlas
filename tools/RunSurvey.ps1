@@ -1584,6 +1584,29 @@ function Assert-SurveyRegional {
             @($Section -cmatch "^\[ATLAS\] MARCH_RIDE_OK $leg silver=3 metres=$metres active=false return=true( |$)").Count -ne 1) {
             throw "Missing fresh start, paid journey or return quote at $Name"
         }
+    } elseif ($Name -ceq 'regional_spindle_coach') {
+        $frames='quay','fork','board','ride','arrive','desk','guide'
+        $expected=@($frames | ForEach-Object {"regional_spindle_coach_$_"})
+        $rows=@($Section -cmatch '^\[ATLAS\] (SPINDLE_COACH_(QUAY|WALK|TICKET|KEY|DISTANCE|RIDE_OK)|SPINDLE_WALK_OK|REGIONAL_SPINDLE_COACH_OK) ')
+        if (($order -join ',') -cne ($expected -join ',') -or $rows.Count -ne 8 -or
+            @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:spindle ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_spindle_coach .* mode=SURVIVAL ').Count -ne 1 -or
+            $rows[0] -cnotmatch '^\[ATLAS\] SPINDLE_COACH_QUAY ship=([a-f0-9-]{36}) walked=1[89]\.\d\d silver=6$') {
+            throw 'Missing fresh Spindle pier, packet or transfer photos'
+        }
+        $ship=$Matches[1]
+        $fare='from=107 to=115 fare=4 silver=2 metres=2372'
+        if ($rows[1] -cnotmatch '^\[ATLAS\] SPINDLE_WALK_OK toPier=false signs=9 metres=' -or
+            $rows[2] -cnotmatch '^\[ATLAS\] SPINDLE_COACH_WALK signs=9 road=[\d.]+ total=[\d.]+ feet=' -or
+            $rows[3] -cne '[ATLAS] SPINDLE_COACH_TICKET from=107 to=115 fare=4 silver=6 metres=2372' -or
+            $rows[4] -cnotmatch '^\[ATLAS\] SPINDLE_COACH_KEY passenger=true at=' -or
+            $rows[5] -cnotmatch "^\[ATLAS\] SPINDLE_COACH_DISTANCE $fare ticks=(\d+) peak=[\d.]+ feet=" -or
+            [int]$Matches[1] -lt 4744) {throw 'Missing landing walk or measured coach ride'}
+        $ticks=$Matches[1]
+        if ($rows[6] -cne "[ATLAS] SPINDLE_COACH_RIDE_OK $fare active=false return=false ghost=false fixture=false ticks=$ticks" -or
+            $rows[7] -cne "[ATLAS] REGIONAL_SPINDLE_COACH_OK ship=$ship berth=107 posts=2 guide=115/123 nextFare=3 silver=2 natural=true mounted=$ticks") {
+            throw 'Wrong berth, return fare, balance or onward coach guide'
+        }
     } elseif ($Name -ceq 'regional_water_guide') {
         $frames='regional_water_quay,regional_water_near,regional_water_chart,regional_water_guide,regional_water_fog,regional_water_fold,regional_water_back'
         $rows=@($Section -cmatch '^\[ATLAS\] (WATER_(LOCAL|ATLAS|TRANSFER|FOG|CAPTIONS)|REGIONAL_WATER_GUIDE_OK) ')
@@ -2378,6 +2401,7 @@ try {
     $regional+='regional_front_bows','regional_front_muster','regional_front_captain','regional_front_field','regional_sand_field','regional_sand_join','regional_sand_hire'
     $regional+='regional_sand_reserve'
     $regional+='regional_lake_trial','regional_lake_wings','regional_south_packet','regional_south_return','regional_south_wings','regional_spindle_down','regional_spindle_up','regional_spindle_rest','regional_water_guide'
+    $regional+='regional_spindle_coach'
     $regional+='regional_delta_down','regional_delta_up'
     $regional+='regional_packet_call'
     $regional+='regional_warning','regional_tracks_report'

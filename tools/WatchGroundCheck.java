@@ -30,7 +30,7 @@ public final class WatchGroundCheck {
             int x=t.x()+Routes.DX[i]*(t.edge()+256),z=t.z()+Routes.DZ[i]*(t.edge()+256);
             if(!WatchGround.patrolled(x,t.y(),z))wild++;
         }
-        check(wild>4*150&&n==20,"wilderness or posts");
+        check(wild>4*150&&n==22,"wilderness or posts");
         System.out.printf("WATCH_GROUND_OK towns=%d stops=%d unaffected=%d checks=%d%n",Atlas.graph.towns.size(),n,wild,checks);
     }
 }

@@ -60,9 +60,9 @@ final class Waystation {
         Component advice(){
             var next=transfer();
             if(next==null)return null;
-            if(next.from()==123||next.from()==134||next.from()==135)
+            if(next.from()==115||next.from()==123||next.from()==134||next.from()==135)
                 return msg("coach.relay",msg("roads."+RegionalRoads.direction(next.dir())),
-                        town(next.to()),fare(next.from(),next.to()));
+                        coachName(next.to()),fare(next.from(),next.to()));
             if(here.from()==3)return msg("coach.changeReed",town(next.to()));
             return switch(next.dir()){
                 case Routes.N->msg("coach.nextNorth");
@@ -86,6 +86,9 @@ final class Waystation {
     private static SimpleChannel wire;
     static Component msg(String key,Object... args){return Component.translatable("journey.crownatlas."+key,args);}
     static Component town(int id){return Component.translatable("chart.crownatlas.site."+id);}
+    // The road table names towns. A ticket for Spindle actually ends at
+    // the turn to the packet landing, several hundred metres outside it.
+    static Component coachName(int id){return id==107?msg("coach.spindleQuay"):town(id);}
     static int fare(int from,int to){
         // Only the two long legs through Sandford share the relay rate.
         // Return services use the same survey and the same tariff.
@@ -274,7 +277,8 @@ final class Waystation {
             var vehicle=CoachTravel.board(p,a.from,a.to,(r,end)->{
                 switch(end){
                     case ARRIVED->{
-                        tell(r,"coach.arrived",town(a.to));
+                        tell(r,"coach.arrived",coachName(a.to));
+                        if(a.to==107)tell(r,"coach.spindleWalk");
                         var advice=Board.at(a.to,a.from).advice();
                         if(advice!=null)r.displayClientMessage(advice,false);
                     }

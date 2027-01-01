@@ -303,11 +303,12 @@ public final class RegionalChartCheck {
             boolean cart=post.from()==0&&(post.to()==5||post.to()==3)||
                     post.to()==0&&(post.from()==5||post.from()==3)||
                     post.from()==123&&post.to()==134||post.from()==134&&post.to()==123;
-            check(post.unpaved()==cart&&c.route()==(cart?Routes.CART:Routes.KING)&&
-                  RoadWear.edge(c,post.x(),post.z())==(cart?null:RoadWear.COBBLESTONE),post);
+            boolean natural=cart||post.from()==107&&post.to()==115;
+            check(post.unpaved()==natural&&c.route()==(cart?Routes.CART:Routes.KING)&&
+                  RoadWear.edge(c,post.x(),post.z())==(natural?null:RoadWear.COBBLESTONE),post);
             // Unpaved signs must remain on the natural bed. A neighbour
             // one course lower would cut the bank under the sign.
-            if(cart)for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
+            if(natural)for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
                 var n=Atlas.at(post.x()+i,post.z()+j);
                 check(!n.water()&&!n.span()&&!n.road()&&n.y()==c.y()&&n.bed()==n.y(),post);
             }
@@ -318,7 +319,7 @@ public final class RegionalChartCheck {
             int d=CoachMotion.direction(post.from(),post.to());
             check(d>=0&&Math.cos(a)*Routes.DZ[d]-Math.sin(a)*Routes.DX[d]>.7,"post faces away from the road");
         }
-        check(seen.size()==20&&seen.size()==CoachMotion.services().size(),"one sign for each departure");
+        check(seen.size()==22&&seen.size()==CoachMotion.services().size(),"one sign for each departure");
     }
     private static void survey()throws IOException{
         var m=new SurveyMap(OWNER,WORLD);

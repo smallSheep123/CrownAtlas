@@ -40,7 +40,10 @@ final class CoachMotion {
                 survey(134,Routes.S,135,Routes.KING,16,10),
                 // Copper's south wall is 41 m inside the survey edge.
                 // Board on the dry apron 19 m beyond it, before the bridge.
-                survey(135,Routes.S,136,Routes.KING,-22,10)
+                survey(135,Routes.S,136,Routes.KING,-22,10),
+                // The landing trail joins the king's road on the approach
+                // to the arch. Load on dry paving 40 m west of that turn.
+                survey(107,Routes.E,115,Routes.KING,630,16)
         ).filter(Objects::nonNull).toList();
         static final List<Service> SERVICES=LINES.stream().flatMap(line->
                 Stream.of(line.service(line.road.from()),line.service(line.road.to()))).toList();

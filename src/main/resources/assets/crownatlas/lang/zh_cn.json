@@ -1,4 +1,7 @@
 {
+  "journey.crownatlas.coach.spindleQuay": "纺锤城东渡口",
+  "journey.crownatlas.coach.spindleRoad": "向东出城，沿王道行至大桥西头。",
+  "journey.crownatlas.coach.spindleWalk": "沿王道向东约40米，右转下坡至客埠。",
   "journey.crownatlas.sand.reserve.earned": "既领过胜仗佣金，下次若再助此方，可向军官进言站位。",
   "journey.crownatlas.sand.reserve.hint": "再度助战时，空手右击旗座石块即可进言布阵。",
   "journey.crownatlas.sand.reserve.offer": "西翼留两名后排步兵，开战 %s 秒后自行跟进，潜行右击同处确认。",
