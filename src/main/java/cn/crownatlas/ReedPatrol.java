@@ -17,7 +17,10 @@ import net.minecraft.world.phys.Vec3;
  * rations travel with the soldiers. No charge, private hire or gate casualty. */
 final class ReedPatrol extends SavedData {
     private static final String KEY="crownatlas_reed_patrol";
-    static final int BANDIT=3;
+    static final int RUNNER=2,BANDIT=3;
+    // The courier is never a third fighter. ABSENT preserves an existing
+    // patrol from a save in which the roadside encounter did not exist.
+    enum Rescue { ABSENT, WAITING, SEEN, ESCORT, SAFE, LOST, PASSED }
     enum State { NONE, OUT, HOME, ENDED, BLOCKED }
     record View(State state,int wounded,int dead) {
         int living(){return 2-dead;}
@@ -32,6 +35,7 @@ final class ReedPatrol extends SavedData {
     private UUID batch,owner,run;
     private int side;
     private State state=State.NONE;
+    private Rescue rescue=Rescue.ABSENT;
     private CompoundTag damaged;
     final ReedPatrolMarch march=new ReedPatrolMarch(this);
 
@@ -47,6 +51,8 @@ final class ReedPatrol extends SavedData {
     int side(){return side;}
     boolean locked(){return damaged!=null;}
     boolean active(){return state==State.OUT;}
+    Rescue rescue(){return rescue;}
+    boolean helping(){return rescue==Rescue.ESCORT;}
     float hp(int i){return hp[i];}
     Vec3 feet(int i){return feet[i];}
     RoadReserve reserve(int i){return RoadReserve.restore(run,i,effort[i]);}
@@ -72,6 +78,7 @@ final class ReedPatrol extends SavedData {
         if(!available(battle)||front==null||!front.mayPatrol(who,battle,banner,first,second)||
                 !local(a)||!local(b)||!FreeMarchTrail.apart(a,b))return false;
         owner=who;side=banner;batch=battle;run=identity(batch,owner,side);state=State.OUT;
+        rescue=Rescue.WAITING;feet[RUNNER]=null;
         for(int i:SLOTS){
             hp[i]=RoadFighter.HEALTH;feet[i]=i==0?a:i==1?b:null;
             effort[i]=new RoadReserve(run,i).save();
@@ -93,9 +100,26 @@ final class ReedPatrol extends SavedData {
         hp[slot]=health;feet[slot]=point;effort[slot]=next;
         setDirty();return true;
     }
-    boolean end(UUID id,boolean returned){
+    boolean track(UUID id,Vec3 point){
+        if(!active()||!run.equals(id)||rescue==Rescue.ABSENT||!local(point)||point.equals(feet[RUNNER]))return false;
+        feet[RUNNER]=point;setDirty();return true;
+    }
+    boolean notice(UUID id){
+        if(!active()||!run.equals(id)||rescue!=Rescue.WAITING||feet[RUNNER]==null||hp[BANDIT]<=0)return false;
+        rescue=Rescue.SEEN;setDirty();return true;
+    }
+    boolean help(UUID id,UUID who,Vec3 at){
+        if(!active()||!run.equals(id)||!owner.equals(who)||hp[BANDIT]!=0||hp[0]+hp[1]<=0||
+                rescue!=Rescue.WAITING&&rescue!=Rescue.SEEN||feet[RUNNER]==null||!local(at)||
+                at.distanceToSqr(feet[RUNNER])>3.25*3.25)return false;
+        rescue=Rescue.ESCORT;setDirty();return true;
+    }
+    boolean end(UUID id,boolean returned){return end(id,returned,false);}
+    boolean end(UUID id,boolean returned,boolean escorted){
         if(!active()||!run.equals(id))return false;
         state=returned&&(hp[0]>0||hp[1]>0)?State.HOME:State.ENDED;
+        if(helping())rescue=escorted&&state==State.HOME&&ReedPatrolMarch.arrived(feet[RUNNER])?Rescue.SAFE:Rescue.LOST;
+        else if(rescue!=Rescue.ABSENT)rescue=Rescue.PASSED;
         setDirty();return true;
     }
     @Override public CompoundTag save(CompoundTag t){
@@ -103,6 +127,13 @@ final class ReedPatrol extends SavedData {
         if(state==State.NONE)return t;
         t.putInt("v",1);t.putUUID("batch",batch);t.putUUID("captain",owner);
         t.putInt("side",side);t.putString("state",state.name());
+        if(rescue!=Rescue.ABSENT){
+            var row=new CompoundTag();
+            row.putString("state",rescue.name());
+            var pos=feet[RUNNER];
+            if(pos!=null){row.putDouble("x",pos.x);row.putDouble("y",pos.y);row.putDouble("z",pos.z);}
+            t.put("runner",row);
+        }
         for(int i:SLOTS){
             var row=new CompoundTag();
             row.putFloat("hp",hp[i]);row.putLongArray("effort",effort[i].clone());
@@ -134,6 +165,22 @@ final class ReedPatrol extends SavedData {
                 }else require(i==BANDIT&&p.hp[i]==RoadFighter.HEALTH);
             }
             require(p.state!=State.HOME||p.hp[0]>0||p.hp[1]>0);
+            if(t.contains("runner")){
+                var row=t.getCompound("runner");
+                p.rescue=Rescue.valueOf(row.getString("state"));
+                if(row.contains("x")){
+                    p.feet[RUNNER]=new Vec3(row.getDouble("x"),row.getDouble("y"),row.getDouble("z"));
+                    require(local(p.feet[RUNNER]));
+                }else require(p.rescue==Rescue.WAITING||p.rescue==Rescue.PASSED);
+                require(switch(p.rescue){
+                    case WAITING,SEEN -> p.active();
+                    case ESCORT -> p.active()&&p.hp[BANDIT]==0;
+                    case SAFE -> p.state==State.HOME&&p.hp[BANDIT]==0&&ReedPatrolMarch.arrived(p.feet[RUNNER]);
+                    case LOST -> !p.active()&&p.hp[BANDIT]==0;
+                    case PASSED -> !p.active();
+                    default -> false;
+                });
+            }
             require(t.equals(p.save(new CompoundTag())));
             return p;
         }catch(RuntimeException ex){

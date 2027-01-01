@@ -103,7 +103,16 @@ final class RoadFighterRenderer extends HumanoidMobRenderer<RoadFighter,RoadFigh
             rightArmPose=drawing?ArmPose.BOW_AND_ARROW:mob.getMainHandItem().isEmpty()?ArmPose.EMPTY:ArmPose.ITEM;
             leftArmPose=mob.getOffhandItem().isEmpty()?ArmPose.EMPTY:raised?ArmPose.BLOCK:ArmPose.ITEM;
             super.setupAnim(mob,swing,weight,age,headYaw,pitch);
-            if(mob.retreating()){
+            if(mob.courier()&&mob.isShiftKeyDown()){
+                // Braced on one knee with the dispatch held close. Reset
+                // pivots above before drawing the next uninjured soldier.
+                body.setPos(0,5,0);body.xRot=.39f;
+                head.setPos(0,5,-1);head.xRot+=.32f;
+                rightArm.setPos(-5,7,0);rightArm.setRotation(-1.04f,-.55f,.12f);
+                leftArm.setPos(5,7,0);leftArm.setRotation(-.43f,.15f,-.15f);
+                rightLeg.setPos(-2,16,-.5f);rightLeg.setRotation(-.92f,0,.06f);
+                leftLeg.setPos(2,16,.5f);leftLeg.setRotation(.88f,0,-.06f);
+            }else if(mob.retreating()){
                 body.xRot=.16f;
                 rightArm.xRot+=.36f;
                 leftArm.xRot+=.16f;

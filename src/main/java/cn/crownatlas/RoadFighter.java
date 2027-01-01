@@ -11,6 +11,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
@@ -81,6 +82,13 @@ public final class RoadFighter extends PathfinderMob {
         patrol=detail;
         if(!raider())entityData.set(DETAIL,(byte)banner);
     }
+    boolean courier(){return detailSide()!=0&&slot()==ReedPatrol.RUNNER;}
+    @Override protected InteractionResult mobInteract(Player player,InteractionHand hand){
+        if(!courier()||hand!=InteractionHand.MAIN_HAND||!isAlive()||!player.getMainHandItem().isEmpty())
+            return super.mobInteract(player,hand);
+        if(patrol!=null&&player instanceof ServerPlayer p)patrol.rescue(p,this);
+        return InteractionResult.sidedSuccess(level().isClientSide);
+    }
     boolean patrolling(){return entityData.get(PATROL);}
     void commission(BridgePatrol force){
         if(raider()||party!=null||watchmen!=null)throw new IllegalStateException("invalid bridge guard");
@@ -144,8 +152,9 @@ public final class RoadFighter extends PathfinderMob {
     @Override public boolean shouldBeSaved(){return false;}
     @Override public boolean removeWhenFarAway(double d){return false;}
     @Override public boolean canBeLeashed(Player p){return false;}
-    @Override public boolean isPushable(){return !freelance()&&super.isPushable();}
-    @Override public void push(Entity other){if(!freelance())super.push(other);}
+    private boolean posted(){return freelance()||courier()&&isShiftKeyDown();}
+    @Override public boolean isPushable(){return !posted()&&super.isPushable();}
+    @Override public void push(Entity other){if(!posted())super.push(other);}
     @Override public boolean shouldDropExperience(){return false;}
     @Override protected boolean shouldDropLoot(){return false;}
     @Override protected void dropEquipment(){}

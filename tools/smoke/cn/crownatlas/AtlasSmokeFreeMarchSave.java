@@ -483,6 +483,7 @@ final class AtlasSmokeFreeMarchSave {
                 check(r.inService(f)&&owner.equals(r.owner())&&r.hp(3)==0&&r.hp(0)+r.hp(1)>0,
                         "missing file, revived sentry or empty patrol");
                 log("DETAIL_DISK world="+scratch+" batch="+f.batch()+" run="+r.run()+" hp="+r.hp(0)+","+r.hp(1)+" raider=0");
+                if(r.helping())log("RESCUE_DISK world="+scratch+" run="+r.run()+" state=ESCORT feet="+r.feet(2));
                 return;
             }
             if(post){

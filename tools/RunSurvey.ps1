@@ -138,8 +138,29 @@ function Assert-SurveyBows {
         throw 'Missing live arrows from both sides, damage or preserved service'
     }
 }
+function Assert-SurveyRescue {
+    param([string[]]$Section,[string]$Saved,[string]$Battle,[string]$Run)
+    $steps=@($Section -cmatch '^\[ATLAS\] (RESCUE_\w+|DETAIL_(CLEAR|LOGIN)|REGIONAL_FRONT_RESCUE_OK) ')
+    if ($steps.Count -ne 9 -or
+        $steps[0] -cnotmatch "^\[ATLAS\] RESCUE_SEEN run=$Run body=([a-f0-9-]{36}) gap=([\d.]+)$" -or
+        [double]$Matches[2] -le 16 -or [double]$Matches[2] -gt 40) {throw 'No visible choice before the fight'}
+    $body=$Matches[1]
+    if ($body -cin $Run,$Battle -or $steps[1] -cnotmatch "^\[ATLAS\] DETAIL_CLEAR run=$Run " -or
+        $steps[2] -cnotmatch "^\[ATLAS\] RESCUE_HELP run=$Run body=$body gap=([\d.]+) empty=true$" -or
+        [double]$Matches[1] -gt 3.25 -or [double]$Matches[1] -le 0 -or
+        $steps[3] -cne "[ATLAS] RESCUE_RETRY run=$Run body=$body") {throw 'Missing close assistance after combat'}
+    if ($steps[4] -cnotmatch "^\[ATLAS\] RESCUE_DISK world=$Saved run=$Run state=ESCORT feet=\(" -or
+        $steps[5] -cnotmatch "^\[ATLAS\] DETAIL_LOGIN world=$Saved silver=6 feet=" -or
+        $steps[6] -cnotmatch "^\[ATLAS\] RESCUE_BACK run=$Run body=$body walked=([\d.]+)$" -or
+        [double]$Matches[1] -lt 1 -or [double]$Matches[1] -gt 18 -or
+        $steps[7] -cnotmatch "^\[ATLAS\] RESCUE_HOME run=$Run body=$body walked=([\d.]+) silver=6$" -or
+        [double]$Matches[1] -le 50 -or
+        $steps[8] -cne "[ATLAS] REGIONAL_FRONT_RESCUE_OK batch=$Battle run=$Run body=$body saved=true safe=true repeat=false silver=6") {
+        throw 'Missing courier, replaced escort or changed purse'
+    }
+}
 function Assert-SurveyCaptain {
-    param([string[]]$Section,[string]$First,[string]$Saved,[switch]$Patrol)
+    param([string[]]$Section,[string]$First,[string]$Saved,[switch]$Patrol,[switch]$Rescue)
     $waves=if ($Patrol) {1} else {2}
     $clocks=@($Section -cmatch '^\[ATLAS\] CAPTAIN_CLOCK ')
     $openings=@($Section -cmatch '^\[ATLAS\] CAPTAIN_OPEN ')
@@ -208,6 +229,8 @@ function Assert-SurveyCaptain {
                 [double]$Matches[4] -le 175 -or [math]::Max([double]$Matches[5],[double]$Matches[6]) -le 158 -or
                 $rows[6] -cnotmatch "^\[ATLAS\] REGIONAL_FRONT_PATROL_OK batch=$second run=$run grade=CAPTAIN earned=2 silver=6 saved=true clear=true returned=true repeat=false walked=([\d.]+)$" -or
                 [double]$Matches[1] -le 370) {throw 'Missing arrival or double issue check'}
+        if ($Rescue) {Assert-SurveyRescue $Section $Saved $second $run}
+        elseif (@($Section -cmatch '^\[ATLAS\] RESCUE_').Count) {throw 'Unexpected rescue on the unassisted route'}
         return
     }
     if ($posts.Count -ne 5) {throw 'Unexpected number of gate visits'}
@@ -1522,10 +1545,11 @@ function Assert-SurveyRegional {
         Assert-SurveySandField $Section $order
     } elseif ($Name -ceq 'regional_front_field') {
         Assert-SurveyField $Section $order
-    } elseif ($Name -in 'regional_front','regional_front_join','regional_front_service','regional_front_fare','regional_front_bows','regional_front_captain','regional_front_patrol','regional_front_pay','regional_front_post') {
+    } elseif ($Name -in 'regional_front','regional_front_join','regional_front_service','regional_front_fare','regional_front_bows','regional_front_captain','regional_front_patrol','regional_front_rescue','regional_front_pay','regional_front_post') {
         $postRun=$Name -ceq 'regional_front_post'
         $payRun=$Name -ceq 'regional_front_pay'
-        $patrol=$Name -ceq 'regional_front_patrol'
+        $rescue=$Name -ceq 'regional_front_rescue'
+        $patrol=$rescue -or $Name -ceq 'regional_front_patrol'
         $captain=$patrol -or $Name -ceq 'regional_front_captain'
         $bows=$Name -ceq 'regional_front_bows'
         $fareRide=$Name -ceq 'regional_front_fare'
@@ -1558,6 +1582,7 @@ function Assert-SurveyRegional {
             $sequence+=',regional_captain_'+($more -join ',regional_captain_')
             if ($patrol) {
                 $detail='terms','out','file','contact','fight','clear','resumed','home','closed'
+                if ($rescue) {$detail='terms','out','file','warning','contact','fight','clear','aid','escort','resumed','home','closed'}
                 $sequence+=',regional_detail_'+($detail -join ',regional_detail_')
             }
         }
@@ -1608,7 +1633,7 @@ function Assert-SurveyRegional {
             }
             if ($payRun) {Assert-SurveyPay $Section $battle $saved}
             elseif ($bows) {Assert-SurveyBows $Section $battle $saved}
-            elseif ($captain) {Assert-SurveyCaptain $Section $battle $saved -Patrol:$patrol}
+            elseif ($captain) {Assert-SurveyCaptain $Section $battle $saved -Patrol:$patrol -Rescue:$rescue}
             elseif ($fareRide) {
                 $receipts=@($Section -cmatch '^\[ATLAS\] (FRONT_FARE|EAST_TICKET|EAST_LAND|FRONT_SEAT|FRONT_SERVICE_OK) ')
                 if ($receipts.Count -ne 5 -or
@@ -2896,7 +2921,7 @@ try {
     $regional+='regional_front_pass','regional_front_fare'
     $regional+='regional_harbour_skiff','regional_skiff_island'
     $regional+='regional_wheat','regional_copper','regional_seed','regional_pad','regional_seed_relay'
-    $regional+='regional_front_bows','regional_front_muster','regional_front_captain','regional_front_patrol','regional_front_field','regional_sand_field','regional_sand_join','regional_sand_hire'
+    $regional+='regional_front_bows','regional_front_muster','regional_front_captain','regional_front_patrol','regional_front_rescue','regional_front_field','regional_sand_field','regional_sand_join','regional_sand_hire'
     $regional+='regional_sand_reserve','regional_sand_news'
     $regional+='regional_lake_trial','regional_lake_wings','regional_south_packet','regional_south_return','regional_south_wings','regional_spindle_down','regional_spindle_up','regional_spindle_rest','regional_water_guide'
     $regional+='regional_spindle_coach'

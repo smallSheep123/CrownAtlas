@@ -6,9 +6,14 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
 import static cn.crownatlas.ReedGateDesk.msg;
 import static cn.crownatlas.ReedPatrol.BANDIT;
+import static cn.crownatlas.ReedPatrol.RUNNER;
+import static cn.crownatlas.ReedPatrol.Rescue;
 import static java.lang.Math.*;
 
 /** A short foot patrol from the toll arch to the eastern coach stand.
@@ -18,8 +23,8 @@ final class ReedPatrolMarch {
     private final ReedPatrol roster;
     private final RoadFighter[] units=new RoadFighter[4];
     private final FreeMarchTrail trail=new FreeMarchTrail();
-    private final long[] cursors={-1,-1};
-    private boolean waiting,contact;
+    private final long[] cursors={-1,-1,-1};
+    private boolean waiting,contact,behind;
     private int settled;
 
     ReedPatrolMarch(ReedPatrol saved){roster=saved;}
@@ -27,6 +32,11 @@ final class ReedPatrolMarch {
         static final CoachMotion.Line LINE=CoachMotion.route(3,158);
         static final CoachMotion.Stop EAST=CoachMotion.station(3,158);
         static final CoachMotion.Pose LOOKOUT=LINE==null?null:LINE.at(3,80);
+        static final CoachMotion.Pose SHOULDER=LINE==null?null:LINE.at(3,70);
+    }
+    static boolean arrived(Vec3 at){
+        var end=Road.EAST;
+        return end!=null&&at!=null&&abs(at.y-end.y())<4&&hypot(at.x-end.x(),at.z-end.z())<17;
     }
     static boolean path(Vec3 p){
         if(!RoadFooting.finite(p)||Road.EAST==null)return false;
@@ -87,6 +97,12 @@ final class ReedPatrolMarch {
     private void bind(RoadFighter f){
         units[f.slot()]=f;
         f.onReedPatrol(this,roster.side());
+        if(f.slot()==RUNNER){
+            f.setItemSlot(EquipmentSlot.MAINHAND,new ItemStack(Items.PAPER));
+            f.setCustomName(msg("patrol.rescue.name"));
+            f.setShiftKeyDown(!roster.helping());
+            return;
+        }
         if(!f.raider())f.gear(1);
         f.setCustomName(f.raider()?msg("patrol.raider"):msg("patrol.infantry",ReedGateDesk.name(roster.side())));
     }
@@ -96,6 +112,7 @@ final class ReedPatrolMarch {
     }
     void report(RoadFighter f){
         if(!matching(f))return;
+        if(f.slot()==RUNNER){roster.track(f.run(),f.position());return;}
         float was=roster.hp(f.slot());
         if(!roster.remember(f.run(),f.slot(),f.position(),f.getHealth(),f.effort())||was<=0||f.getHealth()>0)return;
         if(f.level() instanceof ServerLevel l&&l.getEntity(f.owner()) instanceof ServerPlayer p)
@@ -109,12 +126,17 @@ final class ReedPatrolMarch {
         if(!f.isRemoved()&&f.isAlive())f.discard();
     }
     private void release(){
-        retire(0);retire(1);retire(BANDIT);
-        Arrays.fill(cursors,-1);trail.clear();settled=0;waiting=contact=false;
+        retire(0);retire(1);retire(RUNNER);retire(BANDIT);
+        Arrays.fill(cursors,-1);trail.clear();settled=0;waiting=contact=behind=false;
     }
     private void finish(ServerPlayer p,boolean returned){
+        finish(p,returned,false);
+    }
+    private void finish(ServerPlayer p,boolean returned,boolean escorted){
         release();
-        if(!roster.end(roster.run(),returned)||p==null||!roster.owner().equals(p.getUUID()))return;
+        if(!roster.end(roster.run(),returned,escorted)||p==null||!roster.owner().equals(p.getUUID()))return;
+        if(roster.rescue()==Rescue.SAFE||roster.rescue()==Rescue.LOST)
+            p.displayClientMessage(msg(roster.rescue()==Rescue.SAFE?"patrol.rescue.safe":"patrol.rescue.lost"),false);
         var v=roster.view(roster.batch(),roster.owner(),roster.side());
         p.displayClientMessage(v.living()==0?msg("patrol.lost"):summary(v),false);
     }
@@ -130,6 +152,17 @@ final class ReedPatrolMarch {
     private boolean gathered(ServerPlayer p){
         return (roster.hp(0)<=0||close(p,0,12))&&(roster.hp(1)<=0||close(p,1,12));
     }
+    void rescue(ServerPlayer p,RoadFighter f){
+        if(f.slot()!=RUNNER||units[RUNNER]!=f||!close(p,RUNNER,3.25)||!p.getMainHandItem().isEmpty()||
+                !p.onGround()||!onFoot(p)||!p.hasLineOfSight(f)||!roster.inService(ReedFront.get(p.serverLevel())))return;
+        if(roster.hp(BANDIT)>0){p.displayClientMessage(msg("patrol.rescue.danger"),true);return;}
+        if(!roster.help(f.run(),p.getUUID(),p.position()))return;
+        // Ignore footsteps from before the courier joined.
+        var foot=trail.latest();
+        cursors[RUNNER]=foot==null?-1:foot.sequence();
+        f.setShiftKeyDown(false);
+        p.displayClientMessage(msg("patrol.rescue.follow"),false);
+    }
     private void prepare(ServerPlayer p,int i,long now){
         var l=p.serverLevel();
         var f=units[i];
@@ -141,19 +174,21 @@ final class ReedPatrolMarch {
             if(now%5==0)report(f);
             return;
         }
-        if(roster.hp(i)<=0||now%5!=0)return;
+        boolean runner=i==RUNNER;
+        if(now%5!=0||(runner?roster.rescue()==Rescue.ABSENT:roster.hp(i)<=0))return;
         var old=roster.feet(i);
         boolean bandit=i==BANDIT;
         if(old==null){
-            if(!bandit||Road.LOOKOUT==null)return;
-            var point=Road.LOOKOUT;
+            var point=runner?Road.SHOULDER:bandit?Road.LOOKOUT:null;
+            if(point==null)return;
             double y=Atlas.at((int)floor(point.x()),(int)floor(point.z())).y()+1;
-            old=new Vec3(point.x(),y,point.z()+.7);
+            old=new Vec3(point.x(),y,point.z()+(runner?2.15:.7));
         }
         if(p.distanceToSqr(old)>96*96)return;
         var at=ground(l,old);
         if(at==null||abs(at.y-old.y)>.61)return;
-        f=RoadFighter.spawn(l,roster.run(),roster.owner(),i,bandit,at,bandit?-90:180,roster.hp(i),roster.reserve(i));
+        f=RoadFighter.spawn(l,roster.run(),roster.owner(),i,bandit,at,runner?-125:bandit?-90:180,
+                runner?6:roster.hp(i),runner?null:roster.reserve(i));
         if(f==null)return;
         bind(f);
         report(f);
@@ -162,8 +197,16 @@ final class ReedPatrolMarch {
         return target!=null&&target.isAlive()&&from.distanceToSqr(target)<radius*radius&&
                 RoadFooting.loaded((ServerLevel)from.level(),from.position(),target.position(),1)&&from.hasLineOfSight(target);
     }
+    static FreeMarchTrail.Mark escortStep(FreeMarchTrail trail,int rank,long cursor,Vec3 at){
+        var step=trail.lead(rank,cursor,at);
+        return step!=null&&step.sequence()>=cursor?step:null;
+    }
     private void orders(ServerPlayer p,boolean paused){
         var r=units[BANDIT];
+        var runner=units[RUNNER];
+        if(!paused&&roster.rescue()==Rescue.WAITING&&runner!=null&&r!=null&&p.tickCount%5==0&&
+                sees(r,p,30)&&sees(runner,p,40)&&roster.notice(roster.run()))
+            p.displayClientMessage(msg("patrol.rescue.seen"),false);
         LivingEntity target=null;
         if(r!=null&&r.isAlive()){
             double reach=contact?17:10;
@@ -185,6 +228,16 @@ final class ReedPatrolMarch {
             if(mark!=null)cursors[i]=mark.sequence();
             g.order(p,mark==null?g.position():mark.feet(),fight?r:null,hurt);
         }
+        if(roster.helping()){
+            boolean lag=!close(p,RUNNER,30);
+            if(lag&&!paused&&!behind)p.displayClientMessage(msg("patrol.rescue.wait"),false);
+            behind=lag;
+            if(runner==null||!runner.isAlive())return;
+            int rank=offset+(roster.hp(0)>0?1:0)+(roster.hp(1)>0?1:0);
+            var mark=paused||lag?null:escortStep(trail,rank,cursors[RUNNER],runner.position());
+            if(mark!=null)cursors[RUNNER]=mark.sequence();
+            runner.order(p,mark==null?runner.position():mark.feet(),null,false);
+        }
     }
     void tick(ServerLevel l,ReedFront front,ServerPlayer p,long now){
         if(!roster.active())return;
@@ -193,7 +246,7 @@ final class ReedPatrolMarch {
             release();return;
         }
         if(!p.isAlive()){finish(p,false);return;}
-        prepare(p,0,now);prepare(p,1,now);prepare(p,BANDIT,now);
+        prepare(p,0,now);prepare(p,1,now);prepare(p,BANDIT,now);prepare(p,RUNNER,now);
         if(roster.hp(0)==0&&roster.hp(1)==0){finish(p,false);return;}
         boolean pause=!onFoot(p)||roster.hp(0)>0&&!close(p,0,30)||roster.hp(1)>0&&!close(p,1,30);
         if(waiting!=pause){
@@ -206,7 +259,11 @@ final class ReedPatrolMarch {
         var end=Road.EAST;
         if(!pause&&!contact&&p.onGround()&&abs(p.getY()-end.y())<2&&
                 hypot(p.getX()-end.x(),p.getZ()-end.z())<5&&gathered(p)){
-            if(++settled>=12)finish(p,true);
+            if(roster.helping()&&(!close(p,RUNNER,16)||!arrived(units[RUNNER].position()))){
+                if(++settled==60&&!behind)p.displayClientMessage(msg("patrol.rescue.wait"),false);
+                return;
+            }
+            if(++settled>=12)finish(p,true,roster.helping());
         }else settled=0;
     }
 }

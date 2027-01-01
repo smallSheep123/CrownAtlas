@@ -1,4 +1,11 @@
 {
+  "journey.crownatlas.front.patrol.rescue.name": "Wounded Courier",
+  "journey.crownatlas.front.patrol.rescue.seen": "Bandits have a courier cornered ahead. Go around, or drive them off and right-click him empty-handed.",
+  "journey.crownatlas.front.patrol.rescue.danger": "The bandits are still right here. Clear them out first.",
+  "journey.crownatlas.front.patrol.rescue.follow": "Thanks for the save. Stay steady, I'll follow you back to East Station.",
+  "journey.crownatlas.front.patrol.rescue.safe": "Made it back to East Station. Couldn't have done it without you.",
+  "journey.crownatlas.front.patrol.rescue.lost": "Lost the courier along the road. He didn't make it to East Station.",
+  "journey.crownatlas.front.patrol.rescue.wait": "The courier fell behind. Head back a bit so he can catch up.",
   "journey.crownatlas.sand.news.ask": "Ask about Sandford",
   "journey.crownatlas.sand.news.march": "Both Wheatfield and Copper Ridge troops are marching on Sandford, likely forming up in about %1$s seconds.",
   "journey.crownatlas.sand.news.muster": "Both sides are already lined up east of the main road outside Sandford's south gate, looking to clash in about %1$s seconds.",

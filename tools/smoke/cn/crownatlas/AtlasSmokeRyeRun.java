@@ -134,6 +134,7 @@ final class AtlasSmokeRyeRun {
             case "regional_front_muster" -> new AtlasSmokeFrontMuster(p,save,scratch,seed);
             case "regional_front_captain" -> new AtlasSmokeFrontCaptain(p,save,scratch,seed);
             case "regional_front_patrol" -> new AtlasSmokeFrontPatrol(p,save,scratch,seed);
+            case "regional_front_rescue" -> new AtlasSmokeFrontPatrol(p,save,scratch,seed,true);
             case "regional_front_field" -> new AtlasSmokeFrontField(p,save,scratch,seed);
             case AtlasSmokePreflight.SAND_FIELD -> new AtlasSmokeSandField(p,save,scratch,seed);
             case AtlasSmokePreflight.SAND_JOIN -> new AtlasSmokeSandJoin(p);

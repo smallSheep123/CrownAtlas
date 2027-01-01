@@ -1,4 +1,11 @@
 {
+  "journey.crownatlas.front.patrol.rescue.name": "负伤驿卒",
+  "journey.crownatlas.front.patrol.rescue.seen": "前面有路匪拦着驿卒。你可以绕路走，或者打退匪徒后空手右击救他。",
+  "journey.crownatlas.front.patrol.rescue.danger": "匪徒还没退走，先别顾着救人。",
+  "journey.crownatlas.front.patrol.rescue.follow": "多谢搭救，我这就跟紧你回东站。",
+  "journey.crownatlas.front.patrol.rescue.safe": "总算回东站了，这一路多亏有你。",
+  "journey.crownatlas.front.patrol.rescue.lost": "路上没护住那位驿卒，人没能送到东站。",
+  "journey.crownatlas.front.patrol.rescue.wait": "驿卒落在后面了，往回走两步接他一下。",
   "journey.crownatlas.sand.news.ask": "打听砂岩渡",
   "journey.crownatlas.sand.news.march": "麦原和铜岭的人马都在往砂岩渡赶，估摸再过%1$s秒就摆开阵势了。",
   "journey.crownatlas.sand.news.muster": "两军已经在砂岩渡南门外大路东边排好阵了，看样子还有%1$s秒就要交手。",

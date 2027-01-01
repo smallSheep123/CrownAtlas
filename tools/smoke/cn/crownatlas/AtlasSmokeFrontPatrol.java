@@ -6,12 +6,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.BiPredicate;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 import static cn.crownatlas.AtlasSmoke.*;
 import static cn.crownatlas.AtlasSmokeHunt.press;
@@ -21,7 +23,7 @@ import static cn.crownatlas.ReedPatrol.State.*;
  * Only physical weapons in the live scene can supply the encounter evidence. */
 final class AtlasSmokeFrontPatrol implements AtlasSmokeRegional {
     private enum Step { TERM,POST,OPEN,ASK,CANCEL,AGAIN,YES,OUT,NORTH,FORK,FILE,ROAD,CONTACT,
-        RETREAT,WATCH,CLEAR,SAVE,RESTORE,EAST,HOME,RETURN,TURN,ARCH,FINAL,READ,CHECK,DONE }
+        WARNING,RETREAT,WATCH,CLEAR,REACH,AID,RETRY,FILE_OUT,SAVE,RESTORE,EAST,HOME,RETURN,TURN,ARCH,FINAL,READ,CHECK,DONE }
     private AtlasSmokeFrontCaptain career;
     private final List<String> frames;
     private final AtlasSmokeTrailWalk walk=new AtlasSmokeTrailWalk(false);
@@ -30,6 +32,10 @@ final class AtlasSmokeFrontPatrol implements AtlasSmokeRegional {
     private final String scratch;
     private final long seed;
     private final UUID who;
+    private final boolean rescue;
+    private Vec3 runnerFeet;
+    private double escorted;
+    private volatile boolean warned,helped,back;
     private volatile Step step=Step.TERM;
     private volatile AtlasSmokeFreeMarchSave reload;
     private final UUID[] actors=new UUID[4];
@@ -46,15 +52,53 @@ final class AtlasSmokeFrontPatrol implements AtlasSmokeRegional {
     private float raider=20;
     private int hits;
     AtlasSmokeFrontPatrol(ServerPlayer p,Path save,String scratch,long seed){
+        this(p,save,scratch,seed,false);
+    }
+    AtlasSmokeFrontPatrol(ServerPlayer p,Path save,String scratch,long seed,boolean rescue){
+        this.rescue=rescue;
         this.save=save;this.seed=seed;this.scratch=scratch;who=p.getUUID();
         career=new AtlasSmokeFrontCaptain(p,save,scratch,seed);
         var initial=career.frames();
         var names=new ArrayList<>(initial.subList(0,initial.indexOf("regional_captain_rank")+1));
-        for(var id:List.of("terms","out","file","contact","fight","clear","resumed","home","closed"))
+        for(var id:List.of("terms","out","file","contact","fight","clear","resumed","home","closed")){
+            if(rescue&&id.equals("contact"))names.add("regional_detail_warning");
+            if(rescue&&id.equals("resumed")){names.add("regional_detail_aid");names.add("regional_detail_escort");}
             names.add("regional_detail_"+id);
+        }
         frames=List.copyOf(names);
     }
     @Override public List<String> frames(){return frames;}
+    private void runner(ServerPlayer p,ReedPatrol r){
+        var e=p.serverLevel().getEntity(actors[2]);
+        if(e==null)return;
+        check(e instanceof RoadFighter f&&f.courier()&&f.isAlive()&&f.owner().equals(who)&&f.run().equals(run)&&
+                f.getHealth()==6&&f.getMainHandItem().is(net.minecraft.world.item.Items.PAPER)&&
+                f.isShiftKeyDown()!=r.helping(),"wrong runner or a third armed soldier");
+        if(!warned&&r.rescue()==ReedPatrol.Rescue.SEEN){
+            check(!engaged&&posted&&r.hp(3)==20&&p.hasLineOfSight(e)&&p.distanceTo(e)>16,
+                    "no time to choose a detour");
+            log("RESCUE_SEEN run="+run+" body="+actors[2]+" gap="+p.distanceTo(e));
+            warned=true;
+        }
+        if(runnerFeet!=null){
+            double d=e.position().subtract(runnerFeet).horizontalDistance();
+            check(d<1.6,"jumping courier "+d);
+            if(helped)escorted+=d;
+        }
+        runnerFeet=e.position();
+        if(!r.helping()){check(!helped,"abandoned runner");return;}
+        if(!helped){
+            check(cleared&&warned&&p.getMainHandItem().isEmpty()&&p.distanceTo(e)<=3.25&&p.hasLineOfSight(e),
+                    "assisted without real contact");
+            log("RESCUE_HELP run="+run+" body="+actors[2]+" gap="+p.distanceTo(e)+" empty=true");
+            helped=true;
+        }
+        if(resumed&&!back){
+            check(r.feet(2).distanceToSqr(e.position())<.64,"runner not at saved feet");
+            log("RESCUE_BACK run="+run+" body="+actors[2]+" walked="+escorted);
+            back=true;
+        }
+    }
     private void observe(ServerPlayer p,ReedPatrol r){
         var level=p.serverLevel();
         var v=r.view(batch,who,1);
@@ -62,7 +106,7 @@ final class AtlasSmokeFrontPatrol implements AtlasSmokeRegional {
         check(ordered&&r.run()!=null&&!r.run().equals(batch)&&r.run().equals(ReedPatrol.identity(batch,who,1)),
                 "borrowed public or private roster");
         if(run==null){
-            for(int slot:new int[]{0,1,3})actors[slot]=RoadFighter.id(level,r.run(),slot);
+            for(int slot=0;slot<actors.length;slot++)actors[slot]=RoadFighter.id(level,r.run(),slot);
             run=r.run();
             check(r.active()&&r.hp(0)==20&&r.hp(1)==20,"short issue");
             log("DETAIL_ISSUE batch="+batch+" run="+run+" men=2 silver=6");
@@ -77,6 +121,11 @@ final class AtlasSmokeFrontPatrol implements AtlasSmokeRegional {
                         "handed over away from the stand");
                 for(int i=0;i<2;i++)if(r.hp(i)>0)check(travel[i]>158&&r.feet(i).distanceToSqr(p.position())<15*15,
                         "missing soldier at the stand "+i+" walked="+travel[i]);
+                if(rescue){
+                    check(back&&r.rescue()==ReedPatrol.Rescue.SAFE&&escorted>50&&
+                            ReedPatrolMarch.arrived(r.feet(2))&&runnerFeet.distanceToSqr(r.feet(2))<2.56,"runner left behind");
+                    log("RESCUE_HOME run="+run+" body="+actors[2]+" walked="+escorted+" silver=6");
+                }else check(r.rescue()==ReedPatrol.Rescue.PASSED,"forced aid on the ordinary patrol");
                 log("DETAIL_HOME run="+run+" living="+v.living()+" wounded="+v.wounded()+" dead="+v.dead()+
                         " walked="+distance+" first="+travel[0]+" second="+travel[1]);
                 result=v;returned=true;
@@ -85,6 +134,7 @@ final class AtlasSmokeFrontPatrol implements AtlasSmokeRegional {
             return;
         }
         check(v.state()==OUT&&!returned,"lost regulars "+v);
+        if(rescue)runner(p,r);
         int gathered=0;
         for(int i=0;i<2;i++){
             var f=level.getEntity(actors[i]);
@@ -139,6 +189,7 @@ final class AtlasSmokeFrontPatrol implements AtlasSmokeRegional {
             check(p.position().distanceToSqr(previous)<.04&&cleared,"wrong patrol reload");
             var r=ReedPatrol.get(level);
             check(run.equals(r.run())&&r.hp(3)==0&&r.hp(0)==health[0]&&r.hp(1)==health[1],"changed saved wounds");
+            if(rescue)check(helped&&r.helping()&&runnerFeet.distanceToSqr(r.feet(2))<.64,"lost runner on disk");
             resumed=true;
         }
         var f=ReedFront.get(level);var b=VoyageBook.get(level);var r=ReedPatrol.get(level);
@@ -174,6 +225,26 @@ final class AtlasSmokeFrontPatrol implements AtlasSmokeRegional {
                 g.getUUID().equals(actors[slot])&&g.isAlive())
             return walk.face(mc,g.getX(),g.getY()+1.35,g.getZ());
         return false;
+    }
+    private void assist(Minecraft mc,BiPredicate<Minecraft,String> shot){
+        var p=mc.player;
+        if(!p.getMainHandItem().isEmpty()){
+            for(int k=0;k<9;k++)if(p.getInventory().getItem(k).isEmpty()){
+                if(age%8==1)KeyMapping.click(mc.options.keyHotbarSlots[k].getKey());
+                return;
+            }
+            throw new IllegalStateException("no empty hotbar slot");
+        }
+        if(age<10||step==Step.RETRY&&!helped)return;
+        for(var e:mc.level.entitiesForRendering())if(e instanceof RoadFighter f&&f.getUUID().equals(actors[2])){
+            if(!walk.face(mc,f.getX(),f.getY()+1,f.getZ())||!(mc.hitResult instanceof EntityHitResult hit)||
+                    hit.getEntity()!=f||!p.hasLineOfSight(f)||f.isShiftKeyDown()!=(step==Step.AID))return;
+            if(!photo(mc,shot,step==Step.AID?"aid":"escort",true))return;
+            check(mc.gameMode.interact(p,f,InteractionHand.MAIN_HAND).consumesAction(),"runner refused");
+            if(step==Step.AID)move(Step.RETRY);
+            else{log("RESCUE_RETRY run="+run+" body="+actors[2]);move(Step.FILE_OUT);}
+            return;
+        }
     }
     private void desk(Minecraft mc,BiPredicate<Minecraft,String> shot){
         if(age<7)return;
@@ -237,7 +308,11 @@ final class AtlasSmokeFrontPatrol implements AtlasSmokeRegional {
             case FILE->{
                 if(photo(mc,shot,"file",formed&&look(mc,0)&&age>15)){metres=140;move(Step.ROAD);}
             }
-            case ROAD->{if(road(mc,metres)&&(metres-=20)==80)move(Step.CONTACT);}
+            case ROAD->{if(road(mc,metres)&&(metres-=20)==80)move(rescue?Step.WARNING:Step.CONTACT);}
+            case WARNING->{
+                if(!warned&&age>30)road(mc,93);
+                if(photo(mc,shot,"warning",warned&&look(mc,3)))move(Step.CONTACT);
+            }
             case CONTACT->{
                 if(!engaged)road(mc,85);
                 if(engaged&&photo(mc,shot,"contact",look(mc,3)||age>120))move(Step.RETREAT);
@@ -249,13 +324,16 @@ final class AtlasSmokeFrontPatrol implements AtlasSmokeRegional {
             case CLEAR->{
                 if(!cleared)look(mc,3);
                 if(cleared&&photo(mc,shot,"clear",formed&&(look(mc,0)||age>110))){
-                    metres=80;move(Step.RESTORE);
+                    metres=80;move(rescue?Step.REACH:Step.RESTORE);
                 }
             }
+            case REACH->{if(road(mc,metres)){if(metres==70)move(Step.AID);else metres=70;}}
+            case AID,RETRY->assist(mc,shot);
+            case FILE_OUT->{if(road(mc,60)&&age>95&&formed)move(Step.SAVE);}
             case RESTORE->{
                 if(reload==null){
                     if(road(mc,metres)&&(metres-=20)==40)move(Step.SAVE);
-                }else if(resumed&&photo(mc,shot,"resumed",formed&&(look(mc,0)||age>100))){
+                }else if(resumed&&photo(mc,shot,"resumed",formed&&(rescue?back&&look(mc,2):look(mc,0)||age>100))){
                     metres=40;move(Step.EAST);
                 }
             }
@@ -277,5 +355,7 @@ final class AtlasSmokeFrontPatrol implements AtlasSmokeRegional {
                 ReedPatrol.get(p.serverLevel()).view(batch,who,1).equals(result),"unfinished patrol");
         log("REGIONAL_FRONT_PATROL_OK batch="+batch+" run="+run+" grade=CAPTAIN earned=2 silver=6 "+
                 "saved=true clear=true returned=true repeat=false walked="+distance);
+        if(rescue)log("REGIONAL_FRONT_RESCUE_OK batch="+batch+" run="+run+" body="+actors[2]+
+                " saved=true safe=true repeat=false silver=6");
     }
 }
