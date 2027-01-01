@@ -1,4 +1,8 @@
 {
+  "journey.crownatlas.west.bypass.guide": "%1$s往东走北边小路避开战场，回大路就能到%2$s。",
+  "journey.crownatlas.west.bypass.follow": "队伍只是借道，问路请找领头的同袍。",
+  "journey.crownatlas.west.bypass.hint": "东行队伍沿北侧小路行进，空手右击领头军官即可问路。",
+  "journey.crownatlas.west.bypass.guard": "%1$s过境兵",
   "journey.crownatlas.west.arrows.hint": "西站路南战事结束后，胜军驻营时收%1$s支普通箭，给%2$s银。空手找胜方士兵交付，箭可在城南制箭台购得。",
   "journey.crownatlas.west.arrows.offer": "%1$s支普通箭换%2$s银。若要成交，请在10秒内潜行并空手再右击此人确认。",
   "journey.crownatlas.west.arrows.paid": "已交出%1$s支普通箭，收下%2$s银，现有%3$s银。",

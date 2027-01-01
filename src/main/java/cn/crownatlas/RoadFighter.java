@@ -199,6 +199,10 @@ public final class RoadFighter extends PathfinderMob {
         if(scene==null||batch==null||index<0||!scene.inCompany(index))return null;
         return stage(level,SandFront.group(batch,index),owner,index%6,feet,yaw,hp,last,null,scene,index,spent,false);
     }
+    static RoadFighter spawnBypass(ServerLevel level,UUID run,UUID owner,int i,Vec3 feet,WestBypass escort){
+        if(escort==null||run==null||!escort.inCompany(i))return null;
+        return stage(level,run,owner,i,feet,-90,20,null,null,escort,i,0,false);
+    }
     private static RoadFighter stage(ServerLevel level,UUID run,UUID owner,int slot,Vec3 feet,float yaw,
                                      float hp,RoadReserve last,ReedGate scene,LineCommand field,int index,int spent,boolean patrolBow){
         var body=new RoadFighter(RoadCompany.FIGHTER.get(),level);
@@ -209,7 +213,7 @@ public final class RoadFighter extends PathfinderMob {
             body.entityData.set(BANNER,(byte)ReedFront.formationSide(slot));
         }else if(field!=null){
             body.field=field;body.sandIndex=index;
-            body.entityData.set(BANNER,(byte)(2+SandFront.side(index)));
+            body.entityData.set(BANNER,(byte)(field instanceof WestBypass?WestBypass.BANNER:2+SandFront.side(index)));
         }
         var effort=patrolBow&&last!=null?RoadReserve.restorePatrolBow(run,last.save()):
                 !body.formed()?(last==null?new RoadReserve(run,slot):RoadReserve.restore(run,slot,last.save())):
@@ -222,7 +226,8 @@ public final class RoadFighter extends PathfinderMob {
             body.setItemSlot(EquipmentSlot.LEGS,new ItemStack(Items.LEATHER_LEGGINGS));
             body.setItemSlot(EquipmentSlot.FEET,new ItemStack(Items.LEATHER_BOOTS));
         }
-        if(patrolBow||(field!=null?SandFront.bow(index):scene==null?slot==RoadArcher.SLOT:ReedFront.bowSlot(slot))){
+        if(patrolBow||(field!=null?!(field instanceof WestBypass)&&SandFront.bow(index):
+                scene==null?slot==RoadArcher.SLOT:ReedFront.bowSlot(slot))){
             body.archer=new RoadArcher(body);
             if(body.formed()||patrolBow)body.resumeQuiver(spent);
         }

@@ -1,4 +1,8 @@
 {
+  "journey.crownatlas.west.bypass.guide": "%1$s Head east along the northern path to avoid the battlefield, then rejoin the main road to reach %2$s.",
+  "journey.crownatlas.west.bypass.follow": "Our column is only passing through. Ask our comrade in the lead for directions.",
+  "journey.crownatlas.west.bypass.hint": "Eastbound troops take the northern path. Right-click the lead officer with an empty hand to ask for directions.",
+  "journey.crownatlas.west.bypass.guard": "Passing %1$s Soldier",
   "journey.crownatlas.west.arrows.hint": "After the fight south of West Station road, the winning camp buys %1$s plain arrows for %2$s silver. Speak empty-handed to any of their soldiers. Arrows are sold at the south fletching table.",
   "journey.crownatlas.west.arrows.offer": "%1$s plain arrows for %2$s silver. Sneak and right-click this soldier empty-handed within 10 seconds to confirm.",
   "journey.crownatlas.west.arrows.paid": "Handed over %1$s plain arrows for %2$s silver. You now carry %3$s silver.",

@@ -17,11 +17,12 @@ final class WestColumn implements LineCommand {
     private final WestCampaign c;
     private final RoadFighter[] men=new RoadFighter[COUNT];
     private final long[] next=new long[COUNT];
-    private int count,allowance;
+    private int count,allowance,addedThisTick;
     private long spoken=-1;
     private UUID witness,batch;
     final WestOnsite battle;
-    WestColumn(WestCampaign campaign){c=campaign;battle=new WestOnsite(c,this);}
+    final WestBypass bypass;
+    WestColumn(WestCampaign campaign){c=campaign;battle=new WestOnsite(c,this);bypass=new WestBypass(c);}
     boolean vacant(){return count==0;}
     boolean attended(UUID id){return batch!=null&&batch.equals(id)&&battle.attending();}
     @Override public boolean inCompany(int i){return i>=0&&i<COUNT;}
@@ -71,6 +72,10 @@ final class WestColumn implements LineCommand {
         next[i]=0;
     }
     void clear(){
+        bypass.clear();
+        clearLine();
+    }
+    private void clearLine(){
         if(witness==null&&batch==null)return;
         for(int i=0;i<COUNT;i++)drop(i);
         battle.reset();witness=batch=null;spoken=-1;allowance=0;
@@ -87,7 +92,7 @@ final class WestColumn implements LineCommand {
         f.setCustomName(captain(i)?msg("captain",name):standard(i)?msg("banner",name):
                 SandFront.bow(i)?SandColors.msg(side==1?"wheatBow":"copperBow"):msg("rearguard",name));
         if(captain(i))f.setCustomNameVisible(true);
-        men[i]=f;count++;
+        men[i]=f;count++;addedThisTick++;
         return true;
     }
     private boolean restore(ServerLevel l,int i,Vec3 at){
@@ -131,13 +136,20 @@ final class WestColumn implements LineCommand {
         battle.turn(l,p,now,full);
     }
     void update(ServerLevel l,ServerPlayer p,long now){
+        addedThisTick=0;
+        updateLine(l,p,now);
+        // The two armies get first claim on body slots and additions. The
+        // north trail runs beyond the field's exit radius on either end.
+        bypass.update(l,p,now,addedThisTick);
+    }
+    private void updateLine(ServerLevel l,ServerPlayer p,long now){
         boolean site=c.fight()!=null&&c.phase()!=Phase.MARCH;
         if(c.fight()!=null)battle.outside(p);
         if(site&&(c.phase()==Phase.IDLE||p.distanceToSqr(WestRoute.CENTER)>(count==0?ENTER*ENTER:LEAVE*LEAVE))){
-            clear();return;
+            clearLine();return;
         }
-        if(c.started()<0||now<c.started()||!near(p.getX(),p.getZ())){clear();return;}
-        if(batch!=null&&(!batch.equals(c.batch())||!witness.equals(p.getUUID())))clear();
+        if(c.started()<0||now<c.started()||!near(p.getX(),p.getZ())){clearLine();return;}
+        if(batch!=null&&(!batch.equals(c.batch())||!witness.equals(p.getUUID())))clearLine();
         boolean march=c.phase()!=Phase.IDLE;
         if(!march&&count==0)return;
         if(batch==null){

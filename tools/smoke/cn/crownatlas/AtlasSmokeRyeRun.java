@@ -36,7 +36,7 @@ final class AtlasSmokeRyeRun {
                     AtlasSmokePreflight.CAPITAL_LOCKER -> FirstStop.WHEAT;
             case "regional_copper","regional_pad",AtlasSmokePreflight.COPPER_LOCKER,AtlasSmokePreflight.QUARRY -> FirstStop.COPPER;
             case AtlasSmokePreflight.SOUTH_PACKET,AtlasSmokePreflight.SOUTH_RETURN,AtlasSmokePreflight.SOUTH_WINGS,AtlasSmokePreflight.BAY_BOW,AtlasSmokePreflight.RIVER_DUEL,AtlasSmokePreflight.BOLT_PASSAGE -> FirstStop.SOUTHBAY;
-            case AtlasSmokePreflight.WEST_PASS,AtlasSmokePreflight.WEST_BATTLE,AtlasSmokePreflight.WEST_JOIN,AtlasSmokePreflight.WEST_TRADE,AtlasSmokePreflight.WEST_DETOUR,AtlasSmokePreflight.BATTLE_MARK,AtlasSmokePreflight.SAND_FIELD,AtlasSmokePreflight.SAND_JOIN,AtlasSmokePreflight.SAND_HIRE,
+            case AtlasSmokePreflight.WEST_PASS,AtlasSmokePreflight.WEST_BATTLE,AtlasSmokePreflight.WEST_JOIN,AtlasSmokePreflight.WEST_TRADE,AtlasSmokePreflight.WEST_BYPASS,AtlasSmokePreflight.WEST_DETOUR,AtlasSmokePreflight.BATTLE_MARK,AtlasSmokePreflight.SAND_FIELD,AtlasSmokePreflight.SAND_JOIN,AtlasSmokePreflight.SAND_HIRE,
                     AtlasSmokePreflight.SAND_RESERVE,AtlasSmokePreflight.SAND_FLANK,AtlasSmokePreflight.ABBEY_BOW,AtlasSmokePreflight.ABBEY_RANGE,AtlasSmokePreflight.STALK,AtlasSmokePreflight.FLEECE,
                     AtlasSmokePreflight.SAND_WAGON,AtlasSmokePreflight.SAND_SUPPLY,AtlasSmokePreflight.SAND_AID,AtlasSmokePreflight.SAND_MARCH,AtlasSmokePreflight.SAND_RELIEF,AtlasSmokePreflight.BENCH_LINE,AtlasSmokePreflight.BENCH_HOST,AtlasSmokePreflight.STRESS_48,AtlasSmokePreflight.STRESS_96,AtlasSmokePreflight.ARROW_EXIT,AtlasSmokePreflight.SAND_PACT,AtlasSmokePreflight.SAND_SCOPE -> FirstStop.SANDFORD;
             case AtlasSmokePreflight.SPINDLE_DOWN,AtlasSmokePreflight.SPINDLE_REST,AtlasSmokePreflight.WATER_GUIDE,
@@ -173,6 +173,7 @@ final class AtlasSmokeRyeRun {
             case AtlasSmokePreflight.WEST_JOIN -> new AtlasSmokeWestJoin(p,save,scratch,seed);
             case AtlasSmokePreflight.WEST_TRADE -> new AtlasSmokeWestTrade(p,save,scratch,seed);
             case AtlasSmokePreflight.WEST_BATTLE -> new AtlasSmokeWestBattle(p,save,scratch,seed);
+            case AtlasSmokePreflight.WEST_BYPASS -> new AtlasSmokeWestBattle(p,save,scratch,seed,new AtlasSmokeWestBypass());
             case AtlasSmokePreflight.WEST_PASS -> new AtlasSmokeWestPass(p);
             case AtlasSmokePreflight.SAND_MARCH -> new AtlasSmokeSandMarch(p,save,scratch,seed);
             case AtlasSmokePreflight.BENCH_LINE,AtlasSmokePreflight.BENCH_HOST -> new AtlasSmokeArmyBench(p,save,scratch,seed,route);

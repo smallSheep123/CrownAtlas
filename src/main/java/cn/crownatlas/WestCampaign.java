@@ -52,6 +52,8 @@ final class WestCampaign extends SavedData {
             if(c.phase==Phase.MARCH)p.sendSystemMessage(msg("notice"));
             else if(c.phase==Phase.WAR)p.sendSystemMessage(msg("live"));
             else p.sendSystemMessage(c.result());
+            if(c.phase!=Phase.REST&&WestBypass.age(c,now)<WestRoute.roadEnd(Plan.DETOUR))
+                p.sendSystemMessage(msg("bypass.hint"));
             WestArrows.hint(p,c,now);
             return;
         }

@@ -77,6 +77,7 @@ final class RoadFighterRenderer extends HumanoidMobRenderer<RoadFighter,RoadFigh
                 else if(banner==2)cloth.render(stack,wool,light,OverlayTexture.NO_OVERLAY,.04f,.71f,.67f,1);
                 else if(banner==3)cloth.render(stack,wool,light,OverlayTexture.NO_OVERLAY,.67f,.83f,.23f,1);
                 else if(banner==4)cloth.render(stack,wool,light,OverlayTexture.NO_OVERLAY,1f,.44f,.10f,1);
+                else if(banner==WestBypass.BANNER)cloth.render(stack,wool,light,OverlayTexture.NO_OVERLAY,.20f,.64f,.73f,1);
                 else if(mob.patrolling())cloth.render(stack,wool,light,OverlayTexture.NO_OVERLAY,.89f,.58f,.08f,1);
                 else cloth.render(stack,wool,light,OverlayTexture.NO_OVERLAY,foe?.79f:.06f,foe?.12f:.69f,foe?.07f:.68f,1);
                 if(banner==4)edge.render(stack,wool,light,OverlayTexture.NO_OVERLAY,.22f,.12f,.07f,1);

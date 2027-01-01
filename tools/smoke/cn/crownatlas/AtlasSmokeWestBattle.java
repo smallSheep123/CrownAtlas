@@ -43,6 +43,8 @@ public final class AtlasSmokeWestBattle implements AtlasSmokeRegional {
     private enum Step { NORTH,WEST,BEND,HILL,ROAD,PERCH,WATCHING,ROAD_FILE,WHEAT,COPPER,
         RANKS,DRAW,VOLLEY,CLASH,LOSS,REST,DONE }
     private final AtlasSmokeTrailWalk walk=new AtlasSmokeTrailWalk(false);
+    private final AtlasSmokeWestBypass bypass;
+    private final List<String> frames;
     private final ServerLevel level;
     private final UUID owner;
     private final Path save;
@@ -72,10 +74,15 @@ public final class AtlasSmokeWestBattle implements AtlasSmokeRegional {
     private int age;
 
     AtlasSmokeWestBattle(ServerPlayer p,Path save,String scratch,long seed){
+        this(p,save,scratch,seed,null);
+    }
+    AtlasSmokeWestBattle(ServerPlayer p,Path save,String scratch,long seed,AtlasSmokeWestBypass bypass){
+        this.bypass=bypass;
+        frames=bypass==null?FRAMES:bypass.frames(FRAMES);
         level=p.serverLevel();owner=p.getUUID();feet=p.position();
         this.save=save;this.scratch=scratch;this.seed=seed;
     }
-    @Override public List<String> frames(){return FRAMES;}
+    @Override public List<String> frames(){return frames;}
 
     private void prepare(ServerPlayer p,WestCampaign c){
         var server=level.getServer();var root=server.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize();
@@ -103,6 +110,7 @@ public final class AtlasSmokeWestBattle implements AtlasSmokeRegional {
     @SubscribeEvent public static void notice(ClientChatReceivedEvent.System e){
         var a=active.get();
         if(a==null||e.isCanceled()||!(e.getMessage().getContents() instanceof TranslatableContents msg))return;
+        if(a.bypass!=null)a.bypass.notice(msg);
         if(msg.getKey().equals("journey.crownatlas.west.win")||msg.getKey().equals("journey.crownatlas.west.tie"))
             a.announced=e.getMessage().getString();
     }
@@ -269,7 +277,8 @@ public final class AtlasSmokeWestBattle implements AtlasSmokeRegional {
         metres+=stride;feet=p.position();
         if(p.distanceToSqr(11721.5,p.getY(),7996.5)<1)turn=true;
         if(turn&&p.distanceToSqr(11601.5,71.5,7996.5)<1.45)station=true;
-        if(now>=DETOUR)check(station&&metres>396&&p.distanceToSqr(WATCH)<1,"missed south watch "+feet);
+        if(now>=DETOUR)check(station&&metres>396&&(p.distanceToSqr(WATCH)<1||
+                bypass!=null&&bypass.crossing(feet)),"missed south watch "+feet);
         if(now<CALL)passing(p,c,now);
         else{
             var w=c.fight();
@@ -285,6 +294,7 @@ public final class AtlasSmokeWestBattle implements AtlasSmokeRegional {
             }
             check(batch.equals(c.batch()),"changed order during battle");
             if(now<OPEN)muster(p,c,now);else combat(p,c,now);
+            if(bypass!=null)bypass.sample(p,c,now);
         }
         tick=now;
     }
@@ -296,7 +306,7 @@ public final class AtlasSmokeWestBattle implements AtlasSmokeRegional {
     }
     private boolean photo(Minecraft mc,BiPredicate<Minecraft,String> shot,int n,boolean ready){
         if(!writing&&!ready)return false;
-        writing=!shot.test(mc,FRAMES.get(n));
+        writing=!shot.test(mc,bypass==null?FRAMES.get(n):bypass.label(FRAMES.get(n)));
         return !writing;
     }
     private void next(Step value){step=value;age=0;}
@@ -361,12 +371,14 @@ public final class AtlasSmokeWestBattle implements AtlasSmokeRegional {
                 if(photo(mc,shot,7,aim&&pierced>0&&melee>0&&tick>=OPEN+170))next(Step.LOSS);
             }
             case LOSS->{
+                if(bypass!=null&&!bypass.drive(mc,walk,shot,tick))return false;
                 aim=walk.face(mc,11461,79.1,8026.5);
                 if(photo(mc,shot,8,aim&&deaths>0&&age>=12))next(Step.REST);
             }
             case REST->{
                 aim=walk.face(mc,CENTER.x,79,CENTER.z);
-                if(photo(mc,shot,9,aim&&closed>0&&tick>=closed+24&&announced!=null))next(Step.DONE);
+                if(photo(mc,shot,9,aim&&closed>0&&tick>=closed+24&&announced!=null&&
+                        (bypass==null||bypass.departed())))next(Step.DONE);
             }
             case DONE->{return age>5;}
         }
@@ -379,6 +391,7 @@ public final class AtlasSmokeWestBattle implements AtlasSmokeRegional {
         check(step==Step.DONE&&closed>0&&closed==c.fight().ended()&&c.phase()==Phase.REST&&
                 c.result().getString().equals(announced)&&p.distanceToSqr(WATCH)<1&&c.fight().ally(owner)==0&&
                 p.getHealth()==20&&p.getInventory().isEmpty(),"lost neutral witness or incorrect message");
+        if(bypass!=null)bypass.verify(p,c,tick);
         log("REGIONAL_WEST_BATTLE_OK batch="+batch+" at="+tick+" winner="+c.fight().winner()+
                 " stable=24 neutral=true hp=20 silver=6 rest=true announced=true onlyClock=12000");
     }

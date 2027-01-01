@@ -851,11 +851,14 @@ function Assert-SurveyWestJoin {
 }
 
 function Assert-SurveyWestBattle {
-    param($Section,$Order)
-    $photos=foreach ($n in 'watch','detour','wheat','copper','ranks','draw','volley','clash','loss','rest') {"regional_west_battle_$n"}
+    param($Section,$Order,[switch]$Bypass)
+    $route=if($Bypass){'regional_west_bypass'}else{'regional_west_battle'}
+    $list=@('watch','detour','wheat','copper','ranks','draw','volley','clash')
+    if($Bypass){$list+=@('north','reply','rear','east')}
+    $photos=foreach ($n in ($list+@('loss','rest'))) {"${route}_$n"}
     $rows=@($Section -cmatch '^\[ATLAS\] (WEST_BATTLE_(FIXTURE|PASS|CALL|LINE|WAR|HIT|END)|REGIONAL_WEST_BATTLE_OK) ')
     if (($Order -join ',') -cne ($photos -join ',') -or $rows.Count -ne 9 -or
-        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_west_battle .* mode=SURVIVAL ').Count -ne 1 -or
+        @($Section -cmatch "^\[ATLAS\] REGIONAL_SPAWN route=$route .* mode=SURVIVAL ").Count -ne 1 -or
         $rows[0] -cnotmatch ' WEST_BATTLE_FIXTURE world=AtlasQA-[a-f0-9-]{36} before=(\d+) skip=12000 sun=(\d+) muster=16000 silver=6$' -or
         $Matches[1] -cne $Matches[2] -or [int]$Matches[1] -ge 400) {
         throw 'Missing isolated west watch, game-clock offset or views'
@@ -898,6 +901,26 @@ function Assert-SurveyWestBattle {
         ($copper -gt $wheat -and $winner -ne 2) -or
         $rows[8] -cnotmatch " REGIONAL_WEST_BATTLE_OK batch=$batch at=(\d+) winner=$winner stable=24 neutral=true hp=20 silver=6 rest=true announced=true onlyClock=12000$" -or
         [int]$Matches[1] -lt ($ended+24)) {throw 'Inconsistent losses, result or civilian at rest'}
+    if(!$Bypass){return}
+    $finish=[int]$Matches[1]
+    $cross=@($Section -cmatch '^\[ATLAS\] (WEST_BYPASS_(LINE|ASK|EAST|FAR)|REGIONAL_WEST_BYPASS_OK) ')
+    if ($cross.Count -ne 5 -or
+        $cross[0] -cnotmatch " WEST_BYPASS_LINE batch=$batch run=([a-f0-9-]{36}) at=(\d+) field=(\d+) passing=5$" -or
+        $Matches[1] -in $batch,$prior -or [int]$Matches[2] -lt 17180 -or
+        [int]$Matches[3] -gt 24 -or [int]$Matches[3] -lt (24-$deaths)) {throw 'Missing independent passing company'}
+    $at=[int]$Matches[2];$field=[int]$Matches[3]
+    if ($cross[1] -cnotmatch " WEST_BYPASS_ASK batch=$batch at=(\d+) side=5 officer=[a-f0-9-]{36} empty=true town=134$" -or
+        [int]$Matches[1] -le $at -or [int]$Matches[1] -le 17400) {throw 'No on-foot officer contact'}
+    $at=[int]$Matches[1]
+    if ($cross[2] -cnotmatch " WEST_BYPASS_EAST batch=$batch at=(\d+) north=5 crossed=5 rejoined=5 clearance=([\d.]+)$" -or
+        [int]$Matches[1] -le $at -or [double]$Matches[2] -le 0.65) {throw 'Blocked centre or incomplete north detour'}
+    $at=[int]$Matches[1]
+    if ($cross[3] -cnotmatch " WEST_BYPASS_FAR batch=$batch at=(\d+) released=5 east=true nbt=2$" -or
+        [int]$Matches[1] -le $at -or [int]$Matches[1] -ge $finish) {throw 'Missing eastward handoff or campaign readback'}
+    if ($cross[4] -cnotmatch " REGIONAL_WEST_BYPASS_OK batch=$batch at=$finish asked=1 crew=5 client=5 banner=5 hp=20 stable=true peak=(\d+) added=([1-4]) min=([\d.]+) civilian=true silver=6$" -or
+        [int]$Matches[1] -lt ($field+5) -or [int]$Matches[1] -gt 32 -or [double]$Matches[3] -le 130) {
+        throw 'Incomplete neutral column, over budget or changed traveller'
+    }
 }
 function Assert-SurveyWestDetour {
     param($Section,$Order)
@@ -3433,6 +3456,8 @@ function Assert-SurveyRegional {
         Assert-SurveyWestJoin $Section $order
     } elseif ($Name -ceq 'regional_west_battle') {
         Assert-SurveyWestBattle $Section $order
+    } elseif ($Name -ceq 'regional_west_bypass') {
+        Assert-SurveyWestBattle $Section $order -Bypass
     } elseif ($Name -ceq 'regional_west_detour') {
         Assert-SurveyWestDetour $Section $order
     } elseif ($Name -ceq 'regional_west_pass') {
@@ -4995,6 +5020,7 @@ try {
     $regional+='regional_stress_48','regional_stress_96'
     $regional+='regional_west_join'
     $regional+='regional_west_trade'
+    $regional+='regional_west_bypass'
     $regional+='regional_west_battle'
     $regional+='regional_lake_trial','regional_lake_wings','regional_south_packet','regional_south_return','regional_south_wings','regional_spindle_down','regional_spindle_up','regional_spindle_rest','regional_water_guide'
     $regional+='regional_bay_bow'
