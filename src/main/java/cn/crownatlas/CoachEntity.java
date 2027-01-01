@@ -14,7 +14,6 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -33,6 +32,7 @@ final class CoachEntity extends Entity {
     private static final EntityDataAccessor<Boolean> WAIT=SynchedEntityData.defineId(CoachEntity.class,EntityDataSerializers.BOOLEAN);
     private CoachMotion.Line line;
     private UUID customer;
+    private CoachLead lead;
     private BiConsumer<ServerPlayer,CoachTravel.End> listener;
     private double metres,speed;
     private int stalled,arrived;
@@ -99,6 +99,7 @@ final class CoachEntity extends Entity {
     void booked(BiConsumer<ServerPlayer,CoachTravel.End> callback){
         listener=callback;
     }
+    void hitch(CoachLead team){lead=team;}
     private ServerPlayer rider(ServerLevel level){
         if(customer==null)return null;
         if(getFirstPassenger() instanceof ServerPlayer p&&customer.equals(p.getUUID()))return p;
@@ -134,6 +135,7 @@ final class CoachEntity extends Entity {
             end(CoachTravel.End.INTERRUPTED);return;
         }
         if(rider.getVehicle()!=this){end(CoachTravel.End.LEFT);return;}
+        if(lead!=null&&!lead.attached(rider)){end(CoachTravel.End.LEFT);return;}
         if(metres>=line.length()){
             if(++arrived>=6)end(CoachTravel.End.ARRIVED);
             return;
@@ -155,6 +157,8 @@ final class CoachEntity extends Entity {
         // horizontal leg first so the rear wheel clears the previous step.
         var turn=CoachTurn.plan(getBoundingBox(),delta,box->level.noCollision(this,box));
         if(turn==CoachTurn.Order.BLOCKED){pause(200);return;}
+        var hoof=lead==null?null:lead.plan(level,next);
+        if(lead!=null&&hoof==null){pause(200);return;}
         if(stalled>0){
             // The original, full attempted step is clear again. Pull away
             // from rest on the next tick, without jumping at cruising speed.
@@ -162,20 +166,7 @@ final class CoachEntity extends Entity {
             entityData.set(WAIT,false);
             return;
         }
-        if(turn!=CoachTurn.Order.NORMAL){
-            if(delta.y>0)move(MoverType.SELF,new Vec3(0,delta.y,0));
-            if(turn==CoachTurn.Order.X_FIRST){
-                move(MoverType.SELF,new Vec3(delta.x,0,0));
-                move(MoverType.SELF,new Vec3(0,0,delta.z));
-            }else{
-                move(MoverType.SELF,new Vec3(0,0,delta.z));
-                move(MoverType.SELF,new Vec3(delta.x,0,0));
-            }
-            if(delta.y<0)move(MoverType.SELF,new Vec3(0,delta.y,0));
-        }else if(delta.y<0){
-            move(MoverType.SELF,new Vec3(delta.x,0,delta.z));
-            move(MoverType.SELF,new Vec3(0,delta.y,0));
-        }else move(MoverType.SELF,delta);
+        CoachTurn.move(this,delta,turn);
         if(position().distanceToSqr(floor.centre())>1e-6){
             end(CoachTravel.End.BLOCKED);return;
         }
@@ -187,6 +178,7 @@ final class CoachEntity extends Entity {
         entityData.set(WAIT,false);
         speed=nextSpeed;metres=next;stalled=0;
         positionRider(rider);
+        if(lead!=null&&!lead.step(hoof))end(CoachTravel.End.BLOCKED);
     }
     private void pause(int timeout){
         // Keep the original attempted stride for retries. Replacing it by

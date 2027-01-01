@@ -2017,6 +2017,31 @@ function Assert-SurveyRally {
         throw 'Incorrect news, onward terms, civilian status, walk or clock'
     }
 }
+function Assert-SurveyCoachHorse {
+    param([string[]]$Section,[string]$Deed)
+    $rows=@($Section -cmatch '^\[ATLAS\] (LEAD_(EARNED|LOAD|START|STOP|DISK|LOGIN|REJOIN|PARK)|REGIONAL_COACH_HORSE_OK) ')
+    if ($rows.Count -ne 11 -or
+        @($Section -cmatch '^\[ATLAS\] .*(_FIXTURE|WORKS_CLOCK) ').Count -or
+        $rows[0] -cnotmatch " LEAD_EARNED silver=7 horse=$Deed feet=" -or
+        $rows[1] -cne "[ATLAS] LEAD_LOAD horse=$Deed feed=1 silver=7" -or
+        $rows[2] -cnotmatch " LEAD_START from=0 to=1 silver=4 horse=$Deed feet=" -or
+        $rows[3] -cnotmatch " LEAD_STOP leg=1 left=false horse=$Deed coach=606\.\d+ hoof=60[2-9]\.\d+ feet=" -or
+        $rows[4] -cnotmatch " LEAD_DISK world=(AtlasQA-[a-f0-9-]{36}) horse=$Deed silver=4 feed=1$") {
+        throw 'Missing northbound wagon, real horse, weight or saved charge'
+    }
+    $world=$Matches[1]
+    if (@($Section -cmatch "^\[ATLAS\] SADDLE_DISK world=$world silver=0 ").Count -ne 1 -or
+        $rows[5] -cnotmatch " LEAD_LOGIN world=$world silver=4 feet=" -or
+        $rows[6] -cnotmatch " LEAD_REJOIN horse=$Deed feed=1 silver=4 feet=" -or
+        $rows[7] -cne '[ATLAS] LEAD_PARK regular=true lead=false silver=4' -or
+        $rows[8] -cnotmatch " LEAD_START from=1 to=0 silver=1 horse=$Deed feet=" -or
+        $rows[9] -cnotmatch " LEAD_STOP leg=2 left=true horse=$Deed coach=(5[2-9]|[6-9]\d|10\d)\.\d+ hoof=[\d.]+ feet=" -or
+        $rows[10] -cnotmatch " REGIONAL_COACH_HORSE_OK horse=$Deed paid=6 silver=1 feed=1 arrival=true rejoin=true reverse=true left=true duplicate=false fixture=false north=[\d.]+ south=[\d.]+ steps=(\d+) ticks=(\d+)$" -or
+        [int]$Matches[1] -le 1210 -or [int]$Matches[2] -le 1300) {
+        throw 'Missing same-world remount, real reverse booking or voluntary stop'
+    }
+}
+
 function Assert-SurveyEastSkiff {
     param([string[]]$Section,[string[]]$Order)
     $frames=foreach($n in 'quay','post','lights','lake','mouth','reach','bridge','roof','pavilion','table','chart','rejoin','back','turn','dry'){"regional_amber_$n"}
@@ -2605,11 +2630,12 @@ function Assert-SurveyRegional {
             @($Section -cmatch '^\[ATLAS\] REGIONAL_ESCORT_PASSING_OK sold=4 deliveries=1 payout=6 silver=12 duplicate=false public=').Count -ne 1) {
             throw 'Missing live fourth-run obstruction, passing manoeuvre or private payment proof'
         }
-    } elseif ($Name -in 'regional_saddle','regional_saddlebags','regional_land','regional_iron','regional_order','regional_estate') {
+    } elseif ($Name -in 'regional_saddle','regional_saddlebags','regional_land','regional_iron','regional_coach_horse','regional_order','regional_estate') {
+        $withHorse=$Name -eq 'regional_coach_horse'
         $bags=$Name -eq 'regional_saddlebags'
         $estate=$Name -eq 'regional_estate'
         $commission=$Name -eq 'regional_order'
-        $iron=$estate -or $commission -or $Name -eq 'regional_iron'
+        $iron=$estate -or $commission -or $withHorse -or $Name -eq 'regional_iron'
         $land=$iron -or $Name -eq 'regional_land'
         $expected=if ($land) {
             'regional_saddle_paid,regional_saddle_quote,regional_saddle_bought,regional_land_accept,regional_saddle_ride,regional_saddle_park,regional_saddle_rejoin,regional_land_road,regional_land_deliver,regional_land_iron'
@@ -2620,7 +2646,7 @@ function Assert-SurveyRegional {
             $expected=$expected.Replace('regional_land_road,','regional_land_road,regional_iron_goal_feed,')
             $expected+=',regional_iron_road,regional_iron_goal_iron,regional_iron_north,regional_iron_sold'
         }
-        $outcome=if ($estate -or $commission) {'REGIONAL_IRON_OK'} else {$Name.ToUpperInvariant()+'_OK'}
+        $outcome=if ($estate -or $commission -or $withHorse) {'REGIONAL_IRON_OK'} else {$Name.ToUpperInvariant()+'_OK'}
         $proof=if ($iron) {
             'deliveries=1 cost=12 advance=0 wage=4 sold=1 silver=7 supplied=1 next=5 woods=true same=true rejoin=true '
         } elseif ($land) {
@@ -2645,6 +2671,10 @@ function Assert-SurveyRegional {
                 $legs[3] -cne "[ATLAS] LAND_IRON silver=1 feed=0 iron=1 revision=3 horse=$deed") {
                 throw 'Changed packhorse, lost cargo or incorrect real payment'
             }
+        }
+        if ($withHorse) {
+            $expected+=',regional_lead_wages,regional_lead_grain,regional_lead_choice,regional_lead_road,regional_lead_arrive,regional_lead_rejoin,regional_lead_cargo,regional_lead_wrong,regional_lead_position,regional_lead_south,regional_lead_return,regional_lead_stop'
+            Assert-SurveyCoachHorse $Section $deed
         }
         if ($commission) {
             $expected='regional_order_offer,regional_order_signed,'+$expected+',regional_order_ready,regional_order_paid,regional_order_again'
@@ -3882,7 +3912,7 @@ try {
     $regional='regional_map','regional_coach','regional_block','regional_west','regional_load','regional_charter','regional_wild','regional_inn','regional_village','regional_picket','regional_guide','regional_shops','regional_day','regional_patrol','regional_march','regional_hunt','regional_tracks','regional_tracks_east','regional_company','regional_stride'
     $regional+='regional_companion_hold','regional_companion_trail','regional_companion_watch'
     $regional+='regional_escort_passing'
-    $regional+='regional_saddle','regional_saddlebags','regional_land','regional_iron','regional_order','regional_estate','regional_works','regional_relief','regional_bridge','regional_home','regional_grain'
+    $regional+='regional_saddle','regional_saddlebags','regional_land','regional_iron','regional_coach_horse','regional_order','regional_estate','regional_works','regional_relief','regional_bridge','regional_home','regional_grain'
     $regional+='regional_vault','regional_vault_guard','regional_vault_watch','regional_vault_reply','regional_asking','regional_house','regional_house_display','regional_house_legacy','regional_house_earned','regional_house_estate','regional_east_coach','regional_locker','regional_reeve','regional_skiff'
     $regional+='regional_reed_locker','regional_capital_locker','regional_copper_locker'
     $regional+='regional_front','regional_front_join','regional_front_food','regional_front_service','regional_front_pay','regional_front_post'

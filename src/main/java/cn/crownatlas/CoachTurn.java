@@ -1,6 +1,8 @@
 package cn.crownatlas;
 
 import java.util.function.Predicate;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -11,6 +13,23 @@ import net.minecraft.world.phys.Vec3;
 final class CoachTurn {
     private CoachTurn(){}
     enum Order { NORMAL, X_FIRST, Z_FIRST, BLOCKED }
+    static void move(Entity entity,Vec3 delta,Order turn){
+        if(turn==Order.BLOCKED)throw new IllegalArgumentException("blocked coach");
+        if(turn!=Order.NORMAL){
+            if(delta.y>0)entity.move(MoverType.SELF,new Vec3(0,delta.y,0));
+            if(turn==Order.X_FIRST){
+                entity.move(MoverType.SELF,new Vec3(delta.x,0,0));
+                entity.move(MoverType.SELF,new Vec3(0,0,delta.z));
+            }else{
+                entity.move(MoverType.SELF,new Vec3(0,0,delta.z));
+                entity.move(MoverType.SELF,new Vec3(delta.x,0,0));
+            }
+            if(delta.y<0)entity.move(MoverType.SELF,new Vec3(0,delta.y,0));
+        }else if(delta.y<0){
+            entity.move(MoverType.SELF,new Vec3(delta.x,0,delta.z));
+            entity.move(MoverType.SELF,new Vec3(0,delta.y,0));
+        }else entity.move(MoverType.SELF,delta);
+    }
     static Order plan(AABB box,Vec3 delta,Predicate<AABB> clear){
         double x=delta.x,z=delta.z;
         if(x==0||z==0)return Order.NORMAL;

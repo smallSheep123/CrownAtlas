@@ -42,6 +42,7 @@ final class AtlasSmokeSaddle implements AtlasSmokeRegional {
     private volatile UUID horse;
     private volatile double metres;
     private volatile boolean delivered,bought,cancelled,riding,down,resumed;
+    private volatile boolean canCompareCamp;
     private Vec3 previous,parked,stock;
     private UUID job;
     private int age,mountedTicks;
@@ -142,6 +143,18 @@ final class AtlasSmokeSaddle implements AtlasSmokeRegional {
             check(step==Step.DOWN||step==Step.PARK||step==Step.SAVE,"unexpected dismount");
             check(!h.isVehicle()&&p.distanceToSqr(h)<=25,"horse lost when dismounting");
             down=true;parked=h.position();
+            // The morning caravan can send a patrol even while this player
+            // is at the stables. If a dispatch is imminent, let it resolve
+            // before comparing the full camp across save and login.
+            var road=b.bridge.journey;
+            var trip=road.trip();
+            var watch=RoadCamp.get(l).patrol;
+            boolean quiet=watch.done()&&(trip==null||road.finished()||
+                    trip.plan().batch().equals(watch.batch())||
+                    l.getGameTime()+160<trip.plan().departure()+trip.plan().intercept());
+            if(quiet!=canCompareCamp&&step==Step.PARK)
+                log("PARK_CAMP quiet="+quiet+" at="+l.getGameTime()+" sent="+watch.batch());
+            canCompareCamp=quiet;
         }
     }
 
@@ -270,7 +283,7 @@ final class AtlasSmokeSaddle implements AtlasSmokeRegional {
                 else if(p.onGround()&&down)next();
             }
             case PARK->{
-                if(age>=26&&frame(mc,capture,4)){
+                if(age>=26&&canCompareCamp&&frame(mc,capture,4)){
                     reload=AtlasSmokeFreeMarchSave.atStable(mc,save,scratch,seed,horse);next();
                 }
             }

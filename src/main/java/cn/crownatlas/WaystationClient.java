@@ -124,7 +124,8 @@ public final class WaystationClient {
         final Component transfer,onward;
         final Component budget,grain;
         final InnPanel locker;
-        private Button ticket,chart,places,parcel,news,wool,baggage;
+        private Button ticket,chart,places,parcel,news,wool,baggage,lead;
+        Button leadButton(){return lead;}
         Button baggageButton(){return baggage;}
         Button parcelButton(){return parcel;}
         Button newsButton(){return news;}
@@ -258,7 +259,7 @@ public final class WaystationClient {
         @Override protected void init(){
             w=min(386,width-10);h=min(212,height-10);left=(width-w)/2;top=(height-h)/2;
             guides.clear();nearby.clear();
-            ticket=chart=places=parcel=news=wool=baggage=null;
+            ticket=chart=places=parcel=news=wool=baggage=lead=null;
             if(locker.page()!=null)return;
             var options=suggestions();
             if(browsing&&options.length>0){
@@ -318,6 +319,21 @@ public final class WaystationClient {
                     }));
                     wool.setTooltip(Tooltip.create(label.copy().append("\n").append(msg("sand.supply.tip"))));
                 }
+            }
+            if(offer.horse()!=CoachLead.Offer.NONE){
+                int fare=CoachLead.total(offer.fare(),true);
+                var label=msg("coach.withHorse",fare);
+                int span=min(w/2,max(92,font.width(label)+14));
+                lead=addRenderableWidget(new TravellerClient.Reply(left+w-span-11,top+h-45,span,label,b->{
+                    if(sent)return;
+                    sent=true;
+                    Waystation.withHorse(offer);onClose();
+                }));
+                lead.active=!offer.busy()&&offer.cash()>=fare&&offer.horse()==CoachLead.Offer.READY;
+                var terms=msg("coach.horseTerms",CoachLead.EXTRA);
+                if(!lead.active)terms=msg(offer.busy()?"coach.busy":offer.cash()<fare?"coach.funds":
+                        "coach.horseHint").copy().append("\n").append(terms);
+                lead.setTooltip(Tooltip.create(terms));
             }
             int y=top+h-24,unit=(w-14)/columns;
             chart=addRenderableWidget(new TravellerClient.Reply(left+8,y,unit-3,msg(offer.owned()?"roads.owned":
@@ -388,7 +404,8 @@ public final class WaystationClient {
                     offer.cash()<offer.fare()?msg("coach.funds"):msg("coach.destination",coachName(offer.to())).copy().append("    ")
                             .append(msg("coach.section",CoachMotion.metres(offer.from(),offer.to()),offer.fare()));
             g.fill(left+13,top+h-48,left+w-13,top+h-47,0x624f3519);
-            int used=(news==null?0:news.getWidth()+4)+(wool==null?0:wool.getWidth()+4);
+            int used=(news==null?0:news.getWidth()+4)+(wool==null?0:wool.getWidth()+4)+(lead==null?0:lead.getWidth()+4);
+            if(lead!=null&&offer.horse()==CoachLead.Offer.PARK&&!offer.busy())detail=msg("coach.horseHint");
             line(g,font,detail,left+13,top+h-42,w-26-used,GREEN);
             super.render(g,mx,my,dt);
         }
