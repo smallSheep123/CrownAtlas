@@ -1,4 +1,9 @@
 {
+  "journey.crownatlas.front.field.turn": "两军援兵正在赶来，站在北路旁观即可避开锋线。",
+  "journey.crownatlas.front.field.notice": "双方各有两排步兵赶来增援，退到路旁仍可观战。",
+  "journey.crownatlas.front.field.red": "赤岭援军",
+  "journey.crownatlas.front.field.bay": "碧湾援军",
+  "journey.crownatlas.front.field.start": "战端已开，两侧援军正向前压上。",
   "journey.crownatlas.front.command.captain": "小队长",
   "journey.crownatlas.front.command.apply": "申请小队长",
   "journey.crownatlas.front.command.ready": "正兵再立一功即可申请，需在本国累计至少两次战功。",

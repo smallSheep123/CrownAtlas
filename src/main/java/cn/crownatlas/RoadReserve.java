@@ -16,8 +16,10 @@ final class RoadReserve {
     private long committed=-1;
     private int guard, reload, blade, recovery;
 
-    RoadReserve(UUID run,int slot){
-        if(slot<0||slot>=EscortLedger.MULE)throw new IllegalArgumentException("combat slot");
+    RoadReserve(UUID run,int slot){this(run,slot,false);}
+    static RoadReserve gate(UUID run,int slot){return new RoadReserve(run,slot,true);}
+    private RoadReserve(UUID run,int slot,boolean gate){
+        if(slot<0||slot>=(gate?ReedField.LIMIT:EscortLedger.MULE))throw new IllegalArgumentException("combat slot");
         bar=CombatStamina.start(run,slot+1,RULES,0);
     }
     int points(){return bar.points();}
@@ -74,18 +76,18 @@ final class RoadReserve {
         return new long[]{points(),bar.delayLeft(),bar.processed(),guard,reload,blade,recovery};
     }
     static RoadReserve restore(UUID run,int slot,long[] data){
-        return restore(run,slot,data,slot==EscortLedger.BOWMAN);
+        return restore(run,slot,data,false,slot==EscortLedger.BOWMAN);
     }
     static RoadReserve restoreGate(UUID run,int slot,long[] data){
-        return restore(run,slot,data,slot==2||slot==4);
+        return restore(run,slot,data,true,slot==2||slot==4);
     }
-    private static RoadReserve restore(UUID run,int slot,long[] data,boolean archer){
+    private static RoadReserve restore(UUID run,int slot,long[] data,boolean gate,boolean archer){
         if(data.length!=7||data[0]<0||data[0]>RULES.capacity()||data[1]<0||data[1]>RULES.delay()||
                 data[2]<0||data[2]>Long.MAX_VALUE/2||data[3]<0||data[3]>BRACE||
                 data[4]<0||data[4]>RELOAD||data[5]<0||data[5]>BLADE||data[6]<0||data[6]>RECOVERY||
                 !archer&&(data[4]!=0||data[5]!=0))
             throw new IllegalArgumentException("invalid road effort");
-        var value=new RoadReserve(run,slot);
+        var value=new RoadReserve(run,slot,gate);
         value.bar=new CombatStamina(run,slot+1,RULES,0,data[2],(int)data[0],(int)data[1]);
         value.guard=(int)data[3];value.reload=(int)data[4];
         value.blade=(int)data[5];value.recovery=(int)data[6];

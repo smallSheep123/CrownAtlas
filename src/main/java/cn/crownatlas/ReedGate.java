@@ -17,7 +17,7 @@ import net.minecraft.world.phys.Vec3;
  * contract and no legal claim on the gate just by passing through its arch. */
 final class ReedGate {
     // Visit every possible body on release, even if the new batch has only four.
-    private static final int[] SLOTS={0,1,3,5,2,4};
+    private static final int[] SLOTS=ReedField.ALL;
     // Wayside.toll faces north on the south spur. Keep the central road and
     // both payment posts clear. The rendering of the two flags is independent
     // of whoever owns the checkpoint this season.
@@ -41,6 +41,7 @@ final class ReedGate {
     }
     static Vec3 muster(int slot,int owner){
         if(ReedFront.formationSide(slot)==0||owner!=1&&owner!=2)throw new IllegalArgumentException("gate post");
+        if(ReedField.reserve(slot))return ReedField.post(Yard.ARCH,slot,owner);
         boolean inside=ReedFront.formationSide(slot)==owner;
         // The centre line clears both files of infantry and both gate piers.
         if(ReedFront.bowSlot(slot))return Yard.ARCH.add(0,0,inside?7.25:-7.25);
@@ -59,7 +60,7 @@ final class ReedGate {
     }
 
     private final ReedFront front;
-    private final RoadFighter[] guards=new RoadFighter[6];
+    private final RoadFighter[] guards=new RoadFighter[ReedField.LIMIT];
     private UUID batch,witness;
     private boolean ready;
     private long retry;
@@ -129,14 +130,17 @@ final class ReedGate {
         var home=ReedCommand.target(slot,front.owner(),front.orderSide());
         boolean defending=ReedFront.formationSide(slot)==front.owner();
         var saved=front.last(slot);
+        boolean arriving=ReedField.reserve(slot)&&saved==null&&front.phase()==Phase.STANDOFF;
+        if(arriving)home=ReedField.approach(Yard.ARCH,slot,front.owner());
         var body=RoadCompany.FIGHTER.get().getDimensions();
         candidate:for(int n=saved==null?0:-1;n<3;n++){
-            var spot=n<0?saved:ReedFront.bowSlot(slot)?home.add(n==0?0:n==1?1:-1,0,0):
+            var spot=n<0?saved:arriving?home.add(n==0?0:n==1?1.1:-1.1,0,0):
+                    ReedFront.bowSlot(slot)?home.add(n==0?0:n==1?1:-1,0,0):
                     home.add(0,0,(defending?1:-1)*n);
             if(!level.isPositionEntityTicking(BlockPos.containing(spot)))continue;
             var at=StreetLifeGround.footing(level,spot.x,spot.y,spot.z);
             if(at==null||Math.abs(at.y-spot.y)>.601||p.distanceToSqr(at)<1||
-                    !called&&n>=0&&p.tickCount>60&&p.distanceToSqr(at)<24*24&&StreetLifeGround.visible(level,at))continue;
+                    !called&&!front.field()&&n>=0&&p.tickCount>60&&p.distanceToSqr(at)<24*24&&StreetLifeGround.visible(level,at))continue;
             // A fresh approach can be occupied by passing travellers. Keep
             // checking back along this same file before staging any actors.
             var space=body.makeBoundingBox(at);
@@ -151,8 +155,9 @@ final class ReedGate {
         var f=RoadFighter.spawnGate(p.serverLevel(),batch,witness,slot,at,defending?180:0,hp,
                 front.effort(slot),this,front.spent(slot));
         if(f==null)return null;
-        if(!ReedFront.bowSlot(slot))f.gear(slot==0||slot==5?1:0);
+        if(!ReedFront.bowSlot(slot))f.gear(ReedField.mail(slot)?1:0);
         String unit=f.gateSide()==1?"red":"bay";
+        if(ReedField.reserve(slot))unit="field."+unit;
         f.setCustomName(Component.translatable("journey.crownatlas.front."+unit+(ReedFront.bowSlot(slot)?"Bow":"")));
         return f;
     }
@@ -214,10 +219,12 @@ final class ReedGate {
         }
         return holder;
     }
-    private LivingEntity enemy(ServerPlayer player,RoadFighter self,long now){
+    private LivingEntity enemy(ServerPlayer player,RoadFighter self,long now,boolean committed){
         if(!inside(self.position()))return null;
         LivingEntity best=null;
-        double limit=RoadMelee.PURSUIT*RoadMelee.PURSUIT;
+        // Leave room for the front file's opening. A held rank can still
+        // defend itself when charged; it does not pursue a distant target.
+        double limit=committed?RoadMelee.PURSUIT*RoadMelee.PURSUIT:3.4*3.4;
         for(int i=0;i<=SLOTS.length;i++){
             LivingEntity foe=i==SLOTS.length?player:guards[SLOTS[i]];
             if(foe==null||foe==self||!foe.isAlive()||!hostile(self,foe))continue;
@@ -258,14 +265,15 @@ final class ReedGate {
                 if(guards[lead].distanceToSqr(ReedCommand.target(lead,front.owner(),deployed))>.5*.5)
                     post=muster(slot,front.owner());
             }
-            var goal=fighting&&!f.getMainHandItem().is(Items.BOW)?new Vec3(post.x,post.y,Yard.ARCH.z):post;
-            f.order(p,goal,fighting?enemy(p,f,now):null,false);
+            boolean committed=fighting&&front.committed(slot,now);
+            var goal=committed&&!f.getMainHandItem().is(Items.BOW)?new Vec3(post.x,post.y,Yard.ARCH.z):post;
+            f.order(p,goal,fighting?enemy(p,f,now,committed):null,false);
             if(moving&&f.distanceToSqr(goal)<.5*.5){
                 float yaw=deployed==front.owner()?180:0;
                 f.setYRot(net.minecraft.util.Mth.approachDegrees(f.getYRot(),yaw,24));
                 f.setYHeadRot(f.getYRot());
             }
-            if(fighting&&f.isAlive()&&now%10==0)report(f);
+            if(f.isAlive()&&now%10==0&&(fighting||front.field()&&!f.position().equals(front.last(slot))))report(f);
         }
     }
     private void standDown(ServerPlayer p,long now){
@@ -278,10 +286,12 @@ final class ReedGate {
             if(f==null||!f.isAlive())continue;
             f.gateEnemy(false);
             boolean lost=f.gateSide()!=front.owner();
-            var to=muster(slot,front.owner()).add(0,0,lost?-11:0);
-            if(lost&&now%10==0&&!StreetLifeGround.visible(p.serverLevel(),f.position())){
+            boolean leaving=ReedField.reserve(slot);
+            var to=leaving?ReedField.approach(Yard.ARCH,slot,front.owner()):
+                    muster(slot,front.owner()).add(0,0,lost?-11:0);
+            if((lost||leaving)&&now%10==0&&!StreetLifeGround.visible(p.serverLevel(),f.position())){
                 f.discard();guards[slot]=null;
-            }else if(f.distanceToSqr(to)>.15||now%20==0)f.order(p,to,null,lost);
+            }else if(f.distanceToSqr(to)>.15||now%20==0)f.order(p,to,null,lost||leaving);
         }
     }
     private void advance(ServerLevel level,ServerPlayer p,long now){

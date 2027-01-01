@@ -27,11 +27,11 @@ import static cn.crownatlas.EscortLedger.*;
 /** Reopen only the marked solo QA world. No editing of the ledger or
  * player data. Compare the HOME roster and the camp before and after login. */
 final class AtlasSmokeFreeMarchSave {
-    enum Stop { HOME, OUTSIDE, GREY_POST, GRAIN, SERVICE, BOWS, LAKE, ISLAND, MUSTER, WINGS, CAPTAIN, TRACKS, WARNING, RELAY }
+    enum Stop { HOME, OUTSIDE, GREY_POST, GRAIN, SERVICE, BOWS, LAKE, ISLAND, MUSTER, WINGS, CAPTAIN, TRACKS, WARNING, RELAY, FIELD }
     private enum Step { STILL, TITLE, LOGIN, DONE }
     private final Path save,marker;
     private final String scratch,token;
-    private final boolean outside,grain,service,bows,lake,island,muster,wings,captain,tracks,relay;
+    private final boolean outside,grain,service,bows,lake,island,muster,wings,captain,tracks,relay,field;
     private CompoundTag warning;
     private final String label;
     private final long seed;
@@ -60,17 +60,18 @@ final class AtlasSmokeFreeMarchSave {
         bows=stop==Stop.BOWS;
         muster=stop==Stop.MUSTER;
         captain=stop==Stop.CAPTAIN;
-        service=stop==Stop.SERVICE||bows||muster||captain;
+        field=stop==Stop.FIELD;
+        service=stop==Stop.SERVICE||bows||muster||captain||field;
         // At the live post, save as soon as we have stopped. Keep both
         // independent client/server position checks before disconnecting.
         stillTicks=stop==Stop.GREY_POST?2:8;
-        label=stop==Stop.WARNING?"WARNING_":tracks?"TRACKS_":captain?"CAPTAIN_":muster?"MUSTER_":island?"ISLE_":relay?"RELAY_":lake?"LAKE_":bows?"BOW_":service?"SERVICE_":grain?"GRAIN_":stop==Stop.GREY_POST?"HUNT_POST_":outside?"FREE_MARCH_OUTSIDE_":"FREE_MARCH_";
+        label=stop==Stop.WARNING?"WARNING_":tracks?"TRACKS_":field?"FIELD_":captain?"CAPTAIN_":muster?"MUSTER_":island?"ISLE_":relay?"RELAY_":lake?"LAKE_":bows?"BOW_":service?"SERVICE_":grain?"GRAIN_":stop==Stop.GREY_POST?"HUNT_POST_":outside?"FREE_MARCH_OUTSIDE_":"FREE_MARCH_";
         var s=mc.getSingleplayerServer();
         check(Boolean.getBoolean("atlas.smoke")&&s!=null&&mc.player!=null&&mc.isLocalServer()
                 &&mc.getCurrentServer()==null&&mc.player.isAlive(),"not a local QA trip");
         owner=mc.player.getUUID();
         old=s.getRunningThread();
-        marker=save.resolve(stop==Stop.WARNING?".atlas-warning":tracks?".atlas-tracks":captain?".atlas-captain":muster?".atlas-muster":island?".atlas-island":relay?".atlas-relay":lake?".atlas-lake":bows?".atlas-bows":service?".atlas-service":grain?".atlas-grain":stop==Stop.GREY_POST?".atlas-hunt-post":outside?".atlas-march-outside":".atlas-march-home");
+        marker=save.resolve(stop==Stop.WARNING?".atlas-warning":tracks?".atlas-tracks":field?".atlas-field":captain?".atlas-captain":muster?".atlas-muster":island?".atlas-island":relay?".atlas-relay":lake?".atlas-lake":bows?".atlas-bows":service?".atlas-service":grain?".atlas-grain":stop==Stop.GREY_POST?".atlas-hunt-post":outside?".atlas-march-outside":".atlas-march-home");
         token=scratch+" "+owner+" "+UUID.randomUUID();
     }
 
@@ -255,6 +256,15 @@ final class AtlasSmokeFreeMarchSave {
             var data=NbtIo.readCompressed(save.resolve("data/crownatlas_reed_front.dat").toFile()).getCompound("data");
             var f=ReedFront.read(data);
             var record=f.service(owner,1);
+            if(field){
+                check(data.equals(before.roster())&&!f.locked()&&f.phase()==cn.crownatlas.conflict.Conflict.Phase.TRUCE&&
+                        f.field()&&!f.bows()&&f.allegiance(owner)==0&&record.rank()==ReedService.Rank.CIVILIAN&&
+                        record.merit()==0&&record.banner()==0&&!record.pending()&&!record.won(),
+                        "changed civilian, reinforcements or result on disk");
+                log("FIELD_DISK world="+scratch+" batch="+f.batch()+" owner="+f.owner()+
+                        " red="+f.red()+" bay="+f.bay()+" rank=CIVILIAN");
+                return;
+            }
             if(captain){
                 check(data.equals(before.roster())&&!f.locked()&&f.phase()==cn.crownatlas.conflict.Conflict.Phase.STANDOFF&&
                         f.allegiance(owner)==-1&&f.orderSide()==1&&f.bows()&&f.red()==3&&f.bay()==3&&

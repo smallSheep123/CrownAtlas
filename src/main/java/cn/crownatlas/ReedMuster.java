@@ -8,7 +8,7 @@ import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
 
-/** Every third new dispute after explicit consent. A call has one rally,
+/** The gate's third-dispute cycle, after explicit consent. A call has one rally,
  * one deadline and no reroutes. A player's response never signs them up
  * to fight. No proof of continuing freedom to act survives a reload. */
 final class ReedMuster {
@@ -30,8 +30,8 @@ final class ReedMuster {
     private long checked=-1;
     ReedMuster(int reports){view=new View(Stage.FREE,EVERY,reports);}
     View view(){return view;}
-    void advance(long battles){
-        int next=(int)Math.floorMod(view.next-battles,(long)EVERY);
+    void align(int next){
+        if(next<0||next>EVERY)throw new IllegalArgumentException("gate cadence");
         change(view.held()?Stage.SUSPENDED:next==0?Stage.MAJOR:Stage.FREE,next);
     }
     private void change(Stage stage,int next){

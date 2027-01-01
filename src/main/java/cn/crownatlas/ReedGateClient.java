@@ -288,7 +288,10 @@ final class ReedGateClient extends Screen {
             int x=cx+(side==1?-3:3)*scale;
             g.fill(x-2,cy+scale-3,x+3,cy+scale+3,0xffaa9e89);
         }
-        for(int slot=0;slot<6;slot++){
+        // This preview is only available during the standoff, before
+        // casualties. The full headcount distinguishes the longer files.
+        int slots=page.red()>3?ReedField.LIMIT:ReedField.FIRST;
+        for(int slot=0;slot<slots;slot++){
             if(ReedFront.bowSlot(slot)&&!page.bows())continue;
             var start=ReedGate.muster(slot,page.owner()).subtract(at);
             var to=ReedCommand.target(slot,page.owner(),side()).subtract(at);
@@ -301,7 +304,7 @@ final class ReedGateClient extends Screen {
                     g.fill(u,v,u+1,v+1,GOLD);
                 }
             }
-            int r=ReedFront.bowSlot(slot)?1:2;
+            int r=ReedFront.bowSlot(slot)||ReedField.reserve(slot)?1:2;
             g.fill(c-r,d-r,c+r+1,d+r+1,ReedFront.formationSide(slot)==1?0xffd05444:0xff45b4b5);
             if(ReedFront.side(slot)==side())g.renderOutline(c-3,d-3,7,7,GOLD);
         }

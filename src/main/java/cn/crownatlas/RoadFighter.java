@@ -135,7 +135,7 @@ public final class RoadFighter extends PathfinderMob {
     @Override public boolean canBeAffected(net.minecraft.world.effect.MobEffectInstance effect){return false;}
 
     static UUID id(ServerLevel level,UUID run,int slot){
-        if(slot<0||slot>=6)throw new IllegalArgumentException("road slot");
+        if(slot<0||slot>=ReedField.LIMIT)throw new IllegalArgumentException("road slot");
         return RoadCompany.id(level,run,slot);
     }
     static RoadFighter spawn(ServerLevel level,UUID run,UUID owner,int slot,boolean raider,Vec3 feet,float yaw,float hp){
@@ -147,11 +147,12 @@ public final class RoadFighter extends PathfinderMob {
     static RoadFighter spawnGate(ServerLevel level,UUID run,UUID owner,int slot,Vec3 feet,float yaw,float hp,
                                  RoadReserve last,ReedGate scene,int spent){
         if(scene==null||ReedFront.formationSide(slot)==0)return null;
-        return spawn(level,run,owner,slot,slot>=3,feet,yaw,hp,last,scene,spent);
+        return spawn(level,run,owner,slot,ReedFront.formationSide(slot)==2,feet,yaw,hp,last,scene,spent);
     }
     private static RoadFighter spawn(ServerLevel level,UUID run,UUID owner,int slot,boolean raider,Vec3 feet,float yaw,
                                      float hp,RoadReserve last,ReedGate scene,int spent){
-        if(run==null||slot<0||slot>=6||raider!=(slot>=3))return null;
+        if(run==null||slot<0||slot>=(scene==null?EscortLedger.MULE:ReedField.LIMIT)||
+                raider!=(scene==null?slot>=3:ReedFront.formationSide(slot)==2))return null;
         var body=new RoadFighter(RoadCompany.FIGHTER.get(),level);
         body.run=run;body.owner=owner;
         body.entityData.set(SLOT,slot);
@@ -159,8 +160,9 @@ public final class RoadFighter extends PathfinderMob {
             body.gate=scene;
             body.entityData.set(BANNER,(byte)ReedFront.formationSide(slot));
         }
-        body.melee=new RoadMelee(slot,last==null?new RoadReserve(run,slot):
-                scene==null?RoadReserve.restore(run,slot,last.save()):RoadReserve.restoreGate(run,slot,last.save()));
+        var effort=scene==null?(last==null?new RoadReserve(run,slot):RoadReserve.restore(run,slot,last.save())):
+                (last==null?RoadReserve.gate(run,slot):RoadReserve.restoreGate(run,slot,last.save()));
+        body.melee=new RoadMelee(slot,effort);
         body.gear(0);
         if(scene==null?slot==RoadArcher.SLOT:ReedFront.bowSlot(slot)){
             body.archer=new RoadArcher(body);
@@ -171,7 +173,7 @@ public final class RoadFighter extends PathfinderMob {
     UUID run(){return run;}
     UUID owner(){return owner;}
     int slot(){return entityData.get(SLOT);}
-    boolean raider(){return slot()>=3;}
+    boolean raider(){return gateSide()!=0?gateSide()==2:slot()>=3;}
     // Only private sessions stage this fight. A signed banner lets the
     // witness's existing map show foes without revealing unobserved units.
     int gateSide(){return abs(entityData.get(BANNER));}
@@ -191,7 +193,7 @@ public final class RoadFighter extends PathfinderMob {
     // Trips belong to the individual on the roster. This temporary body only
     // mirrors the additive attack modifier, separate from all equipment UUIDs.
     void equip(EscortLedger.Company company){
-        if(level().isClientSide||raider()||!isAlive()||!company.owner.equals(owner))return;
+        if(level().isClientSide||gate!=null||raider()||!isAlive()||!company.owner.equals(owner))return;
         int i=slot();
         gear(company.kit(i)?1:0);
         applyService(company.serviceBonus(i));

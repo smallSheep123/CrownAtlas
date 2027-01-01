@@ -1,4 +1,9 @@
 {
+  "journey.crownatlas.front.field.turn": "Reinforcements from both armies are approaching. Stand along the north road to watch safely.",
+  "journey.crownatlas.front.field.notice": "Two ranks of infantry are arriving for each side. You can still step aside and watch.",
+  "journey.crownatlas.front.field.red": "Redridge Reinforcements",
+  "journey.crownatlas.front.field.bay": "Jadebay Reinforcements",
+  "journey.crownatlas.front.field.start": "Battle has joined as reinforcements press forward from both sides.",
   "journey.crownatlas.front.command.captain": "Squad Leader",
   "journey.crownatlas.front.command.apply": "Apply for Squad Leader",
   "journey.crownatlas.front.command.ready": "Earn one more merit as a Regular to apply, requiring at least two merits for your sworn nation.",

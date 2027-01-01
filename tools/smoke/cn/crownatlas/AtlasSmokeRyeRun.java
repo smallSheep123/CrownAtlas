@@ -101,6 +101,7 @@ final class AtlasSmokeRyeRun {
             case "regional_front_bows" -> new AtlasSmokeFrontBows(p,save,scratch,seed);
             case "regional_front_muster" -> new AtlasSmokeFrontMuster(p,save,scratch,seed);
             case "regional_front_captain" -> new AtlasSmokeFrontCaptain(p,save,scratch,seed);
+            case "regional_front_field" -> new AtlasSmokeFrontField(p,save,scratch,seed);
             case "regional_coach" -> new AtlasSmokeCoach(p);
             case "regional_vault" -> new AtlasSmokeReedVault(p,save,scratch,seed);
             case "regional_vault_guard" -> new AtlasSmokeReedVault(p,save,scratch,seed,true,false);
@@ -142,7 +143,8 @@ final class AtlasSmokeRyeRun {
     }
     void fallen(ServerPlayer p,RoadFighter f){if(guard!=null)guard.fallen(p,f);else if(driver!=null)driver.fallen(p,f);}
     boolean atServerEnd(){return regional instanceof AtlasSmokeTracks||regional instanceof AtlasSmokeWarning||regional instanceof AtlasSmokeEastCoach||regional instanceof AtlasSmokeFront||regional instanceof AtlasSmokeFrontBows||
-            regional instanceof AtlasSmokeFrontCaptain||regional instanceof AtlasSmokeFrontMuster||regional instanceof AtlasSmokeHarbourSkiff||regional instanceof AtlasSmokeSoutheast||
+            regional instanceof AtlasSmokeFrontCaptain||regional instanceof AtlasSmokeFrontMuster||regional instanceof AtlasSmokeFrontField||
+            regional instanceof AtlasSmokeHarbourSkiff||regional instanceof AtlasSmokeSoutheast||
             regional instanceof AtlasSmokeMarchParcel||regional instanceof AtlasSmokeSeedRelay||regional instanceof AtlasSmokeLakeTrial;}
     void sample(ServerPlayer p){
         if(fault!=null||!player.equals(p.getUUID()))return;

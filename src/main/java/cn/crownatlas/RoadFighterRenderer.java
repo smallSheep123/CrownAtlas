@@ -41,7 +41,7 @@ final class RoadFighterRenderer extends HumanoidMobRenderer<RoadFighter,RoadFigh
                 new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER_OUTER_ARMOR)),context.getModelManager()));
         addLayer(new ArmCloth(this));
     }
-    @Override public ResourceLocation getTextureLocation(RoadFighter mob){return SKIN[mob.slot()];}
+    @Override public ResourceLocation getTextureLocation(RoadFighter mob){return SKIN[ReedField.skin(mob.slot())];}
 
     /** Dyed wool over the sleeve or the actual pauldron. Friendlies also
      * have a cream edge so that recognition need not depend on hue. */

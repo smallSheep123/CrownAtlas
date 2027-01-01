@@ -250,6 +250,68 @@ function Assert-SurveySeedRelay {
         throw 'Missing north gate directions, unavailable return fare or walk to the felt counter'
     }
 }
+function Assert-SurveyField {
+    param([string[]]$Section,[string[]]$Order)
+    $frames='regional_front_flag,regional_field_watch,regional_field_enter,regional_field_ranks,regional_field_clash,regional_field_retire,regional_field_return,regional_field_post'
+    $opens=@($Section -cmatch '^\[ATLAS\] FIELD_OPEN ')
+    $clocks=@($Section -cmatch '^\[ATLAS\] FIELD_CLOCK ')
+    if (($Order -join ',') -cne $frames -or $opens.Count -ne 4 -or $clocks.Count -ne 4 -or
+        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_front_field .* mode=SURVIVAL ').Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] FRONT_TURN banner=').Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] FRONT_(BLOW|CHOICE|POST|SERVICE_OK) ').Count) {throw 'Incomplete field visit or unexpected intervention'}
+    $seen=@()
+    $world=''
+    $opening=0L
+    for ($i=0;$i -lt 4;$i++) {
+        $wave=$i+1
+        $files=if ($i -eq 3) {6} else {2}
+        if ($opens[$i] -cnotmatch "^\[ATLAS\] FIELD_OPEN wave=$wave batch=([a-f0-9-]{36}) at=(\d+) next=$(3-$i) red=$files bay=$files foot=$(2*$files)$" -or
+            $Matches[1] -cin $seen -or [long]$Matches[2] -lt $opening) {throw "Reused or wrong field roster $wave"}
+        $batch=$Matches[1];$seen+=$batch;$seenAt=[long]$Matches[2]
+        if ($clocks[$i] -cnotmatch "^\[ATLAS\] FIELD_CLOCK localQA=true world=(AtlasQA-[a-f0-9-]{36}) wave=$wave batch=$batch at=(\d+) skipped=(\d+) until=(\d+)$") {
+            throw 'Missing explicit isolated field clock'
+        }
+        if (!$i) {$world=$Matches[1]}
+        $at=[long]$Matches[2];$skip=[long]$Matches[3];$until=[long]$Matches[4]
+        if ($Matches[1] -cne $world -or $at -lt $seenAt -or $until -ne $at+$skip -or
+            ($i -lt 3 -and ($skip -lt 49100 -or $skip -ge 52100 -or ($i -ne 0 -and $until+1 -ne $opening+52100))) -or
+            ($i -eq 3 -and ($until -ne $opening+2900 -or $at -lt $opening+120))) {throw 'Field clock skipped live action'}
+        if ($i -lt 3) {$opening=$until+1}
+    }
+    $war=$opening+3000
+    $events=@($Section -cmatch '^\[ATLAS\] (FIELD_(START|HIT|END|LEAVE|DISK|LOGIN|POST)|REGIONAL_FIELD_OK) ')
+    $hits=$events.Count-7
+    if ($hits -lt 2 -or $events[0] -cne "[ATLAS] FIELD_START batch=$batch at=$war formed=3 red=6 bay=6 neutral=true") {
+        throw 'Missing twelve-person live formation'
+    }
+    $struck=0;$hurt=0;$at=$war
+    $red=0,1,6,7,8,9
+    $bay=3,5,10,11,12,13
+    $slots=$red+$bay
+    for ($i=1;$i -le $hits;$i++) {
+        if ($events[$i] -cnotmatch "^\[ATLAS\] FIELD_HIT batch=$batch n=$i at=(\d+) from=(\d+) to=(\d+) loss=([\d.E+-]+) hp=([\d.E+-]+)$" -or
+            [long]$Matches[1] -lt $at -or [double]$Matches[4] -le 0 -or [double]$Matches[5] -lt 0 -or [double]$Matches[5] -ge 20) {
+            throw "Missing or inconsistent field damage $i"
+        }
+        $at=[long]$Matches[1];$a=[int]$Matches[2];$b=[int]$Matches[3]
+        if ($a -notin $slots -or $b -notin $slots -or ($a -in $red) -eq ($b -in $red)) {throw 'Foreign unit or friendly fire'}
+        if ($a -ge 6) {$struck=$struck -bor (1+[int]($a -in $bay))}
+        if ($b -ge 6) {$hurt=$hurt -bor (1+[int]($b -in $bay))}
+    }
+    if ($struck -ne 3 -or $hurt -ne 3 -or
+        $events[-6] -cnotmatch "^\[ATLAS\] FIELD_END batch=$batch ticks=(\d+) owner=([12]) red=([0-6]) bay=([0-6]) blows=$hits struck=3 hurt=3$" -or
+        [long]$Matches[1] -gt 1100 -or [long]$Matches[1] -lt $at-$war) {throw 'Unverified field duration or reserves'}
+    $owner=$Matches[2];$result="owner=$owner red=$($Matches[3]) bay=$($Matches[4])"
+    if ($events[-5] -cnotmatch "^\[ATLAS\] FIELD_LEAVE wave=4 owner=$owner moved=([123]) ticks=(\d+)$" -or [int]$Matches[2] -lt 120) {
+        throw 'No retreat on foot'
+    }
+    $leaving=$Matches[1]
+    if ($events[-4] -cne "[ATLAS] FIELD_DISK world=$world batch=$batch $result rank=CIVILIAN" -or
+        $events[-3] -cnotmatch "^\[ATLAS\] FIELD_LOGIN world=$world silver=6 feet=" -or
+        $events[-2] -cnotmatch "^\[ATLAS\] FIELD_POST n=1 side=$owner at=" -or
+        $events[-1] -cnotmatch "^\[ATLAS\] REGIONAL_FIELD_OK batch=$batch $result waves=4 ranks=12 joined=false neutral=true merit=0 notice=1 start=1 retreat=$leaving saved=true silver=6 hp=20 walked=([\d.]+)$" -or
+        [double]$Matches[1] -le 31) {throw 'Field ownership, civilian status or casualties changed on reload'}
+}
 function Assert-SurveyRegional {
     param([string]$Name,[string[]]$Section,[string]$Folder,[bool]$Multi)
     $dir=Get-Item -LiteralPath "$Folder/screenshots"
@@ -455,6 +517,8 @@ function Assert-SurveyRegional {
         }
     } elseif ($Name -ceq 'regional_front_muster') {
         Assert-SurveyMuster $Section $order
+    } elseif ($Name -ceq 'regional_front_field') {
+        Assert-SurveyField $Section $order
     } elseif ($Name -in 'regional_front','regional_front_join','regional_front_service','regional_front_fare','regional_front_bows','regional_front_captain') {
         $captain=$Name -ceq 'regional_front_captain'
         $bows=$Name -ceq 'regional_front_bows'
@@ -1629,7 +1693,7 @@ try {
     $regional+='regional_front_pass','regional_front_fare'
     $regional+='regional_harbour_skiff','regional_skiff_island'
     $regional+='regional_wheat','regional_copper','regional_seed','regional_pad','regional_seed_relay'
-    $regional+='regional_front_bows','regional_front_muster','regional_front_captain'
+    $regional+='regional_front_bows','regional_front_muster','regional_front_captain','regional_front_field'
     $regional+='regional_lake_trial','regional_lake_wings'
     $regional+='regional_warning','regional_tracks_report'
     if ($Then -and ($Then -in $regional -or $Route -in $regional)) {throw 'Use -NextWorld for independent regional journeys'}

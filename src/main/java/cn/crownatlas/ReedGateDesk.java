@@ -225,11 +225,11 @@ final class ReedGateDesk {
                     p.displayClientMessage(msg("won"),false);
             }
         }else if(f.phase()==Phase.WAR&&old!=null&&old.phase==Phase.STANDOFF){
-            if(at)p.displayClientMessage(msg("start"),false);
+            if(at||f.field()&&fork)p.displayClientMessage(msg(f.field()?"field.start":"start"),false);
             if(f.muster(p.getUUID()).held())p.displayClientMessage(msg("call.held"),false);
         }
-        else if(at&&(old==null||!old.atYard))p.displayClientMessage(msg("notice"),false);
-        else if(fork&&(old==null||!old.atFork))p.displayClientMessage(msg("turn"),true);
+        else if(at&&(old==null||!old.atYard))p.displayClientMessage(msg(f.field()?"field.notice":"notice"),false);
+        else if(fork&&(old==null||!old.atFork))p.displayClientMessage(msg(f.field()?"field.turn":"turn"),true);
         seen.put(p,new Sight(f.batch(),f.phase(),fork,at));
     }
 }

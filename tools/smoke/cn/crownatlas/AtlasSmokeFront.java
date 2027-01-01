@@ -75,6 +75,15 @@ public final class AtlasSmokeFront implements AtlasSmokeRegional {
         return new AtlasSmokeFront(p,true,save,scratch,seed,stay);
     }
     private boolean nextMuster;
+    // The independent field survey waits here, far enough from the gate
+    // for each ordinary watch to change before approaching the formations.
+    boolean handOverFork(){
+        if(step!=Step.APPROACH)return false;
+        check(active==this&&!join&&delivery==null&&phase==Phase.STANDOFF&&muster&&walked>345&&clicks==0,
+                "missed the original toll-road fork");
+        active=null;
+        return true;
+    }
     private boolean byCoach(){return service!=null&&service.stay&&!nextMuster;}
     static AtlasSmokeFront firstTerm(ServerPlayer p,Path save,String scratch,long seed){
         var route=service(p,save,scratch,seed,true);
