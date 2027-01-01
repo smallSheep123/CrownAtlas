@@ -123,6 +123,9 @@ final class AtlasSmokeCompanionWatch implements AtlasSmokeRegional {
         enemy=f.getId();guard=f.position();
         home=guard.distanceToSqr(POST)<1&&f.onGround()&&!f.swinging&&f.pose()==Pose.OPEN&&!f.effort().recovering();
         if(f.pressing()&&raised==cuts){
+            var battle=RoadEngagement.current(p,b,null);
+            check(battle!=null&&battle.site()==RoadEngagement.Site.SENTRY&&
+                    battle.member(f.gateSide(),f.sandIndex(),f.run()),"missing woodland engagement");
             var direction=CompanionWatch.direction(leader,helper,guard,
                     ()->close&&w.hasLineOfSight(f)&&p.hasLineOfSight(f));
             // Local action-bar delivery can beat this server-END observation.
@@ -212,7 +215,7 @@ final class AtlasSmokeCompanionWatch implements AtlasSmokeRegional {
         if(p.getZ()<=-613.62)back=false;
         mc.options.keyDown.setDown(back);
         int required=round==0?7:10;
-        if(frames<required)photo(mc,capture,round==0?"alert":"blade",age>=2&&f.pressing()&&
+        if(frames<required)photo(mc,capture,round==0?"alert":"blade",age>=2&&f.pressing()&&RoadPulse.meter()==100&&
                 key(hud,"warning")==(round==0));
         if(!back&&frames==required&&cuts==round+1)next(Step.REST);
     }
@@ -264,6 +267,8 @@ final class AtlasSmokeCompanionWatch implements AtlasSmokeRegional {
                 check(!key(hud,"warning")||round==0,"warning despite release");
                 if(!photo(mc,capture,round==0?"miss":"safe",age>135&&home&&p.getZ()< -613.5&&
                         !key(hud,"warning")&&mc.level.getEntity(enemy) instanceof RoadFighter f&&p.hasLineOfSight(f)))break;
+                check(RoadPulse.meter()<0,"sentry strength remained visible after the dodge");
+                log("SENTRY_WOOD n="+(round+1)+" shown=100 hidden=true");
                 log("WATCH_RESET n="+(round+1)+" same="+foe+" held="+holding+" warnings="+warnings+" feet="+p.position());
                 round++;
                 if(round==2){next(Step.DONE);return true;}

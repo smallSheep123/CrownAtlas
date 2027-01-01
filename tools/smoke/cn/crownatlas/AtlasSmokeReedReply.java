@@ -15,6 +15,7 @@ final class AtlasSmokeReedReply {
     private volatile Phase phase=Phase.OPEN;
     private volatile boolean picture;
     private boolean answered,passedCorner,invalidHit;
+    private boolean quietMeter,reengaged;
     private long start;
     private float wound;
     private int quiet;
@@ -55,6 +56,8 @@ final class AtlasSmokeReedReply {
     }
 
     boolean drive(Minecraft mc,RoadFighter guard,AtlasSmokeTrailWalk walk,BiPredicate<Minecraft,String> shot){
+        if(phase==Phase.RETURN&&RoadPulse.meter()<0)quietMeter=true;
+        if(phase==Phase.RESUME&&quietMeter&&RoadPulse.meter()>=0)reengaged=true;
         switch(phase){
             case OPEN->{return false;}
             case DRAW->{
@@ -77,5 +80,7 @@ final class AtlasSmokeReedReply {
 
     void verify(){
         check(answered&&picture&&phase==Phase.RESUME&&quiet>=12,"no response to eastbound attacker");
+        check(quietMeter&&reengaged,"combat meter did not hide and reopen after disengagement");
+        log("SENTRY_BREAK hidden=true resumed=true");
     }
 }

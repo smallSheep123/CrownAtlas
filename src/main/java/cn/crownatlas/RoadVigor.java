@@ -91,10 +91,10 @@ public final class RoadVigor {
         if(bar!=null)active.put(p,new Session(p,null,bar,0));
     }
     private static void logout(PlayerEvent.PlayerLoggedOutEvent e){
-        if(e.getEntity() instanceof ServerPlayer p){active.remove(p);draws.remove(p);}
+        if(e.getEntity() instanceof ServerPlayer p){active.remove(p);draws.remove(p);RoadSentry.forget(p);}
     }
     private static void changedWorld(PlayerEvent.PlayerChangedDimensionEvent e){
-        if(e.getEntity() instanceof ServerPlayer p){draws.remove(p);hide(p,active.remove(p));}
+        if(e.getEntity() instanceof ServerPlayer p){draws.remove(p);RoadSentry.forget(p);hide(p,active.remove(p));}
     }
     private static void hide(ServerPlayer p,Session s){
         if(s!=null&&s.sent>=0&&!p.hasDisconnected()){
@@ -189,8 +189,9 @@ public final class RoadVigor {
         var battle=RoadEngagement.current(p,book,null);
         if(battle!=null)return new Draw(battle,l.getGameTime(),false);
         if(book.escorts.active(p.getUUID()))return null;
-        var picket=book.march.pressure(p,null,true);
-        return picket==null?null:new Draw(RoadEngagement.picket(picket),l.getGameTime(),true);
+        var opening=RoadEngagement.picket(book.march.pressure(p,null,true));
+        if(opening==null)opening=RoadSentry.current(p,null,true);
+        return opening==null?null:new Draw(opening,l.getGameTime(),true);
     }
     private static void loose(ArrowLooseEvent e){
         if(!(e.getEntity() instanceof ServerPlayer p)||!eligible(p))return;

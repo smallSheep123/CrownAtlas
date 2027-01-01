@@ -8,7 +8,7 @@ import net.minecraft.server.level.ServerPlayer;
 /** One assignment for the player's effort. An arrow belongs to the whole
  * battle, never to one of the four or eight six-person companies inside it. */
 record RoadEngagement(Site site,UUID batch) {
-    enum Site { ESCORT, PICKET, REED, SAND, WEST }
+    enum Site { ESCORT, PICKET, REED, SAND, WEST, SENTRY }
     boolean escort(){return site==Site.ESCORT;}
     static RoadEngagement picket(UUID id){return id==null?null:new RoadEngagement(Site.PICKET,id);}
     static RoadEngagement reed(ReedFront f,UUID who,boolean ready){
@@ -44,7 +44,8 @@ record RoadEngagement(Site site,UUID batch) {
             if(west!=null)return west;
         }
         if(ReedGate.inside(p.position()))return reed(ReedFront.get(l),who,ReedGate.active(l)&&RoadCamp.single(l));
-        return picket(b.march.pressure(p,contact,false));
+        var post=picket(b.march.pressure(p,contact,false));
+        return post!=null?post:RoadSentry.current(p,contact,false);
     }
     boolean member(int banner,int index,UUID run){
         if(run==null)return false;
@@ -54,6 +55,7 @@ record RoadEngagement(Site site,UUID batch) {
             case SAND -> banner>=3&&banner==2+SandFront.side(index)&&run.equals(SandFront.group(batch,index));
             case REED -> (banner==1||banner==2)&&batch.equals(run);
             case PICKET,ESCORT -> banner==0&&batch.equals(run);
+            case SENTRY -> banner==0&&index==-1&&batch.equals(run);
         };
     }
     CompoundTag shot(boolean full){

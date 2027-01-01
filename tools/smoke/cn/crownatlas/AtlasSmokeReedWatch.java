@@ -7,6 +7,7 @@ import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.Tag;
@@ -33,6 +34,7 @@ final class AtlasSmokeReedWatch {
     static final String SEEN="regional_vault_sentry", DUEL="regional_vault_duel", BACK="regional_vault_sentry_back";
     private static final AABB ROOM=new AABB(736,59,115,751,66,131);
     private static final Vec3 POST=new Vec3(737.5,60,126.5);
+    private final Consumer<AttackEntityEvent> before=this::beforeSwing;
     private final Consumer<AttackEntityEvent> attack=this::swing;
     private final Consumer<LivingDamageEvent> damage=this::hurt;
     private final Consumer<TickEvent.LevelTickEvent> timing=this::afterOrder;
@@ -50,11 +52,14 @@ final class AtlasSmokeReedWatch {
     private float harm;
     private int previousKey=-100,focus;
     private boolean engaged,back,finished;
+    private int reserve=-1,billed;
+    private boolean meter,debit,saved;
     boolean seen;
 
     AtlasSmokeReedWatch(ServerPlayer p,boolean duel){
         this.duel=duel;owner=p.getUUID();id=ReedWatch.id(p.serverLevel());
         var bus=MinecraftForge.EVENT_BUS;
+        bus.addListener(EventPriority.HIGHEST,false,AttackEntityEvent.class,before);
         bus.addListener(EventPriority.LOWEST,true,AttackEntityEvent.class,attack);
         bus.addListener(EventPriority.LOWEST,false,LivingDamageEvent.class,damage);
         bus.addListener(EventPriority.LOWEST,false,TickEvent.LevelTickEvent.class,timing);
@@ -92,6 +97,19 @@ final class AtlasSmokeReedWatch {
         var dir=f.getEyePosition().add(0,-.35,0).subtract(p.getEyePosition()).normalize();
         return toDegrees(acos(max(-1,min(1,dir.dot(p.getLookAngle())))));
     }
+    private int stamina(CompoundTag root,int count){
+        var profile=RoadEffort.profile(root,owner,false);
+        if(profile==null&&count==0)return 100;
+        check(profile!=null&&!profile.contains("fight")&&RoadEffort.rank(profile)==0,"escort effort or unearned rank");
+        var field=profile.getCompound("field");
+        check(field.hasUUID("run")&&owner.equals(field.getUUID("run"))&&field.getLong("seq")==count,
+                "missing or duplicate personal debit "+field+" expected "+count);
+        return field.getInt("points");
+    }
+    private void beforeSwing(AttackEntityEvent e){
+        if(duel&&e.getEntity() instanceof ServerPlayer p&&owner.equals(p.getUUID()))
+            reserve=stamina(p.getPersistentData(),billed);
+    }
     private void swing(AttackEntityEvent e){
         if(!(e.getEntity() instanceof ServerPlayer p)||!owner.equals(p.getUUID()))return;
         long now=p.level().getGameTime(),gap=lastSwing<0?0:now-lastSwing;
@@ -101,6 +119,14 @@ final class AtlasSmokeReedWatch {
                 swings>=inputs||charge<.99f||lastSwing>=0&&gap<10){
             failure="unexpected vault attack at "+now+" gap="+gap+" charge="+charge+" target="+e.getTarget();return;
         }
+        // Registered after the production LOWEST handler. No other action
+        // spends points on this sword-only walk. An intervening recovery
+        // tick can credit at most two points before this exact debit.
+        int after=stamina(p.getPersistentData(),++billed);
+        check(reserve>=20&&after>=reserve-20&&after<=Math.min(100,reserve+2)-20&&
+                (billed>1||reserve==100&&after==80),"unexpected cut cost "+reserve+" -> "+after);
+        log("SENTRY_BLADE n="+billed+" before="+reserve+" after="+after+" id="+id+" t="+now);
+        reserve=-1;
         lastSwing=now;
         log("VAULT_WATCH_SWING index="+(++swings)+" t="+now+" gap="+gap+" charge="+charge+
                 " damage="+p.getAttributeValue(Attributes.ATTACK_DAMAGE)+" speed="+p.getAttributeValue(Attributes.ATTACK_SPEED)+
@@ -188,6 +214,7 @@ final class AtlasSmokeReedWatch {
         boolean aligned=walk.face(mc,POST.x,POST.y+1.25,POST.z);
         focus=aligned&&visible&&p.onGround()&&steady>=(returning?41:3)?focus+1:0;
         if(focus<3||!shot.test(mc,returning?BACK:SEEN))return false;
+        if(duel)check(RoadPulse.meter()<0,"combat meter on quiet bypass or after rejoin");
         log("VAULT_WATCH_"+(returning?"BACK":"SEEN")+" id="+id+" count="+(empty?0:1)+
                 " hp="+(empty?0:20)+" ticks="+steady+" feet="+p.position());
         focus=0;return true;
@@ -205,6 +232,11 @@ final class AtlasSmokeReedWatch {
     boolean depart(Minecraft mc,AtlasSmokeTrailWalk walk,BiPredicate<Minecraft,String> shot){
         if(!duel||finished)return true;
         var p=mc.player;
+        int points=RoadPulse.meter();
+        if(entered&&points>=0){
+            meter|=points==100;
+            debit|=swings>0&&points<=80;
+        }
         if(fallen){
             finished=walk.go(mc,741.5,126.5,.27)&&p.onGround();
             return false;
@@ -237,6 +269,7 @@ final class AtlasSmokeReedWatch {
         if(range>2.85){walk.go(mc,f.getX(),f.getZ(),2.25);return false;}
         if(!walk.face(mc,f.getX(),f.getEyeY()-.35,f.getZ())||!p.hasLineOfSight(f))return false;
         if(!engaged){
+            if(!meter)return false; // include the real HUD in the opening shot
             engaged=shot.test(mc,DUEL);
             if(!engaged)return false;
         }
@@ -252,7 +285,13 @@ final class AtlasSmokeReedWatch {
         return false;
     }
 
-    void disk(Path save)throws IOException{
+    void disk(Path save,CompoundTag player)throws IOException{
+        if(duel){
+            int points=stamina(player.getCompound("ForgeData"),billed);
+            check(billed==swings&&billed>=4&&points>=0&&points<=100&&meter&&debit,"lost duel meter or receipts");
+            log("SENTRY_DISK id="+id+" seq="+billed+" points="+points+" shown=true spent=true");
+            saved=true;
+        }
         var data=save.resolve("data");
         var watch=NbtIo.readCompressed(data.resolve(ReedWatch.KEY+".dat").toFile()).getCompound("data");
         var room=NbtIo.readCompressed(data.resolve(ReedChamberData.KEY+".dat").toFile()).getCompound("data");
@@ -266,9 +305,13 @@ final class AtlasSmokeReedWatch {
     }
     void verify(ServerPlayer p,int receipt){
         var bus=MinecraftForge.EVENT_BUS;
-        bus.unregister(attack);bus.unregister(damage);bus.unregister(timing);
+        bus.unregister(before);bus.unregister(attack);bus.unregister(damage);bus.unregister(timing);
         var room=ReedChamberData.get(p.serverLevel()).snapshot();
         if(response!=null)response.verify();
+        if(duel){
+            check(saved&&stamina(p.getPersistentData(),billed)==100,"missing genuine rest after duel and walk");
+            log("SENTRY_BACK id="+id+" seq="+billed+" points=100 hidden=true rank=0");
+        }
         check(failure==null&&seen&&back&&duel==fallen&&duel==entered&&duel==engaged&&duel==finished&&
                 inputs==swings&&(duel?hits>0&&wear>0&&(response!=null||answers>0):swings==0&&hits==0&&received==0&&wear==0)&&
                 room!=null&&room.receipt()==receipt&&room.revision()==receipt+1&&owner.equals(room.claimant())&&

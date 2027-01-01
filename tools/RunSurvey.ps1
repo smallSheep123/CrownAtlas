@@ -484,6 +484,32 @@ function Assert-SurveyPatrolBow {
         throw 'Quiver changed or escort did not return with the courier'
     }
 }
+function Assert-SurveySentryVigor {
+    param([string[]]$Section,[string[]]$Swings,[string]$Id,[bool]$Reply)
+    $bills=@($Section -cmatch '^\[ATLAS\] SENTRY_BLADE ')
+    $count=$Swings.Count
+    $ends=@($Section -cmatch '^\[ATLAS\] SENTRY_(DISK|BACK) ')
+    if ($count -lt 4 -or $bills.Count -ne $count -or $ends.Count -ne 2 -or
+        $ends[0] -cnotmatch "^\[ATLAS\] SENTRY_DISK id=$Id seq=$count points=(\d+) shown=true spent=true$" -or
+        [int]$Matches[1] -gt 100 -or $ends[1] -cne "[ATLAS] SENTRY_BACK id=$Id seq=$count points=100 hidden=true rank=0" -or
+        @($Section -ceq '[ATLAS] SENTRY_BREAK hidden=true resumed=true').Count -ne [int]$Reply){
+        throw 'Missing restored personal reserve or wrong meter transitions at the vault'
+    }
+    for ($n=1;$n -le $count;$n++){
+        if ($Swings[$n-1] -cnotmatch "^\[ATLAS\] VAULT_WATCH_SWING index=$n t=(\d+) "){
+            throw 'No tick for west-aisle sword attack'
+        }
+        $tick=$Matches[1]
+        if ($bills[$n-1] -cnotmatch "^\[ATLAS\] SENTRY_BLADE n=$n before=(\d+) after=(\d+) id=$Id t=$tick$"){
+            throw 'No same-tick sword receipt for this guard'
+        }
+        $before=[int]$Matches[1];$after=[int]$Matches[2]
+        if ($before -lt 20 -or $before -gt 100 -or $after -lt $before-20 -or
+            $after -gt [math]::Min(100,$before+2)-20 -or ($n -eq 1 -and ($before -ne 100 -or $after -ne 80))){
+            throw 'Invalid west-aisle stamina change'
+        }
+    }
+}
 function Assert-SurveyPatrolAdvance {
     param([string[]]$Section,[string[]]$Order)
     $frames=foreach($name in 'terms','issue','offer','waiting','again','ahead','march','fight','posted','follow','home'){"regional_patrol_advance_$name"}
@@ -515,6 +541,7 @@ function Assert-SurveyPatrolAdvance {
         $rows[10] -cnotmatch " ADVANCE_POST run=$run held=2 enemy=0 hp=([\d.]+),([\d.]+)$" -or
         [double]$Matches[1] -le 4 -or [double]$Matches[2] -le 4 -or
         $rows[11] -cne "[ATLAS] ADVANCE_FOLLOW run=$run clicks=3 men=2" -or
+        @($Section -ceq "[ATLAS] SENTRY_OBSERVER run=$run hidden=true spent=0").Count -ne 1 -or
         $rows[12] -cnotmatch " ADVANCE_HOME run=$run first=([\d.]+) second=([\d.]+) men=2 silver=6$" -or
         [double]$Matches[1] -le 141 -or [double]$Matches[2] -le 141 -or
         $rows[13] -cnotmatch " REGIONAL_PATROL_ADVANCE_OK batch=$batch run=$run prior=2 clicks=3 signals=63 silver=6 natural=true forkWalk=([\d.]+)$" -or
@@ -2339,6 +2366,7 @@ function Assert-SurveyCompanionWatch {
         }
         $cut=[long]$Matches[1]
         if ($cut -ne $open+16 -or [double]$Matches[2] -le 2.34 -or [double]$Matches[3] -le 1 -or
+            @($Section -ceq "[ATLAS] SENTRY_WOOD n=$n shown=100 hidden=true").Count -ne 1 -or
             $r[$i+4] -cnotmatch " WATCH_RESET n=$n same=$foe held=$hold warnings=1 feet="){
             throw 'Invalid defence or extra warning'
         }
@@ -3624,6 +3652,7 @@ function Assert-SurveyRegional {
             (!$duel -and ($swings.Count -or @($Section -cmatch '^\[ATLAS\] VAULT_WATCH_COUNTER ').Count))) {
             throw 'West guard combat, bypass or save mismatch'
         }
+        if ($duel) {Assert-SurveySentryVigor $Section $swings $id $reply}
         if ($Name -ceq 'regional_vault_watch') {
             $answers=@($Section -cmatch '^\[ATLAS\] VAULT_WATCH_RELEASE t=\d+ raised=\d+ elapsed=10 span=10 ')
             if (!$answers.Count) {throw 'Missing observed ten-tick guard response'}

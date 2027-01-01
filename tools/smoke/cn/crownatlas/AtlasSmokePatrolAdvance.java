@@ -285,6 +285,8 @@ public final class AtlasSmokePatrolAdvance implements AtlasSmokeRegional {
         if(step==Step.SAVE){if(reload.rejoin(mc))next(Step.BACK);return false;}
         var p=mc.player;
         if(p==null||mc.level==null||mc.getOverlay()!=null)return false;
+        if(step.ordinal()>=Step.MARCH.ordinal()&&step.ordinal()<=Step.POST.ordinal())
+            check(RoadPulse.meter()<0,"captain charged for watching two infantry fight");
         walk.stop(mc);mc.options.keyJump.setDown(false);mc.options.keySprint.setDown(false);
         mc.options.keyShift.setDown(step==Step.SEND&&clicks==2&&order==null);
         if(++age%200==0)log("ADVANCE_PENDING step="+step+" clicks="+clicks+" signals="+signals+
@@ -324,6 +326,9 @@ public final class AtlasSmokePatrolAdvance implements AtlasSmokeRegional {
     @Override public void verify(ServerPlayer p){
         check(step==Step.DONE&&waited&&joined&&reload.done()&&ahead&&moving&&close&&hit&&posted&&
                 recalled&&home&&clicks==3&&signals==63&&walked>175,"incomplete advance "+signals+" walked="+walked);
+        var profile=RoadEffort.profile(p.getPersistentData(),who,false);
+        check(profile==null||!profile.contains("field")&&!profile.contains("fight"),"squad used the observer's stamina");
+        log("SENTRY_OBSERVER run="+run+" hidden=true spent=0");
         active=null;
         log("REGIONAL_PATROL_ADVANCE_OK batch="+batch+" run="+run+
                 " prior=2 clicks=3 signals=63 silver=6 natural=true forkWalk="+walked);

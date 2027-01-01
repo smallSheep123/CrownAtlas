@@ -258,7 +258,7 @@ final class AtlasSmokeReedVault implements AtlasSmokeRegional {
                     owner.equals(player.getUUID("UUID"))&&player.getFloat("Health")>0&&pos.size()==3&&
                     saved.distanceToSqr(pos.getDouble(0),pos.getDouble(1),pos.getDouble(2))<.04&&
                     inventory.equals(player.getList("Inventory",Tag.TAG_COMPOUND)),"wrong vault disk state");
-            watch.disk(save);
+            watch.disk(save,player);
             log("VAULT_DISK world="+scratch+" swords=1 feet="+saved);
             next();mc.createWorldOpenFlows().loadLevel(mc.screen,scratch);
         }else{

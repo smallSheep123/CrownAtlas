@@ -117,6 +117,9 @@ public final class RoadFighter extends PathfinderMob {
     void atPost(RoadWatch watch){post=watch;}
     void atWoodland(WoodlandWatch watch){woodland=watch;}
     void atReed(ReedWatch watch){reed=watch;}
+    boolean sentry(){
+        return !formed()&&slot()==ReedPatrol.BANDIT&&raider()&&(woodland!=null||reed!=null||patrol!=null);
+    }
     boolean onWatch(){return woodland!=null||post!=null&&post.posted(this);}
     void reportPost(){
         if(post!=null)post.report(this);
@@ -519,6 +522,7 @@ public final class RoadFighter extends PathfinderMob {
             if(archer!=null)archer.detach();
             riposte.clear();sight=null;melee.disengage();stance(Pose.OPEN,false);feet.halt();return;
         }
+        if(sentry())RoadSentry.order(player,this,now,enemy==player);
         melee.advance(now,isUsingItem()||swinging);
         if(retreat||enemy==null||!canAttack(enemy)||distanceToSqr(enemy)>RoadMelee.PURSUIT*RoadMelee.PURSUIT||
                 !RoadFooting.loaded(level,position(),enemy.position(),1)||!hasLineOfSight(enemy)){
