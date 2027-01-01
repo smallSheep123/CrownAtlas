@@ -34,6 +34,7 @@ final class AtlasSmokeRyeRun {
         return switch(name){
             case "regional_wheat","regional_seed",AtlasSmokePreflight.SEED_RELAY -> FirstStop.WHEAT;
             case "regional_copper","regional_pad" -> FirstStop.COPPER;
+            case AtlasSmokePreflight.SOUTH_PACKET,AtlasSmokePreflight.SOUTH_RETURN -> FirstStop.SOUTHBAY;
             default -> AtlasSmokePreflight.reed(name)?FirstStop.REED:null;
         };
     }
@@ -88,6 +89,8 @@ final class AtlasSmokeRyeRun {
             case "regional_east_coach" -> new AtlasSmokeEastCoach(p);
             case "regional_lake_trial" -> new AtlasSmokeLakeTrial(p,save,scratch,seed);
             case "regional_lake_wings" -> new AtlasSmokeLakeTrial(p,save,scratch,seed,new AtlasSmokeLakeWings());
+            case AtlasSmokePreflight.SOUTH_PACKET,AtlasSmokePreflight.SOUTH_RETURN ->
+                    new AtlasSmokeSouthPacket(p,save,scratch,seed,route.equals(AtlasSmokePreflight.SOUTH_RETURN));
             case "regional_skiff" -> new AtlasSmokeSkiff(p);
             case "regional_harbour_skiff" -> new AtlasSmokeHarbourSkiff(p);
             case "regional_skiff_island" -> new AtlasSmokeHarbourSkiff(p,new AtlasSmokeSkiffIsland(save,scratch,seed));
@@ -145,7 +148,7 @@ final class AtlasSmokeRyeRun {
     boolean atServerEnd(){return regional instanceof AtlasSmokeTracks||regional instanceof AtlasSmokeWarning||regional instanceof AtlasSmokeEastCoach||regional instanceof AtlasSmokeFront||regional instanceof AtlasSmokeFrontBows||
             regional instanceof AtlasSmokeFrontCaptain||regional instanceof AtlasSmokeFrontMuster||regional instanceof AtlasSmokeFrontField||
             regional instanceof AtlasSmokeHarbourSkiff||regional instanceof AtlasSmokeSoutheast||
-            regional instanceof AtlasSmokeMarchParcel||regional instanceof AtlasSmokeSeedRelay||regional instanceof AtlasSmokeLakeTrial;}
+            regional instanceof AtlasSmokeMarchParcel||regional instanceof AtlasSmokeSeedRelay||regional instanceof AtlasSmokeLakeTrial||regional instanceof AtlasSmokeSouthPacket;}
     void sample(ServerPlayer p){
         if(fault!=null||!player.equals(p.getUUID()))return;
         try{if(regional!=null)regional.sample(p);else if(lane!=null)lane.sample(p);else if(guard!=null)guard.sample(p);else driver.sample(p);}

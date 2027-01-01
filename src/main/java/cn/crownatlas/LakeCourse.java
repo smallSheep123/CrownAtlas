@@ -36,9 +36,12 @@ final class LakeCourse {
         double east(double d){return x+(curvature==0?d*cos(heading):(sin(angle(d))-sin(heading))/curvature);}
         double south(double d){return z+(curvature==0?d*sin(heading):(cos(heading)-cos(angle(d)))/curvature);}
     }
-    private static final class Path {
+    static final class Path {
         private final ArrayList<Arc> arcs=new ArrayList<>();
-        private double x=X,z=Z,heading,length;
+        private double x,z,heading,length;
+        Path(){this(X,Z,0);}
+        Path(double x,double z,double heading){this.x=x;this.z=z;this.heading=heading;}
+        double length(){return length;}
         void run(double d,double curve){
             var arc=new Arc(x,z,heading,length,d,curve);
             arcs.add(arc);
@@ -61,7 +64,7 @@ final class LakeCourse {
     }
     // A symmetric trapezoid. Integrate the ramp analytically so the last
     // step arrives at rest without an accumulated rounding correction.
-    private record Run(int ticks,int ramp,double pace){
+    record Run(int ticks,int ramp,double pace){
         Run(double length,int ramp,double cap){
             this((int)ceil(length/cap)+ramp,ramp,length/ceil(length/cap));
         }
@@ -104,21 +107,32 @@ final class LakeCourse {
     /** Cold chunks or a modified pier close the service. Never create a
      * gangway or move a traveller to make an old world fit this course. */
     static boolean landing(ServerLevel level){
-        return Pier.ready(level);
+        return Pier.WHITE.ready(level);
     }
-    private static final class Pier {
-        private static BlockState block(ServerLevel level,int x,int y,int z){
+    static boolean southBay(ServerLevel level){
+        return Pier.BAY.ready(level);
+    }
+    /** The two T-heads share PortQuay's local layout. Apply the quay frame
+     * before looking up the chunk, not just when querying the block. */
+    private record Pier(boolean south) {
+        static final Pier WHITE=new Pier(false),BAY=new Pier(true);
+        private BlockState block(ServerLevel level,int x,int y,int z){
+            if(south){
+                int dx=x-PIER_X,dz=z-PIER_Z;
+                x=SouthCourse.BAY_X-dz;
+                z=SouthCourse.BAY_Z-dx;
+            }
             var chunk=level.getChunkSource().getChunkNow(x>>4,z>>4);
             return chunk==null?null:chunk.getBlockState(new BlockPos(x,y,z));
         }
-        private static boolean clear(ServerLevel level,int x,int z){
+        private boolean clear(ServerLevel level,int x,int z){
             for(int y=PIER_Y;y<=DECK_Y+2;y++){
                 var state=block(level,x,y,z);
                 if(state==null||!state.isAir())return false;
             }
             return true;
         }
-        static boolean ready(ServerLevel level){
+        boolean ready(ServerLevel level){
             for(int x=PIER_X-1;x<=PIER_X+1;x++){
                 for(int z=PIER_Z;z<=PIER_Z+1;z++){
                     var floor=block(level,x,PIER_Y-1,z);
@@ -131,7 +145,7 @@ final class LakeCourse {
                     var ladder=block(level,x,y,PIER_Z-1);
                     var post=block(level,x,y,PIER_Z);
                     if(ladder==null||post==null||!ladder.is(LADDER)||!post.is(SPRUCE_LOG)
-                            ||ladder.getValue(BlockStateProperties.HORIZONTAL_FACING)!=Direction.NORTH)return false;
+                            ||ladder.getValue(BlockStateProperties.HORIZONTAL_FACING)!=(south?Direction.EAST:Direction.NORTH))return false;
                 }
                 if(!clear(level,x,PIER_Z)||!clear(level,x,PIER_Z-1))return false;
             }

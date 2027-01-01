@@ -137,6 +137,7 @@ public final class MapGenerator extends ChunkGenerator {
             ReedVault.paint(p);
             FerryTrail.paint(p);
             IsleWatch.paint(p);
+            SouthLanding.paint(p);
             Heightmap.primeHeightmaps(chunk,EnumSet.of(Heightmap.Types.OCEAN_FLOOR_WG,Heightmap.Types.WORLD_SURFACE_WG));
             return chunk;
         },Util.backgroundExecutor());

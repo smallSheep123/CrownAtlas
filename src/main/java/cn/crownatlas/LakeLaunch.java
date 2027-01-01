@@ -8,10 +8,11 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.storage.LevelResource;
 
-/** One White Sail launch per world. The live hull is transient and always uses
- * this UUID. No passage ticket, cargo slot or trade ledger is involved. */
+/** Each service owns a different SavedData record. The live hull is
+ * transient and always uses the saved UUID, independent of ocean contracts. */
 final class LakeLaunch extends SavedData {
     static final String KEY="crownatlas_lake_launch";
+    static final String SOUTH_KEY="crownatlas_south_packet";
     enum State { BERTH, SAILING, STOPPED }
     record Foot(double x,double y,double z){}
     private record Deck(UUID who,double u,double y,double v){}
@@ -19,25 +20,47 @@ final class LakeLaunch extends SavedData {
     private final UUID ship;
     private UUID visitor;
     private int tick;
-    private boolean convoy;
+    private final boolean river;
+    private boolean convoy,upstream;
     private State state=State.BERTH;
     private Deck deck;
     private CompoundTag damaged;
 
-    private LakeLaunch(UUID ship){this.ship=ship;}
+    private LakeLaunch(UUID ship,boolean river){this.ship=ship;this.river=river;}
     static LakeLaunch fresh(){
-        var launch=new LakeLaunch(UUID.randomUUID());
+        return fresh(false,false);
+    }
+    static LakeLaunch freshSouth(boolean fromVineyard){
+        return fresh(true,fromVineyard);
+    }
+    private static LakeLaunch fresh(boolean river,boolean fromVineyard){
+        var launch=new LakeLaunch(UUID.randomUUID(),river);
+        launch.upstream=fromVineyard;
         launch.setDirty();
         return launch;
     }
     static LakeLaunch get(ServerLevel level){
+        return service(level,false);
+    }
+    static LakeLaunch south(ServerLevel level){
+        return service(level,true);
+    }
+    static LakeLaunch savedSouth(ServerLevel level){
+        return level.getServer().overworld().getDataStorage().get(LakeLaunch::readSouth,SOUTH_KEY);
+    }
+    private static LakeLaunch service(ServerLevel level,boolean south){
         var world=level.getServer().overworld();
-        return world.getDataStorage().computeIfAbsent(LakeLaunch::read,()->{
+        String key=south?SOUTH_KEY:KEY;
+        return world.getDataStorage().computeIfAbsent(t->read(t,south),()->{
             // The vanilla loader also calls the factory on failed reads.
             // An unreadable launch must never create another hull.
-            var file=world.getServer().getWorldPath(LevelResource.ROOT).resolve("data").resolve(KEY+".dat");
-            return Files.notExists(file,LinkOption.NOFOLLOW_LINKS)?fresh():read(null);
-        },KEY);
+            var file=world.getServer().getWorldPath(LevelResource.ROOT).resolve("data").resolve(key+".dat");
+            if(!Files.notExists(file,LinkOption.NOFOLLOW_LINKS))return read(null,south);
+            // Either bank may be visited first. Once created, keep the same
+            // physical boat on the bank at which the passenger left it.
+            return fresh(south,south&&world.players().size()==1&&
+                    SouthCourse.west(world.players().get(0).getX()));
+        },key);
     }
     boolean locked(){return damaged!=null;}
     UUID ship(){return ship;}
@@ -49,8 +72,13 @@ final class LakeLaunch extends SavedData {
     boolean hasFoot(){return deck!=null;}
     int tick(){return tick;}
     boolean convoy(){return convoy;}
-    int length(){return convoy?LakeConvoy.LAST:LakeCourse.LAST;}
-    LakeCourse.Pose at(int n){return convoy?LakeConvoy.at(n):LakeCourse.at(n);}
+    boolean river(){return river;}
+    boolean upstream(){return upstream;}
+    boolean atVineyard(){return river&&docked()&&(tick==0?upstream:!upstream);}
+    int length(){return river?SouthCourse.last(upstream):convoy?LakeConvoy.LAST:LakeCourse.LAST;}
+    LakeCourse.Pose at(int n){
+        return river?SouthCourse.at(upstream,n):convoy?LakeConvoy.at(n):LakeCourse.at(n);
+    }
     LakeCourse.Pose pose(){return at(tick);}
 
     private static boolean valid(UUID id){
@@ -64,7 +92,8 @@ final class LakeLaunch extends SavedData {
         return start(who,false);
     }
     boolean start(UUID who,boolean withWings){
-        if(!docked()||!eligible(who)||deck!=null&&!who.equals(deck.who))return false;
+        if(!docked()||!eligible(who)||deck!=null&&!who.equals(deck.who)||river&&withWings)return false;
+        if(river)upstream=atVineyard();
         convoy=withWings;
         visitor=who;tick=0;state=State.SAILING;setDirty();return true;
     }
@@ -72,7 +101,8 @@ final class LakeLaunch extends SavedData {
         if(locked()||state!=State.STOPPED||!owns(who))return false;
         state=State.SAILING;setDirty();return true;
     }
-    /** Commit exactly one clear physical step. Both endpoints are the same berth. */
+    /** Commit exactly one clear physical step. The packet changes banks
+     * only at the final tick, after checking the real landing. */
     boolean advance(UUID who){
         if(!sailing()||!owns(who))return false;
         if(++tick==length()){
@@ -80,6 +110,15 @@ final class LakeLaunch extends SavedData {
             state=State.BERTH;
         }
         setDirty();return true;
+    }
+    /** At the very last, physically clear pose only. An old or damaged
+     * landing must neither open the rail nor maroon its passenger. Both
+     * courses share the exact same heading and position at this point. */
+    boolean missBerth(UUID who){
+        if(!river||!sailing()||!owns(who)||tick+1!=length()||
+                !at(length()).equals(SouthCourse.at(!upstream,0)))return false;
+        upstream=!upstream;
+        tick=0;state=State.STOPPED;setDirty();return true;
     }
     /** Disconnect, or a blocked course. Keep the last local deck position. */
     boolean pause(UUID who){
@@ -137,7 +176,9 @@ final class LakeLaunch extends SavedData {
         if(locked())return damaged.copy();
         // Never reinterpret a longer excursion as the old track. An older
         // client must keep the record untouched, even before the first light.
-        tag.putInt("v",convoy?2:1);tag.putInt("course",convoy?2:LakeCourse.VERSION);
+        tag.putInt("v",river?3:convoy?2:1);
+        tag.putInt("course",river?SouthCourse.VERSION:convoy?2:LakeCourse.VERSION);
+        if(river)tag.putBoolean("upstream",upstream);
         tag.putUUID("ship",ship);tag.putInt("tick",tick);tag.putString("state",state.name());
         if(visitor!=null)tag.putUUID("visitor",visitor);
         if(deck!=null){
@@ -151,11 +192,20 @@ final class LakeLaunch extends SavedData {
         if(!ok)throw new IllegalArgumentException("invalid lake launch");
     }
     static LakeLaunch read(CompoundTag tag){
+        return read(tag,false);
+    }
+    static LakeLaunch readSouth(CompoundTag tag){
+        return read(tag,true);
+    }
+    private static LakeLaunch read(CompoundTag tag,boolean river){
         try{
             require(tag!=null&&tag.hasUUID("ship"));
-            var l=new LakeLaunch(tag.getUUID("ship"));
+            var l=new LakeLaunch(tag.getUUID("ship"),river);
             l.convoy=tag.getInt("v")==2;
-            require(l.convoy?tag.getInt("course")==2:tag.getInt("v")==1&&tag.getInt("course")==LakeCourse.VERSION);
+            if(river){
+                require(tag.getInt("v")==3&&tag.getInt("course")==SouthCourse.VERSION);
+                l.upstream=tag.getBoolean("upstream");
+            }else require(l.convoy?tag.getInt("course")==2:tag.getInt("v")==1&&tag.getInt("course")==LakeCourse.VERSION);
             l.tick=tag.getInt("tick");
             l.state=State.valueOf(tag.getString("state"));
             if(tag.hasUUID("visitor"))l.visitor=tag.getUUID("visitor");
@@ -175,7 +225,7 @@ final class LakeLaunch extends SavedData {
             if(l.sailing())l.pause(l.visitor);
             return l;
         }catch(RuntimeException malformed){
-            var broken=new LakeLaunch(null);
+            var broken=new LakeLaunch(null,river);
             broken.damaged=tag==null?new CompoundTag():tag.copy();
             return broken;
         }

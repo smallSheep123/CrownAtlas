@@ -17,10 +17,13 @@ final class RoadBoard {
     private static final Direction[] FACE={Direction.EAST,Direction.SOUTH,Direction.WEST,Direction.NORTH};
 
     static CompoundTag panel(String first,String second,String third){
+        return panel(Component.literal(first),Component.literal(second),Component.literal(third));
+    }
+    static CompoundTag panel(Component first,Component second,Component third){
         var text=new SignText()
-                .setMessage(1,Component.literal(first))
-                .setMessage(2,Component.literal(second))
-                .setMessage(3,Component.literal(third))
+                .setMessage(1,first)
+                .setMessage(2,second)
+                .setMessage(3,third)
                 .setColor(DyeColor.WHITE).setHasGlowingText(true);
         var tag=new CompoundTag();
         tag.put("front_text",SignText.DIRECT_CODEC.encodeStart(NbtOps.INSTANCE,text).result().orElseThrow());

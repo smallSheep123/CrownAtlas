@@ -27,11 +27,11 @@ import static cn.crownatlas.EscortLedger.*;
 /** Reopen only the marked solo QA world. No editing of the ledger or
  * player data. Compare the HOME roster and the camp before and after login. */
 final class AtlasSmokeFreeMarchSave {
-    enum Stop { HOME, OUTSIDE, GREY_POST, GRAIN, SERVICE, BOWS, LAKE, ISLAND, MUSTER, WINGS, CAPTAIN, TRACKS, WARNING, RELAY, FIELD }
+    enum Stop { HOME, OUTSIDE, GREY_POST, GRAIN, SERVICE, BOWS, LAKE, ISLAND, MUSTER, WINGS, CAPTAIN, TRACKS, WARNING, RELAY, FIELD, SOUTH }
     private enum Step { STILL, TITLE, LOGIN, DONE }
     private final Path save,marker;
     private final String scratch,token;
-    private final boolean outside,grain,service,bows,lake,island,muster,wings,captain,tracks,relay,field;
+    private final boolean outside,grain,service,bows,lake,island,muster,wings,captain,tracks,relay,field,south;
     private CompoundTag warning;
     private final String label;
     private final long seed;
@@ -55,7 +55,8 @@ final class AtlasSmokeFreeMarchSave {
         tracks=stop==Stop.TRACKS||stop==Stop.WARNING;
         island=stop==Stop.ISLAND;
         wings=stop==Stop.WINGS;
-        lake=stop==Stop.LAKE||wings;
+        south=stop==Stop.SOUTH;
+        lake=stop==Stop.LAKE||wings||south;
         relay=stop==Stop.RELAY;
         bows=stop==Stop.BOWS;
         muster=stop==Stop.MUSTER;
@@ -65,13 +66,13 @@ final class AtlasSmokeFreeMarchSave {
         // At the live post, save as soon as we have stopped. Keep both
         // independent client/server position checks before disconnecting.
         stillTicks=stop==Stop.GREY_POST?2:8;
-        label=stop==Stop.WARNING?"WARNING_":tracks?"TRACKS_":field?"FIELD_":captain?"CAPTAIN_":muster?"MUSTER_":island?"ISLE_":relay?"RELAY_":lake?"LAKE_":bows?"BOW_":service?"SERVICE_":grain?"GRAIN_":stop==Stop.GREY_POST?"HUNT_POST_":outside?"FREE_MARCH_OUTSIDE_":"FREE_MARCH_";
+        label=south?"SOUTH_":stop==Stop.WARNING?"WARNING_":tracks?"TRACKS_":field?"FIELD_":captain?"CAPTAIN_":muster?"MUSTER_":island?"ISLE_":relay?"RELAY_":lake?"LAKE_":bows?"BOW_":service?"SERVICE_":grain?"GRAIN_":stop==Stop.GREY_POST?"HUNT_POST_":outside?"FREE_MARCH_OUTSIDE_":"FREE_MARCH_";
         var s=mc.getSingleplayerServer();
         check(Boolean.getBoolean("atlas.smoke")&&s!=null&&mc.player!=null&&mc.isLocalServer()
                 &&mc.getCurrentServer()==null&&mc.player.isAlive(),"not a local QA trip");
         owner=mc.player.getUUID();
         old=s.getRunningThread();
-        marker=save.resolve(stop==Stop.WARNING?".atlas-warning":tracks?".atlas-tracks":field?".atlas-field":captain?".atlas-captain":muster?".atlas-muster":island?".atlas-island":relay?".atlas-relay":lake?".atlas-lake":bows?".atlas-bows":service?".atlas-service":grain?".atlas-grain":stop==Stop.GREY_POST?".atlas-hunt-post":outside?".atlas-march-outside":".atlas-march-home");
+        marker=save.resolve(south?".atlas-south":stop==Stop.WARNING?".atlas-warning":tracks?".atlas-tracks":field?".atlas-field":captain?".atlas-captain":muster?".atlas-muster":island?".atlas-island":relay?".atlas-relay":lake?".atlas-lake":bows?".atlas-bows":service?".atlas-service":grain?".atlas-grain":stop==Stop.GREY_POST?".atlas-hunt-post":outside?".atlas-march-outside":".atlas-march-home");
         token=scratch+" "+owner+" "+UUID.randomUUID();
     }
 
@@ -91,7 +92,7 @@ final class AtlasSmokeFreeMarchSave {
         var p=s.getPlayerList().getPlayer(owner);
         check(p!=null&&p.isAlive()&&s.isSingleplayerOwner(p.getGameProfile())&&s.getPlayerCount()==1
                 &&p.serverLevel()==s.overworld()&&s.overworld().getChunkSource().getGenerator() instanceof MapGenerator g
-                &&g.start==(relay?FirstStop.WHEAT:service?FirstStop.REED:FirstStop.MAIN)&&s.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize().equals(save)
+                &&g.start==(south?FirstStop.SOUTHBAY:relay?FirstStop.WHEAT:service?FirstStop.REED:FirstStop.MAIN)&&s.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize().equals(save)
                 &&s.getWorldData().getLevelName().equals(scratch)&&s.overworld().getSeed()==seed
                 &&(s.getRunningThread()!=old)==back&&p.onGround()&&!p.isPassenger()&&!p.getAbilities().flying,"wrong march host");
         return p;
@@ -164,8 +165,9 @@ final class AtlasSmokeFreeMarchSave {
                 return true;
             }
             if(lake){
-                var trip=LakeLaunch.get(l);
-                check(!trip.locked()&&trip.convoy()==wings&&trip.state()==LakeLaunch.State.STOPPED&&trip.owns(owner)&&
+                var trip=south?LakeLaunch.south(l):LakeLaunch.get(l);
+                check(!trip.locked()&&trip.river()==south&&(!south||!trip.upstream())&&trip.convoy()==wings&&
+                        trip.state()==LakeLaunch.State.STOPPED&&trip.owns(owner)&&
                         l.getEntity(trip.ship()) instanceof Windship ship&&ship.lake()&&!ship.lakeUnderWay()&&
                         ship.aboard(p)&&p.position().distanceToSqr(feet)<.04&&!b.locked()&&b.contract(owner)==null,
                         "lost anchored launch or passenger");
@@ -243,13 +245,14 @@ final class AtlasSmokeFreeMarchSave {
             return;
         }
         if(lake){
-            var data=NbtIo.readCompressed(save.resolve("data/"+LakeLaunch.KEY+".dat").toFile()).getCompound("data");
-            var trip=LakeLaunch.read(data);
-            check(!trip.locked()&&trip.convoy()==wings&&trip.state()==LakeLaunch.State.STOPPED&&trip.owns(owner)&&
+            var data=NbtIo.readCompressed(save.resolve("data/"+(south?LakeLaunch.SOUTH_KEY:LakeLaunch.KEY)+".dat").toFile()).getCompound("data");
+            var trip=south?LakeLaunch.readSouth(data):LakeLaunch.read(data);
+            check(!trip.locked()&&trip.river()==south&&(!south||!trip.upstream())&&trip.convoy()==wings&&
+                    trip.state()==LakeLaunch.State.STOPPED&&trip.owns(owner)&&
                     data.getString("state").equals("STOPPED")&&trip.rejoin(owner,feet.x,feet.y,feet.z)!=null&&
                     trip.ship().equals(before.roster().getUUID("ship"))&&trip.tick()==before.roster().getInt("tick"),
                     "missing saved deck or wrong voyage");
-            log("LAKE_DISK world="+scratch+" ship="+trip.ship()+" tick="+trip.tick()+" state=STOPPED feet="+feet);
+            log(label+"DISK world="+scratch+" ship="+trip.ship()+" tick="+trip.tick()+" state=STOPPED feet="+feet);
             return;
         }
         if(service){

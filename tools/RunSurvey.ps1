@@ -312,6 +312,65 @@ function Assert-SurveyField {
         $events[-1] -cnotmatch "^\[ATLAS\] REGIONAL_FIELD_OK batch=$batch $result waves=4 ranks=12 joined=false neutral=true merit=0 notice=1 start=1 retreat=$leaving saved=true silver=6 hp=20 walked=([\d.]+)$" -or
         [double]$Matches[1] -le 31) {throw 'Field ownership, civilian status or casualties changed on reload'}
 }
+function Assert-SurveySouth {
+    param([string[]]$Section,[string[]]$Order,[bool]$ReturnTrip)
+    $labels='pier','deck','lights'
+    if (!$ReturnTrip) {$labels+='anchor','rejoin'}
+    $labels+='arch','land'
+    if ($ReturnTrip) {$labels+='back','arch_back','lights_back','home'} else {$labels+='path','road'}
+    $sequence=($labels | ForEach-Object {"regional_south_$_"}) -join ','
+    $s=@($Section -cmatch '^\[ATLAS\] (SOUTH_(PIER|KEY|CAST|LIGHTS|HOLD|DISK|LOGIN|RESUME|ARCH|ARRIVE|OFF|WALK)|REGIONAL_SOUTH_OK) ')
+    $count=if ($ReturnTrip) {13} else {23}
+    if (($Order -join ',') -cne $sequence -or $s.Count -ne $count -or
+        @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:southbay ').Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_south_(packet|return) .* mode=SURVIVAL ').Count -ne 1 -or
+        $s[0] -cnotmatch '^\[ATLAS\] SOUTH_PIER ship=([a-f0-9-]{36}) walked=([\d.]+) feet=' -or
+        [double]$Matches[2] -le 14) {throw 'Missing natural South Bay departure or controls'}
+    $ship=$Matches[1]
+    if ($s[1] -cne "[ATLAS] SOUTH_KEY n=1 order=CAST ship=$ship tick=0" -or
+        $s[2] -cnotmatch "^\[ATLAS\] SOUTH_CAST ship=$ship n=1 up=false silver=6 feet=" -or
+        $s[3] -cnotmatch '^\[ATLAS\] SOUTH_LIGHTS n=1 up=false tick=212 feet=') {throw 'Missing cast or channel lights'}
+    $i=4
+    if (!$ReturnTrip) {
+        if ($s[4] -cnotmatch "^\[ATLAS\] SOUTH_KEY n=2 order=HOLD ship=$ship tick=(\d+)$" -or
+            [int]$Matches[1] -lt 3630 -or [int]$Matches[1] -gt 3715) {throw 'Wrong river anchorage'}
+        $request=[int]$Matches[1]
+        if ($s[5] -cnotmatch "^\[ATLAS\] SOUTH_HOLD ship=$ship tick=(\d+) feet=" -or
+            [int]$Matches[1] -lt $request -or [int]$Matches[1] -gt 3715) {throw 'Anchor missed the reach'}
+        $held=[int]$Matches[1]
+        if ($s[6] -cnotmatch "^\[ATLAS\] SOUTH_DISK world=(AtlasQA-[a-f0-9-]{36}) ship=$ship tick=$held state=STOPPED feet=" -or
+            $s[7] -cnotmatch "^\[ATLAS\] SOUTH_LOGIN world=$($Matches[1]) silver=6 feet=" -or
+            $s[8] -cne "[ATLAS] SOUTH_KEY n=3 order=RESUME ship=$ship tick=$held" -or
+            $s[9] -cnotmatch "^\[ATLAS\] SOUTH_RESUME ship=$ship tick=(\d+) feet=" -or
+            [int]$Matches[1] -lt $held -or [int]$Matches[1] -gt $held+1) {throw 'Moved while anchored or changed worlds'}
+        $i=10
+    }
+    if ($s[$i] -cnotmatch '^\[ATLAS\] SOUTH_ARCH n=1 up=false tick=(\d+) deck=(\d+) feet=' -or
+        [math]::Abs([int]$Matches[1]-4300) -gt 90 -or [int]$Matches[2] -lt 87 -or
+        $s[$i+1] -cnotmatch "^\[ATLAS\] SOUTH_ARRIVE ship=$ship n=1 up=false tick=4689 metres=([\d.]+)$" -or
+        [double]$Matches[1] -lt 1650 -or $s[$i+2] -cnotmatch "^\[ATLAS\] SOUTH_OFF ship=$ship feet=") {
+        throw 'No physical arch crossing and disembarkation at Vineyard'
+    }
+    if ($ReturnTrip) {
+        if ($s[7] -cne "[ATLAS] SOUTH_KEY n=2 order=CAST ship=$ship tick=4689" -or
+            $s[8] -cnotmatch "^\[ATLAS\] SOUTH_CAST ship=$ship n=2 up=true silver=6 feet=" -or
+            $s[9] -cnotmatch '^\[ATLAS\] SOUTH_ARCH n=2 up=true tick=(\d+) deck=(\d+) feet=' -or
+            [math]::Abs([int]$Matches[1]-771) -gt 90 -or [int]$Matches[2] -lt 87 -or
+            $s[10] -cnotmatch '^\[ATLAS\] SOUTH_LIGHTS n=2 up=true tick=4861 feet=' -or
+            $s[11] -cnotmatch "^\[ATLAS\] SOUTH_ARRIVE ship=$ship n=2 up=true tick=5347 metres=([\d.]+)$" -or
+            [double]$Matches[1] -lt 3300) {throw 'Missing return passenger, bridge, lights or South Bay berth'}
+        $summary='return=true keys=2 lights=2 arches=2 rejoined=false road=false'
+    } else {
+        for ($j=1;$j -le 9;$j++) {
+            if ($s[12+$j] -cnotmatch "^\[ATLAS\] SOUTH_WALK n=$j feet=") {throw "Missing vineyard path waypoint $j"}
+        }
+        $summary='return=false keys=3 lights=1 arches=1 rejoined=true road=true'
+    }
+    if ($s[-1] -cnotmatch "^\[ATLAS\] REGIONAL_SOUTH_OK ship=$ship $summary dry=true silver=6 natural=true walked=([\d.]+) metres=([\d.]+) feet=" -or
+        (!$ReturnTrip -and [double]$Matches[1] -le 172) -or ($ReturnTrip -and [double]$Matches[2] -lt 3300)) {
+        throw 'Incomplete south packet walk, account or daylight receipt'
+    }
+}
 function Assert-SurveyRegional {
     param([string]$Name,[string[]]$Section,[string]$Folder,[bool]$Multi)
     $dir=Get-Item -LiteralPath "$Folder/screenshots"
@@ -938,6 +997,8 @@ function Assert-SurveyRegional {
             @($Section -cmatch "^\[ATLAS\] MARCH_RIDE_OK $leg silver=3 metres=$metres active=false return=true( |$)").Count -ne 1) {
             throw "Missing fresh start, paid journey or return quote at $Name"
         }
+    } elseif ($Name -in 'regional_south_packet','regional_south_return') {
+        Assert-SurveySouth $Section $order ($Name -ceq 'regional_south_return')
     } elseif ($Name -in 'regional_east_coach','regional_harbour_skiff','regional_skiff_island','regional_lake_trial','regional_lake_wings') {
         $sequence='regional_east_desk,regional_east_road,regional_east_reed,regional_east_change,regional_east_alley,regional_east_ticket,regional_east_coast,regional_east_harbour'
         $island=$Name -eq 'regional_skiff_island'
@@ -1694,7 +1755,7 @@ try {
     $regional+='regional_harbour_skiff','regional_skiff_island'
     $regional+='regional_wheat','regional_copper','regional_seed','regional_pad','regional_seed_relay'
     $regional+='regional_front_bows','regional_front_muster','regional_front_captain','regional_front_field'
-    $regional+='regional_lake_trial','regional_lake_wings'
+    $regional+='regional_lake_trial','regional_lake_wings','regional_south_packet','regional_south_return'
     $regional+='regional_warning','regional_tracks_report'
     if ($Then -and ($Then -in $regional -or $Route -in $regional)) {throw 'Use -NextWorld for independent regional journeys'}
     if ($Then -and ($Then -in $rye -or $Route -in $rye)) {throw 'Use -NextWorld for independent escort worlds'}

@@ -312,7 +312,7 @@ public final class SailClient {
         if(ship.aboard(p)){
             if(ship.lakeUnderWay())return HOLD;
             if(!ship.mooring())return RESUME;
-            return p.isShiftKeyDown()?DRILL:CAST;
+            return !ship.river()&&p.isShiftKeyDown()?DRILL:CAST;
         }
         return !ship.lakeUnderWay()&&p.isInWater()&&p.getY()>61&&
                 ship.frame().covers(p.getX(),p.getZ(),2.6)?RESCUE:null;
@@ -395,11 +395,12 @@ public final class SailClient {
         var lake=lakeAction(vessel,mc.player);
         if(lake!=null){
             String key=switch(lake){case CAST->"ready";case HOLD->"sailing";case RESCUE->"rescue";default->"resume";};
+            if(lake==CAST&&vessel.river())key=SouthCourse.west(vessel.getX())?"southbay":"vineyard";
             var board=Keys.BOARD.getTranslatedKeyMessage();
             var crouch=mc.options.keyShift.getTranslatedKeyMessage();
             var line=lake==DRILL?Component.translatable("journey.crownatlas.lake.wingsReady",crouch,board):
                     Component.translatable("journey.crownatlas.lake."+key,board);
-            var choice=lake==CAST?Component.translatable("journey.crownatlas.lake.wings",crouch,board):null;
+            var choice=lake==CAST&&!vessel.river()?Component.translatable("journey.crownatlas.lake.wings",crouch,board):null;
             int width=Math.max(mc.font.width(line),choice==null?0:mc.font.width(choice)),bottom=choice==null?23:35;
             g.fill(7,7,15+width,bottom,0xc1191b19);
             g.fill(7,bottom-1,15+width,bottom,0xffae8a53);
