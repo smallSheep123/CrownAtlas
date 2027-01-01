@@ -86,6 +86,7 @@ final class AtlasSmokeRyeRun {
             case "regional_asking" -> new AtlasSmokeAsking(p);
             case "regional_east_coach" -> new AtlasSmokeEastCoach(p);
             case "regional_lake_trial" -> new AtlasSmokeLakeTrial(p,save,scratch,seed);
+            case "regional_lake_wings" -> new AtlasSmokeLakeTrial(p,save,scratch,seed,new AtlasSmokeLakeWings());
             case "regional_skiff" -> new AtlasSmokeSkiff(p);
             case "regional_harbour_skiff" -> new AtlasSmokeHarbourSkiff(p);
             case "regional_skiff_island" -> new AtlasSmokeHarbourSkiff(p,new AtlasSmokeSkiffIsland(save,scratch,seed));

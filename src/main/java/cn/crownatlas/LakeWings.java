@@ -1,0 +1,85 @@
+package cn.crownatlas;
+
+import java.nio.charset.StandardCharsets;
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+
+import static cn.crownatlas.PassageClearance.Status.*;
+import static cn.crownatlas.LakeConvoy.*;
+
+/** The launch clock is the sole owner of the formation. An escort is a
+ * transient physical deck, never a ticket office or a second saved trip. */
+final class LakeWings {
+    private static final String[] NAMES={"lake.wingA","lake.wingB","lake.wingC"};
+    private final UUID[] ids=new UUID[3];
+    private UUID parent;
+
+    static UUID identity(UUID ship,int lane){
+        if(ship==null||lane<0||lane>2)throw new IllegalArgumentException("escort");
+        return UUID.nameUUIDFromBytes(("crownatlas/whiteport/"+ship+"/"+lane).getBytes(StandardCharsets.UTF_8));
+    }
+    private void bind(UUID owner){
+        if(owner.equals(parent))return;
+        parent=owner;
+        for(int lane=0;lane<3;lane++)ids[lane]=identity(owner,lane);
+    }
+    private Windship existing(ServerLevel level,int lane){
+        var entity=level.getEntity(ids[lane]);
+        return entity instanceof Windship s&&s.wingLane()==lane&&!s.isRemoved()?s:null;
+    }
+    void clear(ServerLevel level){
+        if(parent==null)return;
+        for(int lane=0;lane<3;lane++){
+            var ship=existing(level,lane);
+            if(ship!=null)ship.discard();
+        }
+        parent=null;
+    }
+    /** A ship waiting at its mooring can be outside view. Only the moving
+     * section requires all three decks and their water to be physically loaded. */
+    PassageClearance.Status next(ServerLevel level,LakeLaunch trip,ServerPlayer p){
+        int tick=trip.tick();
+        if(!trip.convoy()||tick<FORM-RAMP||tick>=BREAK+RAMP)return CLEAR;
+        bind(trip.ship());
+        for(int lane=0;lane<3;lane++){
+            var ship=existing(level,lane);
+            var pose=wing(tick+1,lane);
+            var at=BlockPos.containing(pose.x(),LakeCourse.DECK_Y,pose.z());
+            if(!level.isPositionEntityTicking(at))return UNLOADED;
+            var status=PassageClearance.physical(level,pose.frame());
+            if(status!=CLEAR)return status;
+            if(ship==null||LakeFerry.waterTraffic(level,pose.frame(),ship,p))return OBSTACLE;
+        }
+        return CLEAR;
+    }
+    /** Publish every pose from the committed tick. If one lane is blocked
+     * all four stay at the previous tick, including after a mid-run save. */
+    void present(ServerLevel level,LakeLaunch trip,ServerPlayer p){
+        if(!trip.convoy()||trip.docked()){clear(level);return;}
+        bind(trip.ship());
+        for(int lane=0;lane<3;lane++){
+            var pose=wing(trip.tick(),lane);
+            var ship=existing(level,lane);
+            var d=p.distanceToSqr(pose.x(),LakeCourse.DECK_Y,pose.z());
+            if(ship!=null&&d>118*118){ship.discard();continue;}
+            if(ship==null){
+                if(d>98*98||level.getEntity(ids[lane])!=null||
+                        !LakeFerry.open(level,pose)||LakeFerry.waterTraffic(level,pose.frame(),null,p))continue;
+                ship=new Windship(Voyages.SHIP.get(),level);
+                ship.setUUID(ids[lane]);
+                ship.setCustomName(SailText.get(NAMES[lane]));
+                ship.presentWing(lane,pose,trip.sailing());
+                level.addFreshEntity(ship);
+            }else ship.presentWing(lane,pose,trip.sailing());
+        }
+    }
+    void hold(ServerLevel level,LakeLaunch trip){
+        if(parent==null||!trip.convoy())return;
+        for(int lane=0;lane<3;lane++){
+            var ship=existing(level,lane);
+            if(ship!=null)ship.presentWing(lane,wing(trip.tick(),lane),false);
+        }
+    }
+}

@@ -19,6 +19,7 @@ final class LakeLaunch extends SavedData {
     private final UUID ship;
     private UUID visitor;
     private int tick;
+    private boolean convoy;
     private State state=State.BERTH;
     private Deck deck;
     private CompoundTag damaged;
@@ -47,7 +48,10 @@ final class LakeLaunch extends SavedData {
     boolean owns(UUID who){return who!=null&&who.equals(visitor);}
     boolean hasFoot(){return deck!=null;}
     int tick(){return tick;}
-    LakeCourse.Pose pose(){return LakeCourse.at(tick);}
+    boolean convoy(){return convoy;}
+    int length(){return convoy?LakeConvoy.LAST:LakeCourse.LAST;}
+    LakeCourse.Pose at(int n){return convoy?LakeConvoy.at(n):LakeCourse.at(n);}
+    LakeCourse.Pose pose(){return at(tick);}
 
     private static boolean valid(UUID id){
         return id!=null&&(id.getLeastSignificantBits()|id.getMostSignificantBits())!=0;
@@ -57,7 +61,11 @@ final class LakeLaunch extends SavedData {
     // Only the integrated server can establish physical presence on deck.
     // It calls start/resume after verifying the actor and the real hull.
     boolean start(UUID who){
+        return start(who,false);
+    }
+    boolean start(UUID who,boolean withWings){
         if(!docked()||!eligible(who)||deck!=null&&!who.equals(deck.who))return false;
+        convoy=withWings;
         visitor=who;tick=0;state=State.SAILING;setDirty();return true;
     }
     boolean resume(UUID who){
@@ -67,7 +75,7 @@ final class LakeLaunch extends SavedData {
     /** Commit exactly one clear physical step. Both endpoints are the same berth. */
     boolean advance(UUID who){
         if(!sailing()||!owns(who))return false;
-        if(++tick==LakeCourse.LAST){
+        if(++tick==length()){
             visitor=null;
             state=State.BERTH;
         }
@@ -90,7 +98,7 @@ final class LakeLaunch extends SavedData {
     /** Caller has verified that the empty hull is unloaded and out of sight. */
     boolean recall(){
         if(locked()||state!=State.STOPPED||visitor!=null||hasFoot())return false;
-        tick=0;state=State.BERTH;setDirty();return true;
+        convoy=false;tick=0;state=State.BERTH;setDirty();return true;
     }
 
     private static boolean deckHeight(double y){
@@ -127,7 +135,9 @@ final class LakeLaunch extends SavedData {
 
     @Override public CompoundTag save(CompoundTag tag){
         if(locked())return damaged.copy();
-        tag.putInt("v",1);tag.putInt("course",LakeCourse.VERSION);
+        // Never reinterpret a longer excursion as the old track. An older
+        // client must keep the record untouched, even before the first light.
+        tag.putInt("v",convoy?2:1);tag.putInt("course",convoy?2:LakeCourse.VERSION);
         tag.putUUID("ship",ship);tag.putInt("tick",tick);tag.putString("state",state.name());
         if(visitor!=null)tag.putUUID("visitor",visitor);
         if(deck!=null){
@@ -142,15 +152,17 @@ final class LakeLaunch extends SavedData {
     }
     static LakeLaunch read(CompoundTag tag){
         try{
-            require(tag!=null&&tag.getInt("v")==1&&tag.getInt("course")==LakeCourse.VERSION&&tag.hasUUID("ship"));
+            require(tag!=null&&tag.hasUUID("ship"));
             var l=new LakeLaunch(tag.getUUID("ship"));
+            l.convoy=tag.getInt("v")==2;
+            require(l.convoy?tag.getInt("course")==2:tag.getInt("v")==1&&tag.getInt("course")==LakeCourse.VERSION);
             l.tick=tag.getInt("tick");
             l.state=State.valueOf(tag.getString("state"));
             if(tag.hasUUID("visitor"))l.visitor=tag.getUUID("visitor");
-            require(valid(l.ship)&&l.tick>=0&&l.tick<=LakeCourse.LAST&&
+            require(valid(l.ship)&&l.tick>=0&&l.tick<=l.length()&&
                     (l.visitor==null||l.eligible(l.visitor)));
-            if(l.docked())require(l.visitor==null&&(l.tick==0||l.tick==LakeCourse.LAST));
-            else require(l.tick<LakeCourse.LAST&&(!l.sailing()||l.visitor!=null));
+            if(l.docked())require(l.visitor==null&&((!l.convoy&&l.tick==0)||l.tick==l.length()));
+            else require(l.tick<l.length()&&(!l.sailing()||l.visitor!=null));
             if(tag.contains("deck")){
                 var d=tag.getCompound("deck");
                 require(d.hasUUID("who"));

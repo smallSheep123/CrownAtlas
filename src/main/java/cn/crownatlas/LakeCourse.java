@@ -12,6 +12,7 @@ import static net.minecraft.world.level.block.Blocks.*;
 /** A single White Sail harbour cruise, independent of the six sea passages.
  * The saved tick is the only navigation state. A held boat does not advance it. */
 final class LakeCourse {
+    static final double CRUISE_SPEED=.375;
     private LakeCourse(){}
     static final int VERSION=1;
     static final int PIER_X=2371,PIER_Y=66,PIER_Z=62,DECK_Y=67;
@@ -87,7 +88,7 @@ final class LakeCourse {
         path.run(SHIFT*PI,-1/SHIFT);
         if(hypot(path.x-X-54,path.z-Z)>1e-7||abs(path.heading)>1e-7)
             throw new IllegalStateException("misaligned lake approach");
-        var ahead=new Run(path.length,96,.375);
+        var ahead=new Run(path.length,96,CRUISE_SPEED);
         var astern=new Run(54.,52,.2);
         LIGHTS=ahead.when(lights);
         TURN=ahead.when(turn);

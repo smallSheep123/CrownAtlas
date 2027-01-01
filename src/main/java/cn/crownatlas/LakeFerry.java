@@ -24,6 +24,7 @@ final class LakeFerry {
     private static final double SEE=112.,FADE=136.;
     private static final class Visit {
         final ShipLine rope=new ShipLine();
+        final LakeWings wings=new LakeWings();
         boolean pier;
         Waiting waiting;
         long blocked;
@@ -31,7 +32,7 @@ final class LakeFerry {
     private record Waiting(UUID id,Vec3 at,long since){}
     private static Visit visit(ServerLevel l){return visits.computeIfAbsent(l,k->new Visit());}
     private static boolean district(ServerPlayer p){
-        return p.level().dimension()==Level.OVERWORLD&&p.getX()>=2200&&p.getX()<=2720&&
+        return p.level().dimension()==Level.OVERWORLD&&p.getX()>=2200&&p.getX()<=2880&&
                 p.getZ()>=-175&&p.getZ()<=240;
     }
     private static void say(ServerPlayer p,String key){
@@ -53,7 +54,8 @@ final class LakeFerry {
     static void request(ServerPlayer p,Windship ship,SailOrder op,long token){
         var l=p.serverLevel();
         if(!district(p)||!RoadCamp.single(l)||l.players().get(0)!=p||p.isRemoved()||
-                !ship.lake()||token!=ship.lakeToken()||l.getEntity(ship.getUUID())!=ship)return;
+                !p.isAlive()||p.isSpectator()||!ship.lake()||ship.wing()||token!=ship.lakeToken()||
+                l.getEntity(ship.getUUID())!=ship)return;
         var trip=LakeLaunch.get(l);
         if(trip.locked()||!trip.ship().equals(ship.getUUID()))return;
         var id=p.getUUID();
@@ -63,18 +65,20 @@ final class LakeFerry {
             return;
         }
         if(op==SailOrder.HOLD){
-            if(ship.aboard(p)&&trip.pause(id))ship.presentLake(trip);
+            if(ship.aboard(p)&&trip.pause(id)){ship.presentLake(trip);v.wings.hold(l,trip);}
             return;
         }
-        if(op!=SailOrder.CAST&&op!=SailOrder.RESUME||v.rope.occupied())return;
+        boolean convoy=op==SailOrder.DRILL;
+        boolean cast=op==SailOrder.CAST||convoy;
+        if(!cast&&op!=SailOrder.RESUME||convoy&&!p.isShiftKeyDown()||v.rope.occupied())return;
         if(!steady(p,ship)){say(p,"shore");return;}
         if(occupied(VoyageBook.get(l),p)){say(p,"busy");return;}
-        if(op==SailOrder.CAST&&!LakeCourse.landing(l)){say(p,"blocked");return;}
-        if(op==SailOrder.CAST?trip.start(id):trip.resume(id)){
+        if(cast&&!LakeCourse.landing(l)){say(p,"blocked");return;}
+        if(cast?trip.start(id,convoy):trip.resume(id)){
             trip.remember(id,p.getX(),p.getY(),p.getZ());
             v.blocked=0;
             ship.presentLake(trip);
-            say(p,"depart");
+            say(p,convoy?"departWings":"depart");
         }
     }
 
@@ -118,7 +122,7 @@ final class LakeFerry {
         p.resetFallDistance();
     }
 
-    private static boolean waterTraffic(ServerLevel l,ShipFrame f,Windship self,ServerPlayer p){
+    static boolean waterTraffic(ServerLevel l,ShipFrame f,Windship self,ServerPlayer p){
         var region=new AABB(f.x()-16,61,f.z()-16,f.x()+16,71,f.z()+16);
         var hull=new PassageClearance.Footprint(f);
         for(var e:l.getEntities(self,region,e->e!=p&&e.isAlive()&&
@@ -129,7 +133,7 @@ final class LakeFerry {
         }
         return false;
     }
-    private static boolean open(ServerLevel l,LakeCourse.Pose pose){
+    static boolean open(ServerLevel l,LakeCourse.Pose pose){
         return l.isPositionEntityTicking(BlockPos.containing(pose.x(),LakeCourse.DECK_Y,pose.z()))&&
                 PassageClearance.physical(l,pose.frame())==CLEAR;
     }
@@ -141,8 +145,9 @@ final class LakeFerry {
             if(trip.stop(id)&&p.isAlive())say(p,"overboard");
             return;
         }
-        var next=LakeCourse.at(trip.tick()+1);
+        var next=trip.at(trip.tick()+1);
         var status=PassageClearance.physical(l,next.frame());
+        if(status==CLEAR&&trip.convoy())status=v.wings.next(l,trip,p);
         if(status==UNLOADED||!l.isPositionEntityTicking(BlockPos.containing(next.x(),67,next.z()))){
             if(v.blocked++==0)say(p,"slow");
             if(v.blocked>=60)trip.pause(id);
@@ -150,10 +155,15 @@ final class LakeFerry {
         }
         v.blocked=0;
         if(status!=CLEAR||waterTraffic(l,next.frame(),ship,p)||
-                trip.tick()+1==LakeCourse.LAST&&!LakeCourse.landing(l)){
-            trip.pause(id);say(p,"blocked");return;
+                trip.tick()+1==trip.length()&&!LakeCourse.landing(l)){
+            trip.pause(id);say(p,trip.convoy()?"haltWing":"blocked");return;
         }
-        if(trip.advance(id)&&trip.docked())say(p,"moored");
+        if(!trip.advance(id))return;
+        if(trip.docked())say(p,"moored");
+        else if(trip.convoy()){
+            if(trip.tick()==LakeConvoy.FORM)say(p,"formed");
+            if(trip.tick()==LakeConvoy.BREAK)say(p,"separate");
+        }
     }
 
     static void tick(ServerLevel l){
@@ -167,6 +177,7 @@ final class LakeFerry {
                 if(trip.sailing())trip.pause(trip.visitor());
                 if(!trip.locked()&&l.getEntity(trip.ship()) instanceof Windship ship&&ship.lake())
                     ship.presentLake(trip);
+                v.wings.hold(l,trip);
                 v.rope.release();v.waiting=null;
             }
             return;
@@ -183,6 +194,7 @@ final class LakeFerry {
         var actor=l.getEntity(trip.ship());
         guard(v,p,trip,actor);
         if(d>FADE*FADE){
+            v.wings.clear(l);
             if(trip.owns(id))trip.stop(id);
             trip.clear(id);
             if(actor instanceof Windship ship&&ship.lake())ship.discard();
@@ -214,6 +226,7 @@ final class LakeFerry {
         if(v.rope.occupied())v.rope.tick(l,ship);
         if(trip.sailing())sail(l,trip,v,ship,p);
         ship.presentLake(trip);
+        v.wings.present(l,trip,p);
         if(ship.aboard(p)&&!p.getAbilities().flying&&!p.isInWaterOrBubble()){
             trip.remember(id,p.getX(),p.getY(),p.getZ());
         }else if(trip.hasFoot()&&v.waiting==null)trip.clear(id);

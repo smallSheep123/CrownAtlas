@@ -307,9 +307,13 @@ public final class SailClient {
         }
     }
     static SailOrder lakeAction(Windship ship,net.minecraft.world.entity.player.Player p){
-        if(ship==null||p==null||!ship.lake()||ship.isRemoved()||p.level()!=ship.level()||
+        if(ship==null||p==null||!ship.lake()||ship.wing()||ship.isRemoved()||p.level()!=ship.level()||
                 !p.isAlive()||p.isSpectator()||p.isPassenger())return null;
-        if(ship.aboard(p))return ship.lakeUnderWay()?HOLD:ship.mooring()?CAST:RESUME;
+        if(ship.aboard(p)){
+            if(ship.lakeUnderWay())return HOLD;
+            if(!ship.mooring())return RESUME;
+            return p.isShiftKeyDown()?DRILL:CAST;
+        }
         return !ship.lakeUnderWay()&&p.isInWater()&&p.getY()>61&&
                 ship.frame().covers(p.getX(),p.getZ(),2.6)?RESCUE:null;
     }
@@ -355,7 +359,7 @@ public final class SailClient {
         // Bootstrap the first interaction even if the server sent no HUD update yet.
         if(!aboard&&clock%6==0&&Math.abs(p.getY()-SailingLane.DECK_Y)<6){
             for(var ship:mc.level.getEntitiesOfClass(Windship.class,p.getBoundingBox().inflate(16,6,16))){
-                if(ship.aboard(p)||lakeAction(ship,p)==RESCUE){track(ship);aboard=ship.aboard(p);break;}
+                if(!ship.wing()&&(ship.aboard(p)||lakeAction(ship,p)==RESCUE)){track(ship);aboard=ship.aboard(p);break;}
             }
         }
         if(vessel!=null&&vessel.lake()){
@@ -391,11 +395,16 @@ public final class SailClient {
         var lake=lakeAction(vessel,mc.player);
         if(lake!=null){
             String key=switch(lake){case CAST->"ready";case HOLD->"sailing";case RESCUE->"rescue";default->"resume";};
-            var line=Component.translatable("journey.crownatlas.lake."+key,Keys.BOARD.getTranslatedKeyMessage());
-            int width=mc.font.width(line);
-            g.fill(7,7,15+width,23,0xc1191b19);
-            g.fill(7,22,15+width,23,0xffae8a53);
+            var board=Keys.BOARD.getTranslatedKeyMessage();
+            var crouch=mc.options.keyShift.getTranslatedKeyMessage();
+            var line=lake==DRILL?Component.translatable("journey.crownatlas.lake.wingsReady",crouch,board):
+                    Component.translatable("journey.crownatlas.lake."+key,board);
+            var choice=lake==CAST?Component.translatable("journey.crownatlas.lake.wings",crouch,board):null;
+            int width=Math.max(mc.font.width(line),choice==null?0:mc.font.width(choice)),bottom=choice==null?23:35;
+            g.fill(7,7,15+width,bottom,0xc1191b19);
+            g.fill(7,bottom-1,15+width,bottom,0xffae8a53);
             g.drawString(mc.font,line,11,11,0xfff7d594,false);
+            if(choice!=null)g.drawString(mc.font,choice,11,23,0xfff2e7d1,false);
             return;
         }
         if(show&&state!=null&&state.has(WAKE)&&current(state)){

@@ -747,7 +747,7 @@ function Assert-SurveyRegional {
             @($Section -cmatch "^\[ATLAS\] MARCH_RIDE_OK $leg silver=3 metres=$metres active=false return=true( |$)").Count -ne 1) {
             throw "Missing fresh start, paid journey or return quote at $Name"
         }
-    } elseif ($Name -in 'regional_east_coach','regional_harbour_skiff','regional_skiff_island','regional_lake_trial') {
+    } elseif ($Name -in 'regional_east_coach','regional_harbour_skiff','regional_skiff_island','regional_lake_trial','regional_lake_wings') {
         $sequence='regional_east_desk,regional_east_road,regional_east_reed,regional_east_change,regional_east_alley,regional_east_ticket,regional_east_coast,regional_east_harbour'
         $island=$Name -eq 'regional_skiff_island'
         if ($Name -eq 'regional_harbour_skiff' -or $island) {
@@ -758,6 +758,8 @@ function Assert-SurveyRegional {
             $sequence+=',regional_harbour_back,regional_harbour_home'
         } elseif ($Name -ceq 'regional_lake_trial') {
             $sequence+=',regional_lake_slip,regional_lake_pier,regional_lake_deck,regional_lake_anchor,regional_lake_rejoin,regional_lake_lights,regional_lake_turn,regional_lake_return,regional_lake_home'
+        } elseif ($Name -ceq 'regional_lake_wings') {
+            $sequence+=',regional_lake_slip,regional_lake_pier,regional_lake_deck,regional_lake_lights,regional_wings_port,regional_lake_anchor,regional_lake_rejoin,regional_wings_starboard,regional_lake_turn,regional_lake_return,regional_lake_home'
         }
         $tickets=@($Section -cmatch '^\[ATLAS\] EAST_TICKET ')
         $arrivals=@($Section -cmatch '^\[ATLAS\] EAST_LAND ')
@@ -811,9 +813,12 @@ function Assert-SurveyRegional {
                 @($Section -cmatch "^\[ATLAS\] $result$").Count -ne 1) {
                 throw 'Missing two light passages, island view, unchanged fare or dry return of the active skiff'
             }
-        } elseif ($Name -ceq 'regional_lake_trial') {
+        } elseif ($Name -in 'regional_lake_trial','regional_lake_wings') {
+            $formation=$Name -ceq 'regional_lake_wings'
+            $first=if ($formation){'DRILL'} else {'CAST'}
+            $result=if ($formation){'REGIONAL_LAKE_WINGS_OK'} else {'REGIONAL_LAKE_TRIAL_OK'}
             $keys=@($Section -cmatch '^\[ATLAS\] LAKE_KEY ')
-            if ($keys.Count -ne 3 -or $keys[0] -cnotmatch ' order=CAST ' -or $keys[1] -cnotmatch ' order=HOLD ' -or
+            if ($keys.Count -ne 3 -or $keys[0] -cnotmatch " order=$first " -or $keys[1] -cnotmatch ' order=HOLD ' -or
                 $keys[2] -cnotmatch ' order=RESUME ' -or @($Section -cmatch '^\[ATLAS\] LAKE_PIER ').Count -ne 1 -or
                 @($Section -cmatch "^\[ATLAS\] LAKE_CAST .* silver=$left ").Count -ne 1 -or
                 @($Section -cmatch '^\[ATLAS\] LAKE_HOLD ').Count -ne 1 -or
@@ -822,8 +827,22 @@ function Assert-SurveyRegional {
                 @($Section -cmatch '^\[ATLAS\] LAKE_RESUME ').Count -ne 1 -or
                 @($Section -cmatch '^\[ATLAS\] LAKE_LIGHTS pass=[12] ').Count -ne 2 -or
                 @($Section -cmatch '^\[ATLAS\] LAKE_ARRIVE ').Count -ne 1 -or
-                @($Section -cmatch "^\[ATLAS\] REGIONAL_LAKE_TRIAL_OK keys=3 lights=2 rejoined=true dry=true hulls=1 silver=$left ").Count -ne 1) {
+                @($Section -cmatch "^\[ATLAS\] $result keys=3 lights=2 rejoined=true dry=true hulls=1 silver=$left ").Count -ne 1) {
                 throw 'Incomplete lake excursion, anchor, rejoin or disembarkation'
+            }
+            if ($formation) {
+                $pause=@($Section -cmatch '^\[ATLAS\] WINGS_STOP tick=\d+ hulls=4 feet=')
+                $return=@($Section -cmatch '^\[ATLAS\] WINGS_REJOIN tick=\d+ hulls=4 feet=')
+                if ($pause.Count -ne 1 -or $return.Count -ne 1 -or
+                    ($pause[0] -creplace 'WINGS_STOP','WINGS_REJOIN') -cne $return[0] -or
+                    @($Section -cmatch '^\[ATLAS\] WINGS_SHIFT server=true ticks=\d+ ids=').Count -ne 1 -or
+                    @($Section -cmatch '^\[ATLAS\] WINGS_FORM tick=\d+ hulls=4 sails=4 ').Count -ne 1 -or
+                    @($Section -cmatch '^\[ATLAS\] WINGS_PHOTO side=port hud=false sails=4 ').Count -ne 1 -or
+                    @($Section -cmatch '^\[ATLAS\] WINGS_PHOTO side=starboard hud=false sails=4 ').Count -ne 1 -or
+                    @($Section -cmatch '^\[ATLAS\] WINGS_BREAK tick=\d+ hulls=4 metres=[1-9]\d{2,}(\.\d+)? steps=').Count -ne 1 -or
+                    @($Section -cmatch '^\[ATLAS\] REGIONAL_LAKE_WINGS_OK .* trade=false saved=4 ').Count -ne 1) {
+                    throw 'Missing four physical decks, matching anchor positions or the two clean sailing views'
+                }
             }
         }
     } elseif ($Name -eq 'regional_west') {
@@ -1403,7 +1422,7 @@ try {
     $regional+='regional_harbour_skiff','regional_skiff_island'
     $regional+='regional_wheat','regional_copper','regional_seed','regional_pad'
     $regional+='regional_front_bows','regional_front_muster'
-    $regional+='regional_lake_trial'
+    $regional+='regional_lake_trial','regional_lake_wings'
     if ($Then -and ($Then -in $regional -or $Route -in $regional)) {throw 'Use -NextWorld for independent regional journeys'}
     if ($Then -and ($Then -in $rye -or $Route -in $rye)) {throw 'Use -NextWorld for independent escort worlds'}
     $jobs=@($Route)

@@ -32,6 +32,8 @@ final class AtlasSmokeLakeTrial implements AtlasSmokeRegional {
     private final long seed;
     private final UUID owner;
     private final List<String> frames;
+    private final List<String> shots;
+    private final AtlasSmokeLakeWings wings;
     private AtlasSmokeEastCoach coach;
     private volatile AtlasSmokeFreeMarchSave reload;
     private volatile Step step=Step.COACH;
@@ -47,9 +49,16 @@ final class AtlasSmokeLakeTrial implements AtlasSmokeRegional {
     private boolean writing;
 
     AtlasSmokeLakeTrial(ServerPlayer p,Path save,String scratch,long seed){
+        this(p,save,scratch,seed,null);
+    }
+    AtlasSmokeLakeTrial(ServerPlayer p,Path save,String scratch,long seed,AtlasSmokeLakeWings wings){
         this.save=save;this.scratch=scratch;this.seed=seed;owner=p.getUUID();
+        this.wings=wings;
+        shots=wings==null?SHOTS:List.of(SHOTS.get(0),SHOTS.get(1),SHOTS.get(2),SHOTS.get(5),
+                "regional_wings_port",SHOTS.get(3),SHOTS.get(4),"regional_wings_starboard",
+                SHOTS.get(6),SHOTS.get(7),SHOTS.get(8));
         coach=new AtlasSmokeEastCoach(p);
-        var order=new ArrayList<>(coach.frames());order.addAll(SHOTS);
+        var order=new ArrayList<>(coach.frames());order.addAll(shots);
         frames=List.copyOf(order);
     }
     @Override public List<String> frames(){return frames;}
@@ -94,6 +103,8 @@ final class AtlasSmokeLakeTrial implements AtlasSmokeRegional {
         }
         int n=trip.tick();
         var pose=trip.pose();
+        if(wings!=null)wings.sample(p,book,trip,ship,tick,reload!=null&&reload.done());
+        else check(!trip.convoy(),"ordinary trial started a formation");
         check(hull.equals(trip.ship())&&ship.lake()&&!ship.shouldBeSaved()&&
                 hypot(pose.x()-ship.getX(),pose.z()-ship.getZ())<.001&&n>=tick&&n-tick<=1,
                 "lost hull or course "+tick+" -> "+n);
@@ -102,43 +113,45 @@ final class AtlasSmokeLakeTrial implements AtlasSmokeRegional {
             started=true;log("LAKE_CAST ship="+hull+" silver="+purse+" feet="+now);
         }
         if(!started)return;
-        if(!arrived)check(ship.aboard(p)&&(!trip.docked()?trip.owns(owner):n==LAST),"left the deck "+now+" tick="+n);
+        int last=wings==null?LAST:LakeConvoy.LAST;
+        if(!arrived)check(ship.aboard(p)&&(!trip.docked()?trip.owns(owner):n==last),"left the deck "+now+" tick="+n);
         if(n!=tick){
-            var old=at(tick);
+            var old=wings==null?at(tick):LakeConvoy.at(tick);
             travelled+=hypot(pose.x()-old.x(),pose.z()-old.z());
             if((pose.x()>=2469.5)!=(old.x()>=2469.5)){
-                check(resumed&&marks(l)&&abs(pose.z()-38.5)<.01,"missed a channel lamp");
+                check((wings!=null&&passes==0?!resumed:resumed)&&marks(l)&&abs(pose.z()-38.5)<.01,"missed a channel lamp");
                 log("LAKE_LIGHTS pass="+(++passes)+" tick="+n+" feet="+now);
             }
         }
         tick=n;
         if(trip.state()==LakeLaunch.State.STOPPED){
-            check(clicks>=2&&n<LIGHTS&&!resumed,"uncommanded stop "+n);
+            check(clicks>=2&&(wings==null?n<LIGHTS:n>=LakeConvoy.FORM&&n<LakeConvoy.BREAK)&&!resumed,"uncommanded stop "+n);
             if(!anchored){
                 stop=n;anchored=true;
                 log("LAKE_HOLD ship="+hull+" tick="+stop+" feet="+now);
             }
             check(n==stop,"anchor dragged");
-            if(reload!=null&&reload.done())restored=true;
+            if(reload!=null&&reload.done()&&(wings==null||wings.rejoined()))restored=true;
         }else if(anchored&&!resumed){
             check(restored&&clicks==3&&trip.sailing()&&n<=stop+1,"resumed without an order");
             resumed=true;log("LAKE_RESUME ship="+hull+" tick="+n+" feet="+now);
         }
         if(!arrived&&trip.docked()){
-            check(resumed&&passes==2&&n==LAST&&trip.visitor()==null&&landing(l),"unfinished return");
+            check(resumed&&passes==2&&n==last&&trip.visitor()==null&&landing(l),"unfinished return");
             arrived=true;log("LAKE_ARRIVE ship="+hull+" tick="+n+" metres="+travelled);
         }
     }
     @Override public void verify(ServerPlayer p){
         var l=p.serverLevel();
         var trip=LakeLaunch.get(l);
-        check(step==Step.VERIFY&&arrived&&passes==2&&clicks==3&&shot==SHOTS.size()&&
-                trip.docked()&&trip.tick()==LAST&&trip.visitor()==null&&trip.ship().equals(hull)&&
+        check(step==Step.VERIFY&&arrived&&passes==2&&clicks==3&&shot==shots.size()&&
+                trip.docked()&&trip.tick()==(wings==null?LAST:LakeConvoy.LAST)&&trip.visitor()==null&&trip.ship().equals(hull)&&
                 l.getEntity(hull) instanceof Windship ship&&ship.mooring()&&!ship.aboard(p)&&
                 l.getEntitiesOfClass(Windship.class,p.getBoundingBox().inflate(45),Windship::lake).size()==1&&
                 p.onGround()&&p.position().distanceToSqr(PIER_X+.5,PIER_Y,PIER_Z+1.5)<.6&&
                 !p.isInWaterOrBubble()&&VoyageBook.get(l).coins(owner)==purse,"wet landing or duplicate vessel");
-        log("REGIONAL_LAKE_TRIAL_OK keys=3 lights=2 rejoined=true dry=true hulls=1 silver="+purse+
+        if(wings!=null)wings.verify(p,purse,travelled);
+        else log("REGIONAL_LAKE_TRIAL_OK keys=3 lights=2 rejoined=true dry=true hulls=1 silver="+purse+
                 " walked="+walked+" metres="+travelled+" feet="+p.position());
     }
 
@@ -152,7 +165,7 @@ final class AtlasSmokeLakeTrial implements AtlasSmokeRegional {
     }
     private boolean snap(Minecraft mc,BiPredicate<Minecraft,String> capture,boolean ready){
         if(!ready&&!writing)return false;
-        writing=!capture.test(mc,SHOTS.get(shot));
+        writing=!capture.test(mc,shots.get(shot));
         if(!writing)shot++;
         return !writing;
     }
@@ -177,15 +190,18 @@ final class AtlasSmokeLakeTrial implements AtlasSmokeRegional {
             return false;
         }
         if(step==Step.SAVE){
-            if(reload==null)reload=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,AtlasSmokeFreeMarchSave.Stop.LAKE);
+            if(reload==null)reload=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,
+                    wings==null?AtlasSmokeFreeMarchSave.Stop.LAKE:AtlasSmokeFreeMarchSave.Stop.WINGS);
             if(reload.rejoin(mc))next();
             return false;
         }
         var p=mc.player;
         if(p==null||mc.level==null||mc.getOverlay()!=null)return false;
         walk.stop(mc);mc.options.keyJump.setDown(false);
+        if(wings!=null)mc.options.keyShift.setDown(step==Step.CAST||step==Step.HOLD&&!started);
         if(++age%240==0)log("LAKE_WAIT step="+step+" tick="+tick+" feet="+p.position()+" screen="+mc.screen);
-        check(age<(step==Step.WALK?2300:1050),"lake timeout "+step+" at "+p.position()+" tick="+tick);
+        check(age<(step==Step.WALK?2300:wings!=null&&(step==Step.HOME||step==Step.OUTER)?1900:1050),
+                "lake timeout "+step+" at "+p.position()+" tick="+tick);
         var boat=ship(mc);
         switch(step){
             case CHANGE->{if(changed)next();}
@@ -211,19 +227,35 @@ final class AtlasSmokeLakeTrial implements AtlasSmokeRegional {
             case BOARD->{if(go(mc,PIER_X+.5,59.2))next();}
             case CAST->{
                 boolean view=walk.face(mc,2435,68,57);
-                if(snap(mc,capture,view&&ready(mc,boat,SailOrder.CAST)))boardKey(boat,SailOrder.CAST);
+                var order=wings==null?SailOrder.CAST:SailOrder.DRILL;
+                if(snap(mc,capture,view&&ready(mc,boat,order)&&(wings==null||wings.crouched(mc))))boardKey(boat,order);
             }
-            case HOLD->{if(started&&tick>=125&&ready(mc,boat,SailOrder.HOLD))boardKey(boat,SailOrder.HOLD);}
+            case HOLD->{
+                if(wings==null){
+                    if(started&&tick>=125&&ready(mc,boat,SailOrder.HOLD))boardKey(boat,SailOrder.HOLD);
+                }else if(shot==3){
+                    boolean view=walk.face(mc,2469.5,68,38.5);
+                    snap(mc,capture,started&&tick>=LakeConvoy.LIGHTS-95&&marks(mc.level)&&view);
+                }else if(shot==4){
+                    side(mc,capture,boat,true);
+                }else if(tick>=LakeConvoy.FORM+135&&ready(mc,boat,SailOrder.HOLD))boardKey(boat,SailOrder.HOLD);
+            }
             case STOP->{
-                boolean view=walk.face(mc,2469.5,67,38.5);
-                if(snap(mc,capture,anchored&&view&&ready(mc,boat,SailOrder.RESUME)))next();
+                boolean view=wings==null?walk.face(mc,2469.5,67,38.5):wings.anchorView(mc,walk);
+                if(snap(mc,capture,anchored&&view&&ready(mc,boat,SailOrder.RESUME)&&(wings==null||wings.still())))next();
             }
             case BACK->{
-                boolean view=walk.face(mc,2469.5,67,38.5);
+                boolean view=wings==null?walk.face(mc,2469.5,67,38.5):wings.anchorView(mc,walk);
                 if(snap(mc,capture,restored&&view&&ready(mc,boat,SailOrder.RESUME)))next();
             }
             case RESUME->{if(ready(mc,boat,SailOrder.RESUME))boardKey(boat,SailOrder.RESUME);}
             case LIGHTS->{
+                if(wings!=null){
+                    if(resumed&&side(mc,capture,boat,false)){
+                        mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);next();
+                    }
+                    break;
+                }
                 boolean view=walk.face(mc,2469.5,68,38.5);
                 if(snap(mc,capture,resumed&&tick>=LIGHTS-95&&marks(mc.level)&&view)){
                     mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);next();
@@ -231,11 +263,11 @@ final class AtlasSmokeLakeTrial implements AtlasSmokeRegional {
             }
             case OUTER->{
                 walk.face(mc,2490,56,23);
-                if(snap(mc,capture,tick>=LakeCourse.TURN-20))next();
+                if(snap(mc,capture,tick>=(wings==null?LakeCourse.TURN:LakeConvoy.TURN)-20))next();
             }
             case HOME->{
                 walk.face(mc,2400,58,38);
-                if(snap(mc,capture,tick>=BACKING-110)){
+                if(snap(mc,capture,tick>=(wings==null?BACKING:LakeConvoy.BACKING)-110)){
                     mc.options.setCameraType(CameraType.FIRST_PERSON);next();
                 }
             }
@@ -251,5 +283,11 @@ final class AtlasSmokeLakeTrial implements AtlasSmokeRegional {
             }
         }
         return false;
+    }
+    private boolean side(Minecraft mc,BiPredicate<Minecraft,String> photo,Windship boat,boolean port){
+        if(!writing&&!wings.pose(mc,walk,boat,tick,port))return false;
+        if(!snap(mc,photo,true))return false;
+        wings.restore(mc,port,tick);
+        return true;
     }
 }

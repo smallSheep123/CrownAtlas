@@ -4,7 +4,7 @@
 
 ## 有哪些航道
 
-从 .57 起，白帆港和南汐湾可在低台借小艇。沿湖主线及河口的通行宽度已用[多艘船的实际轮廓和转角](../tools/verification/FormationWaterAudit.md)复核，窄口和转向灯需要收窄。见[两座低台的位置](harbour-skiff.md)。
+从 .57 起，白帆港和南汐湾可在低台借小艇。沿湖主线及河口的通行宽度已用[多艘船的实际轮廓和转角](../tools/verification/FormationWaterAudit.md)复核，窄口和转向灯需要收窄。见[两座低台的位置](harbour-skiff.md)。 [白帆港四船并航](whiteport-flotilla.md)已经实船同航 140 米。这一段在湖上，不能由此推定所有河口均可四船转向。
 
 | 水域 | 通行条件 | 玩家目前能做什么 |
 | --- | --- | --- |

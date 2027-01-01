@@ -27,11 +27,11 @@ import static cn.crownatlas.EscortLedger.*;
 /** Reopen only the marked solo QA world. No editing of the ledger or
  * player data. Compare the HOME roster and the camp before and after login. */
 final class AtlasSmokeFreeMarchSave {
-    enum Stop { HOME, OUTSIDE, GREY_POST, GRAIN, SERVICE, BOWS, LAKE, ISLAND, MUSTER }
+    enum Stop { HOME, OUTSIDE, GREY_POST, GRAIN, SERVICE, BOWS, LAKE, ISLAND, MUSTER, WINGS }
     private enum Step { STILL, TITLE, LOGIN, DONE }
     private final Path save,marker;
     private final String scratch,token;
-    private final boolean outside,grain,service,bows,lake,island,muster;
+    private final boolean outside,grain,service,bows,lake,island,muster,wings;
     private final String label;
     private final long seed;
     private final UUID owner;
@@ -52,7 +52,8 @@ final class AtlasSmokeFreeMarchSave {
         this.outside=stop==Stop.OUTSIDE;
         grain=stop==Stop.GRAIN;
         island=stop==Stop.ISLAND;
-        lake=stop==Stop.LAKE;
+        wings=stop==Stop.WINGS;
+        lake=stop==Stop.LAKE||wings;
         bows=stop==Stop.BOWS;
         muster=stop==Stop.MUSTER;
         service=stop==Stop.SERVICE||bows||muster;
@@ -131,7 +132,7 @@ final class AtlasSmokeFreeMarchSave {
             var b=VoyageBook.get(l);
             if(lake){
                 var trip=LakeLaunch.get(l);
-                check(!trip.locked()&&trip.state()==LakeLaunch.State.STOPPED&&trip.owns(owner)&&
+                check(!trip.locked()&&trip.convoy()==wings&&trip.state()==LakeLaunch.State.STOPPED&&trip.owns(owner)&&
                         l.getEntity(trip.ship()) instanceof Windship ship&&ship.lake()&&!ship.lakeUnderWay()&&
                         ship.aboard(p)&&p.position().distanceToSqr(feet)<.04&&!b.locked()&&b.contract(owner)==null,
                         "lost anchored launch or passenger");
@@ -199,7 +200,7 @@ final class AtlasSmokeFreeMarchSave {
         if(lake){
             var data=NbtIo.readCompressed(save.resolve("data/"+LakeLaunch.KEY+".dat").toFile()).getCompound("data");
             var trip=LakeLaunch.read(data);
-            check(!trip.locked()&&trip.state()==LakeLaunch.State.STOPPED&&trip.owns(owner)&&
+            check(!trip.locked()&&trip.convoy()==wings&&trip.state()==LakeLaunch.State.STOPPED&&trip.owns(owner)&&
                     data.getString("state").equals("STOPPED")&&trip.rejoin(owner,feet.x,feet.y,feet.z)!=null&&
                     trip.ship().equals(before.roster().getUUID("ship"))&&trip.tick()==before.roster().getInt("tick"),
                     "missing saved deck or wrong voyage");

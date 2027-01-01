@@ -121,17 +121,28 @@ public final class Windship extends Entity {
     }
     int lakeToken(){return entityData.get(LAKE);}
     boolean lake(){return lakeToken()!=0;}
+    boolean wing(){return lakeToken()<0;}
+    int wingLane(){return wing()?-lakeToken()-1:-1;}
     boolean lakeUnderWay(){return lake()&&!entityData.get(ANCHOR);}
+    void presentWing(int lane,LakeCourse.Pose pose,boolean underway){
+        if(lane<0||lane>=3)throw new IllegalArgumentException("wing lane");
+        entityData.set(LAKE,-1-lane);
+        setLakePose(pose,underway,false);
+    }
     void presentLake(LakeLaunch trip){
         var pose=trip.pose();
         int mode=trip.docked()?1:trip.sailing()?2:3;
         if((lakeToken()&3)!=mode)entityData.set(LAKE,((lakeToken()+4)&0x7ffffffc)|mode);
-        double speed=trip.sailing()?pose.speed():0;
+        setLakePose(pose,trip.sailing(),trip.docked());
+    }
+    private void setLakePose(LakeCourse.Pose pose,boolean underway,boolean docked){
+        double speed=underway?pose.speed():0;
         entityData.set(HEADING,pose.yaw());
-        entityData.set(SAIL,(float)Math.max(0,speed));
-        entityData.set(OPEN,(byte)(trip.docked()?pose.openSide():0));
+        // The rig reads a fraction of canvas. DRIVE still uses signed blocks per tick.
+        entityData.set(SAIL,(float)Math.min(1,Math.max(0,speed/LakeCourse.CRUISE_SPEED)));
+        entityData.set(OPEN,(byte)(docked?pose.openSide():0));
         entityData.set(DRIVE,(byte)Math.round(speed*200));
-        entityData.set(ANCHOR,!trip.sailing());
+        entityData.set(ANCHOR,!underway||speed==0&&wing());
         position(pose.x(),pose.z(),pose.yaw(),false);
     }
     void present(VesselCourse state,int loads,boolean open,boolean drill){
