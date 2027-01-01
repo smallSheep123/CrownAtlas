@@ -129,9 +129,13 @@ public final class RoadVigor {
         s.effort.advance(now,busy(p));
         return s;
     }
+    private static RoadEngagement current(ServerPlayer p,VoyageBook book){
+        var session=active.get(p);
+        return RoadEngagement.current(p,book,null,session==null?null:session.battle);
+    }
     static void tick(ServerPlayer p,VoyageBook book){
         if(book.locked()||!eligible(p)){hide(p,active.remove(p));return;}
-        var battle=RoadEngagement.current(p,book,null);
+        var battle=current(p,book);
         if(battle==null){
             var s=active.get(p);
             if(s==null)return;
@@ -186,9 +190,16 @@ public final class RoadVigor {
     private static Draw draw(ServerPlayer p){
         var l=p.serverLevel();var book=VoyageBook.get(l);
         if(book.locked())return null;
-        var battle=RoadEngagement.current(p,book,null);
+        var battle=current(p,book);
         if(battle!=null)return new Draw(battle,l.getGameTime(),false);
-        if(book.escorts.active(p.getUUID()))return null;
+        var c=book.escorts.live(p.getUUID());
+        if(c!=null&&c.active()){
+            if(!RoadEngagement.waiting(c))return null;
+            // Identity only. A miss or an arrow released at another target
+            // never attaches a session, raises the alarm or charges a shot.
+            var watch=RoadEngagement.fork(c,book.march.pressure(p,null,true),true,null);
+            return watch==null?null:new Draw(watch,l.getGameTime(),true);
+        }
         var opening=RoadEngagement.picket(book.march.pressure(p,null,true));
         if(opening==null)opening=RoadSentry.current(p,null,true);
         return opening==null?null:new Draw(opening,l.getGameTime(),true);
@@ -218,7 +229,7 @@ public final class RoadVigor {
             a.getPersistentData().put(SHOT,mark);
         }else{
             var book=VoyageBook.get(p.serverLevel());
-            if(book.locked()||!cast.battle.equals(RoadEngagement.current(p,book,null)))return;
+            if(book.locked()||!cast.battle.equals(current(p,book)))return;
             var s=attach(p,cast.battle);
             if(s!=null)a.getPersistentData().put(SHOT,cast.battle.shot(s.effort.volley()));
         }

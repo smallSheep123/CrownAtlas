@@ -170,6 +170,15 @@ public final class AtlasSmokeRoadGuard {
                 " mule="+animalX+" enemy="+enemy+" shots="+shots.size()+" blocks="+blocks+" sword="+swapped+" hp="+p.getHealth());
     }
     private void next(){step++;age=0;}
+    // Dedicated QA hand-off before the route menu opens. The original
+    // guard/rearm drivers still choose DIRECT and keep their own listeners.
+    UUID takeUnchosenFork(){
+        if(step!=11)return null;
+        check(active==this&&run!=null&&stage==Stage.FORK&&fork>=18&&paid==2&&coins==0&&clicks==5&&
+                walked>119&&shots.isEmpty()&&rearm==null&&dead==null&&error==null,"invalid fork walk");
+        active=null;
+        return run;
+    }
     private static EscortClient.Panel menu(Minecraft mc){
         return mc.screen instanceof EscortClient.Panel ui?ui:null;
     }

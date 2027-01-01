@@ -3336,6 +3336,33 @@ function Assert-SurveyBounty {
         throw 'Post-payment reload or return to the same reeve was not verified'
     }
 }
+function Assert-SurveyForkBlade {
+    param([string[]]$Section,[string[]]$Order)
+    $paths=foreach($k in 'entry','armoury','hired','quiet','cut'){"regional_fork_blade_$k"}
+    $events=@($Section -cmatch '^\[ATLAS\] (GUARD_BUY|FORK_BLADE_(WAIT|INPUT|CUT|HIT)|REGIONAL_FORK_BLADE_OK) ')
+    $keys=@($Section -cmatch '^\[ATLAS\] ESCORT_CLICK act=' | ForEach-Object {($_ -split ' ')[2]})
+    if (($Order -join ',') -cne ($paths -join ',') -or $events.Count -ne 7 -or
+        ($keys -join ',') -cne 'act=KIT_OPEN,act=KIT_BLADE,act=KIT_OPEN,act=KIT_SHIELD,act=START' -or
+        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_fork_blade .* mode=SURVIVAL ').Count -ne 1 -or
+        $events[0] -cne '[ATLAS] GUARD_BUY silver=2 item=blade' -or
+        $events[1] -cne '[ATLAS] GUARD_BUY silver=0 item=shield' -or
+        $events[2] -cnotmatch ' FORK_BLADE_WAIT run=([a-f0-9-]{36}) foe=([a-f0-9-]{36}) stage=FORK silver=0 guards=0 mule=20 feet='){
+        throw 'Expected a paid solo kit, unchosen fork and real waiting mule'
+    }
+    $run=$Matches[1];$foe=$Matches[2]
+    if ($run -ceq $foe -or $events[3] -cnotmatch " FORK_BLADE_INPUT foe=$foe quiet=(\d+) meter=off stage=FORK$" -or
+        [int]$Matches[1] -lt 8 -or
+        $events[4] -cnotmatch " FORK_BLADE_CUT run=$run foe=$foe t=(\d+) gap=([\d.]+) before=100 after=80 seq=1$" -or
+        [double]$Matches[2] -le 0 -or [double]$Matches[2] -gt 3){
+        throw 'No quiet observation followed by one debited personal attack'
+    }
+    $tick=$Matches[1]
+    if ($events[5] -cnotmatch " FORK_BLADE_HIT run=$run foe=$foe t=$tick health=([\d.]+) wear=1$" -or
+        [double]$Matches[1] -le 0 -or [double]$Matches[1] -ge 20 -or
+        $events[6] -cne "[ATLAS] REGIONAL_FORK_BLADE_OK run=$run foe=$foe stage=FORK meter=80 swings=1 fight=false rank=0 silver=0"){
+        throw 'Missing real wound, personal meter or unchanged contract'
+    }
+}
 function Assert-SurveyBrace {
     param($Section,$Order)
     $ready=@($Section -cmatch '^\[ATLAS\] BRACE_READY ')
@@ -4512,6 +4539,8 @@ function Assert-SurveyRegional {
         Assert-SurveyBounty $Section $order
     } elseif ($Name -ceq 'regional_brace') {
         Assert-SurveyBrace $Section $order
+    } elseif ($Name -ceq 'regional_fork_blade') {
+        Assert-SurveyForkBlade $Section $order
     } elseif ($Name -cin 'regional_duel','regional_duel_evade','regional_duel_shield','regional_duel_probe','regional_duel_rush') {
         Assert-SurveyIronDuel $Section $order $Name
     } elseif ($Name -ceq 'regional_road_quiet') {
@@ -5343,6 +5372,7 @@ try {
     $regional+='regional_quarry'
     $regional+='regional_reed_appeal','regional_reed_mark'
     $regional+='regional_road_quiet','regional_brace'
+    $regional+='regional_fork_blade'
     $regional+='regional_bounty'
     $regional+='regional_duel','regional_duel_evade','regional_duel_shield','regional_duel_probe','regional_duel_rush'
     # Three fresh worlds, with the normal seed. The fourth strict guard

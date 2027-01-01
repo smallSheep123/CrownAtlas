@@ -57,6 +57,23 @@ public final class RoadFieldVigorCheck {
         c.start();
         var watch=picket(c.run);
         check(choose(c,watch)==null,"on duty but no fight");
+        for(var phase:EscortLedger.Stage.values()){
+            c.stage=phase;
+            check(waiting(c)==(phase==EscortLedger.Stage.FORK),"restricted to fork "+phase);
+            check((fork(c,c.run,true,null)!=null)==waiting(c),"one eligible leg "+phase);
+        }
+        c.stage=EscortLedger.Stage.FORK;
+        check(fork(c,c.run,false,null)==null&&fork(c,c.run,false,picket(C))==null,"an alarm alone is not personal");
+        check(fork(c,null,true,null)==null&&fork(c,C,true,null)==null,"gone or foreign post");
+        check(fork(c,c.run,false,new RoadEngagement(Site.ESCORT,c.run))==null,"no transfer from escort");
+        var contact=fork(c,c.run,true,null);
+        check(watch.equals(contact)&&!contact.escort()&&contact.member(0,-1,c.run),"personal opening cut");
+        check(contact.equals(fork(c,c.run,false,contact))&&fork(c,null,false,contact)==null,"follow original alarm, then hide");
+        c.woods=true;
+        check(fork(c,c.run,true,contact)==null,"no forest charges");
+        c.woods=false;c.publicFight=true;
+        check(fork(c,c.run,true,contact)==null,"no second authority");
+        c.publicFight=false;
         c.stage=EscortLedger.Stage.FIGHT;
         var duty=choose(c,watch);
         check(duty.escort()&&duty.member(0,-1,c.run)&&!duty.member(1,0,c.run),"single authority");

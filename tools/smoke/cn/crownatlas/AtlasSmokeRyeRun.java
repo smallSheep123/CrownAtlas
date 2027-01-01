@@ -141,6 +141,7 @@ final class AtlasSmokeRyeRun {
             case AtlasSmokePreflight.SHOAL -> new AtlasSmokeShoalBridge(p,save,scratch,seed);
             case AtlasSmokePreflight.FEN -> new AtlasSmokeFenSkiff(p,save,scratch,seed);
             case AtlasSmokePreflight.BRACE -> new AtlasSmokeBrace(p);
+            case AtlasSmokePreflight.FORK_BLADE -> new AtlasSmokeForkBlade(p);
             case AtlasSmokePreflight.DUEL,AtlasSmokePreflight.DUEL_EVADE,AtlasSmokePreflight.DUEL_SHIELD,AtlasSmokePreflight.DUEL_PROBE,AtlasSmokePreflight.DUEL_RUSH ->
                     new AtlasSmokeIronDuel(p,route,save,scratch,seed);
             case AtlasSmokePreflight.ROAD_QUIET -> new AtlasSmokeRoadQuiet(p);
@@ -253,7 +254,7 @@ final class AtlasSmokeRyeRun {
     }
     void fallen(ServerPlayer p,RoadFighter f){if(guard!=null)guard.fallen(p,f);else if(driver!=null)driver.fallen(p,f);}
     boolean atServerEnd(){return regional instanceof AtlasSmokeIronDuel||regional instanceof AtlasSmokeBrace||regional instanceof AtlasSmokeRoadQuiet||regional instanceof AtlasSmokeDelta||regional instanceof AtlasSmokeTracks||regional instanceof AtlasSmokeWarning||regional instanceof AtlasSmokeEastCoach||regional instanceof AtlasSmokeCanvas||regional instanceof AtlasSmokeFront||regional instanceof AtlasSmokeFrontBows||
-            regional instanceof AtlasSmokeBounty||
+            regional instanceof AtlasSmokeBounty||regional instanceof AtlasSmokeForkBlade||
             regional instanceof AtlasSmokeFrontCaptain||regional instanceof AtlasSmokeFrontPatrol||regional instanceof AtlasSmokePatrolOrder||regional instanceof AtlasSmokePatrolAdvance||regional instanceof AtlasSmokePatrolScout||regional instanceof AtlasSmokePatrolBow||regional instanceof AtlasSmokeFrontMuster||regional instanceof AtlasSmokeReedAppeal||regional instanceof AtlasSmokeFrontField||
             regional instanceof AtlasSmokeReedMark||
             regional instanceof AtlasSmokeBattleMark||regional instanceof AtlasSmokeSandField||regional instanceof AtlasSmokeSandPact||regional instanceof AtlasSmokeSandAid||regional instanceof AtlasSmokeSandMarch||regional instanceof AtlasSmokeWestPass||regional instanceof AtlasSmokeWestRider||regional instanceof AtlasSmokeWestGuide||regional instanceof AtlasSmokeWestRally||regional instanceof AtlasSmokeWestDetour||regional instanceof AtlasSmokeWestTrade||regional instanceof AtlasSmokeWestJoin||regional instanceof AtlasSmokeWestBattle||regional instanceof AtlasSmokeArmyStress||regional instanceof AtlasSmokeArmyBench||regional instanceof AtlasSmokeSandRelief||regional instanceof AtlasSmokeSandJoin||regional instanceof AtlasSmokeSandReserve||regional instanceof AtlasSmokeSandNews||regional instanceof AtlasSmokeSandIntel||regional instanceof AtlasSmokeAbbey||regional instanceof AtlasSmokeFleece||regional instanceof AtlasSmokeSandSupply||

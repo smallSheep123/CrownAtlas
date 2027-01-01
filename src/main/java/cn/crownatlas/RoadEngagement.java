@@ -30,9 +30,27 @@ record RoadEngagement(Site site,UUID batch) {
         return c.stage==EscortLedger.Stage.FIGHT&&!c.woods&&c.run!=null?
                 new RoadEngagement(Site.ESCORT,c.run):null;
     }
+    static boolean waiting(EscortLedger.Company c){
+        return c!=null&&c.stage==EscortLedger.Stage.FORK&&!c.woods&&!c.publicFight&&c.run!=null;
+    }
+    // No route was chosen. The independent picket still owns the three
+    // bodies (with the same run as this mule). Only a personal contact can
+    // start spending. An alarm alone cannot enrol a passer-by or observer.
+    static RoadEngagement fork(EscortLedger.Company c,UUID post,boolean personal,RoadEngagement previous){
+        if(!waiting(c)||!c.run.equals(post))return null;
+        var watch=picket(post);
+        return personal||watch.equals(previous)?watch:null;
+    }
     static RoadEngagement current(ServerPlayer p,VoyageBook b,RoadFighter contact){
+        return current(p,b,contact,null);
+    }
+    static RoadEngagement current(ServerPlayer p,VoyageBook b,RoadFighter contact,RoadEngagement previous){
         var l=p.serverLevel();var who=p.getUUID();
         var company=b.escorts.live(who);
+        if(waiting(company)){
+            if(contact!=null&&!contact.onWatch())return null;
+            return fork(company,b.march.pressure(p,contact,false),contact!=null,previous);
+        }
         if(company!=null&&company.active())return choose(company,null);
         if(SandField.inside(p.position())){
             var f=SandFront.get(l);
