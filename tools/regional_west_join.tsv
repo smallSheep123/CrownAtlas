@@ -1,0 +1,4 @@
+# Fresh QA Sandford world only. One-time game clock offset of 12000 ticks, as in regional_west_battle.
+# Same single worn iron sword (30 uses, slot 1) as regional_sand_join. No armour, money or assistance.
+# Walk from the ford, ask the captain, confirm, fight, disengage and observe the outcome.
+regional_west_join 11721.5 71 8124.5 0 0 morning HUD 0 32

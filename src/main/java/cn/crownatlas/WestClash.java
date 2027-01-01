@@ -1,0 +1,206 @@
+package cn.crownatlas;
+
+import java.util.Arrays;
+import java.util.UUID;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.world.phys.Vec3;
+
+import static cn.crownatlas.WestCampaign.COUNT;
+import static cn.crownatlas.SandFront.side;
+import static cn.crownatlas.SandFront.bow;
+
+/** One detachment order from the ford. The local officers may offer an
+ * independent commission, never a field wage or a second SandFront. */
+final class WestClash {
+    static final int MUSTER=1000,LIMIT=1500,INTERVAL=100;
+    private final UUID batch;
+    private final long opened;
+    private final float[] hp=new float[COUNT];
+    private final int[] spent=new int[COUNT];
+    private final Vec3[] feet=new Vec3[COUNT];
+    private final long[][] bars=new long[COUNT][];
+    private int rounds,chosen;
+    private boolean local,stoodDown,pact;
+    private UUID helper;
+    private long pledged,ended;
+
+    WestClash(UUID batch,long started){
+        this.batch=batch;opened=started+MUSTER;
+        Arrays.fill(hp,20);
+    }
+    int alive(int faction){
+        int n=0;
+        for(int i=0;i<COUNT;i++)if(side(i)==faction&&hp[i]>0)n++;
+        return n;
+    }
+    int winner(){
+        if(ended==0||pact)return 0;
+        int a=alive(1),b=alive(2);
+        if(a!=b)return a>b?1:2;
+        double balance=0;
+        for(int i=0;i<COUNT;i++)balance+=side(i)==1?hp[i]:-hp[i];
+        return Math.abs(balance)<1e-5?0:balance>0?1:2;
+    }
+    boolean pact(){return pact;}
+    long ended(){return ended;}
+    long opened(){return opened;}
+    int rounds(){return rounds;}
+    boolean startedFighting(){
+        for(int i=0;i<COUNT;i++)if(hp[i]!=20||spent[i]!=0||feet[i]!=null)return true;
+        return local||rounds!=0||ended!=0;
+    }
+    int spent(int i){return valid(i)?spent[i]:0;}
+    float hp(int i){return valid(i)?hp[i]:0;}
+    private static boolean valid(int i){return i>=0&&i<COUNT;}
+    Vec3 feet(int i){return hp(i)>0?feet[i]:null;}
+    RoadReserve effort(int i){
+        return hp(i)>0&&bars[i]!=null?RoadReserve.restoreGate(SandFront.group(batch,i),i%6,bars[i]):null;
+    }
+    private static boolean known(UUID id){return id!=null&&(id.getMostSignificantBits()|id.getLeastSignificantBits())!=0;}
+    int ally(UUID who){return helper!=null&&helper.equals(who)&&!stoodDown?chosen:0;}
+    boolean withdrawn(UUID who){return stoodDown&&helper!=null&&helper.equals(who);}
+    private boolean live(long now){return ended==0&&now>=opened+rounds*INTERVAL&&now<opened+LIMIT;}
+    boolean canPledge(long now){
+        return helper==null&&ended==0&&now>=opened-MUSTER&&now<opened+LIMIT&&alive(1)>0&&alive(2)>0;
+    }
+    boolean join(UUID who,int faction,long now){
+        if(!known(who)||!canPledge(now)||faction<1||faction>2||
+                now>=opened&&now<opened+rounds*INTERVAL)return false;
+        helper=who;chosen=faction;pledged=now;
+        return true;
+    }
+    boolean withdraw(UUID who){
+        if(ended!=0||ally(who)==0)return false;
+        stoodDown=true;return true;
+    }
+    boolean permits(UUID who,long now){
+        return live(now)&&ally(who)!=0&&now>=pledged;
+    }
+    boolean updated(int i,float health,int shots,Vec3 at,RoadReserve bar){
+        if(hp(i)<=0||ended!=0||!Float.isFinite(health)||health<0||health>hp[i]||
+                shots<spent[i]||shots>spent[i]+1||shots>EscortLedger.QUIVER||!bow(i)&&shots!=0)return false;
+        boolean diff=false;
+        if(health<hp[i]||shots>spent[i]){
+            hp[i]=health;spent[i]=shots;local=true;diff=true;
+        }
+        if(health==0){
+            feet[i]=null;bars[i]=null;
+        }else if(bar!=null&&WestMelee.inside(at)){
+            var state=bar.save();
+            if(state[4]>0&&shots==0||bars[i]!=null&&state[2]<bars[i][2])return diff;
+            if(!at.equals(feet[i])||!Arrays.equals(state,bars[i])){
+                feet[i]=at;bars[i]=state;diff=true;
+            }
+        }
+        return diff;
+    }
+    private boolean defeated(){return alive(1)==0||alive(2)==0;}
+    private int next(int i){
+        // Fight the opposing file before turning on its neighbour.
+        for(int j=0;j<4;j++){
+            int base=((i/6+j)%4)*6+(side(i)==1?3:0);
+            if(hp[base]>0)return base;
+            // The two files mirror their archer, so match by role.
+            int shield=bow(base+1)?base+2:base+1;
+            int rear=bow(base+1)?base+1:base+2;
+            if(hp[shield]>0)return shield;
+            if(hp[rear]>0)return rear;
+        }
+        return -1;
+    }
+    private void exchange(){
+        var loss=new float[COUNT];
+        // Keep the same roll for a given battle, interval and post even after
+        // leaving the site, dropping a casualty or restoring the campaign.
+        long seed=batch.getMostSignificantBits()^Long.rotateLeft(batch.getLeastSignificantBits(),17);
+        var rolls=new java.util.SplittableRandom(seed+0x9e3779b97f4a7c15L*(rounds*COUNT));
+        for(int i=0;i<COUNT;i++){
+            int force=rolls.nextInt(2,6);
+            if(hp[i]<=0)continue;
+            int target=next(i);
+            if(target<0)continue;
+            boolean volley=bow(i)&&spent[i]<EscortLedger.QUIVER;
+            if(volley)spent[i]++;
+            loss[target]+=i%3==0?force+1:volley?force:force-.5f;
+        }
+        for(int i=0;i<COUNT;i++)if(hp[i]>0){
+            hp[i]=Math.max(0,hp[i]-loss[i]);
+            // A whole unattended round releases position and cooldowns.
+            // The roster and spent ammunition continue to be authoritative.
+            bars[i]=null;feet[i]=null;
+        }
+    }
+    /** Live damage owns the entire interval, even if the witness
+     * spends only its first part on the ground. */
+    boolean advance(long now,boolean here,boolean peace){
+        if(ended!=0||now<opened+rounds*INTERVAL)return false;
+        if(peace){pact=true;ended=Math.min(opened+LIMIT,now);local=false;return true;}
+        long elapsed=Math.min(LIMIT,now-opened);
+        int due=(int)(elapsed/INTERVAL);
+        int last=rounds;boolean prior=local;
+        if(defeated()||here){
+            rounds=due;
+            local=here&&elapsed%INTERVAL!=0;
+        }else while(rounds<due){
+            if(!local)exchange();
+            local=false;rounds++;
+            if(defeated()){elapsed=(long)rounds*INTERVAL;break;}
+        }
+        if(defeated()||elapsed>=LIMIT){
+            ended=opened+elapsed;local=false;
+        }
+        return last!=rounds||prior!=local||ended!=0;
+    }
+
+    CompoundTag save(){
+        var t=new CompoundTag();t.putInt("v",1);t.putUUID("batch",batch);
+        t.putLong("open",opened);t.putInt("period",rounds);t.putBoolean("seen",local);
+        t.putBoolean("pact",pact);t.putLong("settled",ended);
+        if(helper!=null){
+            t.putUUID("helper",helper);t.putLong("at",pledged);
+            t.putInt("side",chosen);t.putBoolean("withdrew",stoodDown);
+        }
+        var men=new ListTag();
+        for(int i=0;i<COUNT;i++){
+            var row=new CompoundTag();
+            row.putFloat("hp",hp[i]);row.putInt("spent",spent[i]);
+            if(feet[i]!=null){
+                row.putDouble("x",feet[i].x);row.putDouble("y",feet[i].y);row.putDouble("z",feet[i].z);
+                row.putLongArray("effort",bars[i]);
+            }
+            men.add(row);
+        }
+        t.put("men",men);return t;
+    }
+    private static void require(boolean ok){if(!ok)throw new IllegalArgumentException("west roster");}
+    static WestClash read(UUID id,long start,CompoundTag t){
+        var r=new WestClash(id,start);
+        r.rounds=t.getInt("period");r.local=t.getBoolean("seen");
+        r.ended=t.getLong("settled");r.pact=t.getBoolean("pact");
+        require(r.rounds>=0&&r.rounds<=LIMIT/INTERVAL);
+        if(r.ended!=0)require(!r.local&&r.ended>=r.opened+r.rounds*INTERVAL&&r.ended<=r.opened+LIMIT);
+        else require(!r.pact&&r.rounds<LIMIT/INTERVAL);
+        if(t.contains("helper")){
+            r.helper=t.getUUID("helper");r.chosen=t.getInt("side");r.stoodDown=t.getBoolean("withdrew");
+            r.pledged=t.getLong("at");
+            require(known(r.helper)&&r.chosen>=1&&r.chosen<=2&&r.pledged>=start&&r.pledged<r.opened+LIMIT&&
+                    (r.ended==0||r.pledged<=r.ended));
+        }
+        var men=t.getList("men",Tag.TAG_COMPOUND);require(men.size()==COUNT);
+        for(int i=0;i<COUNT;i++){
+            var row=men.getCompound(i);float life=row.getFloat("hp");int n=row.getInt("spent");
+            require(Float.isFinite(life)&&life>=0&&life<=20&&n>=0&&n<=(bow(i)?EscortLedger.QUIVER:0));
+            r.hp[i]=life;r.spent[i]=n;
+            if(row.contains("effort")){
+                r.feet[i]=new Vec3(row.getDouble("x"),row.getDouble("y"),row.getDouble("z"));
+                r.bars[i]=row.getLongArray("effort");
+                require(life>0&&WestMelee.inside(r.feet[i])&&r.effort(i)!=null&&(n>0||r.bars[i][4]==0));
+            }
+        }
+        require(r.ended==0||r.pact||r.defeated()||r.ended==r.opened+LIMIT);
+        require(t.equals(r.save()));
+        return r;
+    }
+}

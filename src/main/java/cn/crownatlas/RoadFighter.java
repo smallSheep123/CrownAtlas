@@ -312,8 +312,10 @@ public final class RoadFighter extends PathfinderMob {
     @SubscribeEvent(priority=EventPriority.LOWEST)
     public static void sandShot(EntityJoinLevelEvent event){
         if(event.getEntity() instanceof AbstractArrow arrow&&!event.loadedFromDisk()&&
-                !arrow.level().isClientSide&&SandField.inside(arrow.position())&&
-                arrow.getOwner() instanceof ServerPlayer p)SandWages.launch(p,arrow);
+                !arrow.level().isClientSide&&arrow.getOwner() instanceof ServerPlayer p){
+            if(SandField.inside(arrow.position()))SandWages.launch(p,arrow);
+            else if(WestMelee.inside(arrow.position()))WestOnsite.launch(p,arrow);
+        }
     }
     @SubscribeEvent(priority=EventPriority.LOWEST)
     public static void mainTarget(AttackEntityEvent event){
@@ -339,6 +341,7 @@ public final class RoadFighter extends PathfinderMob {
                 source.is(DamageTypes.PLAYER_ATTACK);
         boolean volley=field!=null&&attacker instanceof ServerPlayer&&source.is(DamageTypes.ARROW);
         if(volley&&field instanceof SandBattle&&!SandWages.inFlight((ServerPlayer)attacker,this,source))return false;
+        if(volley&&field instanceof WestColumn west&&!west.battle.released((ServerPlayer)attacker,source))return false;
         boolean direct=primary&&distanceToSqr(attacker)<=3.65*3.65&&
                 facing((LivingEntity)attacker,.64)&&hasLineOfSight(attacker);
         boolean balanced=direct&&!getMainHandItem().is(Items.BOW)&&onGround()&&!isInWaterOrBubble()&&!melee.tired();

@@ -17,12 +17,20 @@ final class BattleSight {
             double dx=px-(x+.5),dz=pz-(z+.5);
             return radius>0&&Math.abs(py-y)<=20&&dx*dx+dz*dz<=radius*radius;
         }
+        boolean deployed(double px,double py,double pz){
+            // The same colours pass one another on the coach road and on
+            // the northern shelf. Only the ranks on the southern meadow
+            // count. An observer on the road may still see those ranks.
+            if(this==WEST)return Math.abs(px-(x+.5))<=24&&Math.abs(pz-(z+.5))<=10&&Math.abs(py-(y+.5))<=8;
+            return contains(px,py,pz,64);
+        }
     }
     static Site ford(String key,int x,int y,int z){
         return new Site(key,x,y,z,new Side(3,RealmAtlas.WHEAT),new Side(4,RealmAtlas.COPPER));
     }
     static final Site SAND=ford("chart.crownatlas.site.134",11765,68,8209);
-    private static final List<Site> SITES=List.of(SAND);
+    static final Site WEST=ford("journey.crownatlas.west.place",11460,78,8024);
+    private static final List<Site> SITES=List.of(SAND,WEST);
     static Site nearby(double x,double y,double z,int range){
         for(var site:SITES)if(site.contains(x,y,z,Math.min(64,range)))return site;
         return null;
@@ -35,7 +43,7 @@ final class BattleSight {
         private boolean attack;
         Tally(Site site){this.site=site;}
         void count(int banner,double x,double y,double z,boolean withdrawing,boolean fighting){
-            if(withdrawing||!site.contains(x,y,z,64))return;
+            if(withdrawing||!site.deployed(x,y,z))return;
             if(banner==site.first.banner)left++;
             else if(banner==site.second.banner)right++;
             else return;

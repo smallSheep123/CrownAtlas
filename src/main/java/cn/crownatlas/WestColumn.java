@@ -20,17 +20,20 @@ final class WestColumn implements LineCommand {
     private int count,allowance;
     private long spoken=-1;
     private UUID witness,batch;
-    WestColumn(WestCampaign campaign){c=campaign;}
+    final WestOnsite battle;
+    WestColumn(WestCampaign campaign){c=campaign;battle=new WestOnsite(c,this);}
+    boolean vacant(){return count==0;}
+    boolean attended(UUID id){return batch!=null&&batch.equals(id)&&battle.attending();}
     @Override public boolean inCompany(int i){return i>=0&&i<COUNT;}
     RoadFighter fighter(int i){
         var f=inCompany(i)?men[i]:null;
         return f==null||!f.isAlive()||f.isRemoved()?null:f;
     }
-    @Override public boolean marching(){return true;}
-    @Override public boolean hostile(RoadFighter f,Entity other){return false;}
-    @Override public void report(RoadFighter f){}
-    private boolean belongs(RoadFighter f){
-        return f!=null&&f==fighter(f.sandIndex())&&witness!=null&&witness.equals(f.owner())&&
+    @Override public boolean marching(){return c.phase()!=Phase.WAR;}
+    @Override public boolean hostile(RoadFighter f,Entity other){return battle.hostile(f,other);}
+    @Override public void report(RoadFighter f){battle.report(f);}
+    boolean belongs(RoadFighter f){
+        return f!=null&&inCompany(f.sandIndex())&&f==men[f.sandIndex()]&&witness!=null&&witness.equals(f.owner())&&
                 batch!=null&&batch.equals(c.batch());
     }
     @Override public void inspect(ServerPlayer p,RoadFighter f){
@@ -40,6 +43,7 @@ final class WestColumn implements LineCommand {
         if(spoken>now)return;
         spoken=now+8;
         int i=f.sandIndex();
+        if(c.fight()!=null){battle.inspect(p,i,now);return;}
         if(captain(i)&&c.meet(p.getUUID())){
             int side=SandFront.side(i);
             if(c.phase()==Phase.REST){
@@ -59,6 +63,7 @@ final class WestColumn implements LineCommand {
     private void drop(int i){
         var f=men[i];
         if(f!=null){
+            battle.report(f);
             f.standDownBow();
             if(!f.isRemoved())f.discard();
             men[i]=null;count--;
@@ -68,12 +73,14 @@ final class WestColumn implements LineCommand {
     void clear(){
         if(witness==null&&batch==null)return;
         for(int i=0;i<COUNT;i++)drop(i);
-        witness=batch=null;spoken=-1;allowance=0;
+        battle.reset();witness=batch=null;spoken=-1;allowance=0;
     }
     private boolean add(ServerLevel l,int i,Vec3 at){
         if(!l.isPositionEntityTicking(BlockPos.containing(at)))return false;
         int side=SandFront.side(i);
-        var f=RoadFighter.spawnSand(l,batch,witness,i,at,side==1?-90:90,20,null,this,0);
+        var w=c.fight();
+        var f=RoadFighter.spawnSand(l,batch,witness,i,at,side==1?-90:90,
+                w==null?20:w.hp(i),w==null?null:w.effort(i),this,w==null?0:w.spent(i));
         if(f==null)return false;
         if(i%6==0||i%6==3)f.gear(1);
         var name=SandColors.name(side);
@@ -83,7 +90,52 @@ final class WestColumn implements LineCommand {
         men[i]=f;count++;
         return true;
     }
+    private boolean restore(ServerLevel l,int i,Vec3 at){
+        // Re-enter a real roster close to its last feet. The witness,
+        // corpses and other companies may now occupy the saved spot.
+        for(int n=0;n<=16;n++){
+            int k=(n-1)&7,r=(n+7)/8;
+            int x=(k==0||k==4||k==6?-1:k==1||k==5||k==7?1:0)*r;
+            int z=(k==2||k==4||k==5?-1:k==3||k==6||k==7?1:0)*r;
+            var hint=at.add(x,0,z);
+            if(!l.isPositionEntityTicking(BlockPos.containing(hint)))continue;
+            var v=StreetLifeGround.footing(l,hint.x,hint.y,hint.z);
+            if(v==null)v=StreetLifeGround.footing(l,hint.x,hint.y-1,hint.z);
+            if(WestMelee.inside(v)&&add(l,i,v))return true;
+        }
+        return false;
+    }
+    private void clash(ServerLevel l,ServerPlayer p,long now){
+        var w=c.fight();
+        int added=0;
+        boolean full=true;
+        for(int i=0;i<COUNT;i++){
+            var f=men[i];
+            if(w.hp(i)<=0){
+                // Let vanilla finish its death animation.
+                if(f!=null&&(f.isRemoved()||f.isAlive()))drop(i);
+                continue;
+            }
+            if(f!=null&&(!RoadCompany.present(f,witness,p)||l.getEntity(f.getUUID())!=f||
+                    !l.isPositionEntityTicking(f.blockPosition()))){
+                drop(i);next[i]=now+4;f=null;
+            }
+            if(f!=null)continue;
+            if(added>=ADD_LIMIT||allowance<=0||next[i]>now){full=false;continue;}
+            var at=w.feet(i);
+            if(!restore(l,i,at==null?WestMelee.post(i):at)){
+                next[i]=now+5;full=false;continue;
+            }
+            allowance--;added++;
+        }
+        battle.turn(l,p,now,full);
+    }
     void update(ServerLevel l,ServerPlayer p,long now){
+        boolean site=c.fight()!=null&&c.phase()!=Phase.MARCH;
+        if(c.fight()!=null)battle.outside(p);
+        if(site&&(c.phase()==Phase.IDLE||p.distanceToSqr(WestRoute.CENTER)>(count==0?ENTER*ENTER:LEAVE*LEAVE))){
+            clear();return;
+        }
         if(c.started()<0||now<c.started()||!near(p.getX(),p.getZ())){clear();return;}
         if(batch!=null&&(!batch.equals(c.batch())||!witness.equals(p.getUUID())))clear();
         boolean march=c.phase()!=Phase.IDLE;
@@ -98,6 +150,7 @@ final class WestColumn implements LineCommand {
                     RoadFighter::isAlive).size();
             allowance=room(nearby,count);
         }
+        if(site){clash(l,p,now);return;}
         int age=(int)Math.min(now-c.started(),WestRoute.duration(c.plan()));
         int added=0;
         for(int i=0;i<COUNT;i++){
@@ -122,7 +175,7 @@ final class WestColumn implements LineCommand {
                 if(!add(l,i,aim)){next[i]=now+6;continue;}
                 f=men[i];allowance--;added++;
             }
-            if(age>=WestRoute.roadEnd(c.plan())&&f.position().distanceToSqr(
+            if(c.plan()!=Plan.BATTLE&&age>=WestRoute.roadEnd(c.plan())&&f.position().distanceToSqr(
                     WestRoute.at(i,c.plan(),WestRoute.duration(c.plan())))<.4*.4){
                 f.holdSand(WestRoute.facing(i));
             }else f.order(p,WestRoute.goal(i,c.plan(),age,f.position()),null,false);

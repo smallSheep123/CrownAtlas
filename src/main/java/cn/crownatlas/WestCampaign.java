@@ -22,7 +22,9 @@ final class WestCampaign extends SavedData {
     static final String KEY="crownatlas_west_column";
     static final int FIRST=2400,PERIOD=12000,COUNT=24;
     static final int CAMP=3600;
-    enum Phase { IDLE,MARCH,REST }
+    enum Phase { IDLE,MARCH,REST,WAR }
+    private WestClash clash;
+    WestClash fight(){return clash;}
     private final UUID world;
     private long started=-1;
     private UUID batch,contact;
@@ -46,11 +48,23 @@ final class WestCampaign extends SavedData {
         var c=get(l);if(c.locked())return;
         var now=l.getGameTime();
         long next=now<FIRST?FIRST:slot(now)+PERIOD;
+        if(c.clash!=null&&c.phase!=Phase.IDLE){
+            if(c.phase==Phase.MARCH)p.sendSystemMessage(msg("notice"));
+            else if(c.phase==Phase.WAR)p.sendSystemMessage(msg("live"));
+            else p.sendSystemMessage(c.result());
+            return;
+        }
         if(c.phase==Phase.MARCH)p.sendSystemMessage(c.plan==Plan.PASS?
                 msg("leaving",Waystation.town(123),Waystation.town(134)):msg("avoid"));
         else if(c.phase==Phase.REST)p.sendSystemMessage(msg("stopped"));
         else if(next>now&&next-now<=3600)p.sendSystemMessage(msg("westDesk",Waystation.town(134),(next-now+1199)/1200));
         else p.sendSystemMessage(msg("quiet"));
+    }
+    Component result(){
+        if(clash==null||clash.ended()==0)return msg("quiet");
+        if(clash.pact())return msg("peace");
+        return clash.winner()==0?msg("tie",clash.alive(1),clash.alive(2)):
+                msg("win",SandColors.name(clash.winner()),clash.alive(1),clash.alive(2));
     }
     static void tick(ServerLevel l){
         if(l.dimension()!=Level.OVERWORLD||!(l.getChunkSource().getGenerator() instanceof MapGenerator))return;
@@ -90,24 +104,47 @@ final class WestCampaign extends SavedData {
         long next=f.musterAt();
         return next>=at&&next-at<=2100?Plan.DETOUR:Plan.PASS;
     }
+    private void move(long at,Plan order){
+        started=at;batch=identity();contact=null;plan=order;
+        clash=plan==Plan.BATTLE?new WestClash(batch,at):null;
+        phase=Phase.MARCH;setDirty();
+    }
     void step(long now,SandFront f){
         if(locked()||now<FIRST||now<started||now>Long.MAX_VALUE-PERIOD||f==null||f.locked())return;
         long due=slot(now);
-        if(started!=due){
-            started=due;batch=identity();contact=null;plan=orders(f,due);
-            phase=Phase.MARCH;setDirty();
+        // Orders leave the ford only after a real muster has begun. A
+        // patrol currently crossing the road finishes its existing job.
+        // Don't replace a camp while somebody is standing among the men.
+        if(f.phase()==Conflict.Phase.STANDOFF&&!f.agreed()){
+            long called=f.opened()+SandFront.MUSTER-WestClash.MUSTER;
+            if(called>=FIRST&&started<called&&now>=called&&now<called+200&&
+                    phase!=Phase.MARCH&&phase!=Phase.WAR&&scene.vacant())
+                move(called,Plan.BATTLE);
         }
+        if(clash!=null){
+            long was=clash.ended();
+            if(now>=clash.opened()){
+                if(phase==Phase.MARCH){phase=Phase.WAR;setDirty();}
+                boolean treaty=f.agreed()&&f.opened()+SandFront.MUSTER==clash.opened();
+                if(clash.advance(now,scene.attended(batch),treaty))setDirty();
+                if(was==0&&clash.ended()!=0){phase=Phase.REST;setDirty();}
+                if(phase==Phase.REST&&now>=clash.ended()+CAMP){phase=Phase.IDLE;setDirty();}
+            }
+            if(phase!=Phase.IDLE||due<clash.ended()+CAMP)return;
+        }
+        if(started<due)move(due,orders(f,due));
         long elapsed=now-started;
         if(phase==Phase.MARCH&&elapsed>=WestRoute.duration(plan)+80){phase=Phase.REST;setDirty();}
         if(phase==Phase.REST&&elapsed>=WestRoute.duration(plan)+80+CAMP){phase=Phase.IDLE;setDirty();}
     }
     @Override public CompoundTag save(CompoundTag tag){
         if(locked())return damaged.copy();
-        tag.putInt("v",1);tag.putUUID("world",world);
+        tag.putInt("v",clash==null?1:2);tag.putUUID("world",world);
         if(started<0)return tag;
         tag.putLong("started",started);tag.putUUID("batch",batch);
         tag.putString("order",plan.name());tag.putString("phase",phase.name());
         if(contact!=null)tag.putUUID("met",contact);
+        if(clash!=null)tag.put("clash",clash.save());
         return tag;
     }
     @Override public void save(java.io.File file){if(!locked())super.save(file);}
@@ -119,9 +156,14 @@ final class WestCampaign extends SavedData {
                 c.started=tag.getLong("started");
                 c.phase=Phase.valueOf(tag.getString("phase"));
                 c.plan=Plan.valueOf(tag.getString("order"));
-                if(c.started<FIRST||c.started>Long.MAX_VALUE-PERIOD||slot(c.started)!=c.started||
-                        c.plan==Plan.BATTLE)throw new IllegalArgumentException();
+                if(c.started<FIRST||c.started>Long.MAX_VALUE-PERIOD)throw new IllegalArgumentException();
                 c.batch=c.identity();
+                if(c.plan==Plan.BATTLE){
+                    c.clash=WestClash.read(c.batch,c.started,tag.getCompound("clash"));
+                    if((c.phase==Phase.MARCH||c.phase==Phase.WAR)!=(c.clash.ended()==0))throw new IllegalArgumentException();
+                    if(c.phase==Phase.MARCH&&(c.clash.rounds()!=0||c.clash.startedFighting()))
+                        throw new IllegalArgumentException();
+                }else if(slot(c.started)!=c.started||c.phase==Phase.WAR)throw new IllegalArgumentException();
                 if(tag.contains("met")){
                     c.contact=tag.getUUID("met");
                     if(!valid(c.contact))throw new IllegalArgumentException();

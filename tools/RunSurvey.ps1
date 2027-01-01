@@ -743,6 +743,105 @@ function Assert-SurveySandRelief {
     if ($rows[14] -cnotmatch " REGIONAL_SAND_RELIEF_OK batch=$batch owner=$winner wheat=$wheat copper=$copper fare123=$fare123 fare135=$fare135 groups=8 neutral=true silver=6 hp=20 saved=2 priorFixture=true walked=([\d.]+)$" -or
         [double]$Matches[1] -le 103 -or [double]$Matches[1] -ge 114){throw 'Wrong truce fare or observer state'}
 }
+function Assert-SurveyWestJoin {
+    param($Section,$Order)
+    $photos=foreach ($name in 'watch','captain','invite','sworn','ready','strike','road','result') {"regional_west_join_$name"}
+    $rows=@($Section -cmatch '^\[ATLAS\] (WEST_JOIN_(FIXTURE|KIT|CALL|OFFER|SWORN|OPEN|HIT|QUIT|END)|REGIONAL_WEST_JOIN_OK) ')
+    if (($Order -join ',') -cne ($photos -join ',') -or $rows.Count -notin 9,10 -or
+        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_west_join .* mode=SURVIVAL ').Count -ne 1 -or
+        $rows[0] -cnotmatch ' WEST_JOIN_FIXTURE world=AtlasQA-[a-f0-9-]{36} before=(\d+) skip=12000 sun=(\d+) muster=16000 silver=6$' -or
+        $Matches[1] -cne $Matches[2] -or [int]$Matches[1] -ge 400 -or
+        $rows[1] -cne '[ATLAS] WEST_JOIN_KIT qa=true iron_sword=1 remaining=30 slot=1 armour=0 other=0 silver=6' -or
+        $rows[2] -cnotmatch ' WEST_JOIN_CALL batch=([a-f0-9-]{36}) prior=([a-f0-9-]{36}) at=16400 muster=16000 walked=([\d.]+)$' -or
+        $Matches[1] -ceq $Matches[2] -or [double]$Matches[3] -le 396) {
+        throw 'Missing Sandford walk, clock or sword fixture for the west encounter'
+    }
+    $batch=$Matches[1]
+    if ($rows[3] -cnotmatch " WEST_JOIN_OFFER batch=$batch at=(\d+) captain=0 shift=false ally=0 empty=true$" -or
+        [int]$Matches[1] -lt 16400) {throw 'A first conversation must leave the player neutral'}
+    $offered=[int]$Matches[1]
+    if ($rows[4] -cnotmatch " WEST_JOIN_SWORN batch=$batch at=(\d+) captain=0 shift=true ally=1 live=false$" -or
+        [int]$Matches[1] -lt ($offered+8) -or [int]$Matches[1] -gt ($offered+200) -or [int]$Matches[1] -ge 17400 -or
+        $rows[5] -cne "[ATLAS] WEST_JOIN_OPEN batch=$batch at=17400 company=12 enemy=12 armed=true") {
+        throw 'West volunteer did not confirm before the two armies engaged'
+    }
+    if ($rows[6] -cnotmatch " WEST_JOIN_HIT batch=$batch at=(\d+) slot=(\d+) hp=([\d.]+) loss=([\d.]+) left=([\d.]+) wear=(\d+) swings=(\d+) effort=100->80 seq=(\d+)->(\d+) sprint=false$" -or
+        [int]$Matches[1] -lt 17400 -or [int]$Matches[2] -ge 24 -or ([int]$Matches[2]%6) -lt 3 -or
+        [double]$Matches[4] -le 0 -or [double]$Matches[3] -le [double]$Matches[5] -or
+        [int]$Matches[6] -lt 1 -or [int]$Matches[7] -ne [int]$Matches[9] -or
+        [int]$Matches[9] -ne ([int]$Matches[8]+1)) {throw 'Missing a sword wound paid for by exactly one stamina action'}
+    $at=[int]$Matches[1]
+    $swings=$Matches[7]
+    $withdrawn='false'
+    if ($rows.Count -eq 10) {
+        if ($rows[7] -cnotmatch " WEST_JOIN_QUIT batch=$batch at=(\d+) range=([\d.]+) ally=0$" -or
+            [int]$Matches[1] -le $at -or [double]$Matches[2] -le 70 -or [double]$Matches[2] -ge 73) {
+            throw 'West commission ended without leaving the field'
+        }
+        $at=[int]$Matches[1]
+        $withdrawn='true'
+    }
+    if ($rows[-2] -cnotmatch " WEST_JOIN_END batch=$batch at=(\d+) winner=([012]) wheat=(\d+) copper=(\d+) withdrawn=$withdrawn$" -or
+        [int]$Matches[1] -le $at -or [int]$Matches[1] -gt 18900 -or [int]$Matches[3] -gt 12 -or [int]$Matches[4] -gt 12 -or
+        ([int]$Matches[3] -gt [int]$Matches[4] -and $Matches[2] -ne '1') -or
+        ([int]$Matches[3] -lt [int]$Matches[4] -and $Matches[2] -ne '2')) {throw 'Invalid outcome for the west encounter'}
+    $end=[int]$Matches[1]
+    $winner=$Matches[2]
+    if ($rows[-1] -cnotmatch " REGIONAL_WEST_JOIN_OK batch=$batch at=(\d+) winner=$winner withdrawn=$withdrawn offers=1 sworn=1 swings=$swings hud=100->80->hidden reported=true roundtrip=true silver=6 hp=([\d.]+)$" -or
+        [int]$Matches[1] -le $end -or [double]$Matches[2] -le 0 -or [double]$Matches[2] -gt 20) {
+        throw 'Missing west battle message, personal stamina or saved allegiance'
+    }
+}
+
+function Assert-SurveyWestBattle {
+    param($Section,$Order)
+    $photos=foreach ($n in 'watch','detour','wheat','copper','ranks','draw','volley','clash','loss','rest') {"regional_west_battle_$n"}
+    $rows=@($Section -cmatch '^\[ATLAS\] (WEST_BATTLE_(FIXTURE|PASS|CALL|LINE|WAR|HIT|END)|REGIONAL_WEST_BATTLE_OK) ')
+    if (($Order -join ',') -cne ($photos -join ',') -or $rows.Count -ne 9 -or
+        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_west_battle .* mode=SURVIVAL ').Count -ne 1 -or
+        $rows[0] -cnotmatch ' WEST_BATTLE_FIXTURE world=AtlasQA-[a-f0-9-]{36} before=(\d+) skip=12000 sun=(\d+) muster=16000 silver=6$' -or
+        $Matches[1] -cne $Matches[2] -or [int]$Matches[1] -ge 400) {
+        throw 'Missing isolated west watch, game-clock offset or views'
+    }
+    if ($rows[1] -cnotmatch ' WEST_BATTLE_PASS batch=([a-f0-9-]{36}) at=(\d+) bodies=24 walked=([\d.]+)$' -or
+        [int]$Matches[2] -lt 14400 -or [int]$Matches[2] -ge 16000 -or [double]$Matches[3] -le 396) {
+        throw 'Did not walk from Sandford to see the detour'
+    }
+    $prior=$Matches[1]
+    if ($rows[2] -cnotmatch " WEST_BATTLE_CALL batch=([a-f0-9-]{36}) prior=$prior at=16400 muster=16000$" -or
+        $Matches[1] -ceq $prior) {throw 'Confused the earlier detour with the battle force'}
+    $batch=$Matches[1]
+    if ($rows[3] -cnotmatch " WEST_BATTLE_LINE batch=$batch at=(\d+) south=24 wheat=12 copper=12 seen=both min=([\d.]+)$" -or
+        [int]$Matches[1] -le 16400 -or [int]$Matches[1] -ge 17400 -or [double]$Matches[2] -le 40 -or
+        @($Section -ceq "[ATLAS] WEST_BATTLE_VIEW batch=$batch client=24 neutral=true").Count -ne 1 -or
+        $rows[4] -cne "[ATLAS] WEST_BATTLE_WAR batch=$batch at=17400 local=true neutral=true") {
+        throw 'Missing formed ranks, visible soldiers or local combat'
+    }
+    $kind='';$last=17400
+    foreach ($row in $rows[5..6]) {
+        if ($row -cnotmatch " WEST_BATTLE_HIT batch=$batch at=(\d+) kind=(melee|arrow) from=(\d+) to=(\d+) loss=([\d.]+)$" -or
+            [int]$Matches[1] -lt $last -or $Matches[2] -ceq $kind -or [int]$Matches[3] -ge 24 -or
+            [int]$Matches[4] -ge 24 -or [double]$Matches[5] -le 0 -or [double]$Matches[5] -gt 20) {
+            throw 'Missing a genuine bow or hand-to-hand wound'
+        }
+        $last=[int]$Matches[1];$kind=$Matches[2]
+        $from=[int]$Matches[3]%6;$to=[int]$Matches[4]%6
+        if (($from -lt 3) -eq ($to -lt 3) -or ($kind -ceq 'arrow' -and $from -notin 2,4)) {
+            throw 'Same side hit or no bow'
+        }
+    }
+    if ($rows[7] -cnotmatch " WEST_BATTLE_END batch=$batch at=(\d+) winner=([012]) wheat=(\d+) copper=(\d+) deaths=(\d+) shots=(\d+) arrowHits=(\d+) melee=([1-9]\d*) hitSides=3$") {
+        throw 'Missing battle result'
+    }
+    $ended=[int]$Matches[1];$winner=[int]$Matches[2];$wheat=[int]$Matches[3];$copper=[int]$Matches[4]
+    $deaths=[int]$Matches[5];$arrows=[int]$Matches[6];$hits=[int]$Matches[7]
+    if ($ended -lt $last -or $ended -gt 18900 -or $wheat -gt 12 -or $copper -gt 12 -or
+        $deaths -le 0 -or $wheat+$copper+$deaths -ne 24 -or $arrows -lt 2 -or $arrows -gt 64 -or
+        $hits -le 0 -or $hits -gt $arrows -or ($wheat -gt $copper -and $winner -ne 1) -or
+        ($copper -gt $wheat -and $winner -ne 2) -or
+        $rows[8] -cnotmatch " REGIONAL_WEST_BATTLE_OK batch=$batch at=(\d+) winner=$winner stable=24 neutral=true hp=20 silver=6 rest=true announced=true onlyClock=12000$" -or
+        [int]$Matches[1] -lt ($ended+24)) {throw 'Inconsistent losses, result or civilian at rest'}
+}
 function Assert-SurveyWestDetour {
     param($Section,$Order)
     $photos=foreach ($n in 'turn','road','officer','return','south','merge') {"regional_west_detour_$n"}
@@ -3271,6 +3370,10 @@ function Assert-SurveyRegional {
         Assert-SurveyBattleMark $Section $order
     } elseif ($Name -ceq 'regional_sand_field') {
         Assert-SurveySandField $Section $order
+    } elseif ($Name -ceq 'regional_west_join') {
+        Assert-SurveyWestJoin $Section $order
+    } elseif ($Name -ceq 'regional_west_battle') {
+        Assert-SurveyWestBattle $Section $order
     } elseif ($Name -ceq 'regional_west_detour') {
         Assert-SurveyWestDetour $Section $order
     } elseif ($Name -ceq 'regional_west_pass') {
@@ -4831,6 +4934,8 @@ try {
     $regional+='regional_arrow_exit'
     $regional+='regional_west_pass','regional_west_detour'
     $regional+='regional_stress_48','regional_stress_96'
+    $regional+='regional_west_join'
+    $regional+='regional_west_battle'
     $regional+='regional_lake_trial','regional_lake_wings','regional_south_packet','regional_south_return','regional_south_wings','regional_spindle_down','regional_spindle_up','regional_spindle_rest','regional_water_guide'
     $regional+='regional_bay_bow'
     $regional+='regional_river_duel'

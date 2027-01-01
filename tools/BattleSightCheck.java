@@ -65,9 +65,9 @@ public final class BattleSightCheck {
         check(tally(eye,34,3,2,true).fighting()&&!tally(eye,1,3,2,false).fighting());
         eye.clear();
         check(eye.view(1,X,Y,Z,64)==null&&!eye.reusable(SAND,1,X,Y,Z,64));
-        var west=ford("some.other.key",11460,78,8024);
+        var west=WEST;
         var old=tally(eye,2,5,6,true);
-        eye.record(company(west,3,6,false),3,41500,11465,78,8028,64);
+        eye.record(westRank(3,6,false),3,41500,11465,78,8028,64);
         var area=eye.view(3,11465,78,8028,64);
         check(area.site()==west&&!area.fighting()&&area.left()==3&&area.right()==6&&
                 old.site()==SAND&&old.fighting()&&eye.view(3,X,Y,Z,64)==null);
@@ -75,6 +75,59 @@ public final class BattleSightCheck {
         check(tally(eye,18000,8,11,false).time().equals("00:00")&&tally(eye,23999,3,4,false).time().equals("05:59"));
         eye.record(company(SAND,2,4,true),24001,24001,X,Y,Z,96);
         check(eye.view(24001,X,Y,Z,96)==null);
+    }
+    private static Tally westRank(int left,int right,boolean fighting){
+        var lines=new Tally(WEST);
+        for(int i=0;i<12;i++){
+            double depth=12+4*(i%3),z=8030.5-4*(i/3);
+            if(i<left)lines.count(3,11460.5-depth,78,z,false,fighting&&i==0);
+            if(i<right)lines.count(4,11460.5+depth,79,z,false,false);
+        }
+        return lines;
+    }
+    private static Report westWatch(BattleSight eye,Tally sight,long tick){
+        eye.record(sight,tick,tick,11460.5,76,8008.5,64);
+        return eye.view(tick,11460.5,76,8008.5,64);
+    }
+    private static void west(){
+        check(nearby(11460.5,76,8008.5,24)==WEST&&WEST.title().equals("journey.crownatlas.west.place"));
+        var eye=new BattleSight();
+        var passing=new Tally(WEST);
+        var road=CoachMotion.route(134,123);
+        for(int i=0;i<=270*4;i++){
+            var pose=road.at(134,i*.25);
+            double angle=Math.toRadians(pose.yaw());
+            for(int side:new int[]{-1,1}){
+                double x=pose.x()+side*1.43*Math.cos(angle),z=pose.z()+side*1.43*Math.sin(angle);
+                check(!WEST.deployed(x,78,z));
+                passing.count(side<0?3:4,x,78,z,false,true);
+            }
+        }
+        for(double x=11426.5;x<=11480.5;x+=.5)passing.count(3,x,78,7992.5,false,true);
+        passing.count(3,11440.5,78.75,8013,false,true);
+        passing.count(4,11480.5,74.25,8009.125,false,true);
+        passing.count(3,11566.5,75,7996.5,false,true);
+        passing.count(4,11356.5,81,8024.5,false,true);
+        check(westWatch(eye,passing,90)==null);
+        var one=westRank(12,0,false);
+        one.count(4,11480.5,79,8009.125,false,true);
+        one.count(4,11475.5,79,8024.5,true,true);
+        one.count(4,11475.5,94,8024.5,false,true);
+        check(westWatch(eye,one,94)==null);
+        var flags=westWatch(eye,westRank(12,12,false),98);
+        check(flags!=null&&flags.site()==WEST&&flags.left()==12&&flags.right()==12&&!flags.fighting());
+        var few=westRank(3,1,true);
+        few.count(3,11455,76,7997,false,true);
+        few.count(4,11765.5,68,8209.5,false,true);
+        var clash=westWatch(eye,few,102);
+        check(clash.fighting()&&clash.left()==3&&clash.right()==1);
+        for(int scale:new int[]{1,2,4}){
+            var v=new ChartView(0,0,96,96,11460.5,8008.5,scale);
+            var icon=BattleInk.place(clash,v,48,48,(l,t,r,b)->true);
+            check(icon!=null&&icon.y()>48&&!icon.over(48,48));
+        }
+        check(westWatch(eye,passing,106)==null&&westWatch(eye,one,110)==null);
+        check(!westWatch(eye,westRank(1,1,false),114).fighting());
     }
     private static void paper(){
         var eye=new BattleSight();
@@ -98,7 +151,7 @@ public final class BattleSightCheck {
         check(BattleInk.place(report,new ChartView(0,0,160,160,0,0,1),80,80,(l,t,r,b)->true)==null);
     }
     public static void main(String...args)throws Exception{
-        observations();expiration();paper();
+        observations();expiration();west();paper();
         for(var name:java.util.List.of("zh_cn","en_us")){
             var json=JsonParser.parseString(Files.readString(Path.of("src/main/resources/assets/crownatlas/lang/"+name+".json"))).getAsJsonObject();
             for(var k:new String[]{"flags","clash","seen","time"}){
