@@ -62,6 +62,8 @@ final class AtlasSmokeRyeRun {
                 route.equals("rye_guard")?new AtlasSmokeRoadGuard(p,null):null;
         lane=route.equals("rye_lane")?new AtlasSmokeRoadLane(p,save,scratch):null;
         regional=switch(route){
+            case "regional_house" -> new AtlasSmokeHouse(p,save,scratch,seed);
+            case "regional_house_legacy" -> new AtlasSmokeHouseLegacy(p,save,scratch,seed);
             case "regional_saddle" -> new AtlasSmokeSaddle(p,save,scratch,seed);
             case "regional_saddlebags" -> new AtlasSmokeSaddle(p,save,scratch,seed,new AtlasSmokeSaddlebags());
             case "regional_land" -> new AtlasSmokeSaddle(p,save,scratch,seed,new AtlasSmokeLandTrade());
@@ -75,7 +77,9 @@ final class AtlasSmokeRyeRun {
             case "regional_relief" -> new AtlasSmokePatrol(p);
             case "regional_coach" -> new AtlasSmokeCoach(p);
             case "regional_vault" -> new AtlasSmokeReedVault(p,save,scratch,seed);
-            case "regional_vault_guard" -> new AtlasSmokeReedVault(p,save,scratch,seed,true);
+            case "regional_vault_guard" -> new AtlasSmokeReedVault(p,save,scratch,seed,true,false);
+            case "regional_vault_watch" -> new AtlasSmokeReedVault(p,save,scratch,seed,false,true);
+            case "regional_vault_reply" -> new AtlasSmokeReedVault(p,save,scratch,seed,false,true).testResponse();
             case "regional_west" -> new AtlasSmokeWest(p);
             case "regional_load" -> new AtlasSmokeLoad(p);
             case "regional_charter" -> new AtlasSmokeCharter(p);

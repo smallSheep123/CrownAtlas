@@ -42,6 +42,8 @@ final class ReedChamber {
     static void register() {
         MinecraftForge.EVENT_BUS.addListener(EventPriority.HIGH, ReedChamber::use);
         ReedVaultProtection.register();
+        ReedSword.register();
+        ReedWatch.register();
     }
 
     static boolean generated(ServerLevel level) {

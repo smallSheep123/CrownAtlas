@@ -101,7 +101,7 @@ final class ReedChamberData extends SavedData {
             if (slot < 0) return false;
             var sword = new ItemStack(Items.IRON_SWORD);
             sword.setHoverName(Component.translatable("journey.crownatlas.reed.loot"));
-            sword.getOrCreateTag().putString("crownatlas:relic", "reed_warden");
+            sword.getOrCreateTag().putString(ReedSword.KEY, ReedSword.WARDEN);
             inventory.setItem(slot, sword);
             return true;
         });
