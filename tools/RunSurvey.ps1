@@ -1148,6 +1148,40 @@ function Assert-SurveySandSupply {
         throw 'Wrong beneficiary, final fares, duplicate use or unintended earnings'
     }
 }
+function Assert-SurveyBelfry {
+    param([string[]]$Section,[string[]]$Order)
+    $frames=foreach($name in 'turn','priory','window','cold','climb','bell','skyline','echo','solid','axe','spent','again','home'){"regional_belfry_$name"}
+    $rows=@($Section -cmatch '^\[ATLAS\] (BELFRY_(TURN|TAP|UP|DOWN|ECHO|DISK)|FREE_MARCH_LOGIN|REGIONAL_BELFRY_OK) ')
+    if (($Order -join ',') -cne ($frames -join ',') -or $rows.Count -ne 13 -or
+        @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:main ').Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_belfry .* mode=SURVIVAL ').Count -ne 1 -or
+        $rows[0] -cnotmatch '^\[ATLAS\] BELFRY_TURN feet=' -or
+        $rows[1] -cne '[ATLAS] BELFRY_TAP n=1 key=silent x=-307 axes=0 bell=0' -or
+        $rows[2] -cnotmatch '^\[ATLAS\] BELFRY_UP rungs=(\d+) feet=' -or [int]$Matches[1] -le 34 -or
+        $rows[3] -cne '[ATLAS] BELFRY_TAP n=2 key=echo x=-318 axes=0 bell=1' -or
+        $rows[4] -cnotmatch '^\[ATLAS\] BELFRY_DOWN rungs=(\d+) feet=' -or [int]$Matches[1] -le 45 -or
+        $rows[5] -cnotmatch '^\[ATLAS\] BELFRY_ECHO x=(-307|-303) pulses=[1-9]\d* feet='){
+        throw 'Belfry needs the marked turn, silent crypt, climb, bell, descent and a sound in the crypt'
+    }
+    $stone=$Matches[1]
+    $other=if($stone -ceq '-307'){'-303'}else{'-307'}
+    $echo=if($stone -ceq '-307'){'-1'}else{'1'}
+    if ($rows[6] -cne "[ATLAS] BELFRY_TAP n=3 key=dull x=$other axes=0 bell=1" -or
+        $rows[7] -cne "[ATLAS] BELFRY_TAP n=4 key=open x=$stone axes=1 bell=1" -or
+        $rows[8] -cne "[ATLAS] BELFRY_TAP n=5 key=empty x=$stone axes=1 bell=1" -or
+        $rows[9] -cnotmatch "^\[ATLAS\] BELFRY_DISK world=(AtlasQA-[a-f0-9-]{36}) owner=([a-f0-9-]{36}) echo=$echo axe=1$"){
+        throw 'Belfry answer differs from the acoustic cue or saved handover'
+    }
+    $world=$Matches[1];$owner=$Matches[2]
+    if ($rows[10] -cnotmatch "^\[ATLAS\] FREE_MARCH_LOGIN world=$world silver=6 feet=" -or
+        $rows[11] -cne "[ATLAS] BELFRY_TAP n=6 key=empty x=$stone axes=1 bell=1" -or
+        $rows[12] -cnotmatch "^\[ATLAS\] REGIONAL_BELFRY_OK world=$world owner=$owner side=$stone walked=(\d+(?:\.\d+)?) up=(\d+) down=(\d+) bell=1 clicks=6 axe=1 unbreaking=1 silver=6 reload=true$" -or
+        [double]$Matches[1] -le 440 -or [double]$Matches[1] -ge 610 -or
+        [int]$Matches[2] -le 34 -or [int]$Matches[3] -le 45){
+        throw 'Missing real return walk, same owner or unique axe across login'
+    }
+}
+
 function Assert-SurveyAbbey {
     param([string[]]$Section,[string[]]$Order)
     $frames=foreach($name in 'window','wind','ridge','inspect','bow','again','draw','shot'){"regional_abbey_bow_$name"}
@@ -3028,6 +3062,8 @@ function Assert-SurveyRegional {
         Assert-SurveyReedAppeal $Section $order
     } elseif ($Name -ceq 'regional_front_muster') {
         Assert-SurveyMuster $Section $order
+    } elseif ($Name -ceq 'regional_belfry') {
+        Assert-SurveyBelfry $Section $order
     } elseif ($Name -ceq 'regional_abbey_bow') {
         Assert-SurveyAbbey $Section $order
     } elseif ($Name -ceq 'regional_abbey_range') {
@@ -4619,6 +4655,7 @@ try {
     $regional+='regional_cape_beacon','regional_cape_wings','regional_cape_bow','regional_cape_shoot','regional_cape_guard'
     $regional+='regional_cape_bolts'
     $regional+='regional_packet_call'
+    $regional+='regional_belfry'
     $regional+='regional_abbey_bow'
     $regional+='regional_abbey_range'
     $regional+='regional_abbey_stalk'

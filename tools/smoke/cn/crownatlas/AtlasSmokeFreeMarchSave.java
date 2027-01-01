@@ -262,6 +262,12 @@ final class AtlasSmokeFreeMarchSave {
         return trip;
     }
     private AtlasSmokeBirchOffice office;
+    private boolean belfry;
+    static AtlasSmokeFreeMarchSave atBelfry(Minecraft mc,Path save,String scratch,long seed){
+        var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,false);
+        trip.belfry=true;
+        return trip;
+    }
     static AtlasSmokeFreeMarchSave atBirch(Minecraft mc,Path save,String scratch,long seed,AtlasSmokeBirchOffice office){
         var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,false);
         trip.office=Objects.requireNonNull(office);
@@ -347,6 +353,11 @@ final class AtlasSmokeFreeMarchSave {
                 var appearance=wayfinder.receipt(SurveyMap.get(p));
                 if(back)check(appearance.equals(before.roster()),"different bearings on return");
                 else before=new Snapshot(appearance,b.coins(owner),new CompoundTag(),List.of(),List.of());
+            }else if(belfry){
+                var seal=AtlasSmokeBelfry.receipt(p);
+                check(feet.distanceToSqr(p.position())<.04&&p.getInventory().selected==1,"moved from niche");
+                if(back)check(seal.equals(before.roster()),"changed priory receipt on login");
+                else before=new Snapshot(seal,b.coins(owner),new CompoundTag(),List.of(),List.of());
                 return true;
             }
             if(ledHorse!=null){
@@ -613,6 +624,14 @@ final class AtlasSmokeFreeMarchSave {
         }else if(rug){
             AtlasSmokeHomeShop.disk(save,owner,world,player);
             log(label+"DISK world="+scratch+" owner="+owner+" cash=0 red=0 deed=true stock=sold feet="+feet);
+            return;
+        }
+        if(belfry){
+            var file=save.resolve("data/"+BelfrySeal.KEY+".dat");
+            var record=NbtIo.readCompressed(file.toFile()).getCompound("data");
+            check(record.equals(before.roster()),"niche record changed on disk");
+            AtlasSmokeBelfry.disk(record,player,owner);
+            log("BELFRY_DISK world="+scratch+" owner="+owner+" echo="+record.getInt("echo")+" axe=1");
             return;
         }
         if(campNight>0){

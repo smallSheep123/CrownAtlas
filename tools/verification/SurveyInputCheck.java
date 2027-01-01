@@ -55,6 +55,13 @@ public final class SurveyInputCheck {
         reject(()->AtlasSmokeViews.parse(List.of(saddle,rye)),"funded from a shared save");
         reject(()->AtlasSmokeViews.parse(List.of(saddle.replace("64.5","-115.5"))),"starting on the sale pitch");
         if(!AtlasSmokePreflight.naturalClock("regional_coach_horse"))throw new AssertionError("lead clock");
+        var priory=rye.replace("rye_safe",AtlasSmokePreflight.BELFRY);
+        if(!AtlasSmokePreflight.survival(AtlasSmokePreflight.BELFRY)||!AtlasSmokePreflight.naturalClock(AtlasSmokePreflight.BELFRY)||
+                !AtlasSmokeViews.read(p.resolve("regional_belfry.tsv").toString()).equals(AtlasSmokeViews.parse(List.of(priory))))
+            throw new AssertionError("priory needs the ordinary survival approach from Greenfields");
+        reject(()->AtlasSmokeViews.parse(List.of(priory.replace(".5 84 64.5","-317.5 100 6.5"))),"start at the bell");
+        reject(()->AtlasSmokeViews.parse(List.of(priory.replace("HUD","F1"))),"hide landmark hints");
+        reject(()->AtlasSmokeViews.parse(List.of(priory,rye)),"brought other equipment");
         for(var name:List.of("regional_birch_office","regional_birch_relief")){
             var office=rye.replace("rye_safe",name).replace("morning","9200");
             if(!AtlasSmokePreflight.survival(name)||AtlasSmokePreflight.naturalClock(name)||
