@@ -127,6 +127,7 @@ final class SandColors {
                 if(SandArms.counter(l,SandArms.RACK))p.sendSystemMessage(msg("glass.rack"));
             }
             p.sendSystemMessage(muster(f,now));
+            WestCampaign.dawnNotice(p,f,now);
             SandWagon.brief(p,f);
             if(sponsor)p.sendSystemMessage(msg("reserve.accepted"));
         }else if(f.phase()==Phase.WAR){

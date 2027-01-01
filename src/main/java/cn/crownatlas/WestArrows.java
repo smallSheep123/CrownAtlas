@@ -17,10 +17,11 @@ final class WestArrows {
     private static final String KEY="westArrows",BEFORE="beforeWestArrows";
     private Receipt last;
 
-    private record Receipt(UUID owner,UUID field,UUID batch,long start,long end,long paid,int side,int index){
+    private record Receipt(UUID owner,UUID field,UUID batch,long start,long end,long paid,int side,int index,
+                           WestCampaign.Early early){
         Receipt {
             if(!Freight.carrier(owner)||!Freight.carrier(field)||!Freight.carrier(batch)||
-                    start<WestCampaign.FIRST||start>Long.MAX_VALUE-WestCampaign.PERIOD||
+                    !WestCampaign.Early.validFor(early,start)||start>Long.MAX_VALUE-WestCampaign.PERIOD||
                     !WestCampaign.battleId(field,start).equals(batch)||end<start+WestClash.MUSTER||
                     end>start+WestClash.MUSTER+WestClash.LIMIT||paid<end||paid>=end+WestCampaign.CAMP||
                     index<0||index>=WestCampaign.COUNT||SandFront.side(index)!=side)throw invalid();
@@ -30,11 +31,13 @@ final class WestArrows {
             t.putUUID("owner",owner);t.putUUID("field",field);t.putUUID("batch",batch);
             t.putLong("start",start);t.putLong("end",end);t.putLong("paid",paid);
             t.putInt("side",side);t.putInt("index",index);
+            if(early!=null)early.write(t);
             return t;
         }
         static Receipt read(CompoundTag t){
             var r=new Receipt(t.getUUID("owner"),t.getUUID("field"),t.getUUID("batch"),
-                    t.getLong("start"),t.getLong("end"),t.getLong("paid"),t.getInt("side"),t.getInt("index"));
+                    t.getLong("start"),t.getLong("end"),t.getLong("paid"),t.getInt("side"),t.getInt("index"),
+                    WestCampaign.Early.read(t,t.getLong("start")));
             if(!r.write().equals(t))throw invalid();
             return r;
         }
@@ -80,7 +83,7 @@ final class WestArrows {
     static boolean sell(VoyageBook b,WestCampaign c,UUID owner,int i,int entity,long now,Stock stock,Offer offer){
         if(offer==null||offer.lots.isEmpty()||offer.at>now||now-offer.at<8||now-offer.at>200||
                 !buyer(c,i,now)||!offer.equals(quote(b,c,owner,i,entity,offer.at,stock)))return false;
-        var receipt=new Receipt(owner,c.world(),c.batch(),c.started(),c.fight().ended(),now,c.fight().winner(),i);
+        var receipt=new Receipt(owner,c.world(),c.batch(),c.started(),c.fight().ended(),now,c.fight().winner(),i,c.early());
         // Server thread only. No drop, pickup or menu callback between the
         // inventory read above and shrinking exactly those ordinary stacks.
         for(var lot:offer.lots)stock.remove(lot.slot,lot.amount);

@@ -13,7 +13,7 @@ final class WestTransfer {
 
     static boolean paired(SandFront f,WestCampaign c){
         var w=c.fight();
-        return !f.locked()&&!c.locked()&&w!=null&&f.batch()!=null&&
+        return !f.locked()&&!c.locked()&&w!=null&&f.batch()!=null&&c.sameFord(f)&&
                 w.opened()==f.opened()+SandFront.MUSTER;
     }
     static int pledge(SandFront f,WestCampaign c,UUID who){

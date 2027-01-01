@@ -23,9 +23,27 @@ final class WestCampaign extends SavedData {
     static final String KEY="crownatlas_west_column";
     static final int FIRST=2400,PERIOD=12000,COUNT=24;
     static final int CAMP=3600;
+    private static final int SIGNAL=SandFront.MUSTER-WestClash.MUSTER;
     enum Phase { IDLE,MARCH,REST,WAR }
     private WestClash clash;
     WestClash fight(){return clash;}
+    // Only the initial muster can send a field order before the regular
+    // road timetable begins. Keep its origin with the order and its receipt.
+    record Early(UUID origin,UUID ford){
+        static boolean validFor(Early order,long start){
+            return start>=FIRST?order==null:start>=SIGNAL&&order!=null&&valid(order.origin)&&
+                    SandFront.battleId(order.origin,start-SIGNAL).equals(order.ford);
+        }
+        void write(CompoundTag t){t.putUUID("early",origin);t.putUUID("ford",ford);}
+        static Early read(CompoundTag t,long start){
+            if(start>=FIRST)return null;
+            if(!t.hasUUID("early")||!t.hasUUID("ford"))throw new IllegalArgumentException("missing muster origin");
+            return new Early(t.getUUID("early"),t.getUUID("ford"));
+        }
+    }
+    private Early early;
+    Early early(){return early;}
+    boolean sameFord(SandFront f){return early==null||early.ford.equals(f.batch());}
     private WestGuide guide;
     private final WestRelay relay=new WestRelay();
     WestGuide guide(){return guide;}
@@ -50,6 +68,16 @@ final class WestCampaign extends SavedData {
     }
     static Component msg(String key,Object...args){
         return Component.translatable("journey.crownatlas.west."+key,args);
+    }
+    // Local muster notice only. Never send an unsolicited report from a
+    // remote road, or promise a dispatch which has already been missed.
+    static void dawnNotice(ServerPlayer p,SandFront f,long now){
+        long call=f.opened()+SIGNAL;
+        if(call>=FIRST||f.phase()!=Conflict.Phase.STANDOFF||f.agreed()||f.remaining(now)==0)return;
+        var c=get(p.serverLevel());
+        if(c.locked()||!(now<=call&&c.started<0||c.early!=null&&c.sameFord(f)))return;
+        long steps=Math.round(p.position().subtract(WestRoute.CENTER).horizontalDistance());
+        p.sendSystemMessage(msg("dawn.order",steps,(f.remaining(now)+19)/20));
     }
     static void notice(ServerPlayer p){
         var l=p.serverLevel();
@@ -125,33 +153,39 @@ final class WestCampaign extends SavedData {
         return next>=at&&next-at<=2100?Plan.DETOUR:Plan.PASS;
     }
     private void move(long at,Plan order){
-        started=at;batch=identity();contact=null;plan=order;guide=null;
+        started=at;batch=identity();contact=null;plan=order;guide=null;early=null;
         clash=plan==Plan.BATTLE?new WestClash(batch,at):null;
         phase=Phase.MARCH;setDirty();
     }
     void step(long now,SandFront f){
-        if(locked()||now<FIRST||now<started||now>Long.MAX_VALUE-PERIOD||f==null||f.locked())return;
+        if(locked()||now<0||now<started||now>Long.MAX_VALUE-PERIOD||f==null||f.locked())return;
         long due=slot(now);
         // Orders leave the ford only after a real muster has begun. A
         // patrol currently crossing the road finishes its existing job.
         // Don't replace a camp while somebody is standing among the men.
         if(f.phase()==Conflict.Phase.STANDOFF&&!f.agreed()){
-            long called=f.opened()+SandFront.MUSTER-WestClash.MUSTER;
-            if(called>=FIRST&&started<called&&now>=called&&now<called+200&&
-                    phase!=Phase.MARCH&&phase!=Phase.WAR&&scene.vacant())
+            long called=f.opened()+SIGNAL;
+            // Accept an early order at the actual signal tick only. Loading
+            // an old game later must never invent a second force retroactively.
+            boolean first=called<FIRST&&started<0&&now==called;
+            if((first||called>=FIRST&&started<called&&now>=called&&now<called+200)&&
+                    phase!=Phase.MARCH&&phase!=Phase.WAR&&scene.vacant()){
                 move(called,Plan.BATTLE);
+                if(first)early=new Early(f.world(),f.batch());
+            }
         }
         if(clash!=null){
             long was=clash.ended();
             if(now>=clash.opened()){
                 if(phase==Phase.MARCH){phase=Phase.WAR;setDirty();}
-                boolean treaty=f.agreed()&&f.opened()+SandFront.MUSTER==clash.opened();
+                boolean treaty=!sameFord(f)||f.agreed()&&f.opened()+SandFront.MUSTER==clash.opened();
                 if(clash.advance(now,scene.attended(batch),treaty))setDirty();
                 if(was==0&&clash.ended()!=0){phase=Phase.REST;setDirty();}
                 if(phase==Phase.REST&&now>=clash.ended()+CAMP){phase=Phase.IDLE;setDirty();}
             }
             if(phase!=Phase.IDLE||due<clash.ended()+CAMP)return;
         }
+        if(due<0)return;
         if(started<due){
             move(due,orders(f,due));
             // One ordinary departure only. Never redirect a standing
@@ -165,12 +199,13 @@ final class WestCampaign extends SavedData {
     }
     @Override public CompoundTag save(CompoundTag tag){
         if(locked())return damaged.copy();
-        tag.putInt("v",guide!=null?3:clash==null?1:2);tag.putUUID("world",world);
+        tag.putInt("v",early!=null?4:guide!=null?3:clash==null?1:2);tag.putUUID("world",world);
         if(started<0)return tag;
         tag.putLong("started",started);tag.putUUID("batch",batch);
         tag.putString("order",plan.name());tag.putString("phase",phase.name());
         if(contact!=null)tag.putUUID("met",contact);
         if(clash!=null)tag.put("clash",clash.save());
+        if(early!=null)early.write(tag);
         if(guide!=null)tag.put("guide",guide.save());
         return tag;
     }
@@ -183,7 +218,9 @@ final class WestCampaign extends SavedData {
                 c.started=tag.getLong("started");
                 c.phase=Phase.valueOf(tag.getString("phase"));
                 c.plan=Plan.valueOf(tag.getString("order"));
-                if(c.started<FIRST||c.started>Long.MAX_VALUE-PERIOD)throw new IllegalArgumentException();
+                c.early=Early.read(tag,c.started);
+                if(!Early.validFor(c.early,c.started)||c.started>Long.MAX_VALUE-PERIOD||
+                        c.early!=null&&c.plan!=Plan.BATTLE)throw new IllegalArgumentException();
                 c.batch=c.identity();
                 if(c.plan==Plan.BATTLE){
                     c.clash=WestClash.read(c.batch,c.started,tag.getCompound("clash"));
