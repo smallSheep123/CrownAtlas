@@ -1,0 +1,3 @@
+# Fresh solo Vineyard traveller. Only the remote berth is a fixture.
+# Ask for the packet, walk away, ask again, save ashore, reopen and board.
+regional_packet_call 5687.5 66 2754.5 -90 0 morning HUD 0 32

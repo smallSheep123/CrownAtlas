@@ -69,6 +69,7 @@ public final class SurveyInputCheck {
                 "regional_sand_hire 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_spindle_down 5687.5 66 2754.5 -90 0 morning HUD 0 32",
                 "regional_spindle_rest 5687.5 66 2754.5 -90 0 morning HUD 0 32",
+                "regional_packet_call 5687.5 66 2754.5 -90 0 morning HUD 0 32",
                 "regional_water_guide 5687.5 66 2754.5 -90 0 morning HUD 0 32",
                 "regional_spindle_up 5370.5 66 8528.5 -90 0 morning HUD 0 32",
                 "regional_delta_down 5370.5 66 8528.5 -90 0 morning HUD 0 32",
@@ -84,6 +85,8 @@ public final class SurveyInputCheck {
         }
         if(!AtlasSmokePreflight.naturalClock("regional_sand_field")||AtlasSmokePreflight.reed("regional_sand_field"))
             throw new AssertionError("wrong Sandford clock or area");
+        if(!AtlasSmokePreflight.naturalClock("regional_packet_call"))throw new AssertionError("packet clock");
+        reject(()->AtlasSmokeViews.parse(List.of("regional_packet_call 5706.5 66 2754.5 -90 0 morning HUD 0 32")),"start at the call plank");
         for(var travel:List.of("regional_delta_down","regional_delta_up")){
             if(!AtlasSmokePreflight.naturalClock(travel))throw new AssertionError("delta clock");
             reject(()->AtlasSmokeViews.parse(List.of(travel+(travel.endsWith("up")?

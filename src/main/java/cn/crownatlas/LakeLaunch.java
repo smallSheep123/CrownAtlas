@@ -88,6 +88,26 @@ final class LakeLaunch extends SavedData {
     boolean sailing(){return !locked()&&state==State.SAILING;}
     boolean owns(UUID who){return who!=null&&who.equals(visitor);}
     boolean hasFoot(){return deck!=null;}
+    /** A quote belongs to this exact mooring. Reloading, departing or
+     * accepting a different call invalidates it, even on a round trip. */
+    Object pierToken(){return restAnchor;}
+    boolean idlePacket(){return river&&docked()&&!convoy&&visitor==null&&deck==null;}
+    LakeLaunch previewEmpty(Object token,PacketPier dest,PacketPier.Run quoted){
+        if(token!=restAnchor||!idlePacket())return null;
+        var copy=new LakeLaunch(ship,true);
+        copy.reach=reach;copy.upstream=upstream;copy.tick=tick;
+        return copy.callEmpty(copy.pierToken(),dest,quoted)?copy:null;
+    }
+    boolean callEmpty(Object token,PacketPier dest,PacketPier.Run quoted){
+        if(token!=restAnchor||!idlePacket()||dest==null||quoted==null||
+                !quoted.equals(dest.from(PacketPier.berth(this))))return false;
+        reach=quoted.last();
+        upstream=originFar=quoted.up();
+        tick=length();
+        restAnchor=new Object();
+        setDirty();
+        return true;
+    }
     int tick(){return tick;}
     boolean convoy(){return convoy;}
     boolean river(){return river;}

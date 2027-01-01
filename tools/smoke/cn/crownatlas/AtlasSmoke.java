@@ -155,6 +155,8 @@ public final class AtlasSmoke {
         check(mc.level==null&&mc.getSingleplayerServer()==null&&mc.getCurrentServer()==null,
                 "refusing to replace an active game");
         check(Files.notExists(save,LinkOption.NOFOLLOW_LINKS),"fresh directory unavailable");
+        if(ryeStart&&AtlasSmokePreflight.PACKET_CALL.equals(plan.get(0).name()))
+            AtlasSmokePacketCall.arm(save,scratch,seed);
         if(series!=null&&plan.size()==1&&AtlasSmokeVoyage.matches(plan.get(0)))
             AtlasSmokeVoyage.fresh(mc,plan.get(0).name());
         var mode=ryeStart&&AtlasSmokePreflight.survival(plan.get(0).name())?

@@ -98,7 +98,7 @@ final class AtlasSmokeFreeMarchSave {
         var p=s.getPlayerList().getPlayer(owner);
         check(p!=null&&p.isAlive()&&s.isSingleplayerOwner(p.getGameProfile())&&s.getPlayerCount()==1
                 &&p.serverLevel()==s.overworld()&&s.overworld().getChunkSource().getGenerator() instanceof MapGenerator g
-                &&g.start==(delta!=null?(delta.up()?FirstStop.CAPE:FirstStop.SPINDLE):
+                &&g.start==(called!=null?FirstStop.VINEYARD:delta!=null?(delta.up()?FirstStop.CAPE:FirstStop.SPINDLE):
                     sand?FirstStop.SANDFORD:south?FirstStop.SOUTHBAY:relay?FirstStop.WHEAT:service?FirstStop.REED:FirstStop.MAIN)
                 &&s.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize().equals(save)
                 &&s.getWorldData().getLevelName().equals(scratch)&&s.overworld().getSeed()==seed
@@ -113,6 +113,12 @@ final class AtlasSmokeFreeMarchSave {
         return trip;
     }
     private AtlasSmokeDeltaPlan delta;
+    private UUID called;
+    static AtlasSmokeFreeMarchSave atPacketCall(Minecraft mc,Path save,String scratch,long seed,UUID hull){
+        var a=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.SOUTH);
+        a.called=Objects.requireNonNull(hull);
+        return a;
+    }
     private long deltaElapsed;
     static AtlasSmokeFreeMarchSave atDelta(Minecraft mc,Path save,String scratch,long seed,AtlasSmokeDeltaPlan plan){
         var a=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.SOUTH);
@@ -227,6 +233,15 @@ final class AtlasSmokeFreeMarchSave {
                 else before=snapshot;
                 return true;
             }
+            if(called!=null){
+                check(p.position().distanceToSqr(feet)<.04&&p.getInventory().isEmpty(),"moved while waiting on shore");
+                var trip=LakeLaunch.savedSouth(l);
+                AtlasSmokePacketCall.receipt(trip,b,owner,called,feet,l.getGameTime(),l.getDayTime());
+                var data=trip.save(new CompoundTag());
+                if(back)check(data.equals(before.roster()),"called packet changed on login");
+                else before=new Snapshot(data,b.coins(owner),new CompoundTag(),List.of(),List.of());
+                return true;
+            }
             if(lake){
                 var trip=south?LakeLaunch.south(l):LakeLaunch.get(l);
                 check(!trip.locked()&&trip.river()==south&&riverLeg(trip)&&trip.convoy()==wings&&
@@ -338,6 +353,14 @@ final class AtlasSmokeFreeMarchSave {
         if(lake){
             var data=NbtIo.readCompressed(save.resolve("data/"+(south?LakeLaunch.SOUTH_KEY:LakeLaunch.KEY)+".dat").toFile()).getCompound("data");
             var trip=south?LakeLaunch.readSouth(data):LakeLaunch.read(data);
+            if(called!=null){
+                var raw=NbtIo.readCompressed(save.resolve("data/crownatlas_voyages_v1.dat").toFile()).getCompound("data");
+                var b=VoyageBook.read(raw);
+                AtlasSmokePacketCall.receipt(trip,b,owner,called,feet,world.getLong("Time"),world.getLong("DayTime"));
+                check(data.equals(before.roster())&&player.getList("Inventory",Tag.TAG_COMPOUND).isEmpty(),"changed landing on disk");
+                log("PACKET_CALL_DISK world="+scratch+" ship="+called+" tick="+trip.tick()+" elapsed="+b.elapsed+" silver="+b.coins(owner));
+                return;
+            }
             check(!trip.locked()&&trip.river()==south&&riverLeg(trip)&&trip.convoy()==wings&&
                     trip.state()==LakeLaunch.State.STOPPED&&trip.owns(owner)&&
                     data.getString("state").equals("STOPPED")&&trip.rejoin(owner,feet.x,feet.y,feet.z)!=null&&

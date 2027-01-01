@@ -141,6 +141,7 @@ final class LakeFerry {
         return trip.ship();
     }
     static void leaving(ServerPlayer p){
+        PacketCall.leave(p);
         WHITE.departAtLogout(p);
         SOUTH.departAtLogout(p);
     }
@@ -238,6 +239,7 @@ final class LakeFerry {
 
     static void tick(ServerLevel l){
         if(l.dimension()!=Level.OVERWORLD)return;
+        PacketCall.tick(l);
         WHITE.service(l);
         SOUTH.service(l);
     }
@@ -272,7 +274,7 @@ final class LakeFerry {
         if(south){
             if(d>FADE*FADE&&trip.docked()&&riverPier(p,8)&&
                     Math.abs(p.getY()-LakeCourse.PIER_Y)<2){
-                if(!p.getUUID().equals(away.put(l,p.getUUID())))say(p,"away");
+                if(!p.getUUID().equals(away.put(l,p.getUUID())))PacketCall.away(p,trip);
             }else away.remove(l);
         }
         if(v==null&&d>SEE*SEE&&trip.docked())return;

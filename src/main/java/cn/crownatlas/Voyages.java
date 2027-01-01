@@ -134,6 +134,7 @@ final class Voyages {
         SAIL.sendToServer(new Request(ship.getId(),ship.getUUID(),action,revision));
     }
     private static void gate(PlayerInteractEvent.RightClickBlock event){
+        if(PacketCall.touch(event))return;
         for(int i=4;i<=8;i++)if(SeaBerth.isGate(i,event.getPos())&&event.getLevel() instanceof ServerLevel l&&
                 l.getChunkSource().getGenerator() instanceof MapGenerator&&l.getBlockState(event.getPos()).is(net.minecraft.world.level.block.Blocks.SPRUCE_FENCE_GATE)){
             event.setCanceled(true);

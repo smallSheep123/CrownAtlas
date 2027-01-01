@@ -36,7 +36,8 @@ final class AtlasSmokeRyeRun {
             case "regional_copper","regional_pad" -> FirstStop.COPPER;
             case AtlasSmokePreflight.SOUTH_PACKET,AtlasSmokePreflight.SOUTH_RETURN,AtlasSmokePreflight.SOUTH_WINGS -> FirstStop.SOUTHBAY;
             case AtlasSmokePreflight.SAND_FIELD,AtlasSmokePreflight.SAND_JOIN,AtlasSmokePreflight.SAND_HIRE -> FirstStop.SANDFORD;
-            case AtlasSmokePreflight.SPINDLE_DOWN,AtlasSmokePreflight.SPINDLE_REST,AtlasSmokePreflight.WATER_GUIDE -> FirstStop.VINEYARD;
+            case AtlasSmokePreflight.SPINDLE_DOWN,AtlasSmokePreflight.SPINDLE_REST,AtlasSmokePreflight.WATER_GUIDE,
+                    AtlasSmokePreflight.PACKET_CALL -> FirstStop.VINEYARD;
             case AtlasSmokePreflight.SPINDLE_UP,AtlasSmokePreflight.DELTA_DOWN -> FirstStop.SPINDLE;
             case AtlasSmokePreflight.DELTA_UP -> FirstStop.CAPE;
             default -> AtlasSmokePreflight.reed(name)?FirstStop.REED:null;
@@ -96,6 +97,7 @@ final class AtlasSmokeRyeRun {
             case "regional_lake_wings" -> new AtlasSmokeLakeTrial(p,save,scratch,seed,new AtlasSmokeLakeWings());
             case AtlasSmokePreflight.SOUTH_WINGS -> new AtlasSmokeSouthWings(p,save,scratch,seed);
             case AtlasSmokePreflight.SPINDLE_REST -> new AtlasSmokeSpindleRest(p);
+            case AtlasSmokePreflight.PACKET_CALL -> new AtlasSmokePacketCall(p,save,scratch,seed);
             case AtlasSmokePreflight.WATER_GUIDE -> new AtlasSmokeWaterGuide(p);
             case AtlasSmokePreflight.DELTA_UP,AtlasSmokePreflight.DELTA_DOWN ->
                     new AtlasSmokeDelta(p,save,scratch,seed,route.equals(AtlasSmokePreflight.DELTA_UP));
@@ -166,7 +168,7 @@ final class AtlasSmokeRyeRun {
     boolean atServerEnd(){return regional instanceof AtlasSmokeDelta||regional instanceof AtlasSmokeTracks||regional instanceof AtlasSmokeWarning||regional instanceof AtlasSmokeEastCoach||regional instanceof AtlasSmokeFront||regional instanceof AtlasSmokeFrontBows||
             regional instanceof AtlasSmokeFrontCaptain||regional instanceof AtlasSmokeFrontMuster||regional instanceof AtlasSmokeFrontField||
             regional instanceof AtlasSmokeSandField||regional instanceof AtlasSmokeSandJoin||
-            regional instanceof AtlasSmokeFrontPost||
+            regional instanceof AtlasSmokeFrontPost||regional instanceof AtlasSmokePacketCall||
             regional instanceof AtlasSmokeHarbourSkiff||regional instanceof AtlasSmokeSoutheast||
             regional instanceof AtlasSmokeMarchParcel||regional instanceof AtlasSmokeSeedRelay||regional instanceof AtlasSmokeLakeTrial||
             regional instanceof AtlasSmokeSouthPacket||regional instanceof AtlasSmokeSouthWings||regional instanceof AtlasSmokeSpindle||regional instanceof AtlasSmokeSpindleRest;}

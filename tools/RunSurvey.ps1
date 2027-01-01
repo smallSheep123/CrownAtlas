@@ -467,6 +467,39 @@ function Assert-SurveyField {
         $events[-1] -cnotmatch "^\[ATLAS\] REGIONAL_FIELD_OK batch=$batch $result waves=4 ranks=12 joined=false neutral=true merit=0 notice=1 start=1 retreat=$leaving saved=true silver=6 hp=20 walked=([\d.]+)$" -or
         [double]$Matches[1] -le 31) {throw 'Field ownership, civilian status or casualties changed on reload'}
 }
+function Assert-SurveyPacketCall {
+    param([string[]]$Section,[string[]]$Order)
+    $frames='empty','busy','quote','cancel','wait','here','login','board'
+    $expected=@($frames | ForEach-Object {"regional_packet_call_$_"})
+    $r=@($Section -cmatch '^\[ATLAS\] (PACKET_CALL_|REGIONAL_PACKET_CALL_OK )')
+    if (($Order -join ',') -cne ($expected -join ',') -or $r.Count -ne 12 -or
+        @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:vineyard ').Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_packet_call .* mode=SURVIVAL ').Count -ne 1 -or
+        $r[0] -cnotmatch '^\[ATLAS\] PACKET_CALL_FIXTURE world=(AtlasQA-[a-f0-9-]{36}) ship=([a-f0-9-]{36}) bank=spindle players=0$') {
+        throw 'Expected one remote packet in a fresh Vineyard world and all eight views'
+    }
+    $world=$Matches[1];$hull=$Matches[2]
+    if ($r[1] -cnotmatch "^\[ATLAS\] PACKET_CALL_EMPTY ship=$hull walked=([\d.]+) silver=6 feet=" -or
+        [double]$Matches[1] -lt 18) {throw 'Skipped the walk to the empty jetty'}
+    $last=0
+    for($i=1;$i -le 5;$i++){
+        $index=(2,3,4,6,7)[$i-1]
+        $shift=('false','true')[$i%2]
+        if ($r[$index] -cnotmatch "^\[ATLAS\] PACKET_CALL_USE n=$i shift=$shift time=(\d+) feet=" -or
+            [long]$Matches[1] -lt $last+4) {throw 'Missing enquiry, confirmation or rejected first attempt'}
+        $last=[long]$Matches[1]
+    }
+    $chat='away,busy,info,confirm,tie,stop,info,confirm,tie,here'
+    if ($r[5] -cnotmatch "^\[ATLAS\] PACKET_CALL_RETREAT ship=$hull held=(\d+) elapsed=0 feet=" -or
+        [int]$Matches[1] -lt 1 -or [int]$Matches[1] -ge 60 -or
+        $r[8] -cnotmatch "^\[ATLAS\] PACKET_CALL_HERE ship=$hull held=6[01] elapsed=17085 moved=false feet=" -or
+        $r[9] -cne "[ATLAS] PACKET_CALL_DISK world=$world ship=$hull tick=17085 elapsed=17085 silver=6" -or
+        @($Section -cmatch "^\[ATLAS\] SOUTH_LOGIN world=$world silver=6 feet=").Count -ne 1 -or
+        $r[10] -cnotmatch "^\[ATLAS\] PACKET_CALL_BACK ship=$hull elapsed=17085 solo=true feet=" -or
+        $r[11] -cnotmatch "^\[ATLAS\] REGIONAL_PACKET_CALL_OK ship=$hull uses=5 chat=$chat saved=true aboard=true tick=17085 elapsed=17085 silver=6 feet=") {
+        throw 'Unexpected packet, calendar, wallet, cancellation, landing or rejoin'
+    }
+}
 function Assert-SurveySpindleRest {
     param([string[]]$Section,[string[]]$Order)
     $frames='pier','cast','bed1','cancel','wait','wake1','arch1','bed2','wake2','arch2','quay','land'
@@ -1523,6 +1556,8 @@ function Assert-SurveyRegional {
         }
     } elseif ($Name -ceq 'regional_delta_down' -or $Name -ceq 'regional_delta_up') {
         Assert-SurveyDelta $Section $order ($Name -ceq 'regional_delta_up')
+    } elseif ($Name -ceq 'regional_packet_call') {
+        Assert-SurveyPacketCall $Section $order
     } elseif ($Name -ceq 'regional_spindle_rest') {
         Assert-SurveySpindleRest $Section $order
     } elseif ($Name -ceq 'regional_spindle_up' -or $Name -ceq 'regional_spindle_down') {
@@ -2292,6 +2327,7 @@ try {
     $regional+='regional_front_bows','regional_front_muster','regional_front_captain','regional_front_field','regional_sand_field','regional_sand_join','regional_sand_hire'
     $regional+='regional_lake_trial','regional_lake_wings','regional_south_packet','regional_south_return','regional_south_wings','regional_spindle_down','regional_spindle_up','regional_spindle_rest','regional_water_guide'
     $regional+='regional_delta_down','regional_delta_up'
+    $regional+='regional_packet_call'
     $regional+='regional_warning','regional_tracks_report'
     if ($Then -and ($Then -in $regional -or $Route -in $regional)) {throw 'Use -NextWorld for independent regional journeys'}
     if ($Then -and ($Then -in $rye -or $Route -in $rye)) {throw 'Use -NextWorld for independent escort worlds'}
