@@ -113,7 +113,13 @@ final class RoadCamp extends SavedData {
         // Only the run that actually passed an obstructed post gets the
         // exception. A stale file from a previous trip is not a safe pass.
         if(count()>0){bypass=ready?null:c.run;setDirty();}
-        if(!ready||count()<=0){c.advance(Stage.CLEAR);return false;}
+        if(!ready||count()<=0){
+            // The camp can be unreadable or one save behind. The manifest
+            // itself must distinguish passage from a defeated post.
+            c.passed=true;
+            c.advance(Stage.CLEAR);
+            return false;
+        }
         for(int i=GUARDS;i<MULE;i++)c.hp[i]=hp(i);
         c.arrowsSpent=spent;
         c.advance(Stage.FIGHT);
@@ -123,7 +129,7 @@ final class RoadCamp extends SavedData {
     // (including its absent third slot). Split saves converge conservatively:
     // adopt the lower health / higher ammunition expenditure, never revive.
     void resume(Company c,long now){
-        if(damaged!=null||c==null||c.woods||c.publicFight)return;
+        if(damaged!=null||c==null||c.woods||c.publicFight||c.passed)return;
         if(c.stage!=Stage.FIGHT){
             if((c.stage==Stage.CLEAR||c.stage==Stage.ARRIVED)&&count()>0&&!c.run.equals(bypass))
                 for(int i=GUARDS;i<MULE;i++)report(i,0,0,now);

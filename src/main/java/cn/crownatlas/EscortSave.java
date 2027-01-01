@@ -37,6 +37,7 @@ final class EscortSave {
         t.putUUID("owner",c.owner);
         if(c.active())t.putUUID("run",c.run);
         if(c.publicFight)t.putUUID("publicFor",c.run);
+        if(c.passed)t.putUUID("passedFor",c.run);
         if(c.spoils)t.putUUID("spoilsFor",c.run);
         if(c.finds>0){t.putLong("lastField",c.lastField);t.putLong("finds",c.finds);}
         if(!c.recovered.isEmpty()){
@@ -149,6 +150,13 @@ final class EscortSave {
             if(!t.hasUUID("publicFor")||!Freight.carrier(c.run)||!c.run.equals(t.getUUID("publicFor"))||
                     c.woods||c.stage!=Stage.FIGHT&&!c.canRecover()||Float.compare(c.hp[BOWMAN+1],0)!=0)throw bad();
             c.publicFight=true;
+        }
+        // Passing without combat belongs to this direct delivery. It cannot
+        // also be a public fight, an unclaimed victory or a spent grant.
+        if(t.contains("passedFor")){
+            if(!t.hasUUID("passedFor")||!Freight.carrier(c.run)||!c.run.equals(t.getUUID("passedFor"))||
+                    c.publicFight||!c.canRecover())throw bad();
+            c.passed=true;
         }
         // Old CLEAR/ARRIVED records never imply an award. Only a real new
         // victory writes the owning run, and the canonical row omits spent grants.

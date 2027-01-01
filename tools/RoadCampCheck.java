@@ -8,7 +8,9 @@ import java.util.Arrays;
 import java.util.UUID;
 import java.util.function.Consumer;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.Tag;
 import static cn.crownatlas.EscortLedger.*;
 
 /** Independent of rendering, mob motion and world loading. */
@@ -85,6 +87,65 @@ public final class RoadCampCheck {
         check(!camp.returnIfAway(due-1,true,false)&&!camp.returnIfAway(due,false,false)&&
                 !camp.returnIfAway(due,true,true)&&!camp.returnIfAway(0,true,false),"early or visible refill");
         check(camp.returnIfAway(due,true,false)&&!camp.returnIfAway(due,true,false)&&again(camp).count()==3,"reoccupation");
+    }
+    private static CompoundTag escortRow(CompoundTag root){
+        return root.getCompound(EscortSave.KEY).getList("records",Tag.TAG_COMPOUND).getCompound(0);
+    }
+    private static void rejected(CompoundTag saved,Consumer<CompoundTag> mutate){
+        var copy=saved.copy();
+        mutate.accept(escortRow(copy));
+        check(VoyageBook.read(copy).locked(),"invalid passage accepted: "+escortRow(copy));
+    }
+    // The freight ledger may reach disk before the camp, or an unreadable
+    // camp may become available again. Neither event is a battle.
+    private static void passage()throws Exception{
+        for(int variant=0;variant<3;variant++){
+            var book=new VoyageBook();
+            var c=departed(book);
+            var run=c.run;
+            var live=new RoadCamp();
+            live.report(3,0,0,2);
+            live.report(BOWMAN,7.5f,4,3);
+            var before=save(live);
+            var post=switch(variant){
+                case 0->RoadCamp.read(new CompoundTag());
+                case 1->again(live);
+                default->{
+                    var empty=new RoadCamp();
+                    for(int i=GUARDS;i<MULE;i++)empty.report(i,0,0,4);
+                    yield empty;
+                }
+            };
+            check(!post.deploy(c,variant==2)&&c.stage==Stage.CLEAR&&c.passed,"missing passage");
+            for(var stage:new Stage[]{Stage.CLEAR,Stage.ARRIVED}){
+                if(stage==Stage.ARRIVED){c.metres=EscortTrail.route(false).length();c.advance(stage);}
+                var saved=book.save(new CompoundTag());
+                check(run.equals(escortRow(saved).getUUID("passedFor")),"wrong run");
+                rejected(saved,t->t.putInt("passedFor",1));
+                rejected(saved,t->t.putUUID("passedFor",new UUID(7,12)));
+                rejected(saved,t->t.putUUID("publicFor",run));
+                rejected(saved,t->t.putUUID("spoilsFor",run));
+                rejected(saved,t->{
+                    var item=new CompoundTag();item.putUUID("run",run);item.putByte("kind",(byte)1);
+                    var items=new ListTag();items.add(item);t.put("recovered",items);
+                });
+                book=VoyageBook.read(saved);
+                check(!book.locked()&&book.save(new CompoundTag()).equals(saved),"lost passage");
+                c=book.escorts.live(HOST);
+                check(c.stage==stage&&c.passed&&!c.canRecover()&&!c.clearAmbush()&&
+                        RoadSpoils.offer(c,new CompoundTag())==null,"passage earned loot");
+                var restored=again(live);
+                restored.resume(c,80);restored.resume(c,81);
+                check(!restored.isDirty()&&save(restored).equals(before),"passage cleared restored camp");
+            }
+            long rev=c.revision;
+            check(book.escorts.act(book,HOST,Place.SHELTER,Act.GIVE,0,rev,6,0,2,true)==Answer.OK,"lost pay");
+            check(book.escorts.act(book,HOST,Place.SHELTER,Act.GIVE,0,rev,6,0,2,true)==Answer.CHANGED&&
+                    book.coins(HOST)==15&&!c.passed&&!escortRow(book.save(new CompoundTag())).contains("passedFor"),"duplicate pay");
+            var next=departed(book);
+            check(!next.passed&&!next.run.equals(run)&&live.deploy(next,true)&&next.hp[3]==0&&
+                    next.hp[BOWMAN]==7.5f&&next.arrowsSpent==4,"second trip skipped post");
+        }
     }
     private static void oldJobs()throws Exception{
         var b=new VoyageBook();
@@ -251,7 +312,7 @@ public final class RoadCampCheck {
     }
     public static void main(String[] args)throws Exception{
         failedRead();
-        trail();encounters();oldJobs();casualties();riposte();forkReport();
+        trail();encounters();oldJobs();passage();casualties();riposte();forkReport();
         damaged(t->t.putInt("format",2));damaged(t->t.putBoolean("extra",false));
         damaged(t->t.remove("guard0"));damaged(t->t.putFloat("guard2",21));
         damaged(t->t.putDouble("guard2",20));damaged(t->t.putLong("relief",12));
