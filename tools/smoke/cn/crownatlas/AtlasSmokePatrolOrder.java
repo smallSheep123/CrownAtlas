@@ -88,6 +88,8 @@ final class AtlasSmokePatrolOrder implements AtlasSmokeRegional {
         return List.of(PREFIX+"terms",PREFIX+"issue",PREFIX+"file",PREFIX+"held",PREFIX+"away",
                 PREFIX+"return",PREFIX+"fight",PREFIX+"reform",PREFIX+"follow",PREFIX+"home");
     }
+    // Optional handover after the same historical papers, live desk order and march north.
+    UUID atFork(){return step==Step.COLUMN?run:null;}
     void checkpoint(ReedFront front,ReedPatrol r){
         check(!front.locked()&&!r.locked()&&batch.equals(front.batch())&&batch.equals(r.batch())&&
                 r.inService(front)&&who.equals(r.owner())&&run.equals(r.run())&&order!=null&&order.equals(r.order())&&

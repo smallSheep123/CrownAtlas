@@ -21,6 +21,7 @@ import static java.lang.Math.*;
  * separate bodies and authorities. A straggler never joins at new feet. */
 final class ReedPatrolMarch {
     private final ReedPatrol roster;
+    private final ReedScout scout=new ReedScout();
     private final RoadFighter[] units=new RoadFighter[4];
     private final FreeMarchTrail trail=new FreeMarchTrail();
     private final long[] cursors={-1,-1,-1};
@@ -59,10 +60,11 @@ final class ReedPatrolMarch {
         var road=Road.LINE.at(3,p.x-Road.EAST.x());
         return abs(road.z()-p.z)<=2.25?new Vec3(0,0,ReedOrder.GAP):null;
     }
-    private static boolean onFoot(ServerPlayer p){
+    private static boolean pedestrian(ServerPlayer p){
         return !p.isPassenger()&&!p.isSleeping()&&!p.isFallFlying()&&!p.getAbilities().flying&&
-                !p.isInWaterOrBubble()&&!p.isCreative()&&!p.isSpectator()&&path(p.position());
+                !p.isInWaterOrBubble()&&!p.isCreative()&&!p.isSpectator();
     }
+    private static boolean onFoot(ServerPlayer p){return pedestrian(p)&&path(p.position());}
     private static Vec3 ground(ServerLevel level,Vec3 pos){
         if(!level.isPositionEntityTicking(BlockPos.containing(pos))||!RoadFooting.loaded(level,pos,pos,1)||
                 !level.getWorldBorder().isWithinBounds(BlockPos.containing(pos)))return null;
@@ -140,7 +142,7 @@ final class ReedPatrolMarch {
     }
     private void release(){
         retire(0);retire(1);retire(RUNNER);retire(BANDIT);
-        Arrays.fill(cursors,-1);trail.clear();settled=0;waiting=contact=behind=false;
+        Arrays.fill(cursors,-1);trail.clear();settled=0;waiting=contact=behind=false;scout.clear();
     }
     private void finish(ServerPlayer p,boolean returned){
         finish(p,returned,false);
@@ -184,7 +186,8 @@ final class ReedPatrolMarch {
         var l=p.serverLevel();
         long now=l.getGameTime();
         if(i<0||i>1||units[i]!=f||!close(p,i,3.25)||!roster.owner().equals(p.getUUID())||
-                f.detailSide()!=roster.side()||!p.getMainHandItem().isEmpty()||!p.onGround()||!onFoot(p)||
+                f.detailSide()!=roster.side()||!p.getMainHandItem().isEmpty()||!p.onGround()||!pedestrian(p)||
+                !path(p.position())&&!ReedScout.hillside(p.position())||
                 !p.hasLineOfSight(f)||!RoadCamp.single(l)||l.getEntity(f.getUUID())!=f||
                 ReedGateDesk.occupied(p,VoyageBook.get(l))||now<nextOrder)return;
         var front=ReedFront.get(l);
@@ -312,11 +315,14 @@ final class ReedPatrolMarch {
         prepare(p,0,now);prepare(p,1,now);prepare(p,BANDIT,now);prepare(p,RUNNER,now);
         if(roster.hp(0)==0&&roster.hp(1)==0){finish(p,false);return;}
         boolean holding=roster.order()!=null;
-        boolean pause=!onFoot(p)||!holding&&(roster.hp(0)>0&&!close(p,0,30)||roster.hp(1)>0&&!close(p,1,30));
+        boolean lag=!holding&&(roster.hp(0)>0&&!close(p,0,30)||roster.hp(1)>0&&!close(p,1,30));
+        var course=ReedScout.course(p.position(),pedestrian(p),holding,lag,roster.helping());
+        scout.advise(p,course,holding,roster.hp(BANDIT)>0);
+        boolean pause=course.stopped();
         if(waiting!=pause){
             waiting=pause;
             trail.clear();Arrays.fill(cursors,-1);
-            if(!holding)p.displayClientMessage(msg(pause?"patrol.wait":"patrol.back"),true);
+
         }
         if(!pause&&p.onGround())trail.mark(p.position());
         orders(p,pause);

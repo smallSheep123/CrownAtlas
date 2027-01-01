@@ -417,6 +417,43 @@ function Assert-SurveySandNews {
     }
 }
 
+function Assert-SurveyPatrolScout {
+    param([string[]]$Section,[string[]]$Order)
+    $frames=foreach($name in 'terms','issue','fork','slope','slit','stores','edge','again','empty','west','road','home'){"regional_patrol_scout_$name"}
+    $rows=@($Section -cmatch '^\[ATLAS\] (ORDER_(PAPERS|ISSUE)|SCOUT_(VIEW|STORES|WAIT|DISK|BACK|EMPTY|ROAD|HOME)|DETAIL_LOGIN|REGIONAL_PATROL_SCOUT_OK) ')
+    if (($Order -join ',') -cne ($frames -join ',') -or $rows.Count -ne 12 -or
+        @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:reed ').Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_patrol_scout .* mode=SURVIVAL ').Count -ne 1 -or
+        $rows[0] -cnotmatch ' ORDER_PAPERS batch=([a-f0-9-]{36}) at=(\d+) fixture=priorRank merit=2 active=false supply=0 silver=6$'){
+        throw 'Missing the isolated captain start or twelve ordered scout frames'
+    }
+    $batch=$Matches[1];$start=[long]$Matches[2]
+    if ($rows[1] -cnotmatch " ORDER_ISSUE batch=$batch run=([a-f0-9-]{36}) at=(\d+) men=2 silver=6$"){
+        throw 'No patrol issued in person'
+    }
+    $run=$Matches[1];$issued=[long]$Matches[2]
+    if ($batch -ceq $run -or $issued -le ($start+3000) -or
+        $rows[2] -cnotmatch " SCOUT_VIEW run=$run y=([\d.]+) gap=([\d.]+) sight=true offroad=2 raider=20$" -or
+        [double]$Matches[1] -lt 99.95 -or [double]$Matches[2] -le 40 -or [double]$Matches[2] -ge 65 -or
+        $rows[3] -cne "[ATLAS] SCOUT_STORES run=$run bread=2 arrows=4 empty=true silver=6" -or
+        $rows[4] -cnotmatch " SCOUT_WAIT run=$run ticks=(\d+) outside=true waiting=2 z=([\d.]+)$" -or
+        [int]$Matches[1] -lt 22 -or [double]$Matches[2] -le 110 -or
+        $rows[5] -cnotmatch " SCOUT_DISK world=(AtlasQA-[a-f0-9-]{36}) batch=$batch run=$run waiting=2 raider=20 bread=2 arrows=4$"){
+        throw 'No live lookout, supplies or saved border detail'
+    }
+    $world=$Matches[1]
+    if ($rows[6] -cnotmatch " DETAIL_LOGIN world=$world silver=6 feet=" -or
+        $rows[7] -cne "[ATLAS] SCOUT_BACK run=$run uuid=2 feet=2 raider=20" -or
+        $rows[8] -cne "[ATLAS] SCOUT_EMPTY run=$run second=true bread=2 arrows=4" -or
+        $rows[9] -cnotmatch " SCOUT_ROAD run=$run first=([\d.]+) second=([\d.]+) raider=20$" -or
+        [double]$Matches[1] -le 105 -or [double]$Matches[2] -le 105 -or
+        $rows[10] -cnotmatch " SCOUT_HOME run=$run first=([\d.]+) second=([\d.]+) men=2 rescue=PASSED raider=20 silver=6$" -or
+        [double]$Matches[1] -le 240 -or [double]$Matches[2] -le 240 -or
+        $rows[11] -cnotmatch " REGIONAL_PATROL_SCOUT_OK batch=$batch run=$run prior=2 signals=31 silver=6 natural=true forkWalk=([\d.]+)$" -or
+        [double]$Matches[1] -le 280){
+        throw 'Changed scouts, repeated supplies or no physical return to the road and east stand'
+    }
+}
 function Assert-SurveyPatrolOrder {
     param([string[]]$Section,[string[]]$Order)
     $frames=foreach($name in 'terms','issue','file','held','away','return','fight','reform','follow','home'){"regional_patrol_order_$name"}
@@ -2646,6 +2683,8 @@ function Assert-SurveyRegional {
         Assert-SurveySandMarch $Section $order
     } elseif ($Name -ceq 'regional_patrol_order') {
         Assert-SurveyPatrolOrder $Section $order
+    } elseif ($Name -ceq 'regional_patrol_scout') {
+        Assert-SurveyPatrolScout $Section $order
     } elseif ($Name -ceq 'regional_sand_scope') {
         Assert-SurveySandScope $Section $order
     } elseif ($Name -ceq 'regional_sand_aid') {
@@ -4094,6 +4133,7 @@ try {
     $regional+='regional_sand_flank'
     $regional+='regional_sand_aid'
     $regional+='regional_patrol_order'
+    $regional+='regional_patrol_scout'
     $regional+='regional_sand_march','regional_sand_scope'
     $regional+='regional_lake_trial','regional_lake_wings','regional_south_packet','regional_south_return','regional_south_wings','regional_spindle_down','regional_spindle_up','regional_spindle_rest','regional_water_guide'
     $regional+='regional_bay_bow'
