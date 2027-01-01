@@ -52,6 +52,10 @@ public final class TravellerClient {
 
     static Component text(String key){return Component.translatable("journey.crownatlas."+key);}
 
+    static void inn(InnWire.View view){
+        if(Minecraft.getInstance().screen instanceof Conversation ui)ui.receiveInn(view);
+    }
+
     @Mod.EventBusSubscriber(modid="crownatlas",value=Dist.CLIENT)
     public static final class DialogueNames {
         private DialogueNames(){}
@@ -111,6 +115,50 @@ public final class TravellerClient {
         private boolean toWorks;
         private Button works;
         Button worksButton(){return works;}
+        // Keep this conversation alive while the player is looking through
+        // the stored items. Only leaving this screen says goodbye.
+        private Button inn,directions;
+        private InnPanel locker;
+        private InnWire.View innPage;
+        private int request,waitInn;
+        Button innButton(){return inn;}
+        Button innDirections(){return directions;}
+        InnWire.View innView(){return innPage;}
+        boolean innWaiting(){return waitInn>0;}
+        private void receiveInn(InnWire.View view){
+            if(!innWaiting()||view.request()!=request||view.actor()!=actor.getId()||
+                    !view.npc().equals(actor.getUUID())||view.session()!=session)return;
+            waitInn=0;
+            if(locker==null){locker=new InnPanel();locker.host(actor);}
+            innPage=view;
+            rebuildWidgets();
+        }
+        void innClick(int slot,boolean single){
+            if(!InnLocker.ACTOR.equals(actor.identity())||slot< -2||slot>=45)return;
+            if(slot==-2){
+                InnWire.send(actor,session,++request,innPage,-2,false);
+                waitInn=0;innPage=null;rebuildWidgets();
+                return;
+            }
+            if(innWaiting()||(slot==-1)!=(innPage==null))return;
+            if(slot>=0&&(slot<36?innPage.pack().get(slot):innPage.slots().get(slot-36)).isEmpty())return;
+            waitInn=100;
+            if(inn!=null)inn.active=false;
+            InnWire.send(actor,session,++request,innPage,slot,single);
+        }
+        @Override public boolean mouseClicked(double mx,double my,int button){
+            if(innPage==null)return super.mouseClicked(mx,my,button);
+            int slot=locker.hit(width,height,mx,my);
+            if(slot!=-1&&(button==0||button==1))innClick(slot,button==1);
+            return true;
+        }
+        @Override public boolean keyPressed(int key,int scan,int mods){
+            if(innPage!=null&&key==org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE){
+                innClick(-2,false);
+                return true;
+            }
+            return super.keyPressed(key,scan,mods);
+        }
         void counter(FreightWire.View view){
             if(actor.getId()!=view.id()||!actor.getUUID().equals(view.actor())||session!=view.session()||
                     FreightWire.port(actor)!=view.port()||askedPrices<=0&&counter==null)return;
@@ -182,6 +230,10 @@ public final class TravellerClient {
             if(!toWorks&&minecraft.getConnection()!=null)Travellers.close(actor,session);
         }
         @Override public void tick(){
+            if(waitInn>0&&--waitInn==0){
+                innClick(-2,false);
+                if(minecraft.player!=null)minecraft.player.displayClientMessage(text("inn.timeout"),true);
+            }
             if(askedPrices>0&&--askedPrices==0||counter!=null&&counter.tick())reflow=true;
             if(askedWorks>0&&--askedWorks==0)reflow=true;
             if(reflow){
@@ -193,6 +245,8 @@ public final class TravellerClient {
                     (++age>8&&actor.activity()!=Wayfarer.Activity.TALK))onClose();
         }
         @Override protected void init(){
+            inn=null;directions=null;
+            if(innPage!=null)return;
             if(counter!=null){
                 w=Math.min(452,width-14);
                 portrait=Math.min(131,Math.max(68,w-295));
@@ -210,7 +264,8 @@ public final class TravellerClient {
             int column=w-portrait-26;
             int extra=note==null?0:font.wordWrapHeight(note,column)+35;
             boolean smith=HouseholdPlan.SMITH.equals(actor.identity());
-            h=Math.min(154+extra+(FreightWire.port(actor)==0&&!smith?0:22),height-(smallPack?8:16));
+            boolean host=InnLocker.ACTOR.equals(actor.identity());
+            h=Math.min(154+extra+(FreightWire.port(actor)==0&&!smith&&!host?0:22),height-(smallPack?8:16));
             x=(width-w)/2;
             y=height-h-Math.max(smallPack?4:8,(height-h)/7);
             if(GreyHunter.ID.equals(actor.identity())){
@@ -312,7 +367,12 @@ public final class TravellerClient {
                 }));
                 works.active=askedWorks==0;
             }
-            if(!answered)choice(ask,"talk",a,questionY,available);
+            if(host){
+                optionTop-=22;
+                inn=addRenderableWidget(new Reply(a,optionTop,available,text("inn.ask"),b->innClick(-1,false)));
+                inn.active=!innWaiting();
+            }
+            if(!answered)directions=choice(ask,"talk",a,questionY,available);
             if(third!=null&&!smallTalk){
                 if(saying.equals(third)||third.equals("snow"))smallTalk=true;
                 else choice(third.equals("rain")?"weatherTalk":"nightTalk",third,a,bottom,half);
@@ -332,8 +392,8 @@ public final class TravellerClient {
             }
             return LanternRoad.dark(level.getDayTime())?"night":null;
         }
-        private void choice(String key,String action,int x,int y,int w){
-            addRenderableWidget(new Reply(x,y,w,text(key),b->{
+        private Button choice(String key,String action,int x,int y,int w){
+            return addRenderableWidget(new Reply(x,y,w,text(key),b->{
                 if(action==null){onClose();return;}
                 b.active=false;
                 if(action.equals("talk"))answered=true;
@@ -358,6 +418,10 @@ public final class TravellerClient {
             return true;
         }
         @Override public void render(GuiGraphics g,int mouseX,int mouseY,float delta){
+            if(innPage!=null){
+                locker.render(g,font,width,height,mouseX,mouseY,innPage,innWaiting());
+                return;
+            }
             g.fillGradient(0,0,width,height,0x10090a09,0x8b0e100f);
             g.fill(x-2,y-2,x+w+2,y+h+2,0xeb14110f);
             g.fill(x-1,y-1,x+w+1,y+h+1,0xffab8853);

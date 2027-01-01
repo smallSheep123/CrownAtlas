@@ -1,0 +1,2 @@
+# QA only. Start on foot with a worn iron chestplate and 32 ingots. After a real rejoin, fill the pack to test refusal.
+regional_locker 0.5 84 64.5 180 0 morning HUD 0 32

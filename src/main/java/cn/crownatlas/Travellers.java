@@ -50,7 +50,7 @@ final class Travellers {
                     .sized(1.3964844f,1.6f).clientTrackingRange(6).updateInterval(2).noSave().noSummon()
                     .build("crownatlas:pack_mule"));
     private record AtForge(int id,UUID uuid,int session){}
-    private static final String VERSION="20";
+    private static final String VERSION="21";
     private static final SimpleChannel WIRE=NetworkRegistry.newSimpleChannel(
             ResourceLocation.tryParse("crownatlas:journey"),()->VERSION,VERSION::equals,VERSION::equals);
     record Hello(int id,UUID uuid,int session,WhiteSailRelay.Offer offer,PackWork.Offer pack,Rations.Offer ration){}
@@ -107,6 +107,7 @@ final class Travellers {
                     });
                     ctx.setPacketHandled(true);
                 },Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        InnWire.register(WIRE);
         RoadVigor.register();
     }
     static void open(ServerPlayer player,Wayfarer actor){

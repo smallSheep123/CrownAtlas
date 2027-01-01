@@ -13,8 +13,8 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.level.GameType;
 import static cn.crownatlas.AtlasSmoke.*;
 
-/** One new preset world per journey. No spawn probe, relocation, injected
- * inventory or camera flight. Only the initial facing uses the survey camera. */
+/** One new preset world per journey. No spawn probe, relocation or camera
+ * flight. Inventory fixtures belong only to explicitly scoped QA routes. */
 final class AtlasSmokeRyeRun {
     private static final List<String> REQUIRED=List.of("rye_entry","rye_hired","rye_fork","rye_action","rye_result");
     private final AtlasSmokeRye driver;
@@ -78,6 +78,7 @@ final class AtlasSmokeRyeRun {
             case "regional_charter" -> new AtlasSmokeCharter(p);
             case "regional_wild" -> new AtlasSmokeWild(p);
             case "regional_inn" -> new AtlasSmokeInn(p);
+            case "regional_locker" -> new AtlasSmokeLocker(p,save,scratch,seed);
             case "regional_village" -> new AtlasSmokeVillage(p,save,scratch);
             case "regional_bridge" -> new AtlasSmokeBridgeTrip(p);
             case "regional_home" -> new AtlasSmokeGreenHome(p,save,scratch);

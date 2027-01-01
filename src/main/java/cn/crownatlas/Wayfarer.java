@@ -45,6 +45,7 @@ public final class Wayfarer extends PathfinderMob {
     private VillageGlance glance;
     private int ledMule=-1;
     private int talkUntil,session;
+    InnWire.View innOffer;
     int conversation(){return session;}
     private Activity before=Activity.IDLE;
 
@@ -370,6 +371,7 @@ public final class Wayfarer extends PathfinderMob {
         if(customer!=null&&nearbyCustomer()==null)releaseCustomer();
     }
     void endConversation(){
+        innOffer=null;
         if(speaker==null)return;
         speaker=null;
         setActivity(before);
