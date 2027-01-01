@@ -52,6 +52,7 @@ final class AtlasSmokeHouse implements AtlasSmokeRegional {
     private final AtlasSmokeTrailWalk walk=new AtlasSmokeTrailWalk(false);
     private final UUID owner;
     private final AtlasSmokeHouseEarned earned;
+    private final AtlasSmokeHouseDisplay display;
     private final Thread original;
     private final Path save,marker;
     private final String scratch,token;
@@ -69,6 +70,11 @@ final class AtlasSmokeHouse implements AtlasSmokeRegional {
         this(p,save,scratch,seed,false);
     }
     AtlasSmokeHouse(ServerPlayer p,Path save,String scratch,long seed,boolean natural){
+        this(p,save,scratch,seed,natural,null);
+    }
+    AtlasSmokeHouse(ServerPlayer p,Path save,String scratch,long seed,boolean natural,AtlasSmokeHouseDisplay display){
+        check(!natural||display==null,"display fixtures forbidden on earned route");
+        this.display=display;
         this.save=save;this.scratch=scratch;this.seed=seed;
         owner=p.getUUID();original=p.serverLevel().getServer().getRunningThread();
         marker=save.resolve(".atlas-house");
@@ -80,7 +86,9 @@ final class AtlasSmokeHouse implements AtlasSmokeRegional {
                 book.escorts.live(owner)==null,"unexpected house start");
         earned=natural?new AtlasSmokeHouseEarned(p):null;
     }
-    @Override public List<String> frames(){return earned==null?SHOTS:earned.frames(SHOTS);}
+    @Override public List<String> frames(){
+        return display!=null?display.frames(SHOTS):earned==null?SHOTS:earned.frames(SHOTS);
+    }
 
     private void host(ServerPlayer p,boolean back){
         var l=p.serverLevel();var s=l.getServer();
@@ -156,7 +164,16 @@ final class AtlasSmokeHouse implements AtlasSmokeRegional {
             sold=true;
         }
         check(book.ownsHouse(owner)&&book.coins(owner)==0,"lost deed or incorrect payment");
-        if(!lifted&&l.getBlockState(RUG).isAir()&&inventory(p,1)){
+        if(display!=null){
+            if(phase==Step.RETURN&&!rejoined&&!l.isPositionEntityTicking(CHEST))return;
+            if(display.pending()){
+                host(p,false);
+                try{authenticate();}catch(IOException e){throw new UncheckedIOException(e);}
+                check(phase==Step.OPEN&&postClicks==4&&confirmed&&cancelled,"premature display fixture");
+                display.supply(p);
+            }
+            display.sample(p);
+        }else if(!lifted&&l.getBlockState(RUG).isAir()&&inventory(p,1)){
             log("HOUSE_LIFT carpet=1 feet="+last);lifted=true;
         }
         if(lifted&&!placed&&l.getBlockState(NEW).is(Blocks.BROWN_CARPET)&&inventory(p,0)){
@@ -171,17 +188,24 @@ final class AtlasSmokeHouse implements AtlasSmokeRegional {
         if(phase==Step.SAVE&&parked==null){
             still=p.onGround()&&p.containerMenu==p.inventoryMenu&&delta.lengthSqr()<.00004?still+1:0;
             if(still>=10){
-                host(p,false);check(stored&&privateRug(p)&&inventory(p,0),"missing rug before save");
+                host(p,display!=null&&display.returned());
+                if(display!=null)display.depart(p);
+                else check(stored&&privateRug(p)&&inventory(p,0),"missing rug before save");
                 parked=last;
             }
         }
         if(phase==Step.RETURN&&!rejoined&&l.isPositionEntityTicking(CHEST)){
             host(p,true);
-            check(last.distanceToSqr(parked)<.04&&privateRug(p)&&inventory(p,0)&&
-                    l.getBlockState(RUG).isAir()&&l.getBlockState(NEW).isAir(),"house changed on login");
-            log("HOUSE_REJOIN owner=true balance=0 stored=1 same=true feet="+last);rejoined=true;
+            check(last.distanceToSqr(parked)<.04,"house feet changed on login");
+            if(display!=null)display.back(p);
+            else{
+                check(privateRug(p)&&inventory(p,0)&&l.getBlockState(RUG).isAir()&&l.getBlockState(NEW).isAir(),
+                        "house changed on login");
+                log("HOUSE_REJOIN owner=true balance=0 stored=1 same=true feet="+last);
+            }
+            rejoined=true;
         }
-        if(rejoined&&p.containerMenu instanceof ChestMenu&&privateRug(p))reopened=true;
+        if(display==null&&rejoined&&p.containerMenu instanceof ChestMenu&&privateRug(p))reopened=true;
     }
 
     private void authenticate()throws IOException{
@@ -203,16 +227,47 @@ final class AtlasSmokeHouse implements AtlasSmokeRegional {
                 Files.isDirectory(save,LinkOption.NOFOLLOW_LINKS),"wrong house scratch folder");
         if(marked)authenticate();
     }
+    void displayClient(Minecraft mc)throws IOException{
+        identify(mc,true);
+        check(display!=null&&mc.isLocalServer()&&mc.getCurrentServer()==null&&mc.getSingleplayerServer()!=null&&
+                mc.getSingleplayerServer().getRunningThread()==original&&owner.equals(mc.player.getUUID()),
+                "wrong display client");
+    }
+    // The first open follows this check in the same client call. Keep four
+    // unmodified files outside saves while the original server is stopped.
+    private void archiveDisplay()throws IOException{
+        identify(Minecraft.getInstance(),true);
+        check(display!=null&&!display.returned()&&!original.isAlive()&&!DirectoryLock.isLocked(save),
+                "active or repeated display archive");
+        var folder=save.getParent().getParent().resolve("display-first");
+        check(Files.notExists(folder,LinkOption.NOFOLLOW_LINKS),"refusing to replace display evidence");
+        Files.createDirectory(folder);
+        check(folder.equals(folder.toRealPath()),"redirected display archive");
+        var region="r."+(CHEST.getX()>>9)+"."+(CHEST.getZ()>>9)+".mca";
+        for(var file:List.of(save.resolve("level.dat"),save.resolve("playerdata/"+owner+".dat"),
+                save.resolve("data/crownatlas_voyages_v1.dat"),save.resolve("region/"+region))){
+            check(file.equals(file.toRealPath())&&Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS)&&
+                    Files.size(file)>0,"invalid display source "+file);
+            var copy=folder.resolve(file.getFileName());
+            Files.copy(file,copy,LinkOption.NOFOLLOW_LINKS);
+            check(copy.equals(copy.toRealPath())&&Files.isRegularFile(copy,LinkOption.NOFOLLOW_LINKS)&&
+                    Files.mismatch(file,copy)==-1,"display copy changed "+file);
+        }
+        check(!DirectoryLock.isLocked(save),"display save opened during extraction");
+        log("HOUSE_ARCHIVE n=1 folder=display-first world="+scratch+" owner="+owner+" files=4");
+    }
     private void reload(Minecraft mc)throws IOException{
+        if(step==Step.SAVE&&parked==null)return;
+        var previous=display==null?original:display.leaving();
         var s=mc.getSingleplayerServer();
         if(step==Step.SAVE){
-            if(parked==null||mc.player==null||mc.screen!=null||mc.getOverlay()!=null||!mc.player.onGround())return;
-            check(s!=null&&s.getRunningThread()==original&&mc.level!=null&&mc.isLocalServer()&&
+            if(parked==null||previous==null||mc.player==null||mc.screen!=null||mc.getOverlay()!=null||!mc.player.onGround())return;
+            check(s!=null&&s.getRunningThread()==previous&&mc.level!=null&&mc.isLocalServer()&&
                     mc.getCurrentServer()==null&&parked.distanceToSqr(mc.player.position())<.04,"wrong house logout");
             identify(mc,true);
             next();mc.level.disconnect();mc.clearLevel();mc.setScreen(new TitleScreen());
         }else if(step==Step.TITLE){
-            if(age<15||original.isAlive()||s!=null||mc.level!=null||mc.player!=null||mc.getOverlay()!=null)return;
+            if(age<15||previous.isAlive()||s!=null||mc.level!=null||mc.player!=null||mc.getOverlay()!=null)return;
             check(mc.screen instanceof TitleScreen&&mc.getCurrentServer()==null,"missing house title screen");
             identify(mc,true);
             try(var paths=Files.walk(save)){
@@ -227,12 +282,14 @@ final class AtlasSmokeHouse implements AtlasSmokeRegional {
             check(world.getString("LevelName").equals(scratch)&&world.getCompound("WorldGenSettings").getLong("seed")==seed&&
                     owner.equals(player.getUUID("UUID"))&&player.getFloat("Health")>0&&pos.size()==3&&
                     parked.distanceToSqr(pos.getDouble(0),pos.getDouble(1),pos.getDouble(2))<.04&&
-                    player.getList("Inventory",Tag.TAG_COMPOUND).isEmpty(),"wrong house disk state");
+                    (display!=null?display.disk(player):player.getList("Inventory",Tag.TAG_COMPOUND).isEmpty()),
+                    "wrong house disk state");
             var raw=NbtIo.readCompressed(save.resolve("data/crownatlas_voyages_v1.dat").toFile()).getCompound("data");
             var book=VoyageBook.read(raw);
             check(!book.locked()&&book.ownsHouse(owner)&&book.coins(owner)==0,"wrong house deed on disk");
             if(earned!=null)earned.verify(book);
             log("HOUSE_DISK world="+scratch+" owner=true balance=0 feet="+parked);
+            if(display!=null&&!display.returned())archiveDisplay();
             next();mc.createWorldOpenFlows().loadLevel(mc.screen,scratch);
         }else{
             if(!accepted&&s==null&&mc.getCurrentServer()==null&&mc.screen instanceof ConfirmScreen prompt&&
@@ -246,18 +303,22 @@ final class AtlasSmokeHouse implements AtlasSmokeRegional {
             if(s==null||mc.level==null||mc.player==null||mc.screen!=null||mc.getOverlay()!=null||
                     !mc.player.onGround()||mc.player.tickCount<15)return;
             identify(mc,true);
-            check(s.getRunningThread()!=original&&mc.isLocalServer()&&owner.equals(mc.player.getUUID())&&
-                    parked.distanceToSqr(mc.player.position())<.04&&inventory(mc.player,0),"changed house client");
+            check(s.getRunningThread()!=previous&&mc.isLocalServer()&&owner.equals(mc.player.getUUID())&&
+                    parked.distanceToSqr(mc.player.position())<.04&&
+                    (display!=null?display.clientPack(mc.player):inventory(mc.player,0)),"changed house client");
             next();
         }
     }
 
-    private void next(){age=waypoint=0;pressed=false;step=Step.values()[step.ordinal()+1];}
+    private void next(){
+        age=waypoint=0;pressed=false;
+        step=display!=null&&step==Step.INSIDE?Step.HALL:Step.values()[step.ordinal()+1];
+    }
     private void go(Minecraft mc,double[][] path){
         var to=path[waypoint];
         if(walk.go(mc,to[0],to[1],.26)&&mc.player.onGround()&&++waypoint==path.length)next();
     }
-    private boolean look(Minecraft mc,BlockPos pos){
+    boolean look(Minecraft mc,BlockPos pos){
         var shape=mc.level.getBlockState(pos).getShape(mc.level,pos);
         if(shape.isEmpty())return false;
         var c=shape.bounds().getCenter();
@@ -324,11 +385,12 @@ final class AtlasSmokeHouse implements AtlasSmokeRegional {
         }
         close(ui);
     }
-    private void slot(ContainerScreen screen,int index){
+    private void slot(ContainerScreen screen,int index){slot(screen,index,0);}
+    static void slot(ContainerScreen screen,int index,int button){
         var slot=screen.getMenu().getSlot(index);
         int x=screen.getGuiLeft()+slot.x+8,y=screen.getGuiTop()+slot.y+8;
-        check(x>=0&&x<screen.width&&y>=0&&y<screen.height&&screen.mouseClicked(x,y,0),"chest slot "+index);
-        screen.mouseReleased(x,y,0);
+        check(x>=0&&x<screen.width&&y>=0&&y<screen.height&&screen.mouseClicked(x,y,button),"chest slot "+index);
+        screen.mouseReleased(x,y,button);
     }
     private void cabinet(Minecraft mc,BiPredicate<Minecraft,String> photo){
         if(!(mc.screen instanceof ContainerScreen screen)||age<7)return;
@@ -361,6 +423,15 @@ final class AtlasSmokeHouse implements AtlasSmokeRegional {
             var p=mc.player;
             if(age%160==0)log("HOUSE_WAIT step="+step+" way="+waypoint+" feet="+p.position()+
                     " screen="+mc.screen+" hit="+mc.hitResult+" hand="+p.getMainHandItem());
+            if(display!=null&&(step==Step.OPEN||step==Step.RETURN)){
+                if(step==Step.RETURN&&!rejoined)return false;
+                switch(display.drive(mc,this,photo)){
+                    case SAVE->{age=still=0;parked=null;rejoined=accepted=false;step=Step.SAVE;}
+                    case DONE->{age=0;step=Step.DONE;}
+                    default->{}
+                }
+                return false;
+            }
             switch(step){
                 case ROAD->{if(age>=16)go(mc,ROAD);}
                 case POST,ASK,BID->{if(age>=7)click(mc,sign());}
@@ -422,6 +493,16 @@ final class AtlasSmokeHouse implements AtlasSmokeRegional {
     @Override public void verify(ServerPlayer p){
         host(p,true);
         var book=VoyageBook.get(p.serverLevel());
+        if(display!=null){
+            check(step==Step.DONE&&postClicks==4&&confirmed&&credited&&cancelled&&sold&&rejoined&&
+                    distance>34&&book.ownsHouse(owner)&&book.coins(owner)==0&&
+                    p.position().distanceToSqr(parked)<.04&&HouseSite.present(p.serverLevel()),"incomplete display visit");
+            display.verify(p);
+            log("REGIONAL_HOUSE_DISPLAY_OK owner="+owner+" balance=0 price=30 localQA=24 swordQA=1 paperQA=36"+
+                    " stored=1 refused=1 taken=1 empty=true opens=4 rejoined=2 swords=1 damage=37 posts=4"+
+                    " walked="+distance+" feet="+p.position());
+            return;
+        }
         check(step==Step.DONE&&postClicks==4&&confirmed&&credited&&cancelled&&sold&&lifted&&placed&&
                 collected&&stored&&rejoined&&reopened&&distance>34&&book.ownsHouse(owner)&&book.coins(owner)==0&&
                 p.position().distanceToSqr(parked)<.04&&p.containerMenu==p.inventoryMenu&&inventory(p,0)&&

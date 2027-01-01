@@ -2143,6 +2143,7 @@
   "journey.crownatlas.house.cash": "Purse %s silver",
   "journey.crownatlas.house.price": "Price %s silver",
   "journey.crownatlas.house.inside": "Furnishing areas",
+  "journey.crownatlas.house.display": "Put a sword, axe or bow in the top left slot to display it.",
   "journey.crownatlas.house.storage": "Private chest, barrel and furnace",
   "journey.crownatlas.house.terms": "Each side is 4×3 blocks and 3 high. Change carpets, lay planks or add lights. Keep the door, walls, roof and central aisle clear.",
   "journey.crownatlas.house.buy": "Buy cottage",

@@ -2141,6 +2141,7 @@
   "journey.crownatlas.house.cash": "余额 %s 银",
   "journey.crownatlas.house.price": "售价 %s 银",
   "journey.crownatlas.house.inside": "走道两侧可装修",
+  "journey.crownatlas.house.display": "将剑、斧或弓放进左上格，关箱后展示在上方。",
   "journey.crownatlas.house.storage": "屋主专用箱、桶和熔炉",
   "journey.crownatlas.house.terms": "两侧各 4×3 格，高 3 格。\n可换地毯、铺板、装灯。\n请保留门、墙、屋顶和中间走道。",
   "journey.crownatlas.house.buy": "确认购房",

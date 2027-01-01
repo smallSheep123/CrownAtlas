@@ -54,7 +54,7 @@ public final class SurveyInputCheck {
             throw new AssertionError("wrong saddle start");
         reject(()->AtlasSmokeViews.parse(List.of(saddle,rye)),"funded from a shared save");
         reject(()->AtlasSmokeViews.parse(List.of(saddle.replace("64.5","-115.5"))),"starting on the sale pitch");
-        for(var name:List.of("regional_land","regional_iron","regional_order","regional_estate","regional_asking","regional_house","regional_house_legacy","regional_east_coach","regional_locker","regional_reeve","regional_skiff","regional_harbour_skiff","regional_skiff_island","regional_lake_trial")){
+        for(var name:List.of("regional_land","regional_iron","regional_order","regional_estate","regional_asking","regional_house","regional_house_display","regional_house_legacy","regional_east_coach","regional_locker","regional_reeve","regional_skiff","regional_harbour_skiff","regional_skiff_island","regional_lake_trial")){
             var journey=rye.replace("rye_safe",name);
             if(!AtlasSmokePreflight.survival(name)||
                     !AtlasSmokeViews.read(p.resolve(name+".tsv").toString()).equals(AtlasSmokeViews.parse(List.of(journey))))
