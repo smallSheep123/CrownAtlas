@@ -570,6 +570,77 @@ function Assert-SurveySandScope {
         throw 'Missing the neutral voluntary choice at the flag'
     }
 }
+function Assert-SurveySandRelief {
+    param([string[]]$Section,[string[]]$Order)
+    $frames=foreach($name in 'north','south','halt','turn','wheat','copper','ranks','draw','volley','clash','return','fight','retire','quiet'){"regional_sand_relief_$name"}
+    $rows=@($Section -cmatch '^\[ATLAS\] (RELIEF_(FIXTURE|ENTER|HALT|RANKS|VIEW|WAR|DISK|BACK|END|RETIRE|TIMING)|SAND_LOGIN|REGIONAL_SAND_RELIEF_OK) ')
+    $hits=@($Section -cmatch '^\[ATLAS\] RELIEF_HIT ')
+    if (($Order -join ',') -cne ($frames -join ',') -or $rows.Count -ne 15 -or $hits.Count -ne 2 -or
+        @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:sandford ').Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_sand_relief .* mode=SURVIVAL ').Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] SAND_(JOIN_KIT|FLAG) ').Count -ne 0 -or
+        $rows[0] -cnotmatch ' RELIEF_FIXTURE world=(AtlasQA-[a-f0-9-]{36}) localQA=true previous=1,1 start=(\d+) skipped=101700 daylight=(\d+) next=(\d+) silver=6$'){
+        throw 'Missing Sandford relief fixture disclosure, civilian origin, or photos'
+    }
+    $world=$Matches[1]; $first=[long]$Matches[2]; $sun=[long]$Matches[3]; $open=[long]$Matches[4]
+    if ($first -ne $sun -or $first -ge 16000 -or $open -ne ($first+101800) -or
+        $rows[1] -cnotmatch ' RELIEF_ENTER batch=([a-f0-9-]{36}) at=(\d+) bodies=48 groups=8 wheat=24 copper=24 shields=16 blades=16 bows=16 nearest=([\d.]+)$'){
+        throw 'Expected only two prior contests, untouched daylight and both full armies'
+    }
+    $batch=$Matches[1]; $enter=[long]$Matches[2]; $near=[double]$Matches[3]
+    if ($near -lt 35 -or $enter -lt $open -or $enter -ge ($open+500) -or
+        $rows[2] -cnotmatch " RELIEF_HALT batch=$batch at=(\d+) bodies=48 depth=15$"){throw 'Missing rear ranks or early deployment'}
+    $halt=[long]$Matches[1]; $war=$open+1400
+    if ($halt -lt ($open+500) -or $halt -ge ($open+805) -or
+        $rows[3] -cnotmatch " RELIEF_RANKS batch=$batch at=(\d+) bodies=48 lines=8 bothWings=true shortest=([\d.]+)$"){
+        throw 'Missing natural halt or relief columns'
+    }
+    if ([long]$Matches[1] -le ($open+805) -or [long]$Matches[1] -ge $war -or [double]$Matches[2] -le 30 -or
+        $rows[4] -cne "[ATLAS] RELIEF_VIEW batch=$batch client=48 names=48" -or
+        $rows[5] -cne "[ATLAS] RELIEF_WAR batch=$batch at=$war bodies=48 neutral=true" -or
+        $rows[6] -cnotmatch " RELIEF_DISK world=$world batch=$batch phase=WAR at=(\d+) bodies=(\d+) spent=(\d+) silver=6$"){
+        throw 'Missing names, timely formation or battle on disk'
+    }
+    $saved=[long]$Matches[1];$living=[int]$Matches[2];$spent=[int]$Matches[3];$kinds=@()
+    foreach($hit in $hits){
+        if ($hit -cnotmatch " RELIEF_HIT batch=$batch kind=(arrow|sword) from=(\d+) to=(\d+) loss=([\d.]+) at=(\d+)$"){throw 'Missing live strike'}
+        $kind=$Matches[1];$a=[int]$Matches[2];$b=[int]$Matches[3];$loss=[double]$Matches[4];$time=[long]$Matches[5]
+        if ($a -ge 48 -or $b -ge 48 -or (($a%6 -lt 3) -eq ($b%6 -lt 3)) -or $kind -cin $kinds -or
+            ($kind -ceq 'arrow' -and ($a%6) -notin 2,4) -or $loss -le 0 -or $loss -gt 20 -or $time -le $war -or $time -gt $saved){
+            throw 'Invalid first melee or missile hit'
+        }
+        $kinds+=$kind
+    }
+    if ($saved -lt ($war+170) -or $saved -ge ($war+1500) -or $spent -lt 2 -or $spent -gt 128 -or
+        $living -lt 2 -or $living -gt 48 -or
+        $rows[7] -cnotmatch " RELIEF_BACK batch=$batch at=(\d+) bodies=$living sameIds=true wounds=true quivers=true$"){
+        throw 'Changed battle, identities, wounds, or ammunition after reloading'
+    }
+    $back=[long]$Matches[1]
+    if ($back -lt $saved -or $back -ge ($saved+100) -or $rows[8] -cnotmatch " SAND_LOGIN world=$world silver=6 feet=" -or
+        $rows[9] -cnotmatch " RELIEF_END batch=$batch at=(\d+) owner=([012]) wheat=(\d+) copper=(\d+) deaths=(\d+) melee=(\d+) pierced=(\d+) shots=(\d+) resumed=(\d+)$"){
+        throw 'Missing evidence after resuming the fight'
+    }
+    $end=[long]$Matches[1];$winner=[int]$Matches[2];$wheat=[int]$Matches[3];$copper=[int]$Matches[4]
+    $lost=[int]$Matches[5];$melee=[int]$Matches[6];$pierced=[int]$Matches[7];$shots=[int]$Matches[8];$resumed=[int]$Matches[9]
+    $survivors=$wheat+$copper
+    if ($end -le $back -or $end -gt ($war+1500) -or $survivors -gt $living -or $wheat -gt 24 -or $copper -gt 24 -or
+        ($survivors+$lost) -ne 48 -or $lost -eq 0 -or $melee -lt 1 -or $pierced -lt 1 -or
+        $shots -lt $spent -or $shots -gt 128 -or $pierced -gt $shots -or $resumed -lt 1 -or $resumed -gt ($melee+$pierced) -or
+        $rows[10] -cnotmatch " RELIEF_RETIRE batch=$batch moved=(\d+)$"){throw 'Unaccounted casualties or no resumed combat'}
+    if ([int]$Matches[1] -lt 1 -or [int]$Matches[1] -gt $survivors -or
+        $rows[11] -cnotmatch " RELIEF_DISK world=$world batch=$batch phase=TRUCE at=(\d+) bodies=$survivors spent=$shots silver=6$" -or
+        [long]$Matches[1] -lt ($end+130) -or [long]$Matches[1] -ge ($end+48000) -or
+        $rows[12] -cnotmatch " SAND_LOGIN world=$world silver=6 feet="){throw 'Missing departure or recorded outcome'}
+    $intervals=@($Section -cmatch '^\[ATLAS\] RELIEF_INTERVAL at=\d+ phase=(STANDOFF|WAR) ticks=20 wallMs=\d+$')
+    if ($intervals.Count -lt 65 -or
+        $rows[13] -cnotmatch " RELIEF_TIMING intervals=$($intervals.Count) worst20ms=\d+ worstTickMs=\d+ frames=\d+ maxGapMs=\d+ over100ms=\d+ excludesSaves=true$"){
+        throw 'Missing observed twenty-tick wall timings'
+    }
+    $fare123=3-[int]($winner -eq 1);$fare135=4-[int]($winner -eq 2)
+    if ($rows[14] -cnotmatch " REGIONAL_SAND_RELIEF_OK batch=$batch owner=$winner wheat=$wheat copper=$copper fare123=$fare123 fare135=$fare135 groups=8 neutral=true silver=6 hp=20 saved=2 priorFixture=true walked=([\d.]+)$" -or
+        [double]$Matches[1] -le 103 -or [double]$Matches[1] -ge 114){throw 'Wrong truce fare or observer state'}
+}
 function Assert-SurveySandMarch {
     param([string[]]$Section,[string[]]$Order)
     $frames=foreach($name in 'north','south','return','advance','ranks','clash'){"regional_sand_march_$name"}
@@ -2681,6 +2752,8 @@ function Assert-SurveyRegional {
         Assert-SurveySandField $Section $order
     } elseif ($Name -ceq 'regional_sand_march') {
         Assert-SurveySandMarch $Section $order
+    } elseif ($Name -ceq 'regional_sand_relief') {
+        Assert-SurveySandRelief $Section $order
     } elseif ($Name -ceq 'regional_patrol_order') {
         Assert-SurveyPatrolOrder $Section $order
     } elseif ($Name -ceq 'regional_patrol_scout') {
@@ -4135,6 +4208,7 @@ try {
     $regional+='regional_patrol_order'
     $regional+='regional_patrol_scout'
     $regional+='regional_sand_march','regional_sand_scope'
+    $regional+='regional_sand_relief'
     $regional+='regional_lake_trial','regional_lake_wings','regional_south_packet','regional_south_return','regional_south_wings','regional_spindle_down','regional_spindle_up','regional_spindle_rest','regional_water_guide'
     $regional+='regional_bay_bow'
     $regional+='regional_river_duel'

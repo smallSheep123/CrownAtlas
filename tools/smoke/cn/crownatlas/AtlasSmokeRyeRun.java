@@ -38,7 +38,7 @@ final class AtlasSmokeRyeRun {
             case AtlasSmokePreflight.SOUTH_PACKET,AtlasSmokePreflight.SOUTH_RETURN,AtlasSmokePreflight.SOUTH_WINGS,AtlasSmokePreflight.BAY_BOW,AtlasSmokePreflight.RIVER_DUEL -> FirstStop.SOUTHBAY;
             case AtlasSmokePreflight.SAND_FIELD,AtlasSmokePreflight.SAND_JOIN,AtlasSmokePreflight.SAND_HIRE,
                     AtlasSmokePreflight.SAND_RESERVE,AtlasSmokePreflight.SAND_FLANK,AtlasSmokePreflight.ABBEY_BOW,AtlasSmokePreflight.ABBEY_RANGE,AtlasSmokePreflight.STALK,AtlasSmokePreflight.FLEECE,
-                    AtlasSmokePreflight.SAND_WAGON,AtlasSmokePreflight.SAND_SUPPLY,AtlasSmokePreflight.SAND_AID,AtlasSmokePreflight.SAND_MARCH,AtlasSmokePreflight.SAND_PACT,AtlasSmokePreflight.SAND_SCOPE -> FirstStop.SANDFORD;
+                    AtlasSmokePreflight.SAND_WAGON,AtlasSmokePreflight.SAND_SUPPLY,AtlasSmokePreflight.SAND_AID,AtlasSmokePreflight.SAND_MARCH,AtlasSmokePreflight.SAND_RELIEF,AtlasSmokePreflight.SAND_PACT,AtlasSmokePreflight.SAND_SCOPE -> FirstStop.SANDFORD;
             case AtlasSmokePreflight.SPINDLE_DOWN,AtlasSmokePreflight.SPINDLE_REST,AtlasSmokePreflight.WATER_GUIDE,
                     AtlasSmokePreflight.PACKET_CALL -> FirstStop.VINEYARD;
             case AtlasSmokePreflight.EAST_SKIFF,AtlasSmokePreflight.SHOAL -> FirstStop.AMBERFORD;
@@ -162,6 +162,7 @@ final class AtlasSmokeRyeRun {
             case AtlasSmokePreflight.SAND_FIELD -> new AtlasSmokeSandField(p,save,scratch,seed);
             case AtlasSmokePreflight.SAND_PACT -> new AtlasSmokeSandPact(p,save,scratch,seed);
             case AtlasSmokePreflight.SAND_MARCH -> new AtlasSmokeSandMarch(p,save,scratch,seed);
+            case AtlasSmokePreflight.SAND_RELIEF -> new AtlasSmokeSandRelief(p,save,scratch,seed);
             case AtlasSmokePreflight.SAND_SCOPE -> new AtlasSmokeSandScope(p);
             case AtlasSmokePreflight.SAND_AID -> new AtlasSmokeSandAid(p,save,scratch,seed);
             case AtlasSmokePreflight.SAND_JOIN -> new AtlasSmokeSandJoin(p);
@@ -224,7 +225,7 @@ final class AtlasSmokeRyeRun {
     void fallen(ServerPlayer p,RoadFighter f){if(guard!=null)guard.fallen(p,f);else if(driver!=null)driver.fallen(p,f);}
     boolean atServerEnd(){return regional instanceof AtlasSmokeRoadQuiet||regional instanceof AtlasSmokeDelta||regional instanceof AtlasSmokeTracks||regional instanceof AtlasSmokeWarning||regional instanceof AtlasSmokeEastCoach||regional instanceof AtlasSmokeCanvas||regional instanceof AtlasSmokeFront||regional instanceof AtlasSmokeFrontBows||
             regional instanceof AtlasSmokeFrontCaptain||regional instanceof AtlasSmokeFrontPatrol||regional instanceof AtlasSmokePatrolOrder||regional instanceof AtlasSmokePatrolScout||regional instanceof AtlasSmokeFrontMuster||regional instanceof AtlasSmokeReedAppeal||regional instanceof AtlasSmokeFrontField||
-            regional instanceof AtlasSmokeSandField||regional instanceof AtlasSmokeSandPact||regional instanceof AtlasSmokeSandAid||regional instanceof AtlasSmokeSandMarch||regional instanceof AtlasSmokeSandJoin||regional instanceof AtlasSmokeSandReserve||regional instanceof AtlasSmokeSandNews||regional instanceof AtlasSmokeSandIntel||regional instanceof AtlasSmokeAbbey||regional instanceof AtlasSmokeFleece||regional instanceof AtlasSmokeSandSupply||
+            regional instanceof AtlasSmokeSandField||regional instanceof AtlasSmokeSandPact||regional instanceof AtlasSmokeSandAid||regional instanceof AtlasSmokeSandMarch||regional instanceof AtlasSmokeSandRelief||regional instanceof AtlasSmokeSandJoin||regional instanceof AtlasSmokeSandReserve||regional instanceof AtlasSmokeSandNews||regional instanceof AtlasSmokeSandIntel||regional instanceof AtlasSmokeAbbey||regional instanceof AtlasSmokeFleece||regional instanceof AtlasSmokeSandSupply||
             regional instanceof AtlasSmokeFrontPost||regional instanceof AtlasSmokeEscortPassing||regional instanceof AtlasSmokePacketCall||regional instanceof AtlasSmokeLakeSpan||regional instanceof AtlasSmokeCapeBeacon||regional instanceof AtlasSmokeCapeBow||regional instanceof AtlasSmokeCapeShoot||regional instanceof AtlasSmokeCapeGuard||
             regional instanceof AtlasSmokeCompanionWatch||regional instanceof AtlasSmokeCanvasSpan||regional instanceof AtlasSmokeCanvasRelay||regional instanceof AtlasSmokeRally||
             regional instanceof AtlasSmokeFarrier||regional instanceof AtlasSmokeEastSkiff||regional instanceof AtlasSmokeShoalBridge||regional instanceof AtlasSmokeHarbourSkiff||regional instanceof AtlasSmokeFenSkiff||regional instanceof AtlasSmokeFenWatch||

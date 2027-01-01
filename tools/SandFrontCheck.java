@@ -56,7 +56,7 @@ public final class SandFrontCheck {
             check(bow(i)==(i%6==2||i%6==4)&&f.hp(i)==20&&f.spent(i)==0);
             check(SandField.inside(SandField.post(i))&&SandField.inside(SandField.approach(i)));
         }
-        check(cols.size()==4&&group(null,1)==null&&side(24)==0&&!bow(-2));
+        check(cols.size()==4&&group(null,1)==null&&side(MAX)==0&&!f.inCompany(24)&&!bow(-2));
         check(!f.join(null,2)&&!f.join(new UUID(0,0),2)&&!f.join(ADA,3)&&!f.withdraw(ADA));
         check(f.join(ADA,1)&&f.join(BEN,2)&&!f.join(ADA,1)&&!f.join(ADA,2));
         check(!f.opposing(id,3,ADA)&&!f.opposing(id,0,3)&&!f.wound(id,0,1)&&!f.shot(id,2,1));
@@ -145,7 +145,12 @@ public final class SandFrontCheck {
         }
         check(!ticks.step(END,false,1)&&!ticks.step(NEXT-1,true,0)&&ticks.remaining(NEXT-1)==1);
         check(ticks.step(NEXT,false,0)&&ticks.phase()==Phase.PEACE&&ticks.batch()==null&&ticks.owner()==0);
-        check(state(reopen(ticks)).equals(state(new SandFront())));
+        var cleared=state(reopen(ticks));var first=state(sparse);
+        var expected=state(new SandFront());
+        expected.putInt("v",4);
+        expected.put("campaign",new SandCampaign(new SandCampaign.Result(first.getUUID("world"),
+                START,END,sparse.owner()),null).write());
+        check(cleared.equals(expected));
         check(start.step(Long.MAX_VALUE-1,false,0)&&start.phase()==Phase.PEACE&&!start.step(Long.MAX_VALUE,true,0));
         for(int held=0;held<=2;held++){
             var near=start();

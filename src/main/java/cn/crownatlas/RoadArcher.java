@@ -78,6 +78,16 @@ final class RoadArcher {
         if(close&&body.getMainHandItem()==bow)blade();
         else interrupt();
     }
+    // A chunk downgrade calls onRemovedFromWorld while iterating the
+    // section's live entity list. Removing our arrow here can invalidate
+    // that iterator and interrupt the whole save. Revoke its receipt
+    // immediately. FlightArrow cannot hit, never saves, and discards
+    // itself on its next tick, even if tracking resumes in between.
+    void untrack(){
+        interrupt();
+        if(airborne!=null)airborne.receipt=null;
+        airborne=null;
+    }
     void detach(){
         interrupt();
         if(airborne!=null&&!airborne.isRemoved())airborne.discard();

@@ -96,6 +96,7 @@ final class AtlasSmokeFreeMarchSave {
     }
 
     private Path tripMarker(){
+        if(relief!=null&&reliefEnd)return save.resolve(".atlas-relief-truce");
         // The qualification leg of this same world owns .atlas-south.
         return coverWear>0?save.resolve(".atlas-guard"):marker;
     }
@@ -127,6 +128,14 @@ final class AtlasSmokeFreeMarchSave {
     private AtlasSmokeStalk stalk;
     private AtlasSmokeFleece fleece;
     private boolean aid,marching;
+    private AtlasSmokeSandRelief relief;
+    private boolean reliefEnd;
+    static AtlasSmokeFreeMarchSave relief(Minecraft mc,Path save,String scratch,long seed,
+                                          AtlasSmokeSandRelief scenario,boolean end){
+        var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.SAND);
+        trip.relief=Objects.requireNonNull(scenario);trip.reliefEnd=end;
+        return trip;
+    }
     private SandIntel pact;
     static AtlasSmokeFreeMarchSave pact(Minecraft mc,Path save,String scratch,long seed,SandIntel note){
         var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.SAND);
@@ -369,6 +378,12 @@ final class AtlasSmokeFreeMarchSave {
             }
             if(sand){
                 var f=SandFront.get(l);
+                if(relief!=null){
+                    check(p.position().distanceToSqr(feet)<.04,"left the relief lookout");
+                    var tag=relief.inspect(p,b,f,reliefEnd,back);
+                    if(!back)before=new Snapshot(tag,b.coins(owner),new CompoundTag(),List.of(),List.of());
+                    return true;
+                }
                 if(pact!=null){
                     check(p.position().distanceToSqr(feet)<.04&&p.getInventory().isEmpty()&&p.getHealth()==20&&
                             !b.locked()&&b.coins(owner)==6,"changed mediator");
@@ -589,6 +604,11 @@ final class AtlasSmokeFreeMarchSave {
             }
             var data=NbtIo.readCompressed(save.resolve("data/crownatlas_sand_front.dat").toFile()).getCompound("data");
             var f=SandFront.read(data);
+            if(relief!=null){
+                var account=NbtIo.readCompressed(save.resolve("data/crownatlas_voyages_v1.dat").toFile()).getCompound("data");
+                relief.disk(world,player,VoyageBook.read(account),f,before.roster(),reliefEnd);
+                return;
+            }
             if(pact!=null){
                 var file=save.resolve("data/crownatlas_chart_"+owner+".dat");
                 var chart=SurveyMap.read(NbtIo.readCompressed(file.toFile()).getCompound("data"),owner,"minecraft:overworld");

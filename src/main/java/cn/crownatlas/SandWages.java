@@ -101,7 +101,7 @@ final class SandWages {
     }
     boolean witness(VoyageBook b,SandFront f,UUID who,UUID batch,int i,float before,float after,long now){
         if(!account(b,who)||f==null||f.phase()!=Phase.WAR||!f.batch().equals(batch)||
-                now<f.tick()||f.remaining(now)==0||f.sideOf(who)==0||SandFront.side(i)!=3-f.sideOf(who)||
+                now<f.tick()||f.remaining(now)==0||f.sideOf(who)==0||!f.inCompany(i)||SandFront.side(i)!=3-f.sideOf(who)||
                 !(before<=20&&before>after&&after>=0)||f.hp(i)!=after)return false;
         var old=latest.get(who);
         if(old!=null&&(batch.equals(old.batch)||f.opened()<(old.paid()?old.closed:old.hit)+SandFront.REST))return false;
@@ -128,7 +128,7 @@ final class SandWages {
         // A battlefield backup from before the qualifying hit cannot
         // substantiate this claim, even if its batch identifier is the same.
         if(e.paid()||!e.world.equals(f.world())||e.opened!=f.opened()||e.hit>f.tick()||
-                f.hp(e.slot)>e.remaining)return null;
+                !f.inCompany(e.slot)||f.hp(e.slot)>e.remaining)return null;
         return new Offer(who,e.batch,side,f.owner(),side==f.owner()?e.win:e.other,b.coins(who));
     }
     boolean collect(VoyageBook b,SandFront f,UUID who,int side,long now,Offer seen){
@@ -143,6 +143,7 @@ final class SandWages {
         var t=new CompoundTag();
         t.putUUID("player",who);t.putUUID("world",e.world);t.putUUID("battle",e.batch);
         t.putLong("opened",e.opened);t.putLong("hit",e.hit);t.putInt("side",e.side);
+        if(e.slot>=SandFront.LIMIT)t.putBoolean("relief",true);
         t.putInt("slot",e.slot);t.putFloat("remaining",e.remaining);
         t.putInt("win",e.win);t.putInt("other",e.other);
         t.putLong("closed",e.closed);t.putInt("winner",e.winner);

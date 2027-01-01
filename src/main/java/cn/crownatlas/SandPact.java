@@ -12,8 +12,8 @@ import static cn.crownatlas.SandColors.msg;
 record SandPact(UUID batch,UUID broker,int first,long offered,int wheat,int copper){
     private static final Map<ServerPlayer,SandPact> letters=new WeakHashMap<>();
 
-    static boolean even(int a,int b){
-        return a>0&&b>0&&a<12&&b<12&&Math.abs(a-b)<=2;
+    static boolean even(int a,int b,int strength){
+        return a>0&&b>0&&a<strength&&b<strength&&Math.abs(a-b)<=2;
     }
     static SandPact propose(SandFront f,UUID who,int side,long now){
         if((side!=1&&side!=2)||!f.talkable(who,now))return null;
@@ -22,7 +22,7 @@ record SandPact(UUID batch,UUID broker,int first,long offered,int wheat,int copp
     boolean accepts(SandFront f,UUID who,int side,long now){
         return f.batch()!=null&&f.batch().equals(batch)&&who!=null&&who.equals(broker)&&
                 (first==1||first==2)&&side==3-first&&offered>=f.tick()&&
-                now>offered&&now-offered<=300&&even(wheat,copper)&&
+                now>offered&&now-offered<=300&&even(wheat,copper,f.count()/2)&&
                 f.alive(1)<=wheat&&f.alive(2)<=copper;
     }
     CompoundTag save(){

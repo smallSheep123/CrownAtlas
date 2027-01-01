@@ -94,6 +94,14 @@ final class SandColors {
     private static boolean local(ServerLevel l){
         return l.dimension()==Level.OVERWORLD&&l.getChunkSource().getGenerator() instanceof MapGenerator&&RoadCamp.single(l);
     }
+    static void describeRelief(ServerPlayer p,SandFront f){
+        if(f.nextRelief())p.sendSystemMessage(msg("relief.kept",name(f.incumbent())));
+        else if(f.relief()&&(f.phase()==Phase.STANDOFF||f.phase()==Phase.WAR))
+            p.sendSystemMessage(msg("relief.march",name(f.incumbent())));
+        else if(f.agreed()&&f.incumbent()!=0)p.sendSystemMessage(msg("relief.parley"));
+        else if(f.relief()&&f.phase()==Phase.TRUCE)p.sendSystemMessage(msg("relief.small"));
+    }
+
     static void notice(ServerLevel l){
         if(!local(l))return;
         var p=l.players().get(0);
@@ -111,6 +119,7 @@ final class SandColors {
         }
         if(f.phase()==Phase.STANDOFF&&!f.scene.active())return;
         seen.put(p,new Seen(f.batch(),f.phase()));
+        if(f.phase()!=Phase.WAR||old==null||!old.batch().equals(f.batch()))describeRelief(p,f);
         if(f.phase()==Phase.STANDOFF){
             if(real(l,1)&&real(l,2)){
                 p.sendSystemMessage(msg("call"));

@@ -20,7 +20,7 @@ final class SandFlank {
         first=side==1?1:5;sign=side==1?1:-1;
     }
     boolean wing(int i){return i==first||i==first+6;}
-    boolean bowTarget(int i){return SandFront.side(i)==3-side&&bow(i);}
+    boolean bowTarget(int i){return i<LIMIT&&SandFront.side(i)==3-side&&bow(i);}
     private int archer(SandFront f){
         for(int i=side==1?4:2;i<LIMIT;i+=6)if(f.hp(i)>0)return i;
         return -1;
@@ -96,7 +96,7 @@ final class SandFlank {
     static SandFlank read(SandFront f,int side,long sent,CompoundTag tag){
         var plan=new SandFlank(side,sent);
         int unit=tag.getInt("screen");long at=tag.getLong("decided");
-        if(sent<0||(unit==PENDING?at!=-1:(unit!=OPEN&&SandFront.side(unit)!=3-side)||
+        if(sent<0||(unit==PENDING?at!=-1:(unit!=OPEN&&(unit>=LIMIT||SandFront.side(unit)!=3-side))||
                 at<sent+REACTION||at>=sent+WINDOW||at>f.signalThrough()))
             throw new IllegalArgumentException("invalid west screen");
         plan.guard=unit;plan.decided=at;

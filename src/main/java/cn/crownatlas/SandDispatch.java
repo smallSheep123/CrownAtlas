@@ -45,7 +45,8 @@ final class SandDispatch {
         p.displayClientMessage(r==null?msg(KEY+"unknown"):r.news(),false);
         if(r!=null){
             p.displayClientMessage(r.fares(),false);
-            SandWagon.brief(p,SandFront.get(l));
+            SandWagon.brief(p,f);
+            SandColors.describeRelief(p,f);
             if(r.west()>0&&r.south()>0)SurveyWalk.learn(p,f.agreed()?
                     new SandIntel(SandIntel.Source.COACH,SandIntel.News.PACT,now,r.west(),r.south()):
                     SandIntel.coach(f.phase(),f.owner(),now,r.west(),r.south()));

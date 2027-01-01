@@ -191,7 +191,7 @@ public final class RoadFighter extends PathfinderMob {
     }
     static RoadFighter spawnSand(ServerLevel level,UUID batch,UUID owner,int index,Vec3 feet,float yaw,float hp,
                                  RoadReserve last,SandBattle scene,int spent){
-        if(scene==null||batch==null||index<0||index>=SandFront.LIMIT)return null;
+        if(scene==null||batch==null||index<0||!scene.inCompany(index))return null;
         return stage(level,SandFront.group(batch,index),owner,index%6,feet,yaw,hp,last,null,scene,index,spent);
     }
     private static RoadFighter stage(ServerLevel level,UUID run,UUID owner,int slot,Vec3 feet,float yaw,
@@ -522,7 +522,7 @@ public final class RoadFighter extends PathfinderMob {
         makeRoom(level,player,enemy,now,yaw,act);
     }
     @Override public void onRemovedFromWorld(){
-        if(archer!=null)archer.detach();
+        if(archer!=null)archer.untrack();
         super.onRemovedFromWorld();
     }
     @Override public void aiStep(){
