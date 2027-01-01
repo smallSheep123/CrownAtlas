@@ -1,4 +1,8 @@
 {
+  "journey.crownatlas.front.patrol.screen.hint": "On the road to East Station, right-click the archer empty-handed to check arrows and order.",
+  "journey.crownatlas.front.patrol.screen.offer": "Moving them may alert bandits. Sneak and right-click the archer within 10s to confirm.",
+  "journey.crownatlas.front.patrol.screen.set": "Shieldman leads, archer follows. Stand and right-click either empty-handed to regroup.",
+  "journey.crownatlas.front.patrol.screen.blocked": "Companions lag behind, or positions and arrows mismatch. Keep current orders.",
   "journey.crownatlas.west.bypass.guide": "%1$s Head east along the northern path to avoid the battlefield, then rejoin the main road to reach %2$s.",
   "journey.crownatlas.west.bypass.follow": "Our column is only passing through. Ask our comrade in the lead for directions.",
   "journey.crownatlas.west.bypass.hint": "Eastbound troops take the northern path. Right-click the lead officer with an empty hand to ask for directions.",

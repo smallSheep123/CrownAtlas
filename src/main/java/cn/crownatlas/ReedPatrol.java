@@ -118,6 +118,7 @@ final class ReedPatrol extends SavedData {
     boolean direct(ReedFront front,UUID id,UUID who,int slot,ReedOrder next){
         if(front==null||!inService(front)||!run.equals(id)||!owner.equals(who)||
                 slot<0||slot>1||hp[slot]<=0||(order==null)==(next==null))return false;
+        if(next!=null&&next.screen()&&(slot!=REAR||!ReedScreen.available(this)))return false;
         order=next;setDirty();return true;
     }
     // Only the scene that currently owns the body can call this. Never
@@ -208,6 +209,8 @@ final class ReedPatrol extends SavedData {
             if(t.contains("watch")){
                 require(p.active()&&p.hp[0]+p.hp[1]>0);
                 p.order=ReedOrder.read(t.getCompound("watch"));
+                // Depleted arrows and a fallen member are valid after the order was given.
+                require(!p.order.screen()||p.bow(REAR));
             }
             if(t.contains("runner")){
                 var row=t.getCompound("runner");

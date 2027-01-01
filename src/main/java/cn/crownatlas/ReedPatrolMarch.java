@@ -28,6 +28,7 @@ final class ReedPatrolMarch {
     private boolean waiting,contact,behind;
     private int settled;
     private long nextOrder;
+    private ReedScreen.Offer offer;
 
     ReedPatrolMarch(ReedPatrol saved){roster=saved;}
     private static class Road {
@@ -100,6 +101,7 @@ final class ReedPatrolMarch {
         trail.mark(p.position());
         p.displayClientMessage(bow?msg("patrol.bow.go",roster.arrows()):msg("patrol.go"),false);
         p.displayClientMessage(msg("patrol.order.hint"),false);
+        if(bow)p.displayClientMessage(msg("patrol.screen.hint"),false);
         return true;
     }
     boolean give(ServerPlayer p,ReedFront f,int side){
@@ -143,12 +145,14 @@ final class ReedPatrolMarch {
         var f=units[slot];
         if(f==null)return;
         report(f);
+        if(slot==ReedPatrol.REAR)offer=null;
         units[slot]=null;
         if(!f.isRemoved()&&f.isAlive())f.discard();
     }
     private void release(){
         retire(0);retire(1);retire(RUNNER);retire(BANDIT);
         Arrays.fill(cursors,-1);trail.clear();settled=0;waiting=contact=behind=false;scout.clear();
+        offer=null;
     }
     private void finish(ServerPlayer p,boolean returned){
         finish(p,returned,false);
@@ -180,12 +184,21 @@ final class ReedPatrolMarch {
         var l=p.serverLevel();
         var a=ground(l,at.subtract(offset));var b=ground(l,at.add(offset));
         if(a==null||b==null||abs(a.y-b.y)>1.01||!path(a)||!path(b)||across(a.lerp(b,.5))==null)return null;
-        for(var point:new Vec3[]{a,b}){
+        return clear(l,new ReedOrder(a,b));
+    }
+    private ReedOrder clear(ServerLevel l,ReedOrder line){
+        if(line==null)return null;
+        for(var point:new Vec3[]{line.first(),line.second()}){
             var box=RoadCompany.FIGHTER.get().getDimensions().makeBoundingBox(point);
             if(!l.getEntitiesOfClass(LivingEntity.class,box,
                     e->e!=units[0]&&e!=units[1]&&e.isAlive()&&!e.isSpectator()).isEmpty())return null;
         }
-        return new ReedOrder(a,b);
+        return line;
+    }
+    private boolean canScreen(ServerPlayer p){
+        return !contact&&ReedScreen.available(roster)&&close(p,0,12)&&close(p,ReedPatrol.REAR,12)&&
+                units[0].getHealth()>4&&units[1].getHealth()>4&&units[0].getOffhandItem().is(Items.SHIELD)&&
+                units[1].getMainHandItem().is(Items.BOW)&&ReedScreen.road(p.position());
     }
     void direct(ServerPlayer p,RoadFighter f){
         int i=f.slot();
@@ -201,14 +214,29 @@ final class ReedPatrolMarch {
                 RoadFighter.id(l,roster.run(),0),RoadFighter.id(l,roster.run(),1)))return;
         nextOrder=now+8;
         boolean hold=p.isShiftKeyDown();
-        if(hold==(roster.order()!=null)){
-            p.displayClientMessage(!hold&&roster.bow(i)?msg("patrol.bow.left",roster.arrows(),EscortLedger.QUIVER):
-                    msg(hold?"patrol.order.held":"patrol.order.hint"),true);
+        var pending=offer;
+        offer=null;
+        if(!hold&&roster.order()==null&&roster.bow(i)){
+            p.displayClientMessage(msg("patrol.bow.left",roster.arrows(),EscortLedger.QUIVER),true);
+            if(canScreen(p)){
+                offer=new ReedScreen.Offer(f.run(),f.getUUID(),p.position(),now);
+                p.displayClientMessage(msg("patrol.screen.offer"),false);
+            }
             return;
         }
-        ReedOrder post=hold?shoulders(p):null;
+        if(hold==(roster.order()!=null)){
+            p.displayClientMessage(msg(!hold?"patrol.order.hint":
+                    roster.order().screen()?"patrol.screen.set":"patrol.order.held"),true);
+            return;
+        }
+        boolean screen=hold&&pending!=null&&roster.bow(i);
+        ReedOrder post=null;
+        if(screen){
+            if(pending.matches(f.run(),f.getUUID(),p.position(),now)&&canScreen(p))
+                post=clear(l,ReedScreen.line(p.position(),at->ground(l,at)));
+        }else if(hold)post=shoulders(p);
         if(hold&&post==null){
-            p.displayClientMessage(msg("patrol.order.blocked"),true);
+            p.displayClientMessage(msg(screen?"patrol.screen.blocked":"patrol.order.blocked"),true);
             return;
         }
         if(!roster.direct(front,f.run(),p.getUUID(),i,post))return;
@@ -217,7 +245,7 @@ final class ReedPatrolMarch {
         cursors[0]=cursors[1]=-1;
         if(!hold){trail.clear();trail.mark(p.position());cursors[RUNNER]=-1;}
         waiting=false;settled=0;
-        p.displayClientMessage(msg(hold?"patrol.order.held":"patrol.order.follow"),false);
+        p.displayClientMessage(msg(screen?"patrol.screen.set":hold?"patrol.order.held":"patrol.order.follow"),false);
     }
     void rescue(ServerPlayer p,RoadFighter f){
         if(f.slot()!=RUNNER||units[RUNNER]!=f||!close(p,RUNNER,3.25)||!p.getMainHandItem().isEmpty()||
@@ -275,7 +303,10 @@ final class ReedPatrolMarch {
     static boolean cover(ReedOrder post,Vec3 archer,Vec3 foe,int arrows,boolean contact){
         if(!contact||arrows<=0||post==null||!RoadFooting.finite(archer)||!RoadFooting.finite(foe))return false;
         var anchor=post.post(ReedPatrol.REAR);
-        return anchor.distanceToSqr(archer)<=4*4&&anchor.distanceToSqr(foe)<16*16;
+        // In staggered order, clear the shield's trail before drawing.
+        // A close attacker can still force self-defence via post.covers.
+        double stand=post.screen()?1:4;
+        return anchor.distanceToSqr(archer)<=stand*stand&&anchor.distanceToSqr(foe)<16*16;
     }
     private void orders(ServerPlayer p,boolean paused){
         var r=units[BANDIT];
@@ -303,6 +334,13 @@ final class ReedPatrolMarch {
                 boolean intercept=!hurt&&r!=null&&(post.covers(i,g.position(),r.position())||
                         roster.bow(i)&&!g.effort().keepBlade()&&cover(post,g.position(),r.position(),roster.arrows(),contact))&&
                         sees(g,r,16);
+                if(intercept&&i==0&&post.screen()&&target==g){
+                    // Never wait for an absent bow or leave a companion under attack.
+                    var rear=units[ReedPatrol.REAR];
+                    if(rear!=null&&rear.isAlive()&&rear.getHealth()>4&&rear.getMainHandItem().is(Items.BOW)&&
+                            !rear.effort().keepBlade()&&ReedScreen.brace(post,g.position(),r.position(),
+                                    rear.position(),roster.arrows()))intercept=false;
+                }
                 g.order(p,post.post(i),intercept?r:null,hurt);
                 continue;
             }

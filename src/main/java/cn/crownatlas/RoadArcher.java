@@ -245,6 +245,16 @@ final class RoadArcher {
         if(added)body.playSound(SoundEvents.ARROW_SHOOT,1,1);
     }
 
+    /** Forge 1.20.1 clips against the entry face of an expanded box. A walker can
+     * step over the arrow's start between ticks. In that case require intersection
+     * with the actual body on the segment already shortened by the first block. */
+    static Optional<Vec3> contact(AABB body,Vec3 from,Vec3 end){
+        AABB padded=body.inflate(.3F);
+        var ordinary=padded.clip(from,end);
+        if(ordinary.isPresent()||from.equals(end)||padded.distanceToSqr(from)>0)return ordinary;
+        return body.contains(from)?Optional.of(from):body.clip(from,end);
+    }
+
     /** Vanilla entity type and packet. The server only restricts lifetime and legal contacts.
      * There is no reference to a target after launch, and no steering or replacement damage. */
     private static final class FlightArrow extends Arrow {
@@ -286,6 +296,20 @@ final class RoadArcher {
             // Never filter to hostiles here. A bystander entering after release stops the arrow.
             if(entity instanceof LivingEntity actor)return actor!=shooter&&actor.isAlive()&&!actor.isSpectator();
             return super.canHitEntity(entity);
+        }
+        @Override protected EntityHitResult findHitEntity(Vec3 from,Vec3 end){
+            // Same single broad phase and nearest-entry ordering as AbstractArrow.
+            // Leave impact events, cancellation and damage to the normal arrow tick.
+            var sweep=getBoundingBox().expandTowards(getDeltaMovement()).inflate(1);
+            Entity first=null;
+            double nearest=Double.POSITIVE_INFINITY;
+            for(var entity:level().getEntities(this,sweep,this::canHitEntity)){
+                var hit=contact(entity.getBoundingBox(),from,end);
+                if(hit.isEmpty())continue;
+                double distance=from.distanceToSqr(hit.get());
+                if(distance<nearest){first=entity;nearest=distance;}
+            }
+            return first==null?null:new EntityHitResult(first);
         }
         @Override protected void onHitEntity(EntityHitResult hit){
             if(active((ServerLevel)level())&&RoadCompany.hostile(shooter,hit.getEntity()))super.onHitEntity(hit);

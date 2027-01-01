@@ -29,10 +29,13 @@ import static cn.crownatlas.ReedPatrol.*;
  * its equipment, any hits, coin, free arrows or time skips from the driver. */
 @Mod.EventBusSubscriber(modid="crownatlas",value=Dist.CLIENT)
 public final class AtlasSmokePatrolBow implements AtlasSmokeRegional {
-    private static final String PREFIX="regional_patrol_bow_";
-    private static final List<String> SHOTS=List.of("choice","terms","issue","pair","held","aim",
-            "clear","count","rescue","again","home").stream().map(s->PREFIX+s).toList();
-    private enum Step { START, COLUMN, LOOK, HOLD, WATCH, OFFSET, LURE, AIM, BACK, FIGHT, RECALL,
+    private final boolean screen;
+    private final String prefix;
+    private int offers,orders;
+    private volatile boolean intact,grouped,collect,freed,pressed;
+    private static final List<String> LABELS=List.of("choice","terms","issue","pair","held","aim",
+            "clear","count","rescue","again","home");
+    private enum Step { START, COLUMN, LOOK, BRING, APART, MARK, ASK_SHAPE, HOLD, WATCH, OFFSET, LURE, AIM, BACK, FIGHT, RECALL,
         CHECK,COUNT, ROAD, AID, WALK, SAVE, AGAIN, END, HOME, DONE }
     private final AtlasSmokePatrolOrder start;
     private final Path save;
@@ -60,15 +63,22 @@ public final class AtlasSmokePatrolBow implements AtlasSmokeRegional {
     private boolean writing,clicked;
     private AtlasSmokeFreeMarchSave reload;
     AtlasSmokePatrolBow(ServerPlayer p,Path save,String scratch,long seed){
+        this(p,save,scratch,seed,false);
+    }
+    AtlasSmokePatrolBow(ServerPlayer p,Path save,String scratch,long seed,boolean screen){
+        this.screen=screen;
+        prefix=screen?"regional_patrol_screen_":"regional_patrol_bow_";
         this.save=save;this.scratch=scratch;this.seed=seed;owner=p.getUUID();level=p.serverLevel();
         start=new AtlasSmokePatrolOrder(p,save,scratch,seed,true);
         active=this;
     }
-    @Override public List<String> frames(){return SHOTS;}
+    @Override public List<String> frames(){return LABELS.stream().map(s->prefix+s).toList();}
     @SubscribeEvent public static void quiver(ClientChatReceivedEvent.System event){
         var a=active;
-        if(a==null||!(event.getMessage().getContents() instanceof TranslatableContents msg)||
-                !msg.getKey().equals("journey.crownatlas.front.patrol.bow.left"))return;
+        if(a==null||!(event.getMessage().getContents() instanceof TranslatableContents msg))return;
+        if(a.screen&&msg.getKey().equals("journey.crownatlas.front.patrol.screen.offer"))a.offers++;
+        if(a.screen&&msg.getKey().equals("journey.crownatlas.front.patrol.screen.set"))a.orders++;
+        if(!msg.getKey().equals("journey.crownatlas.front.patrol.bow.left"))return;
         var args=msg.getArgs();
         if(args.length==2&&"8".equals(String.valueOf(args[1])))a.read=Integer.parseInt(String.valueOf(args[0]));
     }
@@ -112,9 +122,33 @@ public final class AtlasSmokePatrolBow implements AtlasSmokeRegional {
     }
     private void observe(ServerPlayer p,ReedPatrol r){
         boolean present=true,stationary=true;
-        if(order==null&&r.order()!=null){
+        if(screen&&!freed&&(step==Step.BRING||step==Step.APART)){
+            if(r.order()!=null){
+                check(!r.order().screen()&&r.spent()==0,"gather on two shoulders");
+                grouped=true;boolean setPair=true;
+                for(int i=0;i<2;i++){
+                    if(level.getEntity(ids[i]) instanceof RoadFighter man&&man.isAlive()&&
+                            man.position().distanceToSqr(r.order().post(i))<.49)continue;
+                    setPair=false;
+                }
+                collect=setPair;
+            }else if(grouped){
+                check(step==Step.APART&&r.spent()==0,"lost original post");
+                freed=true;
+            }
+        }else if(order==null&&r.order()!=null){
             check(p.isShiftKeyDown()&&step==Step.HOLD&&r.spent()==0,"unsignalled post");
             order=r.order();
+            check(order.screen()==screen,"wrong formation");
+            if(screen){
+                Vec3 d=order.post(REAR).subtract(order.post(0));
+                check(Math.abs(d.x-6.5)<1e-5&&Math.abs(d.z-2.7)<1e-5,"wrong depth or blocked centre "+d);
+                var restored=ReedPatrol.read(r.save(new net.minecraft.nbt.CompoundTag()));
+                check(!restored.locked()&&order.equals(restored.order())&&restored.spent()==0&&
+                        run.equals(restored.run()),"screen round trip");
+                intact=true;
+                log("SCREEN_ORDER run="+run+" shield="+order.post(0)+" bow="+order.post(REAR)+" depth=6.5 width=2.7 nbt=true");
+            }
         }
         if(order!=null&&!returned&&r.order()==null){
             check(clear&&!p.isShiftKeyDown()&&step==Step.RECALL,"abandoned watch");
@@ -162,6 +196,13 @@ public final class AtlasSmokePatrolBow implements AtlasSmokeRegional {
         if(set&&!ready&&level.getEntity(ids[BANDIT]) instanceof RoadFighter foe){
             double gap=feet[1].distanceTo(foe.position());
             check(foe.getHealth()==20&&gap>10&&gap<16&&r.spent()==0,"wrong line "+gap);
+            if(screen){
+                double shield=feet[0].distanceTo(foe.position());
+                double leader=p.distanceTo(foe);
+                check(leader>10&&shield<10&&shield<leader,"forward man failed to cover commander "+leader+"/"+shield);
+                pressed=true;
+                log("SCREEN_SPAN run="+run+" commander="+leader+" first="+shield+" rear="+gap);
+            }
             count(p,4);ready=true;
             log("PBOW_HELD run="+run+" range="+gap+" hp=20 waiting=2");
         }
@@ -227,7 +268,7 @@ public final class AtlasSmokePatrolBow implements AtlasSmokeRegional {
     private void move(Step next){step=next;age=0;clicked=false;}
     private boolean snap(Minecraft mc,BiPredicate<Minecraft,String> shot,String name,boolean aim){
         if(!writing&&!aim)return false;
-        writing=!shot.test(mc,PREFIX+name);return !writing;
+        writing=!shot.test(mc,prefix+name);return !writing;
     }
     private boolean go(Minecraft mc,double x,double z){
         if(walk.go(mc,x,z,.29)&&mc.player.onGround())return true;
@@ -245,8 +286,8 @@ public final class AtlasSmokePatrolBow implements AtlasSmokeRegional {
     }
     private void inspect(Minecraft mc,int slot,boolean hold){
         var p=mc.player;var g=body(mc,slot);
-        if(clicked||g==null||age<7)return;
-        if(p.distanceTo(g)>2.5){walk.go(mc,g.getX(),g.getZ(),2.1);return;}
+        if(clicked||g==null||age<(screen?11:7))return;
+        if(p.distanceTo(g)>(step==Step.ASK_SHAPE||step==Step.HOLD&&screen?3.04:2.5)){walk.go(mc,g.getX(),g.getZ(),2.1);return;}
         mc.options.keyShift.setDown(hold);
         if(!look(mc,slot)||shift!=hold||p.isShiftKeyDown()!=hold||!p.onGround()||
                 p.getDeltaMovement().horizontalDistance()>.004||!(mc.hitResult instanceof EntityHitResult hit)||
@@ -255,14 +296,14 @@ public final class AtlasSmokePatrolBow implements AtlasSmokeRegional {
     }
     @Override public boolean drive(Minecraft mc,BiPredicate<Minecraft,String> shot){
         if(step==Step.START){
-            start.drive(mc,(game,key)->shot.test(game,key.replace("regional_patrol_order_",PREFIX)));
+            start.drive(mc,(game,key)->shot.test(game,key.replace("regional_patrol_order_",prefix)));
             if(start.atFork()!=null){run=start.atFork();move(Step.COLUMN);}
             return false;
         }
         if(step==Step.SAVE){if(reload.rejoin(mc))move(Step.AGAIN);return false;}
         if(mc.player==null||mc.level==null||mc.getOverlay()!=null)return false;
         walk.stop(mc);mc.options.keySprint.setDown(false);mc.options.keyJump.setDown(false);
-        mc.options.keyShift.setDown(step==Step.HOLD&&clicked&&order==null);
+        mc.options.keyShift.setDown((step==Step.HOLD&&order==null||step==Step.BRING&&!grouped)&&clicked);
         if(++age%225==0)log("PBOW_WAIT step="+step+" feet="+mc.player.position()+" shield="+feet[0]+
                 " archer="+feet[1]+" draw="+drawing+" used="+used+" hit="+hurt+" check="+read);
         check(age<1250,"bow patrol stalled "+step+" "+mc.player.position());
@@ -270,12 +311,22 @@ public final class AtlasSmokePatrolBow implements AtlasSmokeRegional {
             case COLUMN->{if(road(mc,point)){
                 if(point==92)move(Step.LOOK);else point=Math.max(92,point-20);
             }}
-            case LOOK->{if(snap(mc,shot,"pair",armed&&age>=12&&look(mc,REAR)))move(Step.HOLD);}
-            case HOLD->{inspect(mc,0,true);if(order!=null)move(Step.WATCH);}
-            case WATCH->{if(snap(mc,shot,"held",ready&&look(mc,REAR)))move(Step.OFFSET);}
+            case LOOK->{if(snap(mc,shot,"pair",armed&&age>=12&&look(mc,REAR)))move(screen?Step.BRING:Step.HOLD);}
+            case BRING->{inspect(mc,0,true);if(collect)move(Step.APART);}
+            case APART->{if(age>10)inspect(mc,REAR,false);if(freed)move(Step.MARK);}
+            case MARK->{if(go(mc,1042.25,39.9))move(Step.ASK_SHAPE);}
+            case ASK_SHAPE->{
+                inspect(mc,REAR,false);
+                if(clicked&&offers==1&&read==8){
+                    log("SCREEN_ASK run="+run+" arrows=8 order=false");
+                    read=-1;move(Step.HOLD);
+                }
+            }
+            case HOLD->{inspect(mc,screen?REAR:0,true);if(order!=null&&(!screen||orders==1))move(Step.WATCH);}
+            case WATCH->{if(snap(mc,shot,"held",ready&&look(mc,screen?0:REAR)))move(Step.OFFSET);}
             // Approach on the northern verge. The captain stays out of
             // the archer's line on the southern shoulder of the road.
-            case OFFSET->{if(go(mc,1041.5,36.5))move(Step.LURE);}
+            case OFFSET->{if(go(mc,screen?1042.1:1041.5,36.5))move(screen?Step.AIM:Step.LURE);}
             case LURE->{if(go(mc,1038.5,36.5))move(Step.AIM);}
             case AIM->{
                 boolean face=look(mc,REAR);
@@ -287,7 +338,7 @@ public final class AtlasSmokePatrolBow implements AtlasSmokeRegional {
                 else if(snap(mc,shot,"clear",look(mc,REAR)))move(Step.RECALL);
             }
             case RECALL->{inspect(mc,REAR,false);if(returned)move(Step.CHECK);}
-            case CHECK->{if(age>10)inspect(mc,REAR,false);if(read>=0)move(Step.COUNT);}
+            case CHECK->{if(age>10)inspect(mc,REAR,false);if(read>=0&&clicked)move(Step.COUNT);}
             case COUNT->{
                 check(read==8-used,"wrong arrow count after firing");
                 if(snap(mc,shot,"count",look(mc,REAR))){
@@ -309,6 +360,10 @@ public final class AtlasSmokePatrolBow implements AtlasSmokeRegional {
     @Override public void verify(ServerPlayer p){
         check(home&&hurt&&reload.done()&&read==8-used&&used==arrows.size()&&p.getInventory().isEmpty()&&step==Step.DONE,
                 "incomplete bow patrol");
+        if(screen){
+            check(pressed&&intact&&freed&&offers>=1&&orders==1,"missing screen confirmation");
+            log("REGIONAL_PATROL_SCREEN_OK run="+run+" formations=1 roundtrip=true rescue=SAFE");
+        }
         active=null;
         log("REGIONAL_PATROL_BOW_OK batch="+batch+" run="+run+" paid="+used+" left="+read+" prior=2 silver=6 natural=true");
     }

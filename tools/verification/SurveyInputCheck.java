@@ -106,6 +106,7 @@ public final class SurveyInputCheck {
                 "regional_patrol_order 746.5 70 42.5 110 0 morning HUD 0 32",
                 "regional_patrol_scout 746.5 70 42.5 110 0 morning HUD 0 32",
                 "regional_patrol_bow 746.5 70 42.5 110 0 morning HUD 0 32",
+                "regional_patrol_screen 746.5 70 42.5 110 0 morning HUD 0 32",
                 "regional_sand_scope 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_sand_aid 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_sand_join 11721.5 71 8124.5 0 0 morning HUD 0 32",
@@ -165,7 +166,9 @@ public final class SurveyInputCheck {
         if(!AtlasSmokePreflight.naturalClock("regional_patrol_scout")||!AtlasSmokePreflight.reed("regional_patrol_scout"))
             throw new AssertionError("scout must start in Reed Bay on a natural clock");
         reject(()->AtlasSmokeViews.parse(List.of("regional_patrol_bow 1045.5 80 39.5 110 0 morning HUD 0 32")),"archer deployed");
-        if(!AtlasSmokePreflight.naturalClock("regional_patrol_bow")||!AtlasSmokePreflight.reed("regional_patrol_bow"))
+        reject(()->AtlasSmokeViews.parse(List.of("regional_patrol_screen 1045.5 80 39.5 110 0 morning HUD 0 32")),"already in formation");
+        if(!AtlasSmokePreflight.naturalClock("regional_patrol_screen")||!AtlasSmokePreflight.reed("regional_patrol_screen")||
+                !AtlasSmokePreflight.naturalClock("regional_patrol_bow")||!AtlasSmokePreflight.reed("regional_patrol_bow"))
             throw new AssertionError("archer must start in Reed Bay on a natural clock");
         reject(()->AtlasSmokeViews.parse(List.of("regional_battle_mark 11742.5 70 8209.5 0 0 morning HUD 0 32")),"mark within field");
         reject(()->AtlasSmokeViews.parse(List.of("regional_sand_scope 11742.5 70 8209.5 0 0 morning HUD 0 32")),"scope at battle");

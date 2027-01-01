@@ -1,4 +1,8 @@
 {
+  "journey.crownatlas.front.patrol.screen.hint": "去东站的官道上可以分开列阵，站着空手右击弓手查完余箭就能下令。",
+  "journey.crownatlas.front.patrol.screen.offer": "让盾兵上前，弓手后撤，可能会惊动路匪。十秒内潜行空手再右击这名弓手确认下令。",
+  "journey.crownatlas.front.patrol.screen.set": "已列阵，盾兵在前，弓手在后。站直空手右击任一巡兵就能收队。",
+  "journey.crownatlas.front.patrol.screen.blocked": "现在没法分列，看看站位，余箭，还有队友跟上没有，先照原令走。",
   "journey.crownatlas.west.bypass.guide": "%1$s往东走北边小路避开战场，回大路就能到%2$s。",
   "journey.crownatlas.west.bypass.follow": "队伍只是借道，问路请找领头的同袍。",
   "journey.crownatlas.west.bypass.hint": "东行队伍沿北侧小路行进，空手右击领头军官即可问路。",

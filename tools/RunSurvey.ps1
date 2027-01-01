@@ -418,12 +418,13 @@ function Assert-SurveySandNews {
 }
 
 function Assert-SurveyPatrolBow {
-    param([string[]]$Section,[string[]]$Order)
-    $frames=foreach($name in 'choice','terms','issue','pair','held','aim','clear','count','rescue','again','home'){"regional_patrol_bow_$name"}
+    param([string[]]$Section,[string[]]$Order,[switch]$Screen)
+    $route=if($Screen){'regional_patrol_screen'}else{'regional_patrol_bow'}
+    $frames=foreach($name in 'choice','terms','issue','pair','held','aim','clear','count','rescue','again','home'){"${route}_$name"}
     $rows=@($Section -cmatch '^\[ATLAS\] (ORDER_(PAPERS|ISSUE)|PBOW_(CANCEL|PAIR|HELD|SHOT|HIT|CLEAR|COUNT|AID|DISK|BACK|HOME)|DETAIL_LOGIN|REGIONAL_PATROL_BOW_OK) ')
     if (($Order -join ',') -cne ($frames -join ',') -or $rows.Count -lt 15 -or $rows.Count -gt 22 -or
         @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:reed ').Count -ne 1 -or
-        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_patrol_bow .* mode=SURVIVAL ').Count -ne 1 -or
+        @($Section -cmatch "^\[ATLAS\] REGIONAL_SPAWN route=$route .* mode=SURVIVAL ").Count -ne 1 -or
         $rows[0] -cnotmatch ' ORDER_PAPERS batch=([a-f0-9-]{36}) at=(\d+) fixture=priorRank merit=2 active=false supply=0 silver=6$'){
         throw 'Incomplete bow patrol frames or prior-rank-only start'
     }
@@ -437,6 +438,19 @@ function Assert-SurveyPatrolBow {
         $rows[3] -cnotmatch " PBOW_PAIR run=$run shield=([a-f0-9-]{36}) archer=([a-f0-9-]{36}) arrows=8$" -or
         $Matches[1] -ceq $Matches[2]){throw 'Missing pair at the fork'}
     $shield=$Matches[1];$archer=$Matches[2]
+    if($Screen){
+        $proof=@($Section -cmatch '^\[ATLAS\] (SCREEN_ASK|SCREEN_ORDER|REGIONAL_PATROL_SCREEN_OK) ')
+        $line=@($Section -cmatch '^\[ATLAS\] SCREEN_SPAN ')
+        if($line.Count -ne 1 -or $line[0] -cnotmatch "^\[ATLAS\] SCREEN_SPAN run=$run commander=([\d.]+) first=([\d.]+) rear=([\d.]+)$" -or
+            [double]$Matches[1] -le 10 -or [double]$Matches[2] -ge 10 -or [double]$Matches[3] -le 10 -or [double]$Matches[3] -ge 16){
+            throw 'The captain must stay outside contact while the shield reaches the enemy'
+        }
+        if($proof.Count -ne 3 -or $proof[0] -cne "[ATLAS] SCREEN_ASK run=$run arrows=8 order=false" -or
+            $proof[1] -cnotmatch "^\[ATLAS\] SCREEN_ORDER run=$run shield=\(.+\) bow=\(.+\) depth=6\.5 width=2\.7 nbt=true$" -or
+            $proof[2] -cne "[ATLAS] REGIONAL_PATROL_SCREEN_OK run=$run formations=1 roundtrip=true rescue=SAFE"){
+            throw 'Missing proof of a separate archer order or the retained patrol positions'
+        }
+    }
     if ($rows[4] -cnotmatch " PBOW_HELD run=$run range=([\d.]+) hp=20 waiting=2$" -or
         [double]$Matches[1] -le 10 -or [double]$Matches[1] -ge 16){throw 'Not posted outside contact range'}
     $paid=0;$hit=$false;$arrows=@{};$i=5
@@ -3505,6 +3519,8 @@ function Assert-SurveyRegional {
         Assert-SurveyPatrolScout $Section $order
     } elseif ($Name -ceq 'regional_patrol_bow') {
         Assert-SurveyPatrolBow $Section $order
+    } elseif ($Name -ceq 'regional_patrol_screen') {
+        Assert-SurveyPatrolBow $Section $order -Screen
     } elseif ($Name -ceq 'regional_sand_scope') {
         Assert-SurveySandScope $Section $order
     } elseif ($Name -ceq 'regional_sand_aid') {
@@ -5012,7 +5028,7 @@ try {
     $regional+='regional_sand_aid'
     $regional+='regional_patrol_order'
     $regional+='regional_patrol_scout'
-    $regional+='regional_patrol_bow'
+    $regional+='regional_patrol_bow','regional_patrol_screen'
     $regional+='regional_sand_march','regional_sand_scope'
     $regional+='regional_sand_relief','regional_bench_line','regional_bench_host'
     $regional+='regional_arrow_exit'

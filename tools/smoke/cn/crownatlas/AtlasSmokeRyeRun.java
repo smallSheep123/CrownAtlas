@@ -163,6 +163,7 @@ final class AtlasSmokeRyeRun {
             case AtlasSmokePreflight.PATROL_ORDER -> new AtlasSmokePatrolOrder(p,save,scratch,seed);
             case AtlasSmokePreflight.PATROL_SCOUT -> new AtlasSmokePatrolScout(p,save,scratch,seed);
             case AtlasSmokePreflight.PATROL_BOW -> new AtlasSmokePatrolBow(p,save,scratch,seed);
+            case AtlasSmokePreflight.PATROL_SCREEN -> new AtlasSmokePatrolBow(p,save,scratch,seed,true);
             case "regional_front_patrol" -> new AtlasSmokeFrontPatrol(p,save,scratch,seed);
             case "regional_front_rescue" -> new AtlasSmokeFrontPatrol(p,save,scratch,seed,true);
             case "regional_front_field" -> new AtlasSmokeFrontField(p,save,scratch,seed);
