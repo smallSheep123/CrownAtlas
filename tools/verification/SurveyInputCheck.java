@@ -87,6 +87,7 @@ public final class SurveyInputCheck {
                 "regional_delta_up 5569.5 66 15514.5 -90 0 morning HUD 0 32",
                 "regional_fen_skiff 746.5 70 42.5 110 0 morning HUD 0 32",
                 "regional_cape_beacon 5569.5 66 15514.5 -90 0 morning HUD 0 32",
+                "regional_cape_bow 5569.5 66 15514.5 -90 0 morning HUD 0 32",
                 "regional_seed 7746.5 107 8782.5 90 0 morning HUD 0 32",
                 "regional_pad 12047.5 82 10956.5 180 0 morning HUD 0 32")){
             var name=journey.split(" ")[0];
@@ -112,6 +113,9 @@ public final class SurveyInputCheck {
         reject(()->AtlasSmokeViews.parse(List.of("regional_abbey_fleece 11737.5 70 8209.5 0 0 morning HUD 0 32")),"fleece at the shed");
         if(!AtlasSmokePreflight.naturalClock("regional_cape_beacon"))throw new AssertionError("beacon clock");
         reject(()->AtlasSmokeViews.parse(List.of("regional_cape_beacon 5513.5 84 15508.5 -90 0 morning HUD 0 32")),"spawn on gallery");
+        if(!AtlasSmokePreflight.naturalClock("regional_cape_bow")||AtlasSmokePreflight.reed("regional_cape_bow"))
+            throw new AssertionError("cape kit clock or spawn");
+        reject(()->AtlasSmokeViews.parse(List.of("regional_cape_bow 5586.5 66 15508.5 -90 0 morning HUD 0 32")),"spawn at the stall");
         var canvas="regional_canvas_span 0.5 84 64.5 180 0 morning HUD 0 32";
         if(!AtlasSmokePreflight.naturalClock("regional_canvas_span")||!AtlasSmokePreflight.survival("regional_canvas_span")||
                 AtlasSmokePreflight.reed("regional_canvas_span")||

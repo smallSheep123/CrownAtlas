@@ -120,6 +120,7 @@ final class DeltaLanding {
                 put(p,a.west(2),Direction.WEST,"cape","海岬客埠");
                 if(!p.intersects(CAPE_ROOT,CAPE_Z-11,CAPE_X+1,CAPE_Z+11))return;
                 SouthLanding.Works.pier(p,CAPE_X,CAPE_Z,LIME_WOOL,WHITE_WOOL);
+                CapeKit.paint(p);
                 put(p,sign(true),Direction.WEST,"cape","海岬客埠","ferry","西渡客埠");
                 return;
             }
@@ -280,6 +281,7 @@ final class DeltaLanding {
         if(!original(chunk,a.atY(Y-1),before).is(x==edge&&d==9?SPRUCE_LOG:x==edge||d==2?OAK_PLANKS:SPRUCE_PLANKS))return false;
         if(y<Y-2)return state.is(SPRUCE_LOG);
         if(y>Y+3)return false;
+        if(cape&&CapeKit.part(a,state))return true;
         return state.isAir()||state.is(SPRUCE_PLANKS)||state.is(OAK_PLANKS)||state.is(SPRUCE_LOG)||
                 state.is(STRIPPED_SPRUCE_LOG)||state.is(STRIPPED_DARK_OAK_LOG)||state.is(STRIPPED_OAK_LOG)||
                 state.is(SPRUCE_STAIRS)||state.is(DARK_OAK_SLAB)||state.is(SPRUCE_WALL_SIGN)||state.is(LANTERN)||
