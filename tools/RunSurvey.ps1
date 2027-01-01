@@ -1028,6 +1028,52 @@ function Assert-SurveySpindle {
         [Math]::Abs([double]$Matches[1]-$metres) -gt .06 -or [double]$Matches[2] -lt 18){throw 'Spindle packet did not complete the voyage'}
 }
 
+function Assert-SurveyCapeWings {
+    param([string[]]$Section,[string[]]$Order)
+    $labels='pier','choice','approach','west','east','held','rejoin','split','turn','land'
+    $seq=($labels | ForEach-Object {"regional_squad_$_"}) -join ','
+    $r=@($Section -cmatch '^\[ATLAS\] (SQUAD_(?!WAIT )[A-Z]+|SOUTH_DISK|SOUTH_LOGIN|REGIONAL_CAPE_WINGS_OK) ')
+    if (($Order -join ',') -cne $seq -or $r.Count -ne 18 -or
+        @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:cape ').Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_cape_wings .* mode=SURVIVAL ').Count -ne 1 -or
+        $r[0] -cnotmatch '^\[ATLAS\] SQUAD_PIER ids=([a-f0-9,-]+) walked=([\d.]+)$' -or
+        [double]$Matches[2] -le 18) {throw 'Missing Cape start, full drill or real boarding'}
+    $ids=$Matches[1] -split ','
+    $ship=$ids[0]
+    if ($ids.Count -ne 4 -or @($ids | Sort-Object -Unique).Count -ne 4 -or
+        @($ids -cnotmatch '^[0-9a-f-]{36}$').Count -or
+        $r[1] -cne "[ATLAS] SQUAD_KEY n=1 order=DRILL ship=$ship tick=0" -or
+        $r[2] -cnotmatch "^\[ATLAS\] SQUAD_CAST ship=$ship crouch=(\d+) silver=6$" -or [int]$Matches[1] -lt 5 -or
+        $r[3] -cne '[ATLAS] SQUAD_FORM tick=512 decks=4') {throw 'Wrong departure or duplicate escort'}
+    $last=512
+    foreach ($side in 'west','east') {
+        $idx=if ($side -ceq 'west') {4} else {5}
+        if ($r[$idx] -cnotmatch "^\[ATLAS\] SQUAD_PHOTO side=$side tick=(\d+) hulls=4$" -or
+                [int]$Matches[1] -le $last -or [int]$Matches[1] -ge 712) {throw 'Missing view of moving wings'}
+        $last=[int]$Matches[1]
+    }
+    if ($r[6] -cnotmatch "^\[ATLAS\] SQUAD_KEY n=2 order=HOLD ship=$ship tick=(\d+)$" -or
+        [int]$Matches[1] -lt 712 -or [int]$Matches[1] -gt 724) {throw 'Missing mid-exercise command'}
+    $request=[int]$Matches[1]
+    if ($r[7] -cnotmatch "^\[ATLAS\] SQUAD_HOLD ship=$ship tick=(\d+) decks=4 feet=" -or
+        [int]$Matches[1] -lt $request -or [int]$Matches[1] -gt 727) {throw 'Missing four physical decks'}
+    $held=[int]$Matches[1]
+    if ($r[8] -cne "[ATLAS] SQUAD_FILE ship=$ship tick=$held v=7 deck=true" -or
+        $r[9] -cnotmatch "^\[ATLAS\] SOUTH_DISK world=(AtlasQA-[a-f0-9-]{36}) ship=$ship tick=$held state=STOPPED feet=" -or
+        $r[10] -cnotmatch "^\[ATLAS\] SOUTH_LOGIN world=$($Matches[1]) silver=6 feet=" -or
+        $r[11] -cne "[ATLAS] SQUAD_BACK ship=$ship tick=$held decks=4" -or
+        $r[12] -cne "[ATLAS] SQUAD_KEY n=3 order=RESUME ship=$ship tick=$held" -or
+        $r[13] -cnotmatch "^\[ATLAS\] SQUAD_RESUME ship=$ship tick=(\d+)$" -or
+        [int]$Matches[1] -lt $held -or [int]$Matches[1] -gt $held+1) {throw 'Wrong voyage, rejoin or restart'}
+    if ($r[14] -cnotmatch "^\[ATLAS\] SQUAD_BREAK tick=912 steps=400 metres=([\d.]+) water=9600 before=$($held-512) after=$(912-$held)$" -or
+        [math]::Abs([double]$Matches[1]-149.957) -gt .002 -or
+        $r[15] -cne '[ATLAS] SQUAD_STOP tick=1008 anchored=3' -or
+        $r[16] -cnotmatch "^\[ATLAS\] SQUAD_DOCK ship=$ship tick=2636 v=6 metres=([\d.]+)$" -or
+        [math]::Abs([double]$Matches[1]-952.23) -gt .01 -or
+        $r[17] -cne "[ATLAS] REGIONAL_CAPE_WINGS_OK ship=$ship controls=3 steps=400 hulls=1 dry=true silver=6 natural=true") {
+        throw 'Incomplete open-sea formation, water samples or Cape return'
+    }
+}
 function Assert-SurveySouthWings {
     param([string[]]$Section,[string[]]$Order)
     $labels='pier','shift','lights','west','east','approach','hold','rejoin','leave','land'
@@ -2213,6 +2259,8 @@ function Assert-SurveyRegional {
         Assert-SurveySpindleRest $Section $order
     } elseif ($Name -ceq 'regional_spindle_up' -or $Name -ceq 'regional_spindle_down') {
         Assert-SurveySpindle $Section $order ($Name -ceq 'regional_spindle_up')
+    } elseif ($Name -ceq 'regional_cape_wings') {
+        Assert-SurveyCapeWings $Section $order
     } elseif ($Name -ceq 'regional_south_wings') {
         Assert-SurveySouthWings $Section $order
     } elseif ($Name -in 'regional_south_packet','regional_south_return') {
@@ -2984,7 +3032,7 @@ try {
     $regional+='regional_rally','regional_rally_relay'
     $regional+='regional_delta_down','regional_delta_up'
     $regional+='regional_fen_skiff'
-    $regional+='regional_cape_beacon'
+    $regional+='regional_cape_beacon','regional_cape_wings'
     $regional+='regional_packet_call'
     $regional+='regional_abbey_bow'
     $regional+='regional_abbey_range'

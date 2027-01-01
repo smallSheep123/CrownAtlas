@@ -306,8 +306,11 @@ public final class SailClient {
             e.setCanceled(true);
         }
     }
+    private static boolean cape(Windship ship){
+        return ship.river()&&ship.mooring()&&DeltaCourse.nearCape(ship.getX(),ship.getZ(),10);
+    }
     private static boolean offersEscort(Windship ship){
-        return !ship.span()&&(!ship.river()||!SouthCourse.west(ship.getX()));
+        return !ship.span()&&(!ship.river()||!SouthCourse.west(ship.getX())||cape(ship));
     }
     private static boolean vineyard(Windship ship){
         return ship.river()&&ship.mooring()&&SouthCourse.west(ship.getX())&&
@@ -421,10 +424,10 @@ public final class SailClient {
             var board=Keys.BOARD.getTranslatedKeyMessage();
             var crouch=mc.options.keyShift.getTranslatedKeyMessage();
             Component line=lake==DOWNRIVER?Component.translatable("journey.crownatlas.lake."+downstream,crouch,board):
-                    lake==DRILL?Component.translatable("journey.crownatlas.lake.wingsReady",crouch,board):
+                    lake==DRILL?Component.translatable("journey.crownatlas.lake."+(cape(vessel)?"capeWings":"wingsReady"),crouch,board):
                     Component.translatable("journey.crownatlas.lake."+key,board);
             Component choice=lake==CAST&&(offersEscort(vessel)||downstream!=null)?Component.translatable(
-                    "journey.crownatlas.lake."+(downstream!=null?downstream:vessel.river()?"riverWings":"wings"),crouch,board):null;
+                    "journey.crownatlas.lake."+(downstream!=null?downstream:cape(vessel)?"capeWings":vessel.river()?"riverWings":"wings"),crouch,board):null;
             if(lake==CAST&&vessel.span())line=Component.translatable("journey.crownatlas.span."+
                     (LakeSpanCourse.nearBay(vessel.getX(),vessel.getZ(),12)?"bayKey":"whiteKey"),board);
             if(lake==WAKE)line=SpindleRest.msg("wait",board);

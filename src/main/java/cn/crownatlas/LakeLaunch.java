@@ -130,6 +130,7 @@ final class LakeLaunch extends SavedData {
     }
     int tick(){return tick;}
     boolean convoy(){return convoy;}
+    boolean offshore(){return convoy&&capeward();}
     boolean river(){return river;}
     boolean span(){return reach==RiverReach.SPAN;}
     boolean atSpanBay(){return span()&&docked()&&farBank();}
@@ -148,9 +149,11 @@ final class LakeLaunch extends SavedData {
     boolean atFerry(){return bank("west");}
     boolean atCape(){return bank("cape");}
     int length(){
+        if(offshore())return CapeConvoy.LAST;
         return river||span()?reach.last(upstream):convoy?LakeConvoy.LAST:LakeCourse.LAST;
     }
     LakeCourse.Pose at(int n){
+        if(offshore())return CapeConvoy.at(n);
         return river||span()?reach.at(upstream,n):convoy?LakeConvoy.at(n):LakeCourse.at(n);
     }
     LakeCourse.Pose pose(){return at(tick);}
@@ -173,6 +176,13 @@ final class LakeLaunch extends SavedData {
     }
     boolean startDownstream(UUID who){
         return (atVineyard()||atSpindle()||atFerry())&&depart(who,false,true);
+    }
+    // The closed circuit must never be accepted by the ordinary river
+    // escort or downstream ticket. Both begin at different quays.
+    boolean startCape(UUID who){
+        if(!atCape()||!pose().equals(CapeConvoy.at(0))||!start(who))return false;
+        convoy=true;
+        return true;
     }
     private boolean depart(UUID who,boolean withWings,boolean downstream){
         if(!docked()||!eligible(who)||deck!=null&&!who.equals(deck.who))return false;
@@ -224,6 +234,8 @@ final class LakeLaunch extends SavedData {
         if(!sailing()||!owns(who))return false;
         if(++tick==length()){
             visitor=null;
+            // Return to the exact departure state of the normal v6 packet.
+            if(offshore())tick=0;
             // The river escort waits clear of the landing. An ordinary return
             // ticket must remain readable by a solo-packet client.
             if(river)convoy=false;
@@ -236,7 +248,7 @@ final class LakeLaunch extends SavedData {
      * landing must neither open the rail nor maroon its passenger. Both
      * courses share the exact same heading and position at this point. */
     boolean missBerth(UUID who){
-        if(!(river||span())||!sailing()||!owns(who)||tick+1!=length()||
+        if(offshore()||!(river||span())||!sailing()||!owns(who)||tick+1!=length()||
                 !at(length()).equals(reach.at(!upstream,0)))return false;
         upstream=!upstream;
         convoy=false;
@@ -307,7 +319,10 @@ final class LakeLaunch extends SavedData {
         if(locked())return damaged.copy();
         // Never reinterpret a longer excursion as the old track. An older
         // client must keep the record untouched, even before the first light.
-        if(longReach()){
+        if(offshore()){
+            tag.putInt("v",7);tag.putString("leg","cape-drill");tag.putInt("course",CapeConvoy.VERSION);
+            tag.putString("origin","cape");
+        }else if(longReach()){
             tag.putInt("v",span()?1:delta()?6:5);tag.putString("leg",reach.leg);tag.putInt("course",reach.version());
             tag.putString("origin",reach.origin(originFar));
             if(originFar!=upstream)tag.putBoolean("diverted",true);
@@ -316,7 +331,7 @@ final class LakeLaunch extends SavedData {
             tag.putInt("course",river?SouthCourse.VERSION:convoy?2:LakeCourse.VERSION);
         }
         if(river||span())tag.putBoolean("upstream",upstream);
-        if(river&&convoy)tag.putInt("wings",SouthConvoy.count());
+        if(river&&convoy)tag.putInt("wings",offshore()?CapeConvoy.count():SouthConvoy.count());
         tag.putUUID("ship",ship);tag.putInt("tick",tick);tag.putString("state",state.name());
         if(visitor!=null)tag.putUUID("visitor",visitor);
         if(deck!=null){
@@ -350,7 +365,10 @@ final class LakeLaunch extends SavedData {
                 l.upstream=tag.getBoolean("upstream");
                 l.originFar=l.reach.far.equals(tag.getString("origin"));
             }else if(river){
-                if(version==5||version==6){
+                if(version==7){
+                    l.reach=RiverReach.CAPE;
+                    l.convoy=l.originFar=true;
+                }else if(version==5||version==6){
                     String leg=tag.getString("leg");
                     l.reach=version==5?RiverReach.VINE:
                             "west".equals(leg)?RiverReach.WEST:RiverReach.CAPE;
@@ -358,7 +376,7 @@ final class LakeLaunch extends SavedData {
                     l.originFar=l.reach.far.equals(tag.getString("origin"));
                 }else require((version==3||l.convoy)&&tag.getInt("course")==SouthCourse.VERSION);
                 l.upstream=tag.getBoolean("upstream");
-                require(!l.convoy||!l.upstream);
+                require(!l.convoy||l.offshore()==l.upstream);
             }else require(l.convoy?tag.getInt("course")==2:tag.getInt("v")==1&&tag.getInt("course")==LakeCourse.VERSION);
             l.tick=tag.getInt("tick");
             l.state=State.valueOf(tag.getString("state"));

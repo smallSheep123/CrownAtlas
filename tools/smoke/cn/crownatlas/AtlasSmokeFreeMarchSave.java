@@ -104,7 +104,7 @@ final class AtlasSmokeFreeMarchSave {
         var p=s.getPlayerList().getPlayer(owner);
         check(p!=null&&p.isAlive()&&s.isSingleplayerOwner(p.getGameProfile())&&s.getPlayerCount()==1
                 &&p.serverLevel()==s.overworld()&&s.overworld().getChunkSource().getGenerator() instanceof MapGenerator g
-                &&g.start==(beacon?FirstStop.CAPE:span!=null?span.preset():called!=null?FirstStop.VINEYARD:delta!=null?(delta.up()?FirstStop.CAPE:FirstStop.SPINDLE):
+                &&g.start==(beacon||offshore?FirstStop.CAPE:span!=null?span.preset():called!=null?FirstStop.VINEYARD:delta!=null?(delta.up()?FirstStop.CAPE:FirstStop.SPINDLE):
                     sand?FirstStop.SANDFORD:south?FirstStop.SOUTHBAY:relay?FirstStop.WHEAT:service||fen?FirstStop.REED:FirstStop.MAIN)
                 &&s.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize().equals(save)
                 &&s.getWorldData().getLevelName().equals(scratch)&&s.overworld().getSeed()==seed
@@ -150,7 +150,14 @@ final class AtlasSmokeFreeMarchSave {
         a.delta=plan;
         return a;
     }
+    private boolean offshore;
+    static AtlasSmokeFreeMarchSave atCapeWings(Minecraft mc,Path save,String scratch,long seed){
+        var a=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.SOUTH_WINGS);
+        a.offshore=true;
+        return a;
+    }
     private boolean riverLeg(LakeLaunch t){
+        if(offshore)return t.offshore()&&t.upstream()&&t.tick()>=CapeConvoy.FORM&&t.tick()<CapeConvoy.BREAK;
         if(delta==null)return !south||!t.upstream();
         return t.delta()&&t.upstream()==delta.up()&&t.capeward()==delta.cape()&&t.tick()==delta.wake();
     }
@@ -463,7 +470,12 @@ final class AtlasSmokeFreeMarchSave {
                         " elapsed="+deltaElapsed+" v=6 state=STOPPED");
                 return;
             }
-            if(south&&wings){
+            if(offshore){
+                check(data.getInt("v")==7&&data.getInt("wings")==3&&data.equals(before.roster())&&
+                        owner.equals(data.getCompound("deck").getUUID("who"))&&world.getLong("DayTime")==world.getLong("Time"),
+                        "changed cape drill in flight");
+                log("SQUAD_FILE ship="+trip.ship()+" tick="+trip.tick()+" v=7 deck=true");
+            }else if(south&&wings){
                 check(data.getInt("v")==4&&data.getCompound("deck").equals(before.roster().getCompound("deck"))&&
                         owner.equals(data.getCompound("deck").getUUID("who")),"river convoy changed deck slot");
                 log("FLOTILLA_FILE ship="+trip.ship()+" tick="+trip.tick()+" v=4 deck=true");

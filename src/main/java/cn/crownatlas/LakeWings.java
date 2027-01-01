@@ -14,9 +14,11 @@ final class LakeWings {
     private static final String[] NAMES={"lake.wingA","lake.wingB","lake.wingC"};
     private static final String[] RIVER_NAMES={"lake.wingRiverA","lake.wingRiverB","lake.wingRiverC"};
     private static LakeCourse.Pose wing(LakeLaunch trip,int tick,int lane){
+        if(trip.offshore())return CapeConvoy.wing(tick,lane);
         return trip.river()?SouthConvoy.wing(tick,lane):LakeConvoy.wing(tick,lane);
     }
     private static boolean moving(LakeLaunch trip,int tick){
+        if(trip.offshore())return tick>=CapeConvoy.START&&tick<CapeConvoy.STOP;
         return trip.river()?tick>=SouthConvoy.FORM-SouthConvoy.RAMP&&tick<SouthConvoy.BREAK+SouthConvoy.RAMP:
                 tick>=LakeConvoy.FORM-LakeConvoy.RAMP&&tick<LakeConvoy.BREAK+LakeConvoy.RAMP;
     }

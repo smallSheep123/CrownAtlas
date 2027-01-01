@@ -21,7 +21,7 @@ record SpindleRestPlan(UUID ship,UUID who,boolean upstream,int from,int to,int b
         return target(RiverReach.VINE,upstream,from);
     }
     static int target(LakeLaunch trip){
-        return trip==null||trip.locked()||trip.docked()||!trip.longReach()?-1:
+        return trip==null||trip.locked()||trip.docked()||trip.convoy()||!trip.longReach()?-1:
                 target(trip.reach(),trip.upstream(),trip.tick());
     }
     private static int target(RiverReach reach,boolean upstream,int from){

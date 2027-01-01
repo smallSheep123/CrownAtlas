@@ -1,4 +1,8 @@
 {
+  "journey.crownatlas.lake.capeWings": "Hold %1$s and press %2$s to join the four-ship drill offshore. You will return to Cape Landing afterward.",
+  "journey.crownatlas.lake.capeCast": "Drill ship heading out. It returns to Cape Landing after practice, not West Ferry.",
+  "journey.crownatlas.lake.capeForm": "Four ships advancing abreast.",
+  "journey.crownatlas.lake.capeSplit": "Escorts holding position. Even Tide is returning to port alone.",
   "journey.crownatlas.front.patrol.rescue.name": "Wounded Courier",
   "journey.crownatlas.front.patrol.rescue.seen": "Bandits have a courier cornered ahead. Go around, or drive them off and right-click him empty-handed.",
   "journey.crownatlas.front.patrol.rescue.danger": "The bandits are still right here. Clear them out first.",

@@ -153,7 +153,7 @@ public final class Windship extends Entity {
         entityData.set(LINE,(byte)(trip.span()?3:trip.river()?2:1));
         var pose=trip.pose();
         int mode=trip.docked()?1:trip.sailing()?2:3;
-        if(!trip.longReach()||trip.docked())entityData.set(BED,(byte)0);
+        if(!trip.longReach()||trip.docked()||trip.convoy())entityData.set(BED,(byte)0);
         else if(!riverResting())entityData.set(BED,(byte)(SpindleRestPlan.target(trip)<0?1:trip.sailing()?4:2));
         if((lakeToken()&3)!=mode)entityData.set(LAKE,((lakeToken()+4)&0x7ffffffc)|mode);
         setLakePose(pose,trip.sailing(),trip.docked());

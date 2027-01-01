@@ -1,4 +1,8 @@
 {
+  "journey.crownatlas.lake.capeWings": "同时按住 %1$s 和 %2$s，参加外海四船演习。演习结束后返回海岬。",
+  "journey.crownatlas.lake.capeCast": "演习船正在出港。练完直接回海岬，不去西渡。",
+  "journey.crownatlas.lake.capeForm": "四船并进。",
+  "journey.crownatlas.lake.capeSplit": "护船原地待命，平潮号单船返港。",
   "journey.crownatlas.front.patrol.rescue.name": "负伤驿卒",
   "journey.crownatlas.front.patrol.rescue.seen": "前面有路匪拦着驿卒。你可以绕路走，或者打退匪徒后空手右击救他。",
   "journey.crownatlas.front.patrol.rescue.danger": "匪徒还没退走，先别顾着救人。",

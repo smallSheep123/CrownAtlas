@@ -59,6 +59,7 @@ final class LakeFerry {
         if(!trip.river())return LakeCourse.landing(l);
         // When sailing the landing to check is the destination. At rest
         // validate the actual quay next to this vessel, even after a reload.
+        if(trip.offshore())return DeltaLanding.ready(l,true);
         if(trip.delta()){
             boolean farther=trip.docked()?(trip.capeward()?trip.atCape():trip.atFerry()):!trip.upstream();
             if(trip.capeward())return DeltaLanding.ready(l,farther);
@@ -121,12 +122,14 @@ final class LakeFerry {
         if(!steady(p,ship)){say(p,"shore");return;}
         if(occupied(VoyageBook.get(l),p)){say(p,"busy");return;}
         if(cast&&!landing(l,trip)){say(p,"blocked");return;}
-        boolean underway=!cast?trip.resume(id):down?trip.startDownstream(id):trip.start(id,convoy);
+        boolean underway=!cast?trip.resume(id):down?trip.startDownstream(id):
+                convoy&&trip.atCape()?trip.startCape(id):trip.start(id,convoy);
         if(underway){
             trip.remember(id,p.getX(),p.getY(),p.getZ());
             v.blocked=0;
             ship.presentLake(trip);
             if(cast&&span)p.displayClientMessage(SailText.get(trip.upstream()?"span.leaveBay":"span.leaveWhite"),true);
+            else if(cast&&trip.offshore())say(p,"capeCast");
             else if(cast&&trip.delta())say(p,trip.capeward()?
                     (trip.upstream()?"toFerry":"toCape"):(trip.upstream()?"backSpindle":"toFerry"));
             else if(cast&&trip.spindle())say(p,trip.upstream()?"fromSpindle":"toSpindle");
@@ -239,7 +242,10 @@ final class LakeFerry {
             }
         }else if(trip.docked())say(p,!trip.river()?"moored":trip.atCape()?"capeDock":trip.atFerry()?"ferryDock":
                 trip.atSpindle()?"spindleDock":trip.atVineyard()?"grapeDock":"bayDock");
-        else if(trip.delta()){
+        else if(trip.offshore()){
+            if(trip.tick()==CapeConvoy.FORM)say(p,"capeForm");
+            if(trip.tick()==CapeConvoy.STOP)say(p,"capeSplit");
+        }else if(trip.delta()){
             boolean up=trip.upstream();
             if(trip.tick()==trip.reach().mark(up,0)-140)say(p,trip.capeward()?(up?"seaIn":"seaOut"):"span");
         }
