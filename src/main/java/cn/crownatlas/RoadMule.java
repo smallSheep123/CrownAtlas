@@ -23,6 +23,8 @@ public final class RoadMule extends Mule {
     static final float HEALTH=20;
     private final RoadFooting feet;
     private UUID owner,run;
+    private WestFreight freight;
+    void freight(WestFreight route){freight=route;}
     private long last=-1;
     RoadMule(EntityType<? extends Mule> type,Level level){
         super(type,level);
@@ -49,7 +51,17 @@ public final class RoadMule extends Mule {
     @Override public boolean canEatGrass(){return false;}
     @Override public boolean isFood(ItemStack stack){return false;}
     @Override public void openCustomInventoryScreen(Player p){}
-    @Override public InteractionResult mobInteract(Player p,InteractionHand hand){return InteractionResult.FAIL;}
+    @Override public InteractionResult mobInteract(Player p,InteractionHand hand){
+        if(hand==InteractionHand.MAIN_HAND&&p.getMainHandItem().isEmpty()){
+            if(level().isClientSide&&hasCustomName())return InteractionResult.SUCCESS;
+            if(freight!=null&&p instanceof ServerPlayer s){
+                freight.inspect(s,this);return InteractionResult.CONSUME;
+            }
+        }
+        return InteractionResult.FAIL;
+    }
+    @Override public boolean isPushable(){return freight==null&&super.isPushable();}
+    @Override public void push(Entity other){if(freight==null)super.push(other);}
     @Override public void heal(float amount){}
     @Override public boolean canBeAffected(net.minecraft.world.effect.MobEffectInstance effect){return false;}
     @Override public boolean hurt(DamageSource source,float amount){

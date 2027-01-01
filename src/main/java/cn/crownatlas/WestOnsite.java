@@ -213,6 +213,7 @@ final class WestOnsite implements View {
                 p.sendSystemMessage(msg("fall",SandColors.name(w.withdrawing()),w.alive(w.withdrawing())));
             WestArrows.hint(p,c,now);
             if(w.relic.finish(p,c,now))p.sendSystemMessage(msg("relic.hint"));
+            WestFreight.hint(p,c,now);
         }
     }
 }

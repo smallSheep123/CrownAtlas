@@ -130,6 +130,12 @@ final class AtlasSmokeFreeMarchSave {
     private UUID mount;
     private AtlasSmokeStalk stalk;
     private AtlasSmokeFleece fleece;
+    private AtlasSmokeWestPack westPack;
+    static AtlasSmokeFreeMarchSave westPack(Minecraft mc,Path save,String scratch,long seed,AtlasSmokeWestPack test){
+        var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.SAND);
+        trip.westPack=Objects.requireNonNull(test);
+        return trip;
+    }
     private AtlasSmokeWestTrade westTrade;
     static AtlasSmokeFreeMarchSave westTrade(Minecraft mc,Path save,String scratch,long seed,AtlasSmokeWestTrade test){
         var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.SAND);
@@ -474,6 +480,14 @@ final class AtlasSmokeFreeMarchSave {
                 return true;
             }
             if(sand){
+                if(westPack!=null){
+                    check(p.position().distanceToSqr(feet)<.04&&p.getHealth()==20&&p.getInventory().isEmpty(),
+                            "changed west mule guide");
+                    var proof=westPack.snapshot(b,WestCampaign.get(l),l.getGameTime(),l.getDayTime());
+                    if(back)check(before.roster().equals(proof),"changed west pack tally at login");
+                    else before=new Snapshot(proof,b.coins(owner),new CompoundTag(),List.of(),List.of());
+                    return true;
+                }
                 if(westTrade!=null){
                     check(p.position().distanceToSqr(feet)<.04&&p.getHealth()==20&&p.getInventory().isEmpty(),
                             "changed west trader");
@@ -731,6 +745,15 @@ final class AtlasSmokeFreeMarchSave {
             return;
         }
         if(sand){
+            if(westPack!=null){
+                var west=NbtIo.readCompressed(save.resolve("data/"+WestCampaign.KEY+".dat").toFile()).getCompound("data");
+                var account=NbtIo.readCompressed(save.resolve("data/crownatlas_voyages_v1.dat").toFile()).getCompound("data");
+                var proof=westPack.snapshot(VoyageBook.read(account),WestCampaign.read(west),world.getLong("Time"),world.getLong("DayTime"));
+                check(player.getList("Inventory",Tag.TAG_COMPOUND).isEmpty()&&player.getFloat("Health")==20&&
+                        proof.equals(before.roster()),"changed west pack tally, inventory or health on disk");
+                log("WEST_PACK_DISK world="+scratch+" west="+west.getUUID("batch")+" silver="+before.silver());
+                return;
+            }
             if(westTrade!=null){
                 var west=NbtIo.readCompressed(save.resolve("data/"+WestCampaign.KEY+".dat").toFile()).getCompound("data");
                 var account=NbtIo.readCompressed(save.resolve("data/crownatlas_voyages_v1.dat").toFile()).getCompound("data");

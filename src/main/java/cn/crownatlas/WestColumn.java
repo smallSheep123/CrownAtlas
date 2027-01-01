@@ -24,6 +24,7 @@ final class WestColumn implements LineCommand {
     private UUID witness,batch;
     final WestOnsite battle;
     final WestBypass bypass;
+    final WestFreight freight=new WestFreight();
     WestColumn(WestCampaign campaign){c=campaign;battle=new WestOnsite(c,this);bypass=new WestBypass(c);}
     boolean vacant(){return count==0;}
     boolean attended(UUID id){return batch!=null&&batch.equals(id)&&battle.attending();}
@@ -101,6 +102,7 @@ final class WestColumn implements LineCommand {
         next[i]=0;
     }
     void clear(){
+        freight.clear();
         bypass.clear();
         clearLine();
     }
@@ -193,6 +195,7 @@ final class WestColumn implements LineCommand {
         // The two armies get first claim on body slots and additions. The
         // north trail runs beyond the field's exit radius on either end.
         bypass.update(l,p,now,addedThisTick);
+        freight.update(l,p,c,now);
     }
     private void updateLine(ServerLevel l,ServerPlayer p,long now){
         boolean site=c.fight()!=null&&c.phase()!=Phase.MARCH;
