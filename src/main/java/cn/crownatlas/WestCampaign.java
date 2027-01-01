@@ -27,6 +27,7 @@ final class WestCampaign extends SavedData {
     private WestClash clash;
     WestClash fight(){return clash;}
     private WestGuide guide;
+    private final WestRelay relay=new WestRelay();
     WestGuide guide(){return guide;}
     boolean north(WestGuide.Offer offer,UUID who,int captain,long now){
         if(guide==null||!guide.confirm(this,offer,who,captain,now))return false;
@@ -60,7 +61,8 @@ final class WestCampaign extends SavedData {
             if(c.phase==Phase.MARCH)p.sendSystemMessage(msg("notice"));
             else if(c.phase==Phase.WAR)p.sendSystemMessage(msg("live"));
             else p.sendSystemMessage(c.result());
-            if(c.phase!=Phase.REST&&WestBypass.age(c,now)<WestRoute.roadEnd(Plan.DETOUR))
+            int passing=WestBypass.age(c,now);
+            if(c.phase!=Phase.REST&&passing>=0&&passing<WestRoute.roadEnd(Plan.DETOUR))
                 p.sendSystemMessage(msg("bypass.hint"));
             WestArrows.hint(p,c,now);
             return;
@@ -90,6 +92,7 @@ final class WestCampaign extends SavedData {
         long now=l.getGameTime();
         c.step(now,ford);
         c.scene.update(l,p,now);
+        if(now%WestRelay.PERIOD==0)c.relay.observe(p,c,now);
     }
     UUID batch(){return batch;}
     Plan plan(){return plan;}

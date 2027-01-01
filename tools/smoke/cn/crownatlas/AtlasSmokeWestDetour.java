@@ -77,7 +77,8 @@ public final class AtlasSmokeWestDetour implements AtlasSmokeRegional {
         }else if(msg.getKey().equals("journey.crownatlas.west.hub"))a.hints++;
     }
 
-    private void prepare(ServerPlayer p,WestCampaign c){
+    static long departure(ServerPlayer p,WestCampaign c,Path save,String scratch,long seed,String label){
+        var level=p.serverLevel();
         var server=level.getServer();var root=server.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize();
         var home=root.getParent().getParent();long first=level.getGameTime();
         var f=SandFront.get(level);
@@ -92,10 +93,10 @@ public final class AtlasSmokeWestDetour implements AtlasSmokeRegional {
                 c.started()<0&&!c.locked()&&c.batch()==null&&f.batch()==null&&!f.locked()&&f.musterAt()==16000,
                 "not an isolated new Sandford world");
         server.getWorldData().overworldData().setGameTime(first+SKIP);
-        tick=level.getGameTime();
+        long tick=level.getGameTime();
         check(tick==first+SKIP&&level.getDayTime()==first,"fixture changed the sun");
-        log("DETOUR_FIXTURE world="+scratch+" before="+first+" skip=12000 sun="+first+" muster=16000 silver=6");
-        active=this;fixture=true;
+        log(label+"_FIXTURE world="+scratch+" before="+first+" skip=12000 sun="+first+" muster=16000 silver=6");
+        return tick;
     }
     private void neutral(VoyageBook b){
         check(!b.locked()&&b.coins(owner)==6&&b.escorts.live(owner)==null&&b.contract(owner)==null,"changed civilian");
@@ -200,7 +201,7 @@ public final class AtlasSmokeWestDetour implements AtlasSmokeRegional {
         check(p.getUUID().equals(owner)&&p.isAlive()&&p.getHealth()==20&&p.getInventory().isEmpty()&&
                 p.gameMode.getGameModeForPlayer()==GameType.SURVIVAL&&!p.getAbilities().mayfly&&
                 !p.isPassenger()&&!p.isInWall()&&!p.isInWaterOrBubble()&&stride<1.3,"observer moved or harmed");
-        if(!fixture){prepare(p,c);return;}
+        if(!fixture){tick=departure(p,c,save,scratch,seed,"DETOUR");active=this;fixture=true;return;}
         long now=level.getGameTime();
         if(rejoin)gap=now-tick;
         check(now-level.getDayTime()==SKIP&&(rejoin?gap>0&&gap<230:now==tick+1),"clock gap "+tick+" -> "+now);

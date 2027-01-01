@@ -276,6 +276,7 @@ final class Waystation {
                 SandDispatch.answer(p);
                 if((a.from==134||a.from==123)&&RoadCamp.single(l))WestCampaign.notice(p);
                 if(a.from==134&&RoadCamp.single(l))SandWagon.notice(p,SandFront.get(l),l.getGameTime());
+                WestRelay.desk(p,a.from,a.to);
                 return;
             }
             if(choice.request==Request.SELL_WOOL){

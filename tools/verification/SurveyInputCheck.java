@@ -96,6 +96,7 @@ public final class SurveyInputCheck {
                 "regional_sand_march 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_west_rider 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_west_pass 11721.5 71 8124.5 0 0 morning HUD 0 32",
+                "regional_west_relay 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_west_detour 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_west_rally 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_west_battle 11721.5 71 8124.5 0 0 morning HUD 0 32",
@@ -190,6 +191,7 @@ public final class SurveyInputCheck {
         reject(()->AtlasSmokeViews.parse(List.of("regional_sand_scope 11742.5 70 8209.5 0 0 morning HUD 0 32")),"scope at battle");
         reject(()->AtlasSmokeViews.parse(List.of("regional_west_rider 11478.5 74 7997.5 90 0 morning HUD 0 32")),"skip mounted approach");
         reject(()->AtlasSmokeViews.parse(List.of("regional_west_pass 11460.5 76 8002.5 0 0 morning HUD 0 32")),"skip west road");
+        reject(()->AtlasSmokeViews.parse(List.of("regional_west_relay 11460.5 76 7994.7 0 0 morning HUD 0 32")),"spawn with the flag");
         reject(()->AtlasSmokeViews.parse(List.of("regional_west_detour 11460.5 76 7994.7 0 0 morning HUD 0 32")),"spawn on the detour");
         reject(()->AtlasSmokeViews.parse(List.of("regional_west_rally 11460.5 76 8008.5 0 0 morning HUD 0 32")),"skip original witness walk");
         reject(()->AtlasSmokeViews.parse(List.of("regional_west_battle 11460.5 76 8008.5 0 0 morning HUD 0 32")),"spawn on the south watch");
@@ -198,7 +200,7 @@ public final class SurveyInputCheck {
         reject(()->AtlasSmokeViews.parse(List.of("regional_west_trade 11460.5 76 8008.5 0 0 morning HUD 0 32")),"skip Sandford arrow purchase");
         reject(()->AtlasSmokeViews.parse(List.of("regional_west_guide 11386.5 86.5 8000.88 0 0 morning HUD 0 32")),"skip field aid");
         reject(()->AtlasSmokeViews.parse(List.of("regional_west_bypass 11460.5 76 8008.5 0 0 morning HUD 0 32")),"skip west bystander walk");
-        for(String name:List.of("regional_sand_pact","regional_sand_field","regional_battle_mark","regional_west_pass","regional_west_rider","regional_west_guide","regional_west_rally","regional_west_detour","regional_west_bypass","regional_west_trade","regional_west_join","regional_west_wing","regional_west_battle","regional_sand_join","regional_sand_hire","regional_sand_reserve","regional_sand_flank","regional_sand_news","regional_sand_intel","regional_sand_aid","regional_sand_march","regional_sand_scope","regional_sand_relief","regional_bench_line","regional_bench_host","regional_stress_48","regional_stress_96","regional_arrow_exit"))
+        for(String name:List.of("regional_sand_pact","regional_sand_field","regional_battle_mark","regional_west_pass","regional_west_rider","regional_west_guide","regional_west_rally","regional_west_detour","regional_west_relay","regional_west_bypass","regional_west_trade","regional_west_join","regional_west_wing","regional_west_battle","regional_sand_join","regional_sand_hire","regional_sand_reserve","regional_sand_flank","regional_sand_news","regional_sand_intel","regional_sand_aid","regional_sand_march","regional_sand_scope","regional_sand_relief","regional_bench_line","regional_bench_host","regional_stress_48","regional_stress_96","regional_arrow_exit"))
             if(!AtlasSmokePreflight.naturalClock(name)||AtlasSmokePreflight.reed(name))
                 throw new AssertionError("wrong Sandford clock or area "+name);
         reject(()->AtlasSmokeViews.parse(List.of("regional_sand_news 11721.5 71 8124.5 0 0 morning HUD 0 32")),"skip distant report");
