@@ -210,6 +210,14 @@ public final class ChartClient {
                 }
             });
         }
+        // The lintel and both posts are in one chunk. Validate the same
+        // landmarks as ReedGate.intact without requesting it from the server.
+        private boolean reedArch(){
+            var arch=ReedGate.center().north(5);
+            var chunk=level.getChunkSource().getChunk(arch.getX()>>4,arch.getZ()>>4,ChunkStatus.FULL,false);
+            return chunk!=null&&chunk.getBlockState(arch.above(6)).is(net.minecraft.world.level.block.Blocks.GOLD_BLOCK)&&
+                    !chunk.getBlockState(ReedGate.post(1)).isAir()&&!chunk.getBlockState(ReedGate.post(2)).isAir();
+        }
         private boolean detects(Entity target,int radius){
             var p=mc.player;
             return target.isAlive()&&!target.isInvisibleTo(p)&&target.level()==level&&level.getEntity(target.getId())==target
@@ -269,7 +277,7 @@ public final class ChartClient {
             // Both maps consume one local sample. Don't cast a second set of
             // rays at the ranks, or consult the off-screen simulation.
             var site=lastScale<=4?BattleSight.nearby(p.getX(),p.getY(),p.getZ(),radius):null;
-            if(site!=null&&!known(site.x(),site.z()))site=null;
+            if(site!=null&&(!known(site.x(),site.z())||site==BattleSight.REED&&!reedArch()))site=null;
             if(site==null||!field.reusable(site,lastActors,p.getX(),p.getY(),p.getZ(),radius)){
                 companies.clear();
                 if(site==null)field.clear();
@@ -277,7 +285,9 @@ public final class ChartClient {
                 var tally=site==null?null:new BattleSight.Tally(site);
                 if(lastScale<=2||tally!=null)for(var body:level.getEntitiesOfClass(RoadFighter.class,box)){
                     if(!detects(body,radius))continue;
-                    if(tally!=null)tally.count(body.gateSide(),body.getX(),body.getY(),body.getZ(),
+                    if(tally!=null&&(site!=BattleSight.REED||BattleSight.gateFile(body.gateSide(),body.slot(),
+                            body.detailSide(),body.patrolling(),body.freelance())))
+                        tally.count(body.gateSide(),body.getX(),body.getY(),body.getZ(),
                             body.retreating(),body.swinging||body.hurtTime>0||
                             body.pose()==cn.crownatlas.combat.Duelist.Pose.WINDUP||
                             body.isUsingItem()&&body.getUseItem().getItem() instanceof net.minecraft.world.item.BowItem);

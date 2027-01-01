@@ -129,6 +129,68 @@ public final class BattleSightCheck {
         check(westWatch(eye,passing,106)==null&&westWatch(eye,one,110)==null);
         check(!westWatch(eye,westRank(1,1,false),114).fighting());
     }
+    private static Report readGate(BattleSight eye,Tally file,long tick){
+        eye.record(file,tick,tick,1111.5,91,69.5,48);
+        return eye.view(tick,1111.5,91,69.5,48);
+    }
+    private static void gate(){
+        var arch=ReedGate.center().north(5);
+        check(REED.x()==arch.getX()&&REED.y()==arch.getY()&&REED.z()==arch.getZ());
+        check(REED.first().equals(new Side(1,RealmAtlas.RED))&&REED.second().equals(new Side(2,RealmAtlas.BAY)));
+        check(REED.title().equals("journey.crownatlas.front.place")&&nearby(1111.5,91,69.5,48)==REED);
+        check(nearby(1109.5,91,11,100)==null&&nearby(1109.5,115,75.5,48)==null);
+        for(int side=1;side<=2;side++){
+            var stone=ReedGate.post(side);
+            check((stone.getX()>>4)==(arch.getX()>>4)&&(stone.getZ()>>4)==(arch.getZ()>>4));
+            check(!gateFile(side,-1,0,false,false)&&!gateFile(side,ReedField.LIMIT,0,false,false));
+        }
+        var point=net.minecraft.world.phys.Vec3.atBottomCenterOf(arch);
+        check(!REED.deployed(point.x,point.y+6,point.z)&&!REED.deployed(point.x,point.y-6,point.z));
+        check(!REED.deployed(point.x,point.y,40.5)&&!REED.deployed(point.x+21,point.y,point.z));
+        check(!REED.deployed(point.x+20,point.y+1,point.z)&&REED.deployed(point.x+20,point.y,point.z));
+        for(int owner:new int[]{1,2}){
+            var eye=new BattleSight();
+            var flags=new Tally(REED);
+            var clash=new Tally(REED);
+            var retreat=new Tally(REED);
+            var watch=new Tally(REED);
+            for(int slot:ReedField.ALL){
+                int side=ReedFront.formationSide(slot);
+                check(gateFile(side,slot,0,false,false)&&!gateFile(3-side,slot,0,false,false));
+                check(!gateFile(0,slot,0,false,false)&&!gateFile(side,slot,side,false,false)&&
+                        !gateFile(side,slot,0,true,false)&&!gateFile(side,slot,0,false,true));
+                var at=ReedGate.muster(slot,owner);
+                var arriving=ReedField.reserve(slot)?ReedField.approach(point,slot,owner):at;
+                var ordered=ReedCommand.target(slot,owner,side);
+                for(var p:java.util.List.of(at,arriving,ordered))
+                    check(ReedGate.inside(p)&&REED.deployed(p.x,p.y,p.z));
+                if(ReedFront.side(slot)!=0)flags.count(side,at.x,at.y,at.z,false,false);
+                clash.count(side,ordered.x,ordered.y,ordered.z,false,slot==2);
+                boolean gone=side!=owner||ReedField.reserve(slot);
+                retreat.count(side,at.x,at.y,at.z,gone,gone);
+                if(!gone)watch.count(side,at.x,at.y,at.z,false,false);
+                else if(!ReedField.reserve(slot)){
+                    var end=at.add(0,0,-11);
+                    check(!REED.deployed(end.x,end.y,end.z));
+                    watch.count(side,end.x,end.y,end.z,false,true);
+                }
+            }
+            // Two local uniforms, road raiders and distant battles cannot
+            // turn the surviving garrison into a new clash.
+            for(int other:new int[]{0,3,4,5})watch.count(other,point.x,point.y,point.z,false,true);
+            var r=readGate(eye,flags,50);
+            check(r!=null&&r.site()==REED&&r.left()==2&&r.right()==2&&!r.fighting());
+            var fight=readGate(eye,clash,54);
+            check(fight.fighting()&&fight.left()==6&&fight.right()==6);
+            for(int scale:new int[]{1,2,4}){
+                var v=new ChartView(0,0,96,96,1111.5,69.5,scale);
+                var icon=BattleInk.place(fight,v,48,48,(l,t,b,rim)->true);
+                check(icon!=null&&!icon.over(48,48)&&icon.report()==fight);
+            }
+            check(readGate(eye,retreat,58)==null&&readGate(eye,watch,62)==null);
+            check(!readGate(eye,flags,66).fighting()&&eye.view(67,1109.5,91,11,48)==null);
+        }
+    }
     private static void paper(){
         var eye=new BattleSight();
         var report=tally(eye,650,12,12,false);
@@ -151,7 +213,7 @@ public final class BattleSightCheck {
         check(BattleInk.place(report,new ChartView(0,0,160,160,0,0,1),80,80,(l,t,r,b)->true)==null);
     }
     public static void main(String...args)throws Exception{
-        observations();expiration();west();paper();
+        observations();expiration();west();gate();paper();
         for(var name:java.util.List.of("zh_cn","en_us")){
             var json=JsonParser.parseString(Files.readString(Path.of("src/main/resources/assets/crownatlas/lang/"+name+".json"))).getAsJsonObject();
             for(var k:new String[]{"flags","clash","seen","time"}){
@@ -159,9 +221,10 @@ public final class BattleSightCheck {
                 String result=String.format(pattern,"aa","bb");
                 check(result.contains("aa")&&result.contains("bb")==(k.equals("seen")||k.equals("time")));
             }
-            check(json.has(SAND.title())&&json.has("journey.crownatlas."+SAND.first().realm().key)&&
-                    json.has("journey.crownatlas."+SAND.second().realm().key));
+            for(var site:java.util.List.of(SAND,WEST,REED))
+                check(json.has(site.title())&&json.has("journey.crownatlas."+site.first().realm().key)&&
+                        json.has("journey.crownatlas."+site.second().realm().key));
         }
-        System.out.println("BATTLE_SIGHT_OK checks="+checks+" banners=3/4 ranks=1..24 fog=local only");
+        System.out.println("BATTLE_SIGHT_OK checks="+checks+" banners=3/4 ranks=1..24 fog=local only gate=1/2");
     }
 }

@@ -1164,6 +1164,49 @@ function Assert-SurveySandPact {
         $r[$k+7] -cnotmatch "^\[ATLAS\] REGIONAL_SAND_PACT_OK batch=$batch taps=$taps offers=([1-9]\d*) done=1 retreat=both map=2 silver=6 hp=20 neutral=true natural=true saved=true$" -or
         [int]$Matches[1] -gt $offers){throw 'Another player, result or report after reload'}
 }
+function Assert-SurveyReedMark {
+    param([string[]]$Section,[string[]]$Order)
+    $frames=foreach($name in 'flags','paper','blind','fog','steel','clash','away','ink'){"regional_reed_mark_$name"}
+    $r=@($Section -cmatch '^\[ATLAS\] (REED_MARK_(OPEN|SEEN|CLEAR|HIT)|REGIONAL_REED_MARK_OK) ')
+    if (($Order -join ',') -cne ($frames -join ',') -or $r.Count -ne 11 -or
+        @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:reed ').Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_reed_mark .* mode=SURVIVAL ').Count -ne 1 -or
+        $r[0] -cnotmatch '^\[ATLAS\] REED_MARK_OPEN batch=([a-f0-9-]{36}) tick=(\d+)$'){
+        throw 'Missing the first Reed Bay encounter or the civilian walk'
+    }
+    $batch=$Matches[1];$start=[long]$Matches[2]
+    if ($r[5] -cnotmatch "^\[ATLAS\] REED_MARK_HIT batch=$batch tick=(\d+)$" -or
+        [long]$Matches[1] -lt ($start+3000) -or [long]$Matches[1] -gt ($start+4100)){
+        throw 'No real damage in the first toll gate battle'
+    }
+    $hit=[long]$Matches[1];$previous=-1
+    foreach($i in 1,2,6,7){
+        $layer=if($i -in 2,7){'M'}else{'HUD'}
+        $lines=if($layer -ceq 'M'){4}else{0}
+        $crossed=if($i -gt 5){'true'}else{'false'}
+        $count=if($i -gt 5){'[12]'}else{'2'}
+        if ($r[$i] -cnotmatch "^\[ATLAS\] REED_MARK_SEEN layer=$layer crossed=$crossed red=$count bay=$count tick=(\d+) lines=$lines$" -or
+            [long]$Matches[1] -le $previous){throw "Missing current gate observation $layer $crossed"}
+        $previous=[long]$Matches[1]
+    }
+    $previous=$start
+    foreach($i in 3,4,8,9){
+        $layer=if($i -in 4,9){'M'}else{'HUD'}
+        $posted=if($i -lt 5){'true'}else{'false'}
+        if ($r[$i] -cnotmatch "^\[ATLAS\] REED_MARK_CLEAR layer=$layer metres=(\d+) stationed=$posted tick=(\d+)$" -or
+            [long]$Matches[2] -le $previous -or
+            ($i -lt 5 -and ([int]$Matches[1] -notin 65..89 -or [long]$Matches[2] -ge ($start+3000))) -or
+            ($i -gt 5 -and ([int]$Matches[1] -le 110 -or [long]$Matches[2] -le $hit))){
+            throw "Gate visibility was not checked beyond range on $layer"
+        }
+        $previous=[long]$Matches[2]
+    }
+    if ($r[10] -cnotmatch "^\[ATLAS\] REGIONAL_REED_MARK_OK batch=$batch walked=(\d+(?:\.\d+)?) maps=4 hud=4 drags=\d+ civilian=true silver=6 hp=20 natural=true$" -or
+        [double]$Matches[1] -le 680 -or [double]$Matches[1] -ge 755){
+        throw 'Incomplete civilian walk or stale intelligence from the arch'
+    }
+}
+
 function Assert-SurveyBattleMark {
     param([string[]]$Section,[string[]]$Order)
     $frames=foreach($name in 'road','flags','paper','steel','clash','away','ink'){"regional_battle_mark_$name"}
@@ -3542,6 +3585,8 @@ function Assert-SurveyRegional {
             @($Section -cmatch "^\[ATLAS\] REGIONAL_FRONT_FOOD_OK fixture=false silver=3 food=0 posts=2 joined=false owner=1 saved=true remote=1100 hp=20\.0 walked=[\d.]+ batch=$battle$").Count -ne 1) {
             throw 'Missing provision receipt, same-world reload or remote truce'
         }
+    } elseif ($Name -ceq 'regional_reed_mark') {
+        Assert-SurveyReedMark $Section $order
     } elseif ($Name -ceq 'regional_reed_appeal') {
         Assert-SurveyReedAppeal $Section $order
     } elseif ($Name -ceq 'regional_front_muster') {
@@ -5134,7 +5179,7 @@ try {
     $regional+='regional_harbour_skiff','regional_skiff_island'
     $regional+='regional_wheat','regional_copper','regional_seed','regional_pad','regional_seed_relay'
     $regional+='regional_quarry'
-    $regional+='regional_reed_appeal'
+    $regional+='regional_reed_appeal','regional_reed_mark'
     $regional+='regional_road_quiet','regional_brace'
     $regional+='regional_duel','regional_duel_evade','regional_duel_shield','regional_duel_probe','regional_duel_rush'
     # Three fresh worlds, with the normal seed. The fourth strict guard

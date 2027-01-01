@@ -22,6 +22,12 @@ final class BattleSight {
             // the northern shelf. Only the ranks on the southern meadow
             // count. An observer on the road may still see those ranks.
             if(this==WEST)return Math.abs(px-(x+.5))<=24&&Math.abs(pz-(z+.5))<=10&&Math.abs(py-(y+.5))<=8;
+            if(this==REED){
+                // Inside the arch's combat yard. The rearmost arriving
+                // file is 13 m north. Defeated guards retire 16–18 m north.
+                double dx=px-(x+.5),dy=py-y,dz=pz-(z+.5);
+                return Math.abs(dy)<=5&&dz>=-14&&dx*dx+dy*dy+dz*dz<=20*20;
+            }
             return contains(px,py,pz,64);
         }
     }
@@ -30,7 +36,15 @@ final class BattleSight {
     }
     static final Site SAND=ford("chart.crownatlas.site.134",11765,68,8209);
     static final Site WEST=ford("journey.crownatlas.west.place",11460,78,8024);
-    private static final List<Site> SITES=List.of(SAND,WEST);
+    static final Site REED=new Site("journey.crownatlas.front.place",1109,91,75,
+            new Side(1,RealmAtlas.RED),new Side(2,RealmAtlas.BAY));
+    private static final List<Site> SITES=List.of(SAND,WEST,REED);
+    // The two regular patrolmen can wear exactly the same colours as a
+    // gate file. Their detail is a uniform, never a battle standard.
+    static boolean gateFile(int banner,int slot,int detail,boolean patrolling,boolean hired){
+        return (banner==1||banner==2)&&detail==0&&!patrolling&&!hired&&
+                ReedFront.formationSide(slot)==banner;
+    }
     static Site nearby(double x,double y,double z,int range){
         for(var site:SITES)if(site.contains(x,y,z,Math.min(64,range)))return site;
         return null;
