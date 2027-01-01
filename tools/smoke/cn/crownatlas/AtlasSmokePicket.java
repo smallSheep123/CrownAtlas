@@ -263,7 +263,9 @@ public final class AtlasSmokePicket implements AtlasSmokeRegional {
         if(on&&!guard)KeyMapping.click(mc.options.keyUse.getKey());
         mc.options.keyUse.setDown(on);guard=on;
     }
-    private boolean seen(RoadFighter f){return f.isAlive()&&f.raider()&&f.getUUID().equals(sentries.get(f.getId()));}
+    boolean atLookout(){return step==10&&watched;}
+    void endWatch(){if(active==this)active=null;probe.finish();}
+    boolean seen(RoadFighter f){return f.isAlive()&&f.raider()&&f.getUUID().equals(sentries.get(f.getId()));}
     private void fight(Minecraft mc,BiPredicate<Minecraft,String> photo){
         var p=mc.player;
         if(remaining==0){

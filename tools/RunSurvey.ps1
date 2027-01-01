@@ -2722,6 +2722,68 @@ function Assert-SurveyFenWatch {
         throw 'Missing same-world scope use, empty cask, east arch or dry hut landing'
     }
 }
+function Assert-SurveyBrace {
+    param($Section,$Order)
+    $ready=@($Section -cmatch '^\[ATLAS\] BRACE_READY ')
+    $guard=@($Section -cmatch '^\[ATLAS\] BRACE_GUARD ')
+    $open=@($Section -cmatch '^\[ATLAS\] BRACE_OPEN ')
+    $hit=@($Section -cmatch '^\[ATLAS\] BRACE_HIT ')
+    $end=@($Section -cmatch '^\[ATLAS\] REGIONAL_BRACE_OK ')
+    $debits=@($Section -cmatch '^\[ATLAS\] BRACE_DEBIT ')
+    $animation=@($Section -cmatch '^\[ATLAS\] BRACE_ANIMATION ')
+    if (($Order -join ',') -cne 'regional_picket_armed,regional_picket_watch,regional_brace_shield,regional_brace_counter' -or
+        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_brace .* mode=SURVIVAL ').Count -ne 1 -or
+        $ready.Count -ne 1 -or $ready[0] -cne '[ATLAS] BRACE_READY clock=natural silver=6/2/0 sword=1 shield=1 escort=false hidden=true' -or
+        $guard.Count -ne 1 -or $open.Count -ne 1 -or $hit.Count -ne 1 -or $end.Count -ne 1) {
+        throw 'Expected the original village gear sale, visible posts, one proof of each cut and a single verdict'
+    }
+    if ($guard[0] -cnotmatch ' BRACE_GUARD slot=[345] weapon=stone front=true raw=([0-9.]+) before=(\d+)$' -or
+        [double]$Matches[1] -le 0 -or [int]$Matches[2] -lt 8 -or
+        $open[0] -cnotmatch ' BRACE_OPEN slot=[345] weapon=stone front=true lost=([0-9.]+) before=([0-9.]+)$' -or
+        [double]$Matches[1] -le 0 -or [double]$Matches[1] -ge [double]$Matches[2] -or
+        $hit[0] -cnotmatch ' BRACE_HIT slot=[345] damage=([0-9.]+) sinceGuard=(\d+) bladeWear=1$' -or
+        [double]$Matches[1] -le 0 -or [int]$Matches[2] -lt 4) {
+        throw 'Missing a genuine frontal cut, a shield impact against the same kit or a delayed counter'
+    }
+    if ($end[0] -cnotmatch ' REGIONAL_BRACE_OK blocks=(\d+) counters=1 seq=(\d+) shieldWear=(\d+) hp=([0-9.]+) silver=0 rank=0 escort=false$' -or
+        [int]$Matches[1] -lt 1 -or [int]$Matches[2] -ne (1+[int]$Matches[1]) -or
+        [int]$Matches[3] -le 0 -or [double]$Matches[4] -le 0) {
+        throw 'The player did not survive a clean shield comparison with normal equipment costs'
+    }
+    $final=[int]$Matches[2]
+    $priorSeq=0
+    $blade=0
+    foreach ($entry in $debits) {
+        if ($entry -cnotmatch ' BRACE_DEBIT cost=(8|20) prior=(\d+) points=(\d+) seq=(\d+)$') {
+            throw "Malformed contact debit $entry"
+        }
+        $cost=[int]$Matches[1]
+        $change=[int]$Matches[2]-[int]$Matches[3]
+        $seq=[int]$Matches[4]
+        if ($seq -ne (1+$priorSeq) -or $seq -gt $final -or [int]$Matches[2] -gt 100 -or
+            ($change -ne $cost -and !($cost -eq 20 -and $change -eq 18))) {
+            throw "Wrong stamina delta or repeated debit $entry"
+        }
+        if ($cost -eq 20) {
+            $blade++
+            $postCut=[int]$Matches[3]
+        }
+        $priorSeq=$seq
+    }
+    if ($priorSeq -ne $final -or $blade -ne 1 -or $debits.Count -lt 2) {
+        throw 'Missing actual guard/counter costs'
+    }
+    if ($animation.Count -ne 3) {throw 'Missing LevelTick counter frames'}
+    $priorFrame=-2
+    for ($i=0;$i -lt 3;$i++) {
+        if ($animation[$i] -cnotmatch '^\[ATLAS\] BRACE_ANIMATION dt=([123]) frame=(-1|[0-2]) main=true seq=(\d+) points=(\d+) steps=0 sprint=false$' -or
+            [int]$Matches[1] -ne 1+$i -or [int]$Matches[3] -ne $final -or [int]$Matches[4] -ne $postCut -or
+            (!$i -and [int]$Matches[2] -gt 0) -or ($i -and [int]$Matches[2] -ne 1+$priorFrame)) {
+            throw 'Duplicate counter cost, unintended sprint or missing sword animation'
+        }
+        $priorFrame=[int]$Matches[2]
+    }
+}
 function Assert-SurveyRoadQuiet {
     param($Section,$Order)
     $frames=foreach ($n in 'hint','down','side','past','alert','chase') {"regional_quiet_$n"}
@@ -3799,6 +3861,8 @@ function Assert-SurveyRegional {
             $events[7] -cnotmatch "^\[ATLAS\] REGIONAL_BEACON_OK flights=4 chart=116 clicks=2 rejoin=true remoteFog=true silver=6 items=0 ship=$ship walked=") {
             throw 'Lost the western chart, original packet or return walk'
         }
+    } elseif ($Name -ceq 'regional_brace') {
+        Assert-SurveyBrace $Section $order
     } elseif ($Name -ceq 'regional_road_quiet') {
         Assert-SurveyRoadQuiet $Section $order
     } elseif ($Name -ceq 'regional_home_shop') {
@@ -4627,7 +4691,7 @@ try {
     $regional+='regional_wheat','regional_copper','regional_seed','regional_pad','regional_seed_relay'
     $regional+='regional_quarry'
     $regional+='regional_reed_appeal'
-    $regional+='regional_road_quiet'
+    $regional+='regional_road_quiet','regional_brace'
     $regional+='regional_home_shop'
     $regional+='regional_camp_night'
     $regional+='regional_front_bows','regional_front_muster','regional_front_captain','regional_front_patrol','regional_front_rescue','regional_front_field','regional_sand_field','regional_sand_join','regional_sand_hire'

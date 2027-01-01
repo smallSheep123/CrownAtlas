@@ -17,8 +17,8 @@ final class RoadEffort {
     final UUID run;
     private CombatStamina bar;
     private int strides;
-    private long stepped=-1,swung=-1,blocked=-1;
-    private boolean strong;
+    private long stepped=-1,swung=-1,blocked=-1,released=-1;
+    private boolean strong,fullShot;
     private final HashMap<UUID,Boolean> contacts=new HashMap<>();
 
     // Forge copies PlayerPersisted on death. Only this child belongs to us.
@@ -55,10 +55,21 @@ final class RoadEffort {
         profile.putUUID("won"+n,run);
         return n+1;
     }
+    // The personal reserve is independent of a delivery and of transient
+    // company IDs. Saving, changing targets or facing another wing cannot give
+    // the same player a second pool. Only "fight" can qualify for a rank.
+    static RoadEffort field(UUID owner,CompoundTag profile,long now){
+        var saved=profile.getCompound("field");
+        if(profile.contains("field")&&(!saved.hasUUID("run")||!owner.equals(saved.getUUID("run"))))return null;
+        return new RoadEffort(owner,owner,profile,now,"field");
+    }
     RoadEffort(UUID owner,UUID run,CompoundTag profile,long now){
+        this(owner,run,profile,now,"fight");
+    }
+    private RoadEffort(UUID owner,UUID run,CompoundTag profile,long now,String key){
         this.run=run;
         long life=Math.max(1,(run.getMostSignificantBits()^run.getLeastSignificantBits())&Long.MAX_VALUE);
-        var old=profile.getCompound("fight");
+        var old=profile.getCompound(key);
         if(old.hasUUID("run")&&run.equals(old.getUUID("run"))){
             bout=old;
             // Rebase at attach. A missing player never earns rest time.
@@ -72,7 +83,7 @@ final class RoadEffort {
             bar=new CombatStamina(owner,life,RULES,now,seq,points,delay);
         }else{
             bout=new CompoundTag();
-            bout.putUUID("run",run);profile.put("fight",bout);
+            bout.putUUID("run",run);profile.put(key,bout);
             bar=CombatStamina.start(owner,life,RULES,now);
         }
         write();
@@ -115,6 +126,11 @@ final class RoadEffort {
         if(swung<0||tick()-swung>1)swing();
     }
     boolean release(){return spend(Use.SWING);}
+    // One native trigger can launch several bolts from a multishot crossbow.
+    boolean volley(){
+        if(released!=tick()){released=tick();fullShot=release();}
+        return fullShot;
+    }
     float shield(UUID contact,float blockedAmount){
         if(blocked!=tick()){contacts.clear();blocked=tick();}
         boolean braced=contacts.computeIfAbsent(contact,id->spend(Use.SHIELD_IMPACT));

@@ -71,7 +71,7 @@ public final class SurveyInputCheck {
             reject(()->AtlasSmokeViews.parse(List.of(office.replace("64.5","-783.5"))),"skipped forge walk");
             reject(()->AtlasSmokeViews.parse(List.of(office,rye)),"shared appointment");
         }
-        for(var name:List.of("regional_land","regional_iron","regional_coach_horse","regional_order","regional_estate","regional_asking","regional_road_quiet","regional_home_shop","regional_house","regional_house_display","regional_house_legacy","regional_east_coach","regional_canvas_take","regional_locker","regional_reeve","regional_skiff","regional_harbour_skiff","regional_skiff_island","regional_lake_trial")){
+        for(var name:List.of("regional_land","regional_iron","regional_coach_horse","regional_order","regional_estate","regional_asking","regional_road_quiet","regional_brace","regional_home_shop","regional_house","regional_house_display","regional_house_legacy","regional_east_coach","regional_canvas_take","regional_locker","regional_reeve","regional_skiff","regional_harbour_skiff","regional_skiff_island","regional_lake_trial")){
             var journey=rye.replace("rye_safe",name);
             if(!AtlasSmokePreflight.survival(name)||
                     !AtlasSmokeViews.read(p.resolve(name+".tsv").toString()).equals(AtlasSmokeViews.parse(List.of(journey))))
@@ -173,6 +173,9 @@ public final class SurveyInputCheck {
         if(!AtlasSmokePreflight.naturalClock("regional_fen_skiff")||!AtlasSmokePreflight.reed("regional_fen_skiff"))
             throw new AssertionError("wrong west fen origin or time");
         reject(()->AtlasSmokeViews.parse(List.of("regional_fen_skiff 556.5 64.5 72.5 110 0 morning HUD 0 32")),"start at raft");
+        if(!AtlasSmokePreflight.naturalClock("regional_brace")||AtlasSmokePreflight.reed("regional_brace"))
+            throw new AssertionError("brace requires a fresh green village clock");
+        reject(()->AtlasSmokeViews.parse(List.of("regional_brace 69 85 2.10 180 0 morning HUD 0 32")),"skip real purchases");
         if(!AtlasSmokePreflight.naturalClock("regional_road_quiet")||AtlasSmokePreflight.reed("regional_road_quiet"))
             throw new AssertionError("wrong east approach");
         reject(()->AtlasSmokeViews.parse(List.of("regional_road_quiet 81.5 85 19.70 180 0 morning HUD 0 32")),"skip east approach");

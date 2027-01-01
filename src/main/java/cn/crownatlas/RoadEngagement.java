@@ -1,0 +1,58 @@
+package cn.crownatlas;
+
+import cn.crownatlas.conflict.Conflict.Phase;
+import java.util.UUID;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerPlayer;
+
+/** One assignment for the player's effort. An arrow belongs to the whole
+ * battle, never to one of the four or eight six-person companies inside it. */
+record RoadEngagement(Site site,UUID batch) {
+    enum Site { ESCORT, PICKET, REED, SAND }
+    boolean escort(){return site==Site.ESCORT;}
+    static RoadEngagement picket(UUID id){return id==null?null:new RoadEngagement(Site.PICKET,id);}
+    static RoadEngagement reed(ReedFront f,UUID who,boolean ready){
+        return ready&&!f.locked()&&f.phase()==Phase.WAR&&f.sideOf(who)>0?
+                new RoadEngagement(Site.REED,f.batch()):null;
+    }
+    static RoadEngagement sand(SandFront f,UUID who,boolean ready){
+        return ready&&!f.locked()&&f.phase()==Phase.WAR&&f.sideOf(who)>0?
+                new RoadEngagement(Site.SAND,f.batch()):null;
+    }
+    // A direct delivery can transfer ownership of the same three live
+    // bandits in this tick. Only the current ledger is allowed to charge.
+    static RoadEngagement choose(EscortLedger.Company c,RoadEngagement open){
+        if(c==null||!c.active())return open;
+        return c.stage==EscortLedger.Stage.FIGHT&&!c.woods&&c.run!=null?
+                new RoadEngagement(Site.ESCORT,c.run):null;
+    }
+    static RoadEngagement current(ServerPlayer p,VoyageBook b,RoadFighter contact){
+        var l=p.serverLevel();var who=p.getUUID();
+        var company=b.escorts.live(who);
+        if(company!=null&&company.active())return choose(company,null);
+        if(SandField.inside(p.position())){
+            var f=SandFront.get(l);
+            return sand(f,who,f.scene.active()&&RoadCamp.single(l));
+        }
+        if(ReedGate.inside(p.position()))return reed(ReedFront.get(l),who,ReedGate.active(l)&&RoadCamp.single(l));
+        return picket(b.march.pressure(p,contact,false));
+    }
+    boolean member(int banner,int index,UUID run){
+        if(run==null)return false;
+        return switch(site){
+            case SAND -> banner>=3&&banner==2+SandFront.side(index)&&run.equals(SandFront.group(batch,index));
+            case REED -> (banner==1||banner==2)&&batch.equals(run);
+            case PICKET,ESCORT -> banner==0&&batch.equals(run);
+        };
+    }
+    CompoundTag shot(boolean full){
+        var mark=new CompoundTag();
+        mark.putUUID("run",batch);mark.putBoolean("full",full);
+        if(!escort())mark.putString("site",site.name());
+        return mark;
+    }
+    boolean matches(CompoundTag mark){
+        return mark.hasUUID("run")&&batch.equals(mark.getUUID("run"))&&
+                (escort()?!mark.contains("site"):site.name().equals(mark.getString("site")));
+    }
+}

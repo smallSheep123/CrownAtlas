@@ -104,6 +104,17 @@ final class RoadWatch {
         return !book.locked()&&!book.assigned(p)&&!owner.equals(book.packWork.helper())&&!free.travelling(owner);
     }
     void ring(long now){if(run!=null)alarm=Math.max(alarm,now+100);}
+    // A sighting, a fight between NPCs or a quiet detour isn't player
+    // combat. A first shot can retain the identity of a loaded picket, but
+    // it doesn't open a meter or spend anything until it actually connects.
+    UUID pressure(ServerPlayer p,RoadFighter contact,boolean opening){
+        if(run==null||!p.getUUID().equals(owner)||engaged!=null)return null;
+        if(contact!=null)return contact.gateSide()==0&&posted(contact)&&run.equals(contact.run())?run:null;
+        if(!opening&&p.serverLevel().getGameTime()>=alarm)return null;
+        for(var f:watch)if(f!=null&&f.isAlive()&&!f.isRemoved()&&
+                (opening||p.distanceToSqr(f)<=24*24))return run;
+        return null;
+    }
     private void retire(){
         flank.reset();
         for(int j=0;j<watch.length;j++){

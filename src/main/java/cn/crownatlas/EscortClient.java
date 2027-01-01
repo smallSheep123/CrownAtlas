@@ -76,11 +76,12 @@ public final class EscortClient {
     }
     @SubscribeEvent public static void hud(RenderGuiEvent.Post event){
         var mc=Minecraft.getInstance();
-        if(state==null||mc.options.hideGui||mc.screen!=null||mc.player==null||!mc.player.isAlive())return;
-        var h=state;
+        if(mc.options.hideGui||mc.screen!=null||mc.player==null||!mc.player.isAlive())return;
         var g=event.getGuiGraphics();
+        vitality(mc,g);
+        if(state==null)return;
+        var h=state;
         var f=mc.font;
-        if(h.stage()==Stage.FIGHT)vitality(mc,g);
         var action=direction(h.stage(),h.waiting(),h.paused());
         var next=h.stage()==Stage.FIGHT?msg("alive",h.count()):msg("remaining",h.distance());
         var detail=msg("muleHp",h.hp()).copy().append("   ").append(next);

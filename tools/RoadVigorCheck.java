@@ -55,6 +55,34 @@ public final class RoadVigorCheck {
         check(bar.points()==80,"air swing");
         check(RoadEffort.award(profile,RUN,false)==0,"credit without damage");
     }
+    private static void counter(boolean field)throws Exception{
+        var root=new CompoundTag();
+        var profile=RoadEffort.profile(root,A,true);
+        var bar=field?RoadEffort.field(A,profile,973):new RoadEffort(A,RUN,profile,973);
+        var track=profile.getCompound(field?"field":"fight");
+        var blade=new RoadVigor.BladeAnimation();
+        check(bar.shield(OTHER,5)==5&&bar.points()==92,"shield impact");
+        for(long t=974;t<=1060;t++)bar.advance(t,false);
+        check(bar.points()==100&&bar.swing(),"fresh counter");
+        for(float damage:new float[]{6,1,1})check(bar.hit(damage,bar.swing(),0)==damage,"native sweep");
+        for(int i=1;i<=3;i++){
+            bar.advance(1060+i,true);
+            blade.observe(bar,i-2,false);
+            check(track.getLong("seq")==2&&bar.points()==80&&track.getInt("steps")==0,"charged counter animation "+i);
+        }
+        bar.advance(1070,true);blade.observe(bar,-1,false);
+        bar.advance(1071,true);blade.observe(bar,0,false);
+        check(bar.points()==60&&track.getLong("seq")==3,"two-frame air swing");
+        bar.advance(1080,true);blade.observe(bar,0,false);
+        check(bar.points()==40&&track.getLong("seq")==4,"first frame observed at zero");
+        bar.advance(1090,true);blade.observe(bar,-1,true);
+        bar.advance(1091,true);blade.observe(bar,0,false);
+        check(bar.points()==40&&track.getLong("seq")==4,"exempt click became an air swing");
+        bar.advance(1092,true);blade.observe(bar,1,false);
+        bar.advance(1093,true);blade.observe(bar,0,false);
+        var saved=RoadEffort.profile(roundTrip(root),A,false).getCompound(field?"field":"fight");
+        check(saved.getInt("points")==20&&saved.getLong("seq")==5,"next air swing missing");
+    }
     private static void block()throws Exception{
         var root=new CompoundTag();
         var profile=RoadEffort.profile(root,A,true);
@@ -127,7 +155,7 @@ public final class RoadVigorCheck {
         check(RoadEffort.rank(RoadEffort.profile(otherWorld,A,true))==0,"rank copied between worlds");
     }
     public static void main(String[] args)throws Exception{
-        blade();block();bowAndRun();training();
+        blade();counter(false);counter(true);block();bowAndRun();training();
         System.out.printf("ROAD_VIGOR_OK checks=%d binary=%d cap=3 maxGain=12%% hits=45%% shield=40%%%n",checks,reloads);
     }
 }

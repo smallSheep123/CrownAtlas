@@ -9,6 +9,8 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.item.BowItem;
+import net.minecraft.world.item.CrossbowItem;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.item.SwordItem;
 import net.minecraft.world.item.UseAnim;
 import net.minecraftforge.common.MinecraftForge;
@@ -25,18 +27,33 @@ import net.minecraftforge.eventbus.api.EventPriority;
 public final class RoadVigor {
     private RoadVigor(){}
     private static final String SHOT="crownatlas:road_shot";
-    // One server-side body, never the player's bare UUID across saves.
-    // Values cannot retain an entity, server or world.
+    // Weak keys bind one body to its server save. Values retain no entity.
     private static final Map<ServerPlayer,Session> active=new WeakHashMap<>();
+    private static final Map<ServerPlayer,Draw> draws=new WeakHashMap<>();
+    private record Draw(RoadEngagement battle,long tick,boolean opening){}
     private static final class Session {
+        RoadEngagement battle;
         final RoadEffort effort;
+        final BladeAnimation blade=new BladeAnimation();
         final int skill;
-        long draw=-1,synced;
+        long synced,ignore=-2;
         int sent=-1;
         double x,z;
-        Session(ServerPlayer p,UUID run,CompoundTag tag,long now){
-            effort=new RoadEffort(p.getUUID(),run,tag,now);
-            skill=RoadEffort.rank(tag);x=p.getX();z=p.getZ();
+        Session(ServerPlayer p,RoadEngagement battle,RoadEffort effort,int skill){
+            this.effort=effort;this.battle=battle;this.skill=skill;x=p.getX();z=p.getZ();
+        }
+    }
+    // Level END precedes ServerPlayer.doTick. One native swing can therefore
+    // appear as -1 now and 0 next tick, or first appear at 0. Observe even an
+    // exempt click so its continuation cannot be billed as a new air cut.
+    static final class BladeAnimation {
+        private long observed=-2;
+        private int previous;
+        void observe(RoadEffort bar,int frame,boolean exempt){
+            if(frame!=0&&frame!=-1){observed=-2;return;}
+            boolean same=bar.tick()-observed<=1&&frame>=previous;
+            observed=bar.tick();previous=frame;
+            if(!same&&!exempt)bar.miss();
         }
     }
     static void register(){
@@ -46,6 +63,7 @@ public final class RoadVigor {
         bus.addListener(EventPriority.LOWEST,RoadVigor::loose);
         bus.addListener(EventPriority.LOWEST,RoadVigor::arrow);
         bus.addListener(EventPriority.LOWEST,RoadVigor::damage);
+        bus.addListener(RoadVigor::login);
         bus.addListener(RoadVigor::logout);
         bus.addListener(RoadVigor::changedWorld);
     }
@@ -59,42 +77,80 @@ public final class RoadVigor {
         int next=RoadEffort.award(profile(p,false),run,woods);
         if(next>0)RoadPulse.gain(p,next);
     }
+    private static boolean eligible(ServerPlayer p){
+        return !p.isSpectator()&&!p.isCreative()&&p.isAlive()&&!p.isRemoved()&&!p.hasDisconnected()&&
+                p.serverLevel().dimension()==Level.OVERWORLD&&
+                p.serverLevel().getChunkSource().getGenerator() instanceof MapGenerator;
+    }
+    private static void login(PlayerEvent.PlayerLoggedInEvent e){
+        if(!(e.getEntity() instanceof ServerPlayer p)||!eligible(p))return;
+        var tag=profile(p,false);
+        // Resume incomplete recovery invisibly. No elapsed offline ticks.
+        if(tag==null||!tag.contains("field")||tag.getCompound("field").getInt("points")>=RoadEffort.RULES.capacity())return;
+        var bar=RoadEffort.field(p.getUUID(),tag,p.serverLevel().getGameTime());
+        if(bar!=null)active.put(p,new Session(p,null,bar,0));
+    }
     private static void logout(PlayerEvent.PlayerLoggedOutEvent e){
-        if(e.getEntity() instanceof ServerPlayer p)active.remove(p);
+        if(e.getEntity() instanceof ServerPlayer p){active.remove(p);draws.remove(p);}
     }
     private static void changedWorld(PlayerEvent.PlayerChangedDimensionEvent e){
-        if(e.getEntity() instanceof ServerPlayer p)hide(p);
+        if(e.getEntity() instanceof ServerPlayer p){draws.remove(p);hide(p,active.remove(p));}
     }
-    private static void hide(ServerPlayer p){
-        var s=active.remove(p);
-        if(s!=null&&s.sent>=0&&!p.hasDisconnected())RoadPulse.send(p,-1,s.skill,false);
+    private static void hide(ServerPlayer p,Session s){
+        if(s!=null&&s.sent>=0&&!p.hasDisconnected()){
+            RoadPulse.send(p,-1,s.skill,false);
+            s.sent=-1;
+        }
     }
-    private static Session fight(ServerPlayer p,VoyageBook book){
-        var c=book.escorts.live(p.getUUID());
-        if(c==null||c.run==null||c.stage!=EscortLedger.Stage.FIGHT||c.woods||book.locked()||
-                p.isCreative()||p.isSpectator()||!p.isAlive()||p.isRemoved()||p.hasDisconnected())return null;
+    private static boolean busy(ServerPlayer p){
+        var anim=p.isUsingItem()?p.getUseItem().getUseAnimation():UseAnim.NONE;
+        return p.swinging||p.isSprinting()||anim==UseAnim.BLOCK||anim==UseAnim.BOW||anim==UseAnim.CROSSBOW;
+    }
+    private static Session attach(ServerPlayer p,RoadEngagement battle){
         var s=active.get(p);
         long now=p.serverLevel().getGameTime();
-        if(s==null||!c.run.equals(s.effort.run)){
-            var data=profile(p,true);
-            if(data==null)return null;
-            s=new Session(p,c.run,data,now);active.put(p,s);
+        // All companies within a field share a personal reserve. Transferring
+        // between duties changes attribution once, without a second HUD.
+        if(s==null||battle.escort()&&!battle.equals(s.battle)||!battle.escort()&&s.battle!=null&&s.battle.escort()){
+            var tag=profile(p,true);
+            if(tag==null)return null;
+            var bar=battle.escort()?new RoadEffort(p.getUUID(),battle.batch(),tag,now):
+                    RoadEffort.field(p.getUUID(),tag,now);
+            if(bar==null)return null;
+            var previous=s;
+            s=new Session(p,battle,bar,battle.escort()?RoadEffort.rank(tag):0);
+            if(previous!=null){
+                s.sent=previous.sent;
+                s.ignore=now;
+            }
+            active.put(p,s);
         }
-        var anim=p.isUsingItem()?p.getUseItem().getUseAnimation():UseAnim.NONE;
-        s.effort.advance(now,p.swinging||p.isSprinting()||anim==UseAnim.BLOCK||anim==UseAnim.BOW);
+        s.battle=battle;
+        s.effort.advance(now,busy(p));
         return s;
     }
     static void tick(ServerPlayer p,VoyageBook book){
-        var s=fight(p,book);
-        if(s==null){hide(p);return;}
+        if(book.locked()||!eligible(p)){hide(p,active.remove(p));return;}
+        var battle=RoadEngagement.current(p,book,null);
+        if(battle==null){
+            var s=active.get(p);
+            if(s==null)return;
+            hide(p,s);
+            if(s.battle!=null&&s.battle.escort()){active.remove(p);return;}
+            s.battle=null;
+            s.x=p.getX();s.z=p.getZ();
+            s.effort.advance(p.serverLevel().getGameTime(),busy(p));
+            if(s.effort.points()==RoadEffort.RULES.capacity())active.remove(p);
+            return;
+        }
+        var s=attach(p,battle);
+        if(s==null){hide(p,active.remove(p));return;}
         var bar=s.effort;
         double dx=p.getX()-s.x,dz=p.getZ()-s.z,d=dx*dx+dz*dz;
         s.x=p.getX();s.z=p.getZ();
         if(p.isSprinting()&&!p.isPassenger()&&d>.0025&&d<2.25)bar.sprint();
-        // A sword that really swung into empty space still spent the effort.
-        // Ignore a matching animate packet immediately after attackEntity.
-        if(p.swinging&&p.swingTime<=0&&p.swingingArm==InteractionHand.MAIN_HAND&&
-                p.getMainHandItem().getItem() instanceof SwordItem)bar.miss();
+        int frame=p.swinging&&p.swingingArm==InteractionHand.MAIN_HAND?p.swingTime:1;
+        s.blade.observe(bar,frame,bar.tick()-s.ignore<=1||!(p.getMainHandItem().getItem() instanceof SwordItem));
         int points=bar.points();
         if(s.sent!=points&&(s.sent<0||points<s.sent||points==100||bar.tick()-s.synced>=4||
                 bar.tired()!=(s.sent<RoadEffort.RULES.swing()))){
@@ -103,15 +159,21 @@ public final class RoadVigor {
         }
     }
     private static Session enemy(ServerPlayer p,RoadFighter f){
-        if(!f.raider()||!RoadCompany.hostile(f,p)||!(p.serverLevel().getChunkSource().getGenerator() instanceof MapGenerator))
-            return null;
-        var s=fight(p,VoyageBook.get(p.serverLevel()));
-        return s!=null&&s.effort.run.equals(f.run())?s:null;
+        if(!eligible(p)||!RoadCompany.hostile(f,p))return null;
+        var book=VoyageBook.get(p.serverLevel());
+        if(book.locked())return null;
+        var battle=RoadEngagement.current(p,book,f);
+        return battle!=null&&battle.member(f.gateSide(),f.sandIndex(),f.run())?attach(p,battle):null;
     }
     private static void strike(AttackEntityEvent e){
-        if(!(e.getEntity() instanceof ServerPlayer p)||!(e.getTarget() instanceof RoadFighter f))return;
-        var s=enemy(p,f);
+        if(!(e.getEntity() instanceof ServerPlayer p))return;
+        var s=e.getTarget() instanceof RoadFighter f?enemy(p,f):null;
         if(s!=null)s.effort.swing();
+        else{
+            // A click on an ally is not a sword miss.
+            var other=active.get(p);
+            if(other!=null)other.ignore=p.serverLevel().getGameTime();
+        }
     }
     private static void guard(ShieldBlockEvent e){
         // Forge posts this only after vanilla's directional shield test.
@@ -121,24 +183,44 @@ public final class RoadVigor {
         var body=e.getDamageSource().getDirectEntity();
         if(s!=null&&body!=null)e.setBlockedDamage(s.effort.shield(body.getUUID(),e.getBlockedDamage()));
     }
+    private static Draw draw(ServerPlayer p){
+        var l=p.serverLevel();var book=VoyageBook.get(l);
+        if(book.locked())return null;
+        var battle=RoadEngagement.current(p,book,null);
+        if(battle!=null)return new Draw(battle,l.getGameTime(),false);
+        if(book.escorts.active(p.getUUID()))return null;
+        var picket=book.march.pressure(p,null,true);
+        return picket==null?null:new Draw(RoadEngagement.picket(picket),l.getGameTime(),true);
+    }
     private static void loose(ArrowLooseEvent e){
-        if(!(e.getEntity() instanceof ServerPlayer p)||!e.hasAmmo()||e.getCharge()<0||
-                BowItem.getPowerForTime(e.getCharge())<.1f||
-                !(p.serverLevel().getChunkSource().getGenerator() instanceof MapGenerator))return;
-        var s=fight(p,VoyageBook.get(p.serverLevel()));
-        if(s!=null)s.draw=s.effort.tick();
+        if(!(e.getEntity() instanceof ServerPlayer p)||!eligible(p))return;
+        draws.remove(p);
+        if(!e.hasAmmo()||e.getCharge()<0||BowItem.getPowerForTime(e.getCharge())<.1f)return;
+        var shot=draw(p);
+        if(shot!=null)draws.put(p,shot);
     }
     private static void arrow(EntityJoinLevelEvent e){
         if(e.loadedFromDisk()||e.getLevel().isClientSide()||!(e.getEntity() instanceof AbstractArrow a)||
-                !(a.getOwner() instanceof ServerPlayer p))return;
-        var s=active.get(p);
-        if(s==null||s.draw!=e.getLevel().getGameTime()||p.level()!=e.getLevel())return;
-        // Charge only a real release. A saved arrow carries its original
-        // decision even if the player has rested or changed equipment.
-        s.draw=-1;
-        var mark=new CompoundTag();
-        mark.putUUID("run",s.effort.run);mark.putBoolean("full",s.effort.release());
-        a.getPersistentData().put(SHOT,mark);
+                !(a.getOwner() instanceof ServerPlayer p)||p.level()!=e.getLevel()||a.tickCount!=0||!eligible(p))return;
+        var cast=draws.remove(p);
+        if(a.shotFromCrossbow()){
+            boolean charged=false;
+            for(var held:p.getHandSlots())if(held.getItem() instanceof CrossbowItem&&CrossbowItem.isCharged(held))charged=true;
+            if(!charged)return;
+            cast=draw(p);
+        }
+        if(cast==null||cast.tick!=e.getLevel().getGameTime())return;
+        if(cast.opening){
+            // No alarm yet. Do not charge a hunter or a target shooter just
+            // because the distant camp happens to be loaded in this world.
+            var mark=cast.battle.shot(false);mark.putBoolean("opening",true);
+            a.getPersistentData().put(SHOT,mark);
+        }else{
+            var book=VoyageBook.get(p.serverLevel());
+            if(book.locked()||!cast.battle.equals(RoadEngagement.current(p,book,null)))return;
+            var s=attach(p,cast.battle);
+            if(s!=null)a.getPersistentData().put(SHOT,cast.battle.shot(s.effort.volley()));
+        }
     }
     private static void damage(LivingDamageEvent e){
         // Last damage stage, after armor, shields and absorption.
@@ -151,7 +233,10 @@ public final class RoadVigor {
         if(body==p&&e.getSource().is(DamageTypes.PLAYER_ATTACK))full=s.effort.swing();
         else if(body instanceof AbstractArrow arrow){
             var mark=arrow.getPersistentData().getCompound(SHOT);
-            if(!mark.hasUUID("run")||!s.effort.run.equals(mark.getUUID("run")))return;
+            if(!s.battle.matches(mark))return;
+            if(mark.getBoolean("opening")){
+                mark.putBoolean("full",s.effort.volley());mark.remove("opening");
+            }
             full=mark.getBoolean("full");
         }else return;
         e.setAmount(s.effort.hit(e.getAmount(),full,s.skill));

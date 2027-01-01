@@ -64,6 +64,9 @@ final class EscortMarch {
     private boolean passedEast;
     void ringAlarm(long now){passedEast=true;watch.ring(now);}
     int scout(ServerPlayer p,UUID contract){return watch.scout(p,contract);}
+    UUID pressure(ServerPlayer p,RoadFighter contact,boolean opening){
+        return watch.pressure(p,contact,opening);
+    }
     final FreeMarch free=new FreeMarch();
     private Wayfarer farmer,keeper;
     private static Wayfarer post(ServerLevel l,String id,Point at,Wayfarer w){
