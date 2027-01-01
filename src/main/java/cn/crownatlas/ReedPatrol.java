@@ -17,7 +17,7 @@ import net.minecraft.world.phys.Vec3;
  * rations travel with the soldiers. No charge, private hire or gate casualty. */
 final class ReedPatrol extends SavedData {
     private static final String KEY="crownatlas_reed_patrol";
-    static final int RUNNER=2,BANDIT=3;
+    static final int REAR=1,RUNNER=2,BANDIT=3;
     // The courier is never a third fighter. ABSENT preserves an existing
     // patrol from a save in which the roadside encounter did not exist.
     enum Rescue { ABSENT, WAITING, SEEN, ESCORT, SAFE, LOST, PASSED }
@@ -34,6 +34,7 @@ final class ReedPatrol extends SavedData {
     private final long[][] effort=new long[4][];
     private UUID batch,owner,run;
     private int side;
+    private int shots=-1; // -1 is the original two swords, including old saves.
     private State state=State.NONE;
     private Rescue rescue=Rescue.ABSENT;
     private ReedOrder order;
@@ -57,7 +58,24 @@ final class ReedPatrol extends SavedData {
     boolean helping(){return rescue==Rescue.ESCORT;}
     float hp(int i){return hp[i];}
     Vec3 feet(int i){return feet[i];}
-    RoadReserve reserve(int i){return RoadReserve.restore(run,i,effort[i]);}
+    boolean bow(int slot){return slot==REAR&&shots>=0;}
+    int spent(){return shots;}
+    int arrows(){return shots<0?0:EscortLedger.QUIVER-shots;}
+    RoadReserve reserve(int i){
+        return bow(i)?RoadReserve.restorePatrolBow(run,effort[i]):RoadReserve.restore(run,i,effort[i]);
+    }
+    // Reserve one extra interval behind the shield. A rescued courier
+    // follows the last survivor and never stands in the archer's place.
+    int rank(int slot){
+        if(slot==0)return 0;
+        int lead=hp[0]>0?1:0;
+        if(hp[REAR]<=0)return lead;
+        return lead+(bow(REAR)?1:0)+(slot==RUNNER?1:0);
+    }
+    boolean shot(UUID id,int slot,int count){
+        if(!active()||!run.equals(id)||!bow(slot)||hp[slot]<=0||count!=shots+1||count>EscortLedger.QUIVER)return false;
+        shots=count;setDirty();return true;
+    }
     static UUID identity(UUID battle,UUID who,int side){
         return UUID.nameUUIDFromBytes(("crownatlas/reed/patrol/"+battle+"/"+who+"/"+side).getBytes(StandardCharsets.UTF_8));
     }
@@ -77,10 +95,13 @@ final class ReedPatrol extends SavedData {
         return !locked()&&!active()&&Freight.carrier(battle)&&!battle.equals(batch);
     }
     boolean issue(ReedFront front,UUID who,int banner,UUID battle,UUID first,UUID second,Vec3 a,Vec3 b){
+        return issue(front,who,banner,battle,first,second,a,b,false);
+    }
+    boolean issue(ReedFront front,UUID who,int banner,UUID battle,UUID first,UUID second,Vec3 a,Vec3 b,boolean withBow){
         if(!available(battle)||front==null||!front.mayPatrol(who,battle,banner,first,second)||
                 !local(a)||!local(b)||!FreeMarchTrail.apart(a,b))return false;
         owner=who;side=banner;batch=battle;run=identity(batch,owner,side);state=State.OUT;
-        rescue=Rescue.WAITING;feet[RUNNER]=null;order=null;
+        rescue=Rescue.WAITING;feet[RUNNER]=null;order=null;shots=withBow?0:-1;
         for(int i:SLOTS){
             hp[i]=RoadFighter.HEALTH;feet[i]=i==0?a:i==1?b:null;
             effort[i]=new RoadReserve(run,i).save();
@@ -139,6 +160,7 @@ final class ReedPatrol extends SavedData {
         t.putInt("v",1);t.putUUID("batch",batch);t.putUUID("captain",owner);
         t.putInt("side",side);t.putString("state",state.name());
         if(order!=null)t.put("watch",order.write());
+        if(shots>=0)t.putInt("bowShots",shots);
         if(rescue!=Rescue.ABSENT){
             var row=new CompoundTag();
             row.putString("state",rescue.name());
@@ -166,11 +188,17 @@ final class ReedPatrol extends SavedData {
             require(Freight.carrier(p.owner)&&Freight.carrier(p.batch)&&(p.side==1||p.side==2)&&
                     (p.active()||p.state==State.HOME||p.state==State.ENDED));
             p.run=identity(p.batch,p.owner,p.side);
+            if(t.contains("bowShots")){
+                p.shots=t.getInt("bowShots");
+                require(p.shots>=0&&p.shots<=EscortLedger.QUIVER&&t.contains("runner"));
+            }
             for(int i:SLOTS){
                 var row=t.getCompound("slot"+i);
                 p.hp[i]=row.getFloat("hp");
                 require(p.hp[i]>=0&&p.hp[i]<=RoadFighter.HEALTH);
-                p.effort[i]=RoadReserve.restore(p.run,i,row.getLongArray("effort")).save();
+                p.effort[i]=row.getLongArray("effort");
+                p.effort[i]=p.reserve(i).save();
+                if(p.bow(i))require(p.shots>0||p.effort[i][4]==0);
                 if(row.contains("x")){
                     p.feet[i]=new Vec3(row.getDouble("x"),row.getDouble("y"),row.getDouble("z"));
                     require(local(p.feet[i]));

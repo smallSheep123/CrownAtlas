@@ -142,6 +142,11 @@ final class AtlasSmokeFreeMarchSave {
         var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.SAND);
         trip.pact=Objects.requireNonNull(note);return trip;
     }
+    private AtlasSmokePatrolBow patrolBow;
+    static AtlasSmokeFreeMarchSave bowDetail(Minecraft mc,Path save,String scratch,long seed,AtlasSmokePatrolBow route){
+        var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.DETAIL);
+        trip.patrolBow=Objects.requireNonNull(route);return trip;
+    }
     private AtlasSmokePatrolScout patrolScout;
     static AtlasSmokeFreeMarchSave scouting(Minecraft mc,Path save,String scratch,long seed,AtlasSmokePatrolScout route){
         var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.DETAIL);
@@ -515,6 +520,7 @@ final class AtlasSmokeFreeMarchSave {
                 var data=ReedFront.get(l).save(new CompoundTag());
                 if(patrolOrder!=null)patrolOrder.checkpoint(ReedFront.get(l),ReedPatrol.get(l));
                 if(patrolScout!=null)patrolScout.checkpoint(ReedFront.get(l),ReedPatrol.get(l));
+                if(patrolBow!=null)patrolBow.checkpoint(ReedFront.get(l),ReedPatrol.get(l));
                 if(pay)check(b.payments.paid(owner,ReedFront.get(l).batch()),"lost the earned gate receipt");
                 if(post)AtlasSmokeFrontPost.receipt(b,ReedFront.get(l),owner);
                 if(back&&bows)checkBows(ReedFront.read(data));
@@ -741,6 +747,12 @@ final class AtlasSmokeFreeMarchSave {
                         "changed commission on disk");
                 var raw=NbtIo.readCompressed(save.resolve("data/crownatlas_reed_patrol.dat").toFile()).getCompound("data");
                 var r=ReedPatrol.read(raw);
+                if(patrolBow!=null){
+                    patrolBow.checkpoint(f,r);
+                    check(player.getList("Inventory",Tag.TAG_COMPOUND).isEmpty(),"patrol recovered arrows");
+                    log("PBOW_DISK world="+scratch+" batch="+f.batch()+" run="+r.run()+" left="+r.arrows()+" rescue=ESCORT");
+                    return;
+                }
                 if(patrolScout!=null){
                     patrolScout.checkpoint(f,r);
                     AtlasSmokePatrolScout.kit(player);

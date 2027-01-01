@@ -27,10 +27,12 @@ import static cn.crownatlas.ReedPatrol.BANDIT;
  * current battle, issue, orders, bandit, strikes and handover are all live. */
 final class AtlasSmokePatrolOrder implements AtlasSmokeRegional {
     private static final String PREFIX="regional_patrol_order_";
-    private enum Step { STREET, CENTRE, EAST, ROAD, WAIT, TURN, ARCH, POST, OPEN, FILE,
+    private enum Step { STREET, CENTRE, EAST, ROAD, WAIT, TURN, ARCH, POST, OPEN, FILE, CANCEL,
         TERMS, ISSUE, NORTH, FORK, COLUMN, AIM, HOLD, SETTLE, AWAY, SAVE, BACK, BAIT, RETURN,
         FIGHT, REFORM, RECALL, FOLLOW, END, HOME, DONE }
     private final Path save;
+    private final boolean mixed;
+    private boolean cancelled;
     private final String scratch;
     private final long seed;
     private final UUID who,batch;
@@ -60,7 +62,9 @@ final class AtlasSmokePatrolOrder implements AtlasSmokeRegional {
     private volatile boolean signed;
     private boolean writing;
 
-    AtlasSmokePatrolOrder(ServerPlayer p,Path save,String scratch,long seed){
+    AtlasSmokePatrolOrder(ServerPlayer p,Path save,String scratch,long seed){this(p,save,scratch,seed,false);}
+    AtlasSmokePatrolOrder(ServerPlayer p,Path save,String scratch,long seed,boolean mixed){
+        this.mixed=mixed;
         this.save=save;this.scratch=scratch;this.seed=seed;
         level=p.serverLevel();who=p.getUUID();previous=p.position();started=level.getGameTime();
         var root=save.toAbsolutePath().normalize();
@@ -101,7 +105,8 @@ final class AtlasSmokePatrolOrder implements AtlasSmokeRegional {
         var e=level.getEntity(actors[i]);
         if(e==null||!e.isAlive())return null;
         check(e instanceof RoadFighter u&&u.run().equals(run)&&u.owner().equals(who)&&u.slot()==i&&
-                (i==BANDIT?u.raider():!u.raider()&&u.detailSide()==1&&u.gear()==1&&!u.courier()),
+                (i==BANDIT?u.raider():!u.raider()&&u.detailSide()==1&&!u.courier()&&
+                        (mixed&&i==1?u.getMainHandItem().is(net.minecraft.world.item.Items.BOW):u.gear()==1)),
                 "wrong physical patrol body "+i);
         return (RoadFighter)e;
     }
@@ -272,7 +277,18 @@ final class AtlasSmokePatrolOrder implements AtlasSmokeRegional {
             case OPEN->{if(usable(ui.fileButton())){move(Step.FILE);press(ui,ui.fileButton());}}
             case FILE->{if(usable(ui.patrolButton())){
                 check(ui.patrol().state()==ReedPatrol.State.NONE,"duplicate issue");
-                move(Step.TERMS);press(ui,ui.patrolButton());
+                if(mixed&&!cancelled){
+                    if(photo(mc,shot,"choice",usable(ui.patrolBowButton()))){
+                        move(Step.CANCEL);press(ui,ui.patrolButton());
+                    }
+                }else if(!mixed||usable(ui.patrolBowButton())){
+                    move(Step.TERMS);press(ui,mixed?ui.patrolBowButton():ui.patrolButton());
+                }
+            }}
+            case CANCEL->{if(usable(ui.confirmButton())&&usable(ui.backButton())){
+                check(!signed&&run==null,"issued before signature");
+                cancelled=true;move(Step.FILE);press(ui,ui.backButton());
+                log("PBOW_CANCEL batch="+batch+" issued=false");
             }}
             case TERMS->{if(photo(mc,shot,"terms",usable(ui.confirmButton()))){
                 signed=true;move(Step.ISSUE);press(ui,ui.confirmButton());
@@ -315,7 +331,7 @@ final class AtlasSmokePatrolOrder implements AtlasSmokeRegional {
             case WAIT->{walk.face(mc,1109.5,ReedGate.center().getY()+2,75.5);if(truce)move(Step.TURN);}
             case TURN->{if(go(mc,1109.5,65.5))move(Step.ARCH);}
             case ARCH->{if(go(mc,1109.5,76.5))move(Step.POST);}
-            case POST,OPEN,FILE,TERMS,ISSUE->desk(mc,shot);
+            case POST,OPEN,FILE,CANCEL,TERMS,ISSUE->desk(mc,shot);
             case NORTH->{if(go(mc,1109.5,65.5))move(Step.FORK);}
             case FORK->{if(road(mc,160)){metres=140;move(Step.COLUMN);}}
             case COLUMN->{if(road(mc,metres)){

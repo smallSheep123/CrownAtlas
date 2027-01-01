@@ -70,18 +70,19 @@ final class ReedPatrolMarch {
                 !level.getWorldBorder().isWithinBounds(BlockPos.containing(pos)))return null;
         return StreetLifeGround.footing(level,pos.x,pos.y,pos.z);
     }
-    private static RoadFighter recruit(ServerPlayer p,UUID run,int i){
+    private static RoadFighter recruit(ServerPlayer p,UUID run,int i,boolean bow){
         var l=p.serverLevel();
         var gate=Vec3.atBottomCenterOf(ReedGate.center());
         for(double dz:new double[]{-1,-2,0,1}){
             var at=ground(l,gate.add(i==0?-1:1,0,dz));
             if(at==null)continue;
-            var f=RoadFighter.spawn(l,run,p.getUUID(),i,false,at,180,RoadFighter.HEALTH);
+            var f=bow?RoadFighter.spawnPatrolBow(l,run,p.getUUID(),at,180,RoadFighter.HEALTH,null,0):
+                    RoadFighter.spawn(l,run,p.getUUID(),i,false,at,180,RoadFighter.HEALTH);
             if(f!=null)return f;
         }
         return null;
     }
-    boolean take(ServerPlayer p,ReedFront front,UUID batch,int banner){
+    boolean take(ServerPlayer p,ReedFront front,UUID batch,int banner,boolean bow){
         if(!roster.available(batch)||!onFoot(p)||!p.onGround()||!ReedGate.intact(p.serverLevel())||
                 !ReedGate.inside(p.position())||ReedGateDesk.occupied(p,VoyageBook.get(p.serverLevel())))return false;
         UUID who=p.getUUID(),id=ReedPatrol.identity(batch,who,banner);
@@ -89,15 +90,15 @@ final class ReedPatrolMarch {
         if(!front.mayPatrol(who,batch,banner,RoadFighter.id(l,id,0),RoadFighter.id(l,id,1)))return false;
         // Confirm both physical positions first. No ration or claim is
         // consumed if traffic at the arch prevents either man from forming.
-        var a=recruit(p,id,0);
+        var a=recruit(p,id,0,false);
         if(a==null)return false;
-        var b=recruit(p,id,1);
-        if(b==null||!roster.issue(front,who,banner,batch,a.getUUID(),b.getUUID(),a.position(),b.position())){
+        var b=recruit(p,id,ReedPatrol.REAR,bow);
+        if(b==null||!roster.issue(front,who,banner,batch,a.getUUID(),b.getUUID(),a.position(),b.position(),bow)){
             a.discard();if(b!=null)b.discard();return false;
         }
         bind(a);bind(b);
         trail.mark(p.position());
-        p.displayClientMessage(msg("patrol.go"),false);
+        p.displayClientMessage(bow?msg("patrol.bow.go",roster.arrows()):msg("patrol.go"),false);
         p.displayClientMessage(msg("patrol.order.hint"),false);
         return true;
     }
@@ -118,6 +119,10 @@ final class ReedPatrolMarch {
             f.setShiftKeyDown(!roster.helping());
             return;
         }
+        if(roster.bow(f.slot())){
+            f.setCustomName(msg("patrol.bow.name",ReedGateDesk.name(roster.side())));
+            return;
+        }
         if(!f.raider())f.gear(1);
         f.setCustomName(f.raider()?msg("patrol.raider"):msg("patrol.infantry",ReedGateDesk.name(roster.side())));
     }
@@ -128,6 +133,7 @@ final class ReedPatrolMarch {
     void report(RoadFighter f){
         if(!matching(f))return;
         if(f.slot()==RUNNER){roster.track(f.run(),f.position());return;}
+        if(roster.bow(f.slot()))roster.shot(f.run(),f.slot(),f.arrowsSpent());
         float was=roster.hp(f.slot());
         if(!roster.remember(f.run(),f.slot(),f.position(),f.getHealth(),f.effort())||was<=0||f.getHealth()>0)return;
         if(f.level() instanceof ServerLevel l&&l.getEntity(f.owner()) instanceof ServerPlayer p)
@@ -196,7 +202,8 @@ final class ReedPatrolMarch {
         nextOrder=now+8;
         boolean hold=p.isShiftKeyDown();
         if(hold==(roster.order()!=null)){
-            p.displayClientMessage(msg(hold?"patrol.order.held":"patrol.order.hint"),true);
+            p.displayClientMessage(!hold&&roster.bow(i)?msg("patrol.bow.left",roster.arrows(),EscortLedger.QUIVER):
+                    msg(hold?"patrol.order.held":"patrol.order.hint"),true);
             return;
         }
         ReedOrder post=hold?shoulders(p):null;
@@ -247,7 +254,9 @@ final class ReedPatrolMarch {
         if(p.distanceToSqr(old)>96*96)return;
         var at=ground(l,old);
         if(at==null||abs(at.y-old.y)>.61)return;
-        f=RoadFighter.spawn(l,roster.run(),roster.owner(),i,bandit,at,runner?-125:bandit?-90:180,
+        f=roster.bow(i)?RoadFighter.spawnPatrolBow(l,roster.run(),roster.owner(),at,180,roster.hp(i),
+                roster.reserve(i),roster.spent()):
+                RoadFighter.spawn(l,roster.run(),roster.owner(),i,bandit,at,runner?-125:bandit?-90:180,
                 runner?6:roster.hp(i),runner?null:roster.reserve(i));
         if(f==null)return;
         bind(f);
@@ -260,6 +269,13 @@ final class ReedPatrolMarch {
     static FreeMarchTrail.Mark escortStep(FreeMarchTrail trail,int rank,long cursor,Vec3 at){
         var step=trail.lead(rank,cursor,at);
         return step!=null&&step.sequence()>=cursor?step:null;
+    }
+    // Hold the original shoulders. Only a live attack earns covering fire,
+    // and only the rear man with ammunition can answer beyond sword reach.
+    static boolean cover(ReedOrder post,Vec3 archer,Vec3 foe,int arrows,boolean contact){
+        if(!contact||arrows<=0||post==null||!RoadFooting.finite(archer)||!RoadFooting.finite(foe))return false;
+        var anchor=post.post(ReedPatrol.REAR);
+        return anchor.distanceToSqr(archer)<=4*4&&anchor.distanceToSqr(foe)<16*16;
     }
     private void orders(ServerPlayer p,boolean paused){
         var r=units[BANDIT];
@@ -284,12 +300,14 @@ final class ReedPatrolMarch {
             if(g==null||!g.isAlive())continue;
             boolean hurt=g.getHealth()<=4;
             if(post!=null){
-                boolean intercept=!hurt&&r!=null&&post.covers(i,g.position(),r.position())&&sees(g,r,16);
+                boolean intercept=!hurt&&r!=null&&(post.covers(i,g.position(),r.position())||
+                        roster.bow(i)&&!g.effort().keepBlade()&&cover(post,g.position(),r.position(),roster.arrows(),contact))&&
+                        sees(g,r,16);
                 g.order(p,post.post(i),intercept?r:null,hurt);
                 continue;
             }
             boolean fight=contact&&!hurt&&sees(g,r,16);
-            int rank=offset+(i==1&&roster.hp(0)>0?1:0);
+            int rank=offset+roster.rank(i);
             var mark=paused?null:trail.lead(rank,cursors[i],g.position());
             if(mark!=null)cursors[i]=mark.sequence();
             g.order(p,mark==null?g.position():mark.feet(),fight?r:null,hurt);
@@ -299,7 +317,7 @@ final class ReedPatrolMarch {
             if(lag&&!paused&&!behind)p.displayClientMessage(msg("patrol.rescue.wait"),false);
             behind=lag;
             if(runner==null||!runner.isAlive())return;
-            int rank=offset+(roster.hp(0)>0?1:0)+(roster.hp(1)>0?1:0);
+            int rank=offset+roster.rank(RUNNER);
             var mark=paused||lag?null:escortStep(trail,rank,cursors[RUNNER],runner.position());
             if(mark!=null)cursors[RUNNER]=mark.sequence();
             runner.order(p,mark==null?runner.position():mark.feet(),null,false);

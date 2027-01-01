@@ -187,15 +187,20 @@ public final class RoadFighter extends PathfinderMob {
                                      float hp,RoadReserve last,ReedGate scene,int spent){
         if(run==null||slot<0||slot>=(scene==null?EscortLedger.MULE:ReedField.LIMIT)||
                 raider!=(scene==null?slot>=3:ReedFront.formationSide(slot)==2))return null;
-        return stage(level,run,owner,slot,feet,yaw,hp,last,scene,null,-1,spent);
+        return stage(level,run,owner,slot,feet,yaw,hp,last,scene,null,-1,spent,false);
+    }
+    static RoadFighter spawnPatrolBow(ServerLevel level,UUID run,UUID owner,Vec3 feet,float yaw,float hp,
+                                      RoadReserve last,int spent){
+        if(run==null||spent<0||spent>EscortLedger.QUIVER)return null;
+        return stage(level,run,owner,ReedPatrol.REAR,feet,yaw,hp,last,null,null,-1,spent,true);
     }
     static RoadFighter spawnSand(ServerLevel level,UUID batch,UUID owner,int index,Vec3 feet,float yaw,float hp,
                                  RoadReserve last,SandBattle scene,int spent){
         if(scene==null||batch==null||index<0||!scene.inCompany(index))return null;
-        return stage(level,SandFront.group(batch,index),owner,index%6,feet,yaw,hp,last,null,scene,index,spent);
+        return stage(level,SandFront.group(batch,index),owner,index%6,feet,yaw,hp,last,null,scene,index,spent,false);
     }
     private static RoadFighter stage(ServerLevel level,UUID run,UUID owner,int slot,Vec3 feet,float yaw,
-                                     float hp,RoadReserve last,ReedGate scene,SandBattle field,int index,int spent){
+                                     float hp,RoadReserve last,ReedGate scene,SandBattle field,int index,int spent,boolean patrolBow){
         var body=new RoadFighter(RoadCompany.FIGHTER.get(),level);
         body.run=run;body.owner=owner;
         body.entityData.set(SLOT,slot);
@@ -206,13 +211,20 @@ public final class RoadFighter extends PathfinderMob {
             body.field=field;body.sandIndex=index;
             body.entityData.set(BANNER,(byte)(2+SandFront.side(index)));
         }
-        var effort=!body.formed()?(last==null?new RoadReserve(run,slot):RoadReserve.restore(run,slot,last.save())):
+        var effort=patrolBow&&last!=null?RoadReserve.restorePatrolBow(run,last.save()):
+                !body.formed()?(last==null?new RoadReserve(run,slot):RoadReserve.restore(run,slot,last.save())):
                 (last==null?RoadReserve.gate(run,slot):RoadReserve.restoreGate(run,slot,last.save()));
         body.melee=new RoadMelee(slot,effort);
         body.gear(0);
-        if(field!=null?SandFront.bow(index):scene==null?slot==RoadArcher.SLOT:ReedFront.bowSlot(slot)){
+        if(patrolBow){
+            body.setItemSlot(EquipmentSlot.HEAD,new ItemStack(Items.LEATHER_HELMET));
+            body.setItemSlot(EquipmentSlot.CHEST,new ItemStack(Items.CHAINMAIL_CHESTPLATE));
+            body.setItemSlot(EquipmentSlot.LEGS,new ItemStack(Items.LEATHER_LEGGINGS));
+            body.setItemSlot(EquipmentSlot.FEET,new ItemStack(Items.LEATHER_BOOTS));
+        }
+        if(patrolBow||(field!=null?SandFront.bow(index):scene==null?slot==RoadArcher.SLOT:ReedFront.bowSlot(slot))){
             body.archer=new RoadArcher(body);
-            if(body.formed())body.resumeQuiver(spent);
+            if(body.formed()||patrolBow)body.resumeQuiver(spent);
         }
         return RoadCompany.add(level,body,id(level,run,slot),owner,feet,yaw,hp);
     }
@@ -344,7 +356,7 @@ public final class RoadFighter extends PathfinderMob {
         }
         boolean pressed=direct&&hurt&&isAlive()&&getHealth()<before;
         if(pressed)riposte.hit(now,who,held);
-        if(hurt&&archer!=null)archer.struck(pressed||formed()&&attacker instanceof RoadFighter&&
+        if(hurt&&archer!=null)archer.struck(pressed||(formed()||patrol!=null)&&attacker instanceof RoadFighter&&
                 source.getDirectEntity()==attacker&&isAlive()&&getHealth()<before);
         if(hurt||isDeadOrDying()){
             if(!raider()&&isDeadOrDying())applyService(0);

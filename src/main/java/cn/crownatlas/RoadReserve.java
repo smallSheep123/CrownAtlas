@@ -78,6 +78,11 @@ final class RoadReserve {
     static RoadReserve restore(UUID run,int slot,long[] data){
         return restore(run,slot,data,false,slot==EscortLedger.BOWMAN);
     }
+    // Only the explicitly issued second regular can carry a bow here.
+    // Keep slot 1 of ordinary escorts subject to the original sword rules.
+    static RoadReserve restorePatrolBow(UUID run,long[] data){
+        return restore(run,ReedPatrol.REAR,data,false,true);
+    }
     static RoadReserve restoreGate(UUID run,int slot,long[] data){
         return restore(run,slot,data,true,slot==2||slot==4);
     }

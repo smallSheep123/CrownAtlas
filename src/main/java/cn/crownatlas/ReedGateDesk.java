@@ -29,7 +29,7 @@ import net.minecraftforge.network.simple.SimpleChannel;
  * the area, and no money, food amount or faction id comes from the client. */
 final class ReedGateDesk {
     private ReedGateDesk(){}
-    private static final String VERSION="8";
+    private static final String VERSION="9";
     private static final Map<ServerPlayer,Pending> open=new WeakHashMap<>();
     private static final Map<ServerPlayer,Sight> seen=new WeakHashMap<>();
     private static SimpleChannel wire;
@@ -37,7 +37,7 @@ final class ReedGateDesk {
     private record Sight(UUID batch,Phase phase,boolean atFork,boolean atYard){}
     private record Pending(Page page,BlockPos post,long foodRevision,long until,ReedPay.Offer pay,ReedPost.Letter letter){}
     private record Choice(long token,Action action){}
-    enum Action {BACK,REFRESH,JOIN,LEAVE,SUPPLY,ENLIST,RETIRE,PROMOTE,BOWS,SIGN,REPORT,DECLINE,REVIEW,CAPTAIN,WEST,PAY,POST,PATROL,RECALL}
+    enum Action {BACK,REFRESH,JOIN,LEAVE,SUPPLY,ENLIST,RETIRE,PROMOTE,BOWS,SIGN,REPORT,DECLINE,REVIEW,CAPTAIN,WEST,PAY,POST,PATROL,RECALL,PATROL_BOW}
     enum Notice {NONE,STALE,BUSY,NOFOOD,RESTORED,GRANTED,BLOCKED,PAID,NO_ROOM}
     record Page(long token,long previous,UUID batch,Phase phase,int side,int owner,int attacker,
                 int red,int bay,int allegiance,int supplied,int food,int ticks,boolean active,Notice notice,
@@ -96,9 +96,9 @@ final class ReedGateDesk {
             if(!active||service.banner()!=side)return false;
             var view=service.muster();
             return switch(action){
-                case PATROL,RECALL->service.rank()==ReedService.Rank.CAPTAIN&&phase==Phase.TRUCE&&
+                case PATROL,PATROL_BOW,RECALL->service.rank()==ReedService.Rank.CAPTAIN&&phase==Phase.TRUCE&&
                         !view.held()&&service.mayBack()&&patrol.state()==
-                        (action==Action.PATROL?ReedPatrol.State.NONE:ReedPatrol.State.OUT);
+                        (action==Action.RECALL?ReedPatrol.State.OUT:ReedPatrol.State.NONE);
                 case PAY->phase!=Phase.WAR&&!view.held()&&service.mayBack()&&pay.fits();
                 case CAPTAIN->service.mayCommission()&&phase!=Phase.WAR&&!view.held();
                 case WEST->service.rank()==ReedService.Rank.CAPTAIN&&service.mayBack()&&
@@ -220,13 +220,14 @@ final class ReedGateDesk {
                 case PAY->old.permits(Action.PAY)&&b.payments.collect(b,f,id,old.side,prior.pay)?Notice.PAID:Notice.STALE;
                 case POST->old.permits(Action.POST)&&b.post.take(b,f,id,old.side,prior.letter)?Notice.NONE:Notice.STALE;
                 case CAPTAIN->old.permits(Action.CAPTAIN)&&f.commission(id,old.side)?Notice.GRANTED:Notice.STALE;
-                case PATROL,RECALL->{
+                case PATROL,PATROL_BOW,RECALL->{
                     var detail=ReedPatrol.get(l);
                     if(!old.permits(choice.action)||!old.patrol.equals(detail.view(f.batch(),id,old.side)))
                         yield Notice.STALE;
                     if(choice.action==Action.RECALL)
                         yield detail.march.give(p,f,old.side)?Notice.NONE:Notice.STALE;
-                    yield detail.march.take(p,f,old.batch,old.side)?Notice.NONE:Notice.NO_ROOM;
+                    yield detail.march.take(p,f,old.batch,old.side,choice.action==Action.PATROL_BOW)?
+                            Notice.NONE:Notice.NO_ROOM;
                 }
                 case WEST->!old.permits(Action.WEST)||!f.mayOrder(id,old.batch,old.side,l.getGameTime())?
                         Notice.STALE:f.scene.massWest(p,old.batch,old.side)?Notice.NONE:Notice.BLOCKED;
