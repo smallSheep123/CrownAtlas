@@ -45,7 +45,7 @@ public final class AtlasSmokeFenWatch implements AtlasSmokeRegional {
             {544.5,278.5},{566.5,272.5},{586.5,270.5},{610.5,282.5}};
     private static final double[][] TOWER={{513.5,360.5},{514.54,360.5}},HUT_LIP={{610.5,282.5},{610.5,283.54}};
     private static final BlockPos TOP=new BlockPos(526,74,305);
-    private enum Step { ROAD,LIP,USE,BOARD,ROW,DOCK,LEAVE,CLIMB,CASK,OPEN,TAKE,SAVE,LOOK,SCOPE,CHECK,EMPTY,END }
+    private enum Step { ROAD,LIP,USE,BOARD,ROW,DOCK,LEAVE,CLIMB,CASK,OPEN,TAKE,SAVE,MASK,LOOK,SCOPE,PIN,CHECK,EMPTY,END }
     private static volatile AtlasSmokeFenWatch active;
     private final Path save;
     private final String scratch;
@@ -62,8 +62,13 @@ public final class AtlasSmokeFenWatch implements AtlasSmokeRegional {
     private Vec3 previous,hull;
     private boolean writing,back;
     private AtlasSmokeFreeMarchSave reload;
+    private final AtlasSmokeFenSignal signal;
 
     AtlasSmokeFenWatch(ServerPlayer p,Path save,String scratch,long seed){
+        this(p,save,scratch,seed,null);
+    }
+    AtlasSmokeFenWatch(ServerPlayer p,Path save,String scratch,long seed,AtlasSmokeFenSignal signal){
+        this.signal=signal;
         this.save=save;this.scratch=scratch;this.seed=seed;
         owner=p.getUUID();previous=p.position();
         check(p.getInventory().isEmpty()&&VoyageBook.get(p.serverLevel()).coins(owner)==6,"wrong watch start");
@@ -74,8 +79,9 @@ public final class AtlasSmokeFenWatch implements AtlasSmokeRegional {
         if(t==null||!(e.getMessage().getContents() instanceof TranslatableContents text))return;
         if(text.getKey().equals("journey.crownatlas.skiff.fen_fork"))t.hints++;
         if(text.getKey().equals("journey.crownatlas.skiff.fen_watch"))t.directions++;
+        if(t.signal!=null)t.signal.message(text);
     }
-    @Override public List<String> frames(){return SHOTS;}
+    @Override public List<String> frames(){return signal==null?SHOTS:signal.frames(SHOTS);}
     private static boolean one(ItemStack s){return s.is(Items.SPYGLASS)&&s.getCount()==1;}
     private static boolean held(ServerPlayer p){
         var bag=p.getInventory();
@@ -152,10 +158,12 @@ public final class AtlasSmokeFenWatch implements AtlasSmokeRegional {
                 log("WATCH_SCOPE item=spyglass visible=true tower=true feet="+at);
             }
         }
+        if(signal!=null)signal.sample(p);
         previous=at;
     }
     @Override public void verify(ServerPlayer p){
         active=null;
+        if(signal!=null)signal.verify(p);
         check(boarded==2&&landed==2&&arches==2&&hints==1&&directions==1&&scoped&&taken&&
                 p.onGround()&&!p.isInWater()&&!p.isPassenger()&&held(p)&&strokes>760&&
                 metres>446&&metres<500&&walked>219&&HUT.intact(p.serverLevel())&&
@@ -204,7 +212,7 @@ public final class AtlasSmokeFenWatch implements AtlasSmokeRegional {
     }
     @Override public boolean drive(Minecraft mc,BiPredicate<Minecraft,String> write){
         if(step==Step.SAVE){
-            if(reload.rejoin(mc))set(Step.LOOK);
+            if(reload.rejoin(mc))set(signal==null?Step.LOOK:Step.MASK);
             return false;
         }
         var p=mc.player;
@@ -266,6 +274,7 @@ public final class AtlasSmokeFenWatch implements AtlasSmokeRegional {
                     set(Step.SAVE);
                 }
             }
+            case MASK->{if(signal.mask(mc,write))set(Step.LOOK);}
             case LOOK->{
                 p.getInventory().selected=0;
                 if(walk.face(mc,526.5,74.5,305.5)&&age>24){
@@ -275,11 +284,13 @@ public final class AtlasSmokeFenWatch implements AtlasSmokeRegional {
             }
             case SCOPE->{
                 mc.options.keyUse.setDown(true);
-                if(photo(mc,write,scoped&&p.isScoping()&&age>16)){
+                if(photo(mc,write,scoped&&p.isScoping()&&age>16&&(signal==null||signal.reading(mc)))){
                     mc.options.keyUse.setDown(false);mc.gameMode.releaseUsingItem(p);
-                    p.getInventory().selected=1;set(Step.CHECK);
+                    if(signal==null){p.getInventory().selected=1;set(Step.CHECK);}
+                    else set(Step.PIN);
                 }
             }
+            case PIN->{if(signal.pin(mc,write)){p.getInventory().selected=1;set(Step.CHECK);}}
             case END->{
                 if(photo(mc,write,walk.face(mc,611.5,70,292.5)&&age>24))return true;
             }

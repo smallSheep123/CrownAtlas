@@ -1626,12 +1626,32 @@ function Assert-SurveyRally {
     }
 }
 function Assert-SurveyFenWatch {
-    param($Section,$Order)
+    param($Section,$Order,[bool]$Signal=$false)
+    $routeName=if ($Signal) {'regional_fen_signal'} else {'regional_fen_watch'}
     $frames=foreach($n in 'loan','fork','west','steps','cask','scope','empty','post','east','hut','dry'){"regional_watch_$n"}
+    if ($Signal) {
+        $frames=$frames[0..4] + 'regional_signal_pillar' + $frames[5] + 'regional_signal_map' + $frames[6..10]
+        $seen=@($Section -cmatch '^\[ATLAS\] (SIGNAL_[A-Z]+|REGIONAL_SIGNAL_OK|WATCH_LOGIN|WATCH_SCOPE|WATCH_EMPTY|WATCH_LAND leg=2) ')
+        if ($seen.Count -ne 13 -or
+            $seen[0] -cnotmatch ' WATCH_LOGIN ' -or
+            $seen[1] -cnotmatch ' SIGNAL_BLOCKED pillar=true notices=0 ticks=(\d+)$' -or [int]$Matches[1] -lt 30 -or
+            $seen[2] -cnotmatch ' WATCH_SCOPE ' -or
+            $seen[3] -cnotmatch ' SIGNAL_NOTICE key=journey\.crownatlas\.scope\.gate phase=MEASURE valid=true$' -or
+            $seen[4] -cnotmatch ' SIGNAL_GATE north=55 both=true pin=false ticks=(\d+)$' -or [int]$Matches[1] -lt 38 -or
+            $seen[5] -cnotmatch ' SIGNAL_NOTICE key=journey\.crownatlas\.scope\.marked phase=MARK valid=true$' -or
+            $seen[6] -cnotmatch ' SIGNAL_MARK pass=1 preserved=false x=526 z=305$' -or
+            $seen[7] -cnotmatch ' SIGNAL_NOTICE key=journey\.crownatlas\.scope\.kept phase=SECOND valid=true$' -or
+            $seen[8] -cnotmatch ' SIGNAL_MARK pass=2 preserved=true x=526 z=305$' -or
+            $seen[9] -cnotmatch ' SIGNAL_MAP key=M x=526 z=305 known=true distant=false$' -or
+            $seen[10] -cnotmatch ' WATCH_EMPTY ' -or $seen[11] -cnotmatch ' WATCH_LAND leg=2 dry=true ' -or
+            $seen[12] -cnotmatch ' REGIONAL_SIGNAL_OK blocked=true sight=true direction=n distance=55 pass=both pin=true preserved=true east=true$') {
+            throw 'Missing physical obstruction, scoped reading, deliberate pin, original mark, map view or passage'
+        }
+    }
     $rows=@($Section -cmatch '^\[ATLAS\] (WATCH_(BOARD|ARCH|LAND|TAKE|DISK|LOGIN|SCOPE|EMPTY)|REGIONAL_WATCH_OK) ')
     if (($Order -join ',') -cne ($frames -join ',') -or
         @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:reed ').Count -ne 1 -or
-        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_fen_watch .* mode=SURVIVAL ').Count -ne 1 -or
+        @($Section -cmatch "^\[ATLAS\] REGIONAL_SPAWN route=$routeName .* mode=SURVIVAL ").Count -ne 1 -or
         $rows.Count -ne 12 -or
         $rows[0] -cnotmatch ' WATCH_BOARD leg=1 dry=true silver=6 feet=' -or
         $rows[1] -cnotmatch ' WATCH_ARCH opening=west depth=1 feet=' -or
@@ -2463,8 +2483,8 @@ function Assert-SurveyRegional {
             $events[7] -cnotmatch "^\[ATLAS\] REGIONAL_BEACON_OK flights=4 chart=116 clicks=2 rejoin=true remoteFog=true silver=6 items=0 ship=$ship walked=") {
             throw 'Lost the western chart, original packet or return walk'
         }
-    } elseif ($Name -ceq 'regional_fen_watch') {
-        Assert-SurveyFenWatch $Section $order
+    } elseif ($Name -ceq 'regional_fen_watch' -or $Name -ceq 'regional_fen_signal') {
+        Assert-SurveyFenWatch $Section $order ($Name -ceq 'regional_fen_signal')
     } elseif ($Name -ceq 'regional_fen_skiff') {
         $frames=foreach($n in 'flag','out','straight','hut','barrel','cast','path','road','empty','return','west','dry'){"regional_fen_$n"}
         $rows=@($Section -cmatch '^\[ATLAS\] (FEN_(SIGNS|BOARD|CHANNEL|LAND|DISK|LOGIN|CAST|LINK)|REGIONAL_FEN_OK) ')
@@ -3281,6 +3301,7 @@ try {
     $regional+='regional_delta_down','regional_delta_up'
     $regional+='regional_fen_skiff'
     $regional+='regional_fen_watch'
+    $regional+='regional_fen_signal'
     $regional+='regional_cape_beacon','regional_cape_wings','regional_cape_bow','regional_cape_shoot'
     $regional+='regional_packet_call'
     $regional+='regional_abbey_bow'

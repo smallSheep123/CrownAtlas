@@ -94,6 +94,7 @@ final class SurveyWalk {
     }
 
     private final SurveyMap map;
+    private final ScopeSurvey scope=new ScopeSurvey();
     private final ServerLevel world;
     private final UUID token=UUID.randomUUID();
     private final ArrayDeque<Integer> oldPages=new ArrayDeque<>();
@@ -152,6 +153,7 @@ final class SurveyWalk {
                 if(n!=0||moved||changed)discover(tick);
             }
         }
+        if(scope.observe(p,map,tick,actorRadius(range,r)))dirtyPin=true;
         int[] wake=EMPTY;
         if(sampleNow&&range>0&&map.sheet.known(x,z)){
             var contract=VoyageBook.get(world).contract(p.getUUID());

@@ -88,6 +88,7 @@ public final class SurveyInputCheck {
                 "regional_delta_up 5569.5 66 15514.5 -90 0 morning HUD 0 32",
                 "regional_fen_skiff 746.5 70 42.5 110 0 morning HUD 0 32",
                 "regional_fen_watch 746.5 70 42.5 110 0 morning HUD 0 32",
+                "regional_fen_signal 746.5 70 42.5 110 0 morning HUD 0 32",
                 "regional_cape_beacon 5569.5 66 15514.5 -90 0 morning HUD 0 32",
                 "regional_cape_bow 5569.5 66 15514.5 -90 0 morning HUD 0 32",
                 "regional_seed 7746.5 107 8782.5 90 0 morning HUD 0 32",
@@ -110,6 +111,9 @@ public final class SurveyInputCheck {
         if(!AtlasSmokePreflight.naturalClock("regional_fen_watch")||!AtlasSmokePreflight.reed("regional_fen_watch"))
             throw new AssertionError("wrong tower origin or time");
         reject(()->AtlasSmokeViews.parse(List.of("regional_fen_watch 524.5 68 360.5 110 0 morning HUD 0 32")),"start at scope");
+        if(!AtlasSmokePreflight.naturalClock("regional_fen_signal")||!AtlasSmokePreflight.reed("regional_fen_signal"))
+            throw new AssertionError("wrong signal origin or time");
+        reject(()->AtlasSmokeViews.parse(List.of("regional_fen_signal 524.5 68 360.5 110 0 morning HUD 0 32")),"skip tower journey");
         if(!AtlasSmokePreflight.naturalClock("regional_abbey_stalk")||AtlasSmokePreflight.reed("regional_abbey_stalk"))
             throw new AssertionError("wrong stalking clock or village");
         reject(()->AtlasSmokeViews.parse(List.of("regional_abbey_stalk 11583.5 98 8310.5 0 0 morning HUD 0 32")),"hunt at the rack");
