@@ -32,6 +32,7 @@ final class SandColors {
         return Math.abs(y-c.y)<=20&&dx*dx+dz*dz<=96*96;
     }
     static boolean flagBlocks(BlockPos pos){
+        if(SandArms.shelter(pos))return true;
         for(int side=1;side<=2;side++){
             var base=SandField.flag(side);
             if(pos.getZ()!=base.getZ())continue;
@@ -41,6 +42,7 @@ final class SandColors {
         return false;
     }
     static void paint(Painter p){
+        SandArms.paint(p);
         for(int side=1;side<=2;side++){
             var base=SandField.flag(side);
             int x=base.getX(),y=base.getY(),z=base.getZ();
@@ -94,31 +96,46 @@ final class SandColors {
         if(f.phase()==Phase.STANDOFF&&!f.scene.active())return;
         seen.put(p,new Seen(f.batch(),f.phase()));
         if(f.phase()==Phase.STANDOFF){
-            if(real(l,1)&&real(l,2))p.sendSystemMessage(msg("call"));
+            if(real(l,1)&&real(l,2)){
+                p.sendSystemMessage(msg("call"));
+                if(SandArms.open(l))p.sendSystemMessage(msg("store"));
+            }
             p.sendSystemMessage(muster(f,l.getGameTime()));
         }else if(f.phase()==Phase.WAR)p.sendSystemMessage(msg("go"));
-        else if(f.phase()==Phase.TRUCE&&f.remaining(l.getGameTime())>0)p.sendSystemMessage(result(f.owner()));
+        else if(f.phase()==Phase.TRUCE&&f.remaining(l.getGameTime())>0){
+            p.sendSystemMessage(result(f.owner()));
+            SandArms.notice(p,f,l.getGameTime());
+        }
     }
     private static Component muster(SandFront f,long now){
         return msg("muster",f.alive(1),f.alive(2),(f.remaining(now)+19)/20);
     }
     private static void touch(PlayerInteractEvent.RightClickBlock e){
-        if(e.getHand()!=InteractionHand.MAIN_HAND||!(e.getEntity() instanceof ServerPlayer p)||
-                !p.getMainHandItem().isEmpty()||!p.isAlive()||p.isRemoved()||p.isSpectator()||
+        if(!(e.getEntity() instanceof ServerPlayer p)||!p.isAlive()||p.isRemoved()||p.isSpectator()||
                 p.isSleeping()||p.hasDisconnected()||p.isPassenger())return;
         int side=at(e.getPos());
+        var product=SandArms.product(e.getPos());
         var l=p.serverLevel();
-        if(side==0||!local(l)||l.players().get(0)!=p||!real(l,side)||
+        if((side==0&&product==null)||!local(l)||l.players().get(0)!=p||
+                (product!=null?!SandArms.open(l):!real(l,side))||
                 !ReedGateDesk.clear(p,p.getEyePosition(),e.getPos()))return;
         e.setCancellationResult(InteractionResult.SUCCESS);
         e.setCanceled(true);
+        if(e.getHand()!=InteractionHand.MAIN_HAND||!p.getMainHandItem().isEmpty())return;
         var f=SandFront.get(l);
         long now=l.getGameTime();
-        var last=taps.put(p,new Tap(side,p.isShiftKeyDown(),now));
-        if(last!=null&&last.sneak==p.isShiftKeyDown()&&last.side==side&&now>=last.tick&&now-last.tick<5)return;
+        int target=product==null?side:-product.ordinal()-1;
+        var last=taps.put(p,new Tap(target,p.isShiftKeyDown(),now));
+        if(last!=null&&last.sneak==p.isShiftKeyDown()&&last.side==target&&now>=last.tick&&now-last.tick<5)return;
         var old=offers.remove(p);
+        if(product!=null){SandArms.browse(p,product,now);return;}
+        SandArms.cancelSale(p);
         if(f.locked()||f.batch()==null||f.remaining(now)<=0){p.sendSystemMessage(msg("invalid"));return;}
-        if(f.phase()==Phase.TRUCE){p.sendSystemMessage(result(f.owner()));return;}
+        if(f.phase()==Phase.TRUCE){
+            if(!SandArms.claim(p,f,side,now))p.sendSystemMessage(result(f.owner()));
+            return;
+        }
+        SandArms.cancelPay(p);
         if(f.phase()==Phase.WAR){p.sendSystemMessage(msg("war",f.alive(1),f.alive(2)));return;}
         if(f.phase()!=Phase.STANDOFF||!f.scene.active()){
             p.sendSystemMessage(msg("invalid"));return;
@@ -141,6 +158,7 @@ final class SandColors {
         if(p.isShiftKeyDown()){p.sendSystemMessage(msg("look"));return;}
         offers.put(p,new Offer(f.batch(),side,stance,now+360));
         p.sendSystemMessage(muster(f,now));
+        if(stance!=side)p.sendSystemMessage(msg("terms",SandWages.WIN,SandWages.OTHER));
         p.sendSystemMessage(msg(stance==side?"leave":"choose",name(side)));
     }
 }

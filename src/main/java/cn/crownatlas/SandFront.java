@@ -50,6 +50,9 @@ final class SandFront extends SavedData {
     boolean locked(){return damaged!=null;}
     Phase phase(){return conflict==null?Phase.PEACE:conflict.phase();}
     UUID batch(){return batch;}
+    UUID world(){return world;}
+    long opened(){return opened;}
+    long tick(){return conflict==null?0:conflict.tick();}
     int owner(){return owner;}
     long remaining(long now){
         if(conflict==null)return 0;
@@ -70,6 +73,9 @@ final class SandFront extends SavedData {
     private static boolean banner(int side){return side==1||side==2;}
     static int side(int i){return !slot(i)?0:i%6<3?1:2;}
     static boolean bow(int i){return slot(i)&&(i%6==2||i%6==4);}
+    static UUID battleId(UUID world,long opened){
+        return UUID.nameUUIDFromBytes((world+"/sand/"+opened).getBytes(StandardCharsets.UTF_8));
+    }
     static UUID group(UUID batch,int i){
         if(!valid(batch)||!slot(i))return null;
         return UUID.nameUUIDFromBytes((batch+"/column/"+(i/6)).getBytes(StandardCharsets.UTF_8));
@@ -144,7 +150,7 @@ final class SandFront extends SavedData {
     }
     private void open(UUID world,long now){
         this.world=world;opened=now;
-        batch=UUID.nameUUIDFromBytes((world+"/sand/"+now).getBytes(StandardCharsets.UTF_8));
+        batch=battleId(world,now);
         var key=new Conflict.Key(world.toString(),batch.toString(),"wheat","copper","sandford_road");
         conflict=Conflict.peace(key,now,REST,12,12);
         transition(now,Conflict.Signal.DISPUTE);

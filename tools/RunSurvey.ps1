@@ -339,13 +339,20 @@ function Assert-SurveySandField {
 }
 
 function Assert-SurveySandJoin {
-    param([string[]]$Section,[string[]]$Order)
+    param([string[]]$Section,[string[]]$Order,[switch]$Paid)
     $frames='regional_sand_join_offer,regional_sand_join_rank,regional_sand_join_flank,regional_sand_join_strike,regional_sand_join_result'
-    $r=@($Section -cmatch '^\[ATLAS\] (SAND_JOIN_(KIT|FLAG|RANK|FRIEND|HIT|RETREAT|END)|REGIONAL_SAND_JOIN_OK) ')
+    $route='regional_sand_join'
+    $gear='[ATLAS] SAND_JOIN_KIT qa=true iron_sword=1 remaining=30 slot=1 armour=0 other=0 silver=6'
+    if($Paid){
+        $route='regional_sand_hire'
+        $frames='regional_sand_hire_forge,regional_sand_hire_sword,'+$frames.Replace('sand_join','sand_hire')+',regional_sand_hire_wage,regional_sand_hire_paid,regional_sand_hire_return'
+        $gear='[ATLAS] HIRE_BUY silver=2 price=4 slot=0 wear=0'
+    }
+    $r=@($Section -cmatch '^\[ATLAS\] (SAND_JOIN_(KIT|FLAG|RANK|FRIEND|HIT|RETREAT|END)|REGIONAL_SAND_(JOIN|HIRE)_OK|HIRE_BUY) ')
     if (($Order -join ',') -cne $frames -or $r.Count -lt 9 -or
         @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:sandford ').Count -ne 1 -or
-        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_sand_join .* mode=SURVIVAL ').Count -ne 1 -or
-        $r[0] -cne '[ATLAS] SAND_JOIN_KIT qa=true iron_sword=1 remaining=30 slot=1 armour=0 other=0 silver=6' -or
+        @($Section -cmatch "^\[ATLAS\] REGIONAL_SPAWN route=$route .* mode=SURVIVAL ").Count -ne 1 -or
+        $r[0] -cne $gear -or
         $r[1] -cnotmatch '^\[ATLAS\] SAND_JOIN_FLAG shift=false stance=0 batch=([a-f0-9-]{36})$') {throw 'Missing Sandford volunteer or undeclared test kit'}
     $batch=$Matches[1]
     if ($r[2] -cne "[ATLAS] SAND_JOIN_FLAG shift=true stance=1 batch=$batch" -or
@@ -372,6 +379,26 @@ function Assert-SurveySandJoin {
     $owner=[int]$Matches[1]
     $f123=3-[int]($owner -eq 1)
     $f135=4-[int]($owner -eq 2)
+    if($Paid){
+        $winner="wheat=$($Matches[2]) copper=$($Matches[3]) owner=$owner fare123=$f123 fare135=$f135"
+        $money=@($Section -cmatch '^\[ATLAS\] (SAND_JOIN_KIT|HIRE_(FORGE|BUY|OFFER|PAID|REPEAT|DISK|LOGIN)) ')
+        $fee=if($owner -eq 1){5}else{2}
+        $silver=2+$fee
+        if($money.Count -ne 7 -or $money[0] -cne '[ATLAS] HIRE_FORGE silver=6 price=4 sword=0' -or
+            $money[1] -cne $gear -or
+            $money[2] -cne "[ATLAS] HIRE_OFFER batch=$batch side=1 owner=$owner amount=$fee silver=2" -or
+            $money[3] -cne "[ATLAS] HIRE_PAID batch=$batch amount=$fee silver=$silver" -or
+            $money[4] -cne "[ATLAS] HIRE_REPEAT batch=$batch silver=$silver" -or
+            $money[5] -cnotmatch "^\[ATLAS\] HIRE_DISK world=(AtlasQA-[a-f0-9-]{36}) batch=$batch silver=$silver wear=([1-9]\d*)$"){
+            throw 'Sandford purchase, salary or receipt mismatch'
+        }
+        $wear=[int]$Matches[2]
+        $save=$Matches[1]
+        if ($wear -gt 250 -or $money[6] -cnotmatch "^\[ATLAS\] HIRE_LOGIN world=$save silver=$silver feet=" -or
+            $r[-1] -cnotmatch "^\[ATLAS\] REGIONAL_SAND_HIRE_OK batch=$batch side=1 hits=$hits wear=$wear friendlyDamage=0 $winner silver=$silver wage=$fee civilian=true saved=true natural=true walked=([\d.]+)$" -or
+            [double]$Matches[1] -le 150){throw 'Missing reloaded Sandford pay or survivor'}
+        return
+    }
     $end="wheat=$($Matches[2]) copper=$($Matches[3]) owner=$owner fare123=$f123 fare135=$f135 silver=6 civilian=true"
     if ($r[-1] -cnotmatch "^\[ATLAS\] REGIONAL_SAND_JOIN_OK batch=$batch side=1 hits=$hits wear=(\d+) friendlyDamage=0 $end hp=([\d.]+) low=([\d.]+) natural=true walked=([\d.]+)$" -or
         [int]$Matches[1] -lt 1 -or [int]$Matches[1] -gt 30 -or [double]$Matches[2] -le 0 -or
@@ -762,6 +789,8 @@ function Assert-SurveyRegional {
         }
     } elseif ($Name -ceq 'regional_front_muster') {
         Assert-SurveyMuster $Section $order
+    } elseif ($Name -ceq 'regional_sand_hire') {
+        Assert-SurveySandJoin $Section $order -Paid
     } elseif ($Name -ceq 'regional_sand_join') {
         Assert-SurveySandJoin $Section $order
     } elseif ($Name -ceq 'regional_sand_field') {
@@ -2012,7 +2041,7 @@ try {
     $regional+='regional_front_pass','regional_front_fare'
     $regional+='regional_harbour_skiff','regional_skiff_island'
     $regional+='regional_wheat','regional_copper','regional_seed','regional_pad','regional_seed_relay'
-    $regional+='regional_front_bows','regional_front_muster','regional_front_captain','regional_front_field','regional_sand_field','regional_sand_join'
+    $regional+='regional_front_bows','regional_front_muster','regional_front_captain','regional_front_field','regional_sand_field','regional_sand_join','regional_sand_hire'
     $regional+='regional_lake_trial','regional_lake_wings','regional_south_packet','regional_south_return','regional_south_wings'
     $regional+='regional_warning','regional_tracks_report'
     if ($Then -and ($Then -in $regional -or $Route -in $regional)) {throw 'Use -NextWorld for independent regional journeys'}

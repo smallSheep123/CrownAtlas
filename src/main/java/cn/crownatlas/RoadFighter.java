@@ -24,10 +24,12 @@ import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.living.ShieldBlockEvent;
 import net.minecraftforge.event.entity.player.AttackEntityEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
@@ -269,6 +271,12 @@ public final class RoadFighter extends PathfinderMob {
         if(source!=null)event.setBlockedDamage(f.effort().shield(f.level().getGameTime(),source.getUUID(),event.getBlockedDamage()));
     }
     @SubscribeEvent(priority=EventPriority.LOWEST)
+    public static void sandShot(EntityJoinLevelEvent event){
+        if(event.getEntity() instanceof AbstractArrow arrow&&!event.loadedFromDisk()&&
+                !arrow.level().isClientSide&&SandField.inside(arrow.position())&&
+                arrow.getOwner() instanceof ServerPlayer p)SandWages.launch(p,arrow);
+    }
+    @SubscribeEvent(priority=EventPriority.LOWEST)
     public static void mainTarget(AttackEntityEvent event){
         if(event.getTarget() instanceof RoadFighter f&&event.getEntity() instanceof ServerPlayer p&&
                 (f.raider()||f.formed())&&RoadCompany.hostile(f,p)){
@@ -290,6 +298,8 @@ public final class RoadFighter extends PathfinderMob {
         boolean primary=melee!=null&&(raider()||formed())&&!retreating()&&attacker instanceof ServerPlayer&&
                 directAt==now&&who.equals(directBy)&&source.getDirectEntity()==attacker&&
                 source.is(DamageTypes.PLAYER_ATTACK);
+        boolean volley=field!=null&&attacker instanceof ServerPlayer&&source.is(DamageTypes.ARROW);
+        if(volley&&!SandWages.inFlight((ServerPlayer)attacker,this,source))return false;
         boolean direct=primary&&distanceToSqr(attacker)<=3.65*3.65&&
                 facing((LivingEntity)attacker,.64)&&hasLineOfSight(attacker);
         boolean balanced=direct&&!getMainHandItem().is(Items.BOW)&&onGround()&&!isInWaterOrBubble()&&!melee.tired();
@@ -315,6 +325,8 @@ public final class RoadFighter extends PathfinderMob {
             if(gate!=null&&hurt&&attacker instanceof ServerPlayer player)gate.hit(this,player,before);
             if(post!=null&&attacker instanceof RoadFighter guard&&guard.patrolling())post.report(this,true);
             else reportPost();
+            if(field!=null&&hurt&&(primary||volley)&&attacker instanceof ServerPlayer p&&getHealth()<before)
+                SandWages.hit(p,this,before);
             if(party!=null)party.hurt(this);
         }
         return hurt;

@@ -20,6 +20,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.DirectoryLock;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
 import static cn.crownatlas.AtlasSmoke.*;
 import static cn.crownatlas.EscortLedger.*;
@@ -27,11 +29,11 @@ import static cn.crownatlas.EscortLedger.*;
 /** Reopen only the marked solo QA world. No editing of the ledger or
  * player data. Compare the HOME roster and the camp before and after login. */
 final class AtlasSmokeFreeMarchSave {
-    enum Stop { HOME, OUTSIDE, GREY_POST, GRAIN, SERVICE, BOWS, LAKE, ISLAND, MUSTER, WINGS, CAPTAIN, TRACKS, WARNING, RELAY, FIELD, SOUTH, PAY, POST, SOUTH_WINGS, SAND }
+    enum Stop { HOME, OUTSIDE, GREY_POST, GRAIN, SERVICE, BOWS, LAKE, ISLAND, MUSTER, WINGS, CAPTAIN, TRACKS, WARNING, RELAY, FIELD, SOUTH, PAY, POST, SOUTH_WINGS, SAND, HIRE }
     private enum Step { STILL, TITLE, LOGIN, DONE }
     private final Path save,marker;
     private final String scratch,token;
-    private final boolean outside,grain,service,bows,lake,island,muster,wings,captain,tracks,relay,field,south,pay,post,sand;
+    private final boolean outside,grain,service,bows,lake,island,muster,wings,captain,tracks,relay,field,south,pay,post,sand,hire;
     private CompoundTag warning;
     private final String label;
     private final long seed;
@@ -64,18 +66,19 @@ final class AtlasSmokeFreeMarchSave {
         field=stop==Stop.FIELD;
         pay=stop==Stop.PAY;
         post=stop==Stop.POST;
-        sand=stop==Stop.SAND;
+        hire=stop==Stop.HIRE;
+        sand=stop==Stop.SAND||hire;
         service=stop==Stop.SERVICE||bows||muster||captain||field||pay||post;
         // At the live post, save as soon as we have stopped. Keep both
         // independent client/server position checks before disconnecting.
         stillTicks=stop==Stop.GREY_POST?2:8;
-        label=sand?"SAND_":post?"POST_":south?"SOUTH_":stop==Stop.WARNING?"WARNING_":tracks?"TRACKS_":field?"FIELD_":captain?"CAPTAIN_":muster?"MUSTER_":island?"ISLE_":relay?"RELAY_":lake?"LAKE_":bows?"BOW_":service?"SERVICE_":grain?"GRAIN_":stop==Stop.GREY_POST?"HUNT_POST_":outside?"FREE_MARCH_OUTSIDE_":"FREE_MARCH_";
+        label=hire?"HIRE_":sand?"SAND_":post?"POST_":south?"SOUTH_":stop==Stop.WARNING?"WARNING_":tracks?"TRACKS_":field?"FIELD_":captain?"CAPTAIN_":muster?"MUSTER_":island?"ISLE_":relay?"RELAY_":lake?"LAKE_":bows?"BOW_":service?"SERVICE_":grain?"GRAIN_":stop==Stop.GREY_POST?"HUNT_POST_":outside?"FREE_MARCH_OUTSIDE_":"FREE_MARCH_";
         var s=mc.getSingleplayerServer();
         check(Boolean.getBoolean("atlas.smoke")&&s!=null&&mc.player!=null&&mc.isLocalServer()
                 &&mc.getCurrentServer()==null&&mc.player.isAlive(),"not a local QA trip");
         owner=mc.player.getUUID();
         old=s.getRunningThread();
-        marker=save.resolve(sand?".atlas-sand":south?".atlas-south":stop==Stop.WARNING?".atlas-warning":tracks?".atlas-tracks":field?".atlas-field":captain?".atlas-captain":muster?".atlas-muster":island?".atlas-island":relay?".atlas-relay":lake?".atlas-lake":bows?".atlas-bows":service?".atlas-service":grain?".atlas-grain":stop==Stop.GREY_POST?".atlas-hunt-post":outside?".atlas-march-outside":".atlas-march-home");
+        marker=save.resolve(hire?".atlas-hire":sand?".atlas-sand":south?".atlas-south":stop==Stop.WARNING?".atlas-warning":tracks?".atlas-tracks":field?".atlas-field":captain?".atlas-captain":muster?".atlas-muster":island?".atlas-island":relay?".atlas-relay":lake?".atlas-lake":bows?".atlas-bows":service?".atlas-service":grain?".atlas-grain":stop==Stop.GREY_POST?".atlas-hunt-post":outside?".atlas-march-outside":".atlas-march-home");
         token=scratch+" "+owner+" "+UUID.randomUUID();
     }
 
@@ -151,6 +154,11 @@ final class AtlasSmokeFreeMarchSave {
                 mount==null?List.of():List.copyOf(b.market().pack(owner)),
                 mount==null?List.of():List.copyOf(b.market().pack(mount)));
     }
+    private Snapshot hireSnapshot(VoyageBook b,SandFront f,ItemStack blade,long now){
+        AtlasSmokeSandHire.receipt(b,f,owner,now);
+        check(blade.is(Items.IRON_SWORD)&&blade.getCount()==1&&blade.getDamageValue()>0,"missing worn weapon");
+        return new Snapshot(f.save(new CompoundTag()),b.coins(owner),blade.save(new CompoundTag()),List.of(),List.of());
+    }
     private boolean inspect(MinecraftServer s,boolean back){
         if(audit==null)audit=CompletableFuture.supplyAsync(()->{
             var p=host(s,back);
@@ -158,6 +166,15 @@ final class AtlasSmokeFreeMarchSave {
             var b=VoyageBook.get(l);
             if(sand){
                 var f=SandFront.get(l);
+                if(hire){
+                    var bag=p.getInventory();
+                    check(p.position().distanceToSqr(feet)<.04&&p.isAlive()&&bag.selected==1&&
+                            p.getMainHandItem().isEmpty()&&bag.countItem(Items.IRON_SWORD)==1,"wrong volunteer or sword");
+                    var snapshot=hireSnapshot(b,f,bag.getItem(0),l.getGameTime());
+                    if(back)check(snapshot.equals(before),"changed volunteer settlement on login");
+                    else before=snapshot;
+                    return true;
+                }
                 check(p.position().distanceToSqr(feet)<.04&&p.getHealth()==20&&p.getInventory().isEmpty()&&
                         !b.locked()&&b.coins(owner)==6&&b.escorts.live(owner)==null&&!f.locked()&&!f.scene.active()&&
                         f.phase()==cn.crownatlas.conflict.Conflict.Phase.TRUCE&&f.allegiance(owner)==0&&f.owner()!=0,
@@ -253,6 +270,17 @@ final class AtlasSmokeFreeMarchSave {
         if(sand){
             var data=NbtIo.readCompressed(save.resolve("data/crownatlas_sand_front.dat").toFile()).getCompound("data");
             var f=SandFront.read(data);
+            if(hire){
+                var coin=NbtIo.readCompressed(save.resolve("data/crownatlas_voyages_v1.dat").toFile()).getCompound("data");
+                var inv=player.getList("Inventory",Tag.TAG_COMPOUND);
+                check(inv.size()==1&&inv.getCompound(0).getByte("Slot")==0&&player.getInt("SelectedItemSlot")==1,
+                        "changed volunteer equipment on disk");
+                var blade=ItemStack.of(inv.getCompound(0));
+                check(data.equals(before.roster())&&hireSnapshot(VoyageBook.read(coin),f,blade,world.getLong("Time")).equals(before),
+                        "changed volunteer settlement on disk");
+                log("HIRE_DISK world="+scratch+" batch="+f.batch()+" silver="+before.silver()+" wear="+blade.getDamageValue());
+                return;
+            }
             check(data.equals(before.roster())&&!f.locked()&&f.phase()==cn.crownatlas.conflict.Conflict.Phase.TRUCE&&
                     f.owner()!=0&&f.allegiance(owner)==0,"changed Sandford battle on disk");
             log("SAND_DISK world="+scratch+" batch="+f.batch()+" owner="+f.owner()+

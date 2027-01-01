@@ -1,6 +1,7 @@
 package cn.crownatlas;
 
 import cn.crownatlas.conflict.Conflict.Phase;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -27,17 +28,18 @@ import net.minecraftforge.fml.common.Mod;
 import static cn.crownatlas.AtlasSmoke.*;
 import static cn.crownatlas.SandFront.LIMIT;
 
-/** A visitor at the wheat standard. The sole fixture is one worn sword.
- * The two clicks, both attacks and the retreat use survival client inputs. */
+/** Both volunteers follow the same flank. The original combat-only check
+ * uses one worn sword. The hire check instead buys one with starting cash. */
 @Mod.EventBusSubscriber(modid="crownatlas",value=Dist.CLIENT)
 public final class AtlasSmokeSandJoin implements AtlasSmokeRegional {
-    private enum Step { SOUTH,EAST,LOOK,PLEDGE,ARM,LINE,FRIEND,FLANK,FIGHT,FALL_BACK,WATCH,DONE }
+    private enum Step { SOUTH,SHOP,EAST,LOOK,PLEDGE,ARM,LINE,FRIEND,FLANK,FIGHT,FALL_BACK,WATCH,PAY,DONE }
     private static volatile AtlasSmokeSandJoin active;
     private static final Vec3 CENTER=SandField.center(),WATCH=SandField.watch();
     private final AtlasSmokeTrailWalk walk=new AtlasSmokeTrailWalk(false);
     private final UUID player;
-    private final ServerLevel level;
-    private final int initialWear;
+    private ServerLevel level;
+    private final AtlasSmokeSandHire hire;
+    private final int initialWear,swordSlot;
     private final int[] actors=new int[LIMIT];
     private record Blow(RoadFighter victim,float before,float amount,boolean direct){}
     private final ArrayList<Blow> blows=new ArrayList<>();
@@ -54,35 +56,46 @@ public final class AtlasSmokeSandJoin implements AtlasSmokeRegional {
     private volatile long clock;
     private volatile int stance,owner,allies,landed;
     private volatile boolean crouch,armed,deployed,hostile,out;
-    private int age,looks,stands,go,announced,swings;
+    private int age,looks,stands,go,announced=-1,swings;
     private long click=-1,swing=-1;
     private boolean writing;
 
-    AtlasSmokeSandJoin(ServerPlayer p){
+    AtlasSmokeSandJoin(ServerPlayer p){this(p,null);}
+    AtlasSmokeSandJoin(ServerPlayer p,Path save,String scratch,long seed){
+        this(p,new AtlasSmokeSandHire(save,scratch,seed));
+    }
+    private AtlasSmokeSandJoin(ServerPlayer p,AtlasSmokeSandHire hire){
+        this.hire=hire;
+        swordSlot=hire==null?1:0;
         level=p.serverLevel();player=p.getUUID();feet=p.position();
         var bag=p.getInventory();
         check(Boolean.getBoolean("atlas.smoke")&&active==null&&level.getServer().isSingleplayerOwner(p.getGameProfile())&&
                 level.getServer().getPlayerCount()==1&&level==level.getServer().overworld()&&
                 p.gameMode.getGameModeForPlayer()==GameType.SURVIVAL&&p.getHealth()==20&&bag.isEmpty()&&bag.selected==0&&
                 p.distanceToSqr(11721.5,71,8124.5)<.01,"expected the empty Sandford QA start");
-        var sword=new ItemStack(Items.IRON_SWORD);
-        initialWear=sword.getMaxDamage()-30;
-        sword.setDamageValue(initialWear);
-        bag.setItem(1,sword);bag.setChanged();p.inventoryMenu.broadcastChanges();
-        log("SAND_JOIN_KIT qa=true iron_sword=1 remaining=30 slot=1 armour=0 other=0 silver=6");
+        if(hire==null){
+            var sword=new ItemStack(Items.IRON_SWORD);
+            initialWear=sword.getMaxDamage()-30;
+            sword.setDamageValue(initialWear);
+            bag.setItem(1,sword);bag.setChanged();p.inventoryMenu.broadcastChanges();
+            log("SAND_JOIN_KIT qa=true iron_sword=1 remaining=30 slot=1 armour=0 other=0 silver=6");
+        }else initialWear=0;
         active=this;
     }
     @Override public List<String> frames(){
+        if(hire!=null)return hire.frames();
         return List.of("regional_sand_join_offer","regional_sand_join_rank","regional_sand_join_flank",
                 "regional_sand_join_strike","regional_sand_join_result");
     }
     @SubscribeEvent public static void message(ClientChatReceivedEvent.System e){
         var a=active;
         if(a==null||!(e.getMessage().getContents() instanceof TranslatableContents msg))return;
+        if(a.hire!=null)a.hire.message(msg.getKey());
         switch(msg.getKey()){
             case "journey.crownatlas.sand.choose"->a.looks++;
             case "journey.crownatlas.sand.stand"->a.stands++;
             case "journey.crownatlas.sand.go"->a.go++;
+            case "journey.crownatlas.sand.tie"->a.announced=0;
             case "journey.crownatlas.sand.outcome"->{
                 for(int side=1;side<=2;side++)
                     if(e.getMessage().getString().equals(SandColors.result(side).getString()))a.announced=side;
@@ -188,20 +201,28 @@ public final class AtlasSmokeSandJoin implements AtlasSmokeRegional {
         }
     }
     @Override public void sample(ServerPlayer p){
+        if(hire!=null&&hire.loading())return;
+        if(hire!=null&&hire.loaded()&&level!=p.serverLevel()){
+            check(step==Step.PAY&&phase==Phase.TRUCE&&p.position().distanceToSqr(feet)<.04,"wrong returning volunteer");
+            level=p.serverLevel();
+            clock=level.getGameTime()-1;
+        }
         check(fault==null,"field attack failed "+fault);
         var book=VoyageBook.get(level);
         var f=SandFront.get(level);
         long now=level.getGameTime();
         var bag=p.getInventory();
-        var blade=bag.getItem(1);
+        var blade=bag.getItem(swordSlot);
         double distance=feet.subtract(p.position()).horizontalDistance();
         check(p.serverLevel()==level&&p.getUUID().equals(player)&&!f.locked()&&!book.locked()&&
                 p.gameMode.getGameModeForPlayer()==GameType.SURVIVAL&&!p.getAbilities().invulnerable&&
                 !p.getAbilities().mayfly&&p.isAlive()&&!p.isInWall()&&!p.isPassenger()&&!p.isInWaterOrBubble()&&
                 p.getArmorValue()==0&&p.getOffhandItem().isEmpty()&&p.getHealth()>0&&p.getHealth()<=20&&
-                blade.is(Items.IRON_SWORD)&&blade.getDamageValue()>=initialWear&&bag.countItem(Items.IRON_SWORD)==1&&
-                book.coins(player)==6&&book.contract(player)==null&&book.escorts.live(player)==null&&
+                book.contract(player)==null&&book.escorts.live(player)==null&&
                 book.mounts.owned(player)==null&&now==level.getDayTime()&&distance<1.6,"unexpected player state "+p.position());
+        if(hire==null)check(blade.is(Items.IRON_SWORD)&&blade.getDamageValue()>=initialWear&&
+                bag.countItem(Items.IRON_SWORD)==1&&book.coins(player)==6,"unexpected combat fixture");
+        else hire.inventory(p,book);
         low=Math.min(low,p.getHealth());walked+=distance;feet=p.position();
         crouch=p.isShiftKeyDown();armed=p.getMainHandItem().is(Items.IRON_SWORD);
         stance=f.allegiance(player);
@@ -212,6 +233,7 @@ public final class AtlasSmokeSandJoin implements AtlasSmokeRegional {
         }
         check(batch.equals(f.batch())&&now==clock+1,"different battle clock "+clock+" to "+now);
         impacts(f,now);
+        if(hire!=null)hire.ledger(p,book,f,landed,now);
         if(f.phase()==Phase.STANDOFF){
             check((stance==0||stance==1)&&!out&&f.alive(1)==12&&f.alive(2)==12,"early battle");
             relation(p,f);
@@ -229,11 +251,11 @@ public final class AtlasSmokeSandJoin implements AtlasSmokeRegional {
                         f.alive(1)+"/"+f.alive(2));
             }
         }else{
-            check(stance==0&&!f.scene.active()&&out&&war>0&&now-war<=SandFront.BATTLE+400,
+            check(stance==0&&!f.scene.active()&&out&&war>0&&now-war<=SandFront.BATTLE+(hire==null?400:1400),
                     "early end or continuing allegiance");
             if(phase!=Phase.TRUCE){
                 owner=f.owner();
-                check((owner==1||owner==2)&&clashes>0&&landed>0&&allies==1&&now-war<=SandFront.BATTLE,
+                check((owner==1||owner==2||hire!=null&&owner==0)&&clashes>0&&landed>0&&allies==1&&now-war<=SandFront.BATTLE,
                         "no verdict, friendly check or verified strike");
                 fares(f,now,owner);civilian();
                 log("SAND_JOIN_END owner="+owner+" wheat="+f.alive(1)+" copper="+f.alive(2)+
@@ -247,7 +269,7 @@ public final class AtlasSmokeSandJoin implements AtlasSmokeRegional {
     private void move(Step next){step=next;age=0;}
     private boolean photo(Minecraft mc,BiPredicate<Minecraft,String> shot,String frame,boolean ready){
         if(!ready&&!writing)return false;
-        writing=!shot.test(mc,"regional_sand_join_"+frame);
+        writing=!shot.test(mc,(hire==null?"regional_sand_join_":AtlasSmokeSandHire.PREFIX)+frame);
         return !writing;
     }
     private boolean go(Minecraft mc,double x,double z,double within,boolean run){
@@ -309,6 +331,7 @@ public final class AtlasSmokeSandJoin implements AtlasSmokeRegional {
         p.swing(InteractionHand.MAIN_HAND);
     }
     @Override public boolean drive(Minecraft mc,BiPredicate<Minecraft,String> shot){
+        if(hire!=null&&hire.loading()){hire.rejoin(mc);return false;}
         if(mc.player==null||mc.level==null||mc.getOverlay()!=null)return false;
         walk.stop(mc);
         mc.options.keyShift.setDown(false);mc.options.keyJump.setDown(false);
@@ -318,13 +341,18 @@ public final class AtlasSmokeSandJoin implements AtlasSmokeRegional {
                 " stance="+stance+" friendly="+allies+" swings="+swings+" confirmed="+landed+" hp="+p.getHealth());
         check(age<2000,"sand volunteer timeout "+step+" at "+p.position());
         switch(step){
-            case SOUTH->{if(go(mc,11721.5,WATCH.z,.32,false))move(Step.EAST);}
+            case SOUTH->{if(go(mc,11721.5,WATCH.z,.32,false))move(hire==null?Step.EAST:Step.SHOP);}
+            case SHOP,PAY->{
+                double x=step==Step.SHOP?SandArms.FORGE.getX()+.5:WATCH.x;
+                if(go(mc,x,WATCH.z,.32,false)&&hire.drive(mc,shot,walk,clock,crouch,armed,batch,owner))
+                    move(step==Step.SHOP?Step.EAST:Step.DONE);
+            }
             case EAST->{if(go(mc,WATCH.x,WATCH.z,.32,false))move(Step.LOOK);}
             case LOOK,PLEDGE->flag(mc,shot);
             case ARM->{
                 if(!p.getMainHandItem().is(Items.IRON_SWORD)){
-                    if(age%12==1&&p.getInventory().getItem(1).is(Items.IRON_SWORD))
-                        KeyMapping.click(mc.options.keyHotbarSlots[1].getKey());
+                    if(age%12==1&&p.getInventory().getItem(swordSlot).is(Items.IRON_SWORD))
+                        KeyMapping.click(mc.options.keyHotbarSlots[swordSlot].getKey());
                 }else if(armed&&!crouch)move(Step.LINE);
             }
             case LINE->{
@@ -367,7 +395,8 @@ public final class AtlasSmokeSandJoin implements AtlasSmokeRegional {
             }
             case WATCH->{
                 boolean aim=walk.face(mc,CENTER.x,CENTER.y+1.35,CENTER.z);
-                if(photo(mc,shot,"result",aim&&out&&phase==Phase.TRUCE&&owner!=0&&announced==owner))move(Step.DONE);
+                if(photo(mc,shot,"result",aim&&out&&phase==Phase.TRUCE&&(hire!=null||owner!=0)&&announced==owner))
+                    move(hire==null?Step.DONE:Step.PAY);
             }
             case DONE->{return age>=12&&mc.screen==null&&p.onGround();}
         }
@@ -376,12 +405,13 @@ public final class AtlasSmokeSandJoin implements AtlasSmokeRegional {
     @Override public void verify(ServerPlayer p){
         active=null;
         var f=SandFront.get(level);
-        int wear=p.getInventory().getItem(1).getDamageValue()-initialWear;
+        int wear=p.getInventory().getItem(swordSlot).getDamageValue()-initialWear;
         check(step==Step.DONE&&fault==null&&looks==1&&stands==1&&go==1&&deployed&&hostile&&allies==1&&
                 attacks>0&&swings>=attacks&&landed>0&&wear>0&&owner==announced&&owner==f.owner()&&
-                out&&!SandField.inside(p.position())&&p.distanceToSqr(CENTER)<60*60&&p.isAlive()&&
+                out&&(hire==null?!SandField.inside(p.position()):p.distanceToSqr(WATCH)<1)&&p.distanceToSqr(CENTER)<60*60&&p.isAlive()&&
                 f.phase()==Phase.TRUCE&&f.allegiance(player)==0&&walked>150,"missing field evidence");
         civilian();fares(f,clock,owner);
+        if(hire!=null){hire.verify(p,f,landed,wear,walked);return;}
         log("REGIONAL_SAND_JOIN_OK batch="+batch+" side=1 hits="+landed+" wear="+wear+" friendlyDamage=0"+
                 " wheat="+f.alive(1)+" copper="+f.alive(2)+" owner="+owner+" fare123="+
                 Waystation.sandQuote(134,123,f,clock)+" fare135="+Waystation.sandQuote(134,135,f,clock)+

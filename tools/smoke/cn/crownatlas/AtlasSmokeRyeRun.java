@@ -35,7 +35,7 @@ final class AtlasSmokeRyeRun {
             case "regional_wheat","regional_seed",AtlasSmokePreflight.SEED_RELAY -> FirstStop.WHEAT;
             case "regional_copper","regional_pad" -> FirstStop.COPPER;
             case AtlasSmokePreflight.SOUTH_PACKET,AtlasSmokePreflight.SOUTH_RETURN,AtlasSmokePreflight.SOUTH_WINGS -> FirstStop.SOUTHBAY;
-            case AtlasSmokePreflight.SAND_FIELD,AtlasSmokePreflight.SAND_JOIN -> FirstStop.SANDFORD;
+            case AtlasSmokePreflight.SAND_FIELD,AtlasSmokePreflight.SAND_JOIN,AtlasSmokePreflight.SAND_HIRE -> FirstStop.SANDFORD;
             default -> AtlasSmokePreflight.reed(name)?FirstStop.REED:null;
         };
     }
@@ -112,6 +112,7 @@ final class AtlasSmokeRyeRun {
             case "regional_front_field" -> new AtlasSmokeFrontField(p,save,scratch,seed);
             case AtlasSmokePreflight.SAND_FIELD -> new AtlasSmokeSandField(p,save,scratch,seed);
             case AtlasSmokePreflight.SAND_JOIN -> new AtlasSmokeSandJoin(p);
+            case AtlasSmokePreflight.SAND_HIRE -> new AtlasSmokeSandJoin(p,save,scratch,seed);
             case "regional_coach" -> new AtlasSmokeCoach(p);
             case "regional_vault" -> new AtlasSmokeReedVault(p,save,scratch,seed);
             case "regional_vault_guard" -> new AtlasSmokeReedVault(p,save,scratch,seed,true,false);

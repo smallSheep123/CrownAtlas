@@ -40,6 +40,7 @@ final class VoyageBook extends SavedData {
     final MarchDelivery parcels=new MarchDelivery();
     final ReedPay payments=new ReedPay();
     final ReedPost post=new ReedPost();
+    final SandWages wages=new SandWages();
     private final Map<UUID,Long> passages=new HashMap<>();
     long completed(UUID who){return passages.getOrDefault(who,0L);}
     private Freight freight=Freight.open();
@@ -86,7 +87,8 @@ final class VoyageBook extends SavedData {
         book.whiteSail=QuayRelay.read(t);
         book.packWork=PackWork.read(t);
         try{
-            int letters=book.post.unwrap(t,t.getInt("version"));
+            int wages=book.wages.unwrap(t,t.getInt("version"));
+            int letters=book.post.unwrap(t,wages);
             int payroll=book.payments.unwrap(t,letters);
             int regional=book.parcels.unwrap(t,payroll);
             int village=book.pledge.unwrap(t,regional);
@@ -190,6 +192,7 @@ final class VoyageBook extends SavedData {
             book.parcels.verify(book);
             book.payments.verify(book);
             book.post.verify(book);
+            book.wages.verify(book);
             if(t.contains(ConsignmentSave.KEY)!=book.consignment.used())
                 throw new IllegalArgumentException("invalid carrier receipts");
         }catch(RuntimeException invalid){
@@ -201,6 +204,7 @@ final class VoyageBook extends SavedData {
             book.parcels.clear();
             book.payments.clear();
             book.post.clear();
+            book.wages.clear();
             book.locked=true;book.unsupported=t.copy();
             com.mojang.logging.LogUtils.getLogger().error("Cannot safely resume shipping. Leaving the original ledger untouched.",invalid);
         }
@@ -271,6 +275,7 @@ final class VoyageBook extends SavedData {
         parcels.wrap(t);
         payments.wrap(t);
         post.wrap(t);
+        wages.wrap(t);
         return t;
     }
     boolean ownsHouse(UUID who){return !locked&&house.owns(who);}
