@@ -45,6 +45,7 @@ public final class CrownAtlas {
         ReedChamber.register();
         AbbeyBow.register();
         Quarry.register();
+        Bivouac.register();
         CapeKit.register();
         HouseOffer.register();
         HouseInterior.register();

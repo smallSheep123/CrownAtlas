@@ -1,0 +1,2 @@
+# Only fixture: the new Greenfields save starts at dusk. Two real reopens, no other clock, position or inventory writes.
+regional_camp_night 0.5 84 64.5 180 0 dusk HUD 0 32

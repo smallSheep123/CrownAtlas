@@ -1848,6 +1848,43 @@ function Assert-SurveyFenWatch {
         throw 'Missing same-world scope use, empty cask, east arch or dry hut landing'
     }
 }
+function Assert-SurveyCampNight {
+    param($Section,$Order)
+    $frames=foreach ($n in 'lane','tents','roll','cancel','reopen','dawn','exit') {"regional_biv_$n"}
+    $rows=@($Section -cmatch '^\[ATLAS\] (BIV_(START|ROAD|OFFER|CANCEL|(BREAK|PASS)_(DISK|LOGIN)|RETURN|DAWN|DAY)|REGIONAL_BIV_OK) ')
+    if (($Order -join ',') -cne ($frames -join ',') -or
+        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_camp_night .* mode=SURVIVAL ').Count -ne 1 -or
+        $rows.Count -ne 12 -or
+        $rows[0] -cnotmatch ' BIV_START fixture=dusk clock=12600 origin=green silver=6 respawn=false raw=(\d+)$') {
+        throw 'Missing a fresh village start, dusk fixture or camp pictures'
+    }
+    $base=[long]$Matches[1]
+    if ($rows[1] -cnotmatch ' BIV_ROAD hint=1 west=true feet=' -or
+        $rows[2] -cnotmatch ' BIV_OFFER alone=true elapsed=0$' -or
+        $rows[3] -cnotmatch ' BIV_CANCEL movement=true elapsed=0$' -or
+        $rows[4] -cnotmatch ' BIV_BREAK_DISK world=(AtlasQA-[a-f0-9-]{36}) owner=([a-f0-9-]{36}) elapsed=0 respawn=false feet=') {
+        throw 'Missing camp guidance, unconfirmed or interrupted rest'
+    }
+    $world=$Matches[1]
+    $owner=$Matches[2]
+    if ($rows[5] -cnotmatch " BIV_BREAK_LOGIN world=$world silver=6 feet=" -or
+        $rows[6] -cnotmatch ' BIV_RETURN interrupted=true elapsed=0$' -or
+        $rows[7] -cnotmatch ' BIV_DAWN elapsed=(\d+) raw=(\d+) day=(\d+) stationary=true hp=20 respawn=false$') {
+        throw 'Missing interrupted night or uninterrupted dawn'
+    }
+    $ticks=[long]$Matches[1]
+    $real=[long]$Matches[2]
+    $day=[long]$Matches[3]
+    if ($ticks -le 0 -or $ticks -ge 11400 -or $day -lt 24000 -or $day -gt 24002 -or
+        $real -le $base -or $day -ne (12600+$real-$base+$ticks) -or
+        $rows[8] -cnotmatch " BIV_PASS_DISK world=$world owner=$owner elapsed=$ticks respawn=false feet=" -or
+        $rows[9] -cnotmatch " BIV_PASS_LOGIN world=$world silver=6 feet=" -or
+        $rows[10] -cne "[ATLAS] BIV_DAY refused=true elapsed=$ticks" -or
+        $rows[11] -cnotmatch " REGIONAL_BIV_OK attempts=3 move=cancel logout=cancel dawn=1 replay=false respawn=false silver=6 inventory=0 hp=20 elapsed=$ticks walked=([0-9]+(?:\.[0-9]+)?)$" -or
+        [double]$Matches[1] -le 263 -or [double]$Matches[1] -ge 325) {
+        throw 'Invalid camp clock, ledger, owner, respawn or duplicate day'
+    }
+}
 function Assert-SurveyQuarry {
     param($Section,$Order)
     $frames=foreach($n in 'road','gate','cart','return','open','helm','empty','north'){"regional_quarry_$n"}
@@ -2714,6 +2751,8 @@ function Assert-SurveyRegional {
             $events[7] -cnotmatch "^\[ATLAS\] REGIONAL_BEACON_OK flights=4 chart=116 clicks=2 rejoin=true remoteFog=true silver=6 items=0 ship=$ship walked=") {
             throw 'Lost the western chart, original packet or return walk'
         }
+    } elseif ($Name -ceq 'regional_camp_night') {
+        Assert-SurveyCampNight $Section $order
     } elseif ($Name -ceq 'regional_quarry') {
         Assert-SurveyQuarry $Section $order
     } elseif ($Name -ceq 'regional_fen_watch' -or $Name -ceq 'regional_fen_signal') {
@@ -3525,6 +3564,7 @@ try {
     $regional+='regional_harbour_skiff','regional_skiff_island'
     $regional+='regional_wheat','regional_copper','regional_seed','regional_pad','regional_seed_relay'
     $regional+='regional_quarry'
+    $regional+='regional_camp_night'
     $regional+='regional_front_bows','regional_front_muster','regional_front_captain','regional_front_patrol','regional_front_rescue','regional_front_field','regional_sand_field','regional_sand_join','regional_sand_hire'
     $regional+='regional_sand_reserve','regional_sand_news'
     $regional+='regional_sand_flank'

@@ -68,6 +68,7 @@ public final class SurveyInputCheck {
                 "regional_sand_news 7746.5 107 8782.5 90 0 morning HUD 0 32",
                 "regional_copper 12047.5 82 10956.5 180 0 morning HUD 0 32",
                 "regional_quarry 12047.5 82 10956.5 180 0 morning HUD 0 32",
+                "regional_camp_night 0.5 84 64.5 180 0 dusk HUD 0 32",
                 "regional_sand_field 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_sand_march 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_patrol_order 746.5 70 42.5 110 0 morning HUD 0 32",
@@ -128,6 +129,9 @@ public final class SurveyInputCheck {
         if(!AtlasSmokePreflight.naturalClock("regional_fen_skiff")||!AtlasSmokePreflight.reed("regional_fen_skiff"))
             throw new AssertionError("wrong west fen origin or time");
         reject(()->AtlasSmokeViews.parse(List.of("regional_fen_skiff 556.5 64.5 72.5 110 0 morning HUD 0 32")),"start at raft");
+        if(AtlasSmokePreflight.naturalClock("regional_camp_night")||AtlasSmokePreflight.reed("regional_camp_night"))
+            throw new AssertionError("wrong camp fixture or start");
+        reject(()->AtlasSmokeViews.parse(List.of("regional_camp_night -112.5 89 270.5 180 0 dusk HUD 0 32")),"skip camp road");
         if(!AtlasSmokePreflight.naturalClock("regional_quarry")||AtlasSmokePreflight.reed("regional_quarry"))
             throw new AssertionError("wrong quarry origin or clock");
         reject(()->AtlasSmokeViews.parse(List.of("regional_quarry 12063.5 83 11144.5 180 0 morning HUD 0 32")),"skip copper road");

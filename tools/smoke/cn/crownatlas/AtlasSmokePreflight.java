@@ -46,6 +46,7 @@ final class AtlasSmokePreflight {
     static final String HOLD="regional_companion_hold",TRAIL="regional_companion_trail",WATCH="regional_companion_watch";
     static final String PATROL_ORDER="regional_patrol_order";
     static final String QUARRY="regional_quarry";
+    static final String CAMP_NIGHT="regional_camp_night";
     static final String FEN="regional_fen_skiff",FEN_WATCH="regional_fen_watch",FEN_SIGNAL="regional_fen_signal";
     static final String CAPITAL_LOCKER="regional_capital_locker",COPPER_LOCKER="regional_copper_locker";
     static boolean naturalClock(String name){return PATROL_ORDER.equals(name)||QUARRY.equals(name)||CAPITAL_LOCKER.equals(name)||COPPER_LOCKER.equals(name)||RALLY.equals(name)||RALLY_RELAY.equals(name)||FEN.equals(name)||FEN_WATCH.equals(name)||FEN_SIGNAL.equals(name)||CANVAS_RELAY.equals(name)||CANVAS_SPAN.equals(name)||CANVAS_TAKE.equals(name)||CANVAS_DROP.equals(name)||SPAN_OUT.equals(name)||SPAN_BACK.equals(name)||PASSING.equals(name)||PACKET_CALL.equals(name)||delta(name)||HOLD.equals(name)||TRAIL.equals(name)||WATCH.equals(name)||EARN_HOME.equals(name)||SEED_RELAY.equals(name)||south(name)||SPINDLE_DOWN.equals(name)||SPINDLE_UP.equals(name)||SPINDLE_REST.equals(name)||SPINDLE_COACH.equals(name)||WATER_GUIDE.equals(name)||SAND_FIELD.equals(name)||SAND_JOIN.equals(name)||SAND_HIRE.equals(name)||SAND_RESERVE.equals(name)||SAND_FLANK.equals(name)||SAND_NEWS.equals(name)||ABBEY_BOW.equals(name)||ABBEY_RANGE.equals(name)||STALK.equals(name)||FLEECE.equals(name)||SAND_WAGON.equals(name)||SAND_AID.equals(name)||SAND_MARCH.equals(name)||SAND_SCOPE.equals(name);}
@@ -53,7 +54,7 @@ final class AtlasSmokePreflight {
             CAPITAL_LOCKER,COPPER_LOCKER,
             PASSING,"regional_west","regional_load","regional_charter","regional_wild","regional_inn","regional_locker","regional_reeve","regional_skiff","regional_harbour_skiff","regional_skiff_island","regional_village","regional_bridge","regional_home","regional_grain",
             "regional_picket","regional_guide","regional_shops","regional_patrol","regional_march","regional_day","regional_hunt","regional_company",HOLD,TRAIL,WATCH,"regional_stride","regional_front_food","regional_front_pass",
-            "regional_wheat","regional_copper","regional_seed","regional_pad",QUARRY,SEED_RELAY,"regional_lake_trial","regional_lake_wings",SOUTH_PACKET,SOUTH_RETURN,SOUTH_WINGS,SAND_FIELD,SAND_JOIN,SAND_HIRE,SAND_RESERVE,SAND_FLANK,SAND_NEWS,ABBEY_BOW,ABBEY_RANGE,STALK,FLEECE,SAND_WAGON,SAND_AID,SAND_MARCH,SAND_SCOPE,SPINDLE_DOWN,SPINDLE_UP,SPINDLE_REST,SPINDLE_COACH,CANVAS_TAKE,CANVAS_DROP,WATER_GUIDE,DELTA_DOWN,DELTA_UP,PACKET_CALL,SPAN_OUT,SPAN_BACK,CANVAS_SPAN,CANVAS_RELAY,BEACON,CAPE_WINGS,CAPE_BOW,CAPE_SHOOT,CAPE_GUARD,RALLY,RALLY_RELAY);
+            "regional_wheat","regional_copper","regional_seed","regional_pad",QUARRY,CAMP_NIGHT,SEED_RELAY,"regional_lake_trial","regional_lake_wings",SOUTH_PACKET,SOUTH_RETURN,SOUTH_WINGS,SAND_FIELD,SAND_JOIN,SAND_HIRE,SAND_RESERVE,SAND_FLANK,SAND_NEWS,ABBEY_BOW,ABBEY_RANGE,STALK,FLEECE,SAND_WAGON,SAND_AID,SAND_MARCH,SAND_SCOPE,SPINDLE_DOWN,SPINDLE_UP,SPINDLE_REST,SPINDLE_COACH,CANVAS_TAKE,CANVAS_DROP,WATER_GUIDE,DELTA_DOWN,DELTA_UP,PACKET_CALL,SPAN_OUT,SPAN_BACK,CANVAS_SPAN,CANVAS_RELAY,BEACON,CAPE_WINGS,CAPE_BOW,CAPE_SHOOT,CAPE_GUARD,RALLY,RALLY_RELAY);
     static boolean rye(String name){return RYE.contains(name);}
     static boolean vault(String name){return name.equals("regional_vault")||name.equals("regional_vault_guard")||name.equals("regional_vault_watch")||name.equals("regional_vault_reply");}
     static boolean reed(String name){return PATROL_ORDER.equals(name)||FEN.equals(name)||FEN_WATCH.equals(name)||FEN_SIGNAL.equals(name)||vault(name)||name.equals("regional_reed_locker")||name.equals("regional_front")||name.equals("regional_front_join")||
@@ -65,7 +66,7 @@ final class AtlasSmokePreflight {
         return switch(name){
             case DELTA_DOWN,DELTA_UP,SPINDLE_COACH,CANVAS_TAKE,CANVAS_DROP,PACKET_CALL,SPAN_OUT,SPAN_BACK,CANVAS_SPAN,CANVAS_RELAY,BEACON,CAPE_WINGS,CAPE_BOW,CAPE_SHOOT,CAPE_GUARD,RALLY,RALLY_RELAY->true;
             case "regional_tracks","regional_tracks_east","regional_warning","regional_tracks_report"->true;
-            case "regional_wheat","regional_copper","regional_seed","regional_pad",QUARRY,SEED_RELAY,"regional_lake_trial","regional_lake_wings",SOUTH_PACKET,SOUTH_RETURN,SOUTH_WINGS,SAND_FIELD,SAND_JOIN,SAND_HIRE,SAND_RESERVE,SAND_FLANK,SAND_NEWS,ABBEY_BOW,ABBEY_RANGE,STALK,FLEECE,SAND_WAGON,SAND_AID,SAND_MARCH,SAND_SCOPE,SPINDLE_DOWN,SPINDLE_UP,SPINDLE_REST,WATER_GUIDE->true;
+            case "regional_wheat","regional_copper","regional_seed","regional_pad",QUARRY,CAMP_NIGHT,SEED_RELAY,"regional_lake_trial","regional_lake_wings",SOUTH_PACKET,SOUTH_RETURN,SOUTH_WINGS,SAND_FIELD,SAND_JOIN,SAND_HIRE,SAND_RESERVE,SAND_FLANK,SAND_NEWS,ABBEY_BOW,ABBEY_RANGE,STALK,FLEECE,SAND_WAGON,SAND_AID,SAND_MARCH,SAND_SCOPE,SPINDLE_DOWN,SPINDLE_UP,SPINDLE_REST,WATER_GUIDE->true;
             case PASSING,FEN,FEN_WATCH,FEN_SIGNAL,"regional_reed_locker",CAPITAL_LOCKER,COPPER_LOCKER->true;
             case "regional_saddle","regional_saddlebags","regional_land","regional_iron","regional_order","regional_estate","regional_works","regional_relief","regional_asking","regional_house","regional_house_display","regional_house_legacy",EARN_HOME,"regional_house_estate","regional_east_coach","rye_free","rye_mail","rye_loot","rye_use","regional_charter","regional_picket","regional_village","regional_bridge","regional_home","regional_grain",
                     "regional_patrol","regional_march","regional_day","regional_hunt","regional_company",HOLD,TRAIL,WATCH,"regional_stride"->true;
@@ -100,7 +101,9 @@ final class AtlasSmokePreflight {
     // preflight a table. Physical access remains a separate in-game check.
     static void tag(View v){
         String s=v.name();
-        if(reed(s))
+        if(CAMP_NIGHT.equals(s))
+            require(v.equals(new View(s,.5,84,64.5,AtlasSmokeViews.Height.EXACT,180,0,12600,false,0,32)),s);
+        else if(reed(s))
             require(v.equals(new View(s,746.5,70,42.5,AtlasSmokeViews.Height.EXACT,110,0,1500,false,0,32)),s);
         else if(SAND_FIELD.equals(s)||SAND_JOIN.equals(s)||SAND_HIRE.equals(s)||SAND_RESERVE.equals(s)||SAND_FLANK.equals(s)||ABBEY_BOW.equals(s)||ABBEY_RANGE.equals(s)||STALK.equals(s)||FLEECE.equals(s)||SAND_WAGON.equals(s)||SAND_AID.equals(s)||SAND_MARCH.equals(s)||SAND_SCOPE.equals(s))
             require(v.equals(new View(s,11721.5,71,8124.5,AtlasSmokeViews.Height.EXACT,0,0,1500,false,0,32)),s);
