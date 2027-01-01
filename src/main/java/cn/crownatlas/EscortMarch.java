@@ -38,6 +38,16 @@ final class EscortMarch {
     static Point lead(Stage stage,Path path,double metres){
         return path.at(min(legEnd(stage,path),metres+1.65));
     }
+    // Loaded escorts and an empty grain train meet under the same low
+    // eave. The public mule cannot change lanes on the final bend. Give
+    // it the road, then pass the trailing drover on the open south verge.
+    // These are steering targets only. decide() still measures real feet.
+    static Vec3 passing(Stage stage,Path path,double metres,Vec3 feet,Vec3 empty){
+        if(stage!=Stage.CLEAR||path.length()-metres>6.6||feet.x>=135.8||
+                empty==null||empty.x<130.4||empty.x>136||abs(empty.z)>.85||abs(feet.y-empty.y)>1)
+            return null;
+        return empty.x>132.4?new Vec3(132.1,84,2.65):new Vec3(136.35,84,2.65);
+    }
     // A hit can leave a saved fighter above the road. In the original
     // column only, accept the dry, unobstructed floor found by footing().
     // This never lifts a body or changes the eight sidestep attempts.
@@ -263,9 +273,13 @@ final class EscortMarch {
             }
             return best;
         }
-        private void order(ServerPlayer p,Path path,boolean move){
+        private void order(ServerPlayer p,Path path,boolean move,BridgeRoad bridge){
             var mule=(RoadMule)herd[MULE];
-            mule.order(p,move?point(lead(c.stage,path,c.metres)):null);
+            var trip=bridge.journey.trip();
+            var pack=bridge.party.mule();
+            Vec3 verge=move&&trip!=null&&trip.stage()==BridgeConsignment.Stage.DELIVERED&&available(pack)?
+                    passing(c.stage,path,c.metres,mule.position(),pack.position()):null;
+            mule.order(p,!move?null:verge!=null?verge:point(lead(c.stage,path,c.metres)),verge!=null);
             for(int i=0;i<MULE&&c.active();i++){
                 if(!(herd[i] instanceof RoadFighter f)||!available(f))continue;
                 boolean battle=c.stage==Stage.FIGHT;
@@ -358,7 +372,7 @@ final class EscortMarch {
                 int stock=c.food;
                 if(c.stepClock())tell(p,stock<c.count()?"hungry":"rest",c.morale);
             }
-            order(p,path,moving);
+            order(p,path,moving,b.bridge);
             if(!c.active())return false;
             // A strike can land during this very order, before the next
             // entity tick or a save-and-quit. Do not revive its victim.

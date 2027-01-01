@@ -1,0 +1,3 @@
+# Isolated QA clock only. Simulate yesterday's public raid remotely, start day two before dispatch.
+# Follow both physical teams and hand over one real woodland delivery. No private receipts or movement seeded.
+regional_escort_passing 0.5 84 64.5 180 0 morning HUD 0 32

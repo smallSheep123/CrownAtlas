@@ -108,6 +108,9 @@ final class BridgePatrol {
         }
         return g;
     }
+    // Leave the curved unloading lane AND the south passing bay clear.
+    // A survivor stays visible here while the player watches the yard.
+    static Vec3 withdrawal(int slot){return new Vec3(132.5+2*slot,84,4.5);}
     private void withdraw(ServerPlayer p,long age){
         // A survivor walks back towards the relay. Never remove a living
         // guard in the traveller's direct view at the end of the exchange.
@@ -119,7 +122,7 @@ final class BridgePatrol {
                     (p.distanceToSqr(g)>56*56||!StreetLifeGround.visible(p.serverLevel(),g.position()))){
                 g.discard();guards[i]=null;continue;
             }
-            g.order(p,new Vec3(132.5+i,84,1.5+i),null,true);
+            g.order(p,withdrawal(i),null,true);
         }
     }
 

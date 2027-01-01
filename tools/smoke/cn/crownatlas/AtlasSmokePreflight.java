@@ -15,6 +15,7 @@ final class AtlasSmokePreflight {
     // Keep the escort selectors independent of the game/Forge controllers.
     private static final Set<String> RYE=Set.of("rye_rearm","rye_safe","rye_battle","rye_flee","rye_loss","rye_free","rye_slain","rye_bow","rye_guard","rye_lane","rye_mail","rye_loot","rye_use");
     static final String EARN_HOME="regional_house_earned";
+    static final String PASSING="regional_escort_passing";
     static final String SOUTH_PACKET="regional_south_packet",SOUTH_RETURN="regional_south_return";
     static final String SPINDLE_REST="regional_spindle_rest";
     static final String PACKET_CALL="regional_packet_call";
@@ -32,9 +33,9 @@ final class AtlasSmokePreflight {
     static final String SEED_RELAY="regional_seed_relay";
     static boolean delta(String name){return DELTA_DOWN.equals(name)||DELTA_UP.equals(name);}
     static final String HOLD="regional_companion_hold";
-    static boolean naturalClock(String name){return PACKET_CALL.equals(name)||delta(name)||HOLD.equals(name)||EARN_HOME.equals(name)||SEED_RELAY.equals(name)||south(name)||SPINDLE_DOWN.equals(name)||SPINDLE_UP.equals(name)||SPINDLE_REST.equals(name)||SPINDLE_COACH.equals(name)||WATER_GUIDE.equals(name)||SAND_FIELD.equals(name)||SAND_JOIN.equals(name)||SAND_HIRE.equals(name)||SAND_RESERVE.equals(name)||ABBEY_BOW.equals(name);}
+    static boolean naturalClock(String name){return PASSING.equals(name)||PACKET_CALL.equals(name)||delta(name)||HOLD.equals(name)||EARN_HOME.equals(name)||SEED_RELAY.equals(name)||south(name)||SPINDLE_DOWN.equals(name)||SPINDLE_UP.equals(name)||SPINDLE_REST.equals(name)||SPINDLE_COACH.equals(name)||WATER_GUIDE.equals(name)||SAND_FIELD.equals(name)||SAND_JOIN.equals(name)||SAND_HIRE.equals(name)||SAND_RESERVE.equals(name)||ABBEY_BOW.equals(name);}
     private static final Set<String> REGIONAL=Set.of("regional_warning","regional_tracks_report","regional_tracks_east","regional_tracks","regional_saddle","regional_saddlebags","regional_land","regional_iron","regional_order","regional_estate","regional_works","regional_relief","regional_asking","regional_house","regional_house_display","regional_house_legacy",EARN_HOME,"regional_house_estate","regional_east_coach","regional_coach","regional_map","regional_block",
-            "regional_west","regional_load","regional_charter","regional_wild","regional_inn","regional_locker","regional_reeve","regional_skiff","regional_harbour_skiff","regional_skiff_island","regional_village","regional_bridge","regional_home","regional_grain",
+            PASSING,"regional_west","regional_load","regional_charter","regional_wild","regional_inn","regional_locker","regional_reeve","regional_skiff","regional_harbour_skiff","regional_skiff_island","regional_village","regional_bridge","regional_home","regional_grain",
             "regional_picket","regional_guide","regional_shops","regional_patrol","regional_march","regional_day","regional_hunt","regional_company",HOLD,"regional_stride","regional_front_food","regional_front_pass",
             "regional_wheat","regional_copper","regional_seed","regional_pad",SEED_RELAY,"regional_lake_trial","regional_lake_wings",SOUTH_PACKET,SOUTH_RETURN,SOUTH_WINGS,SAND_FIELD,SAND_JOIN,SAND_HIRE,SAND_RESERVE,ABBEY_BOW,SPINDLE_DOWN,SPINDLE_UP,SPINDLE_REST,SPINDLE_COACH,WATER_GUIDE,DELTA_DOWN,DELTA_UP,PACKET_CALL);
     static boolean rye(String name){return RYE.contains(name);}
@@ -49,7 +50,7 @@ final class AtlasSmokePreflight {
             case DELTA_DOWN,DELTA_UP,SPINDLE_COACH,PACKET_CALL->true;
             case "regional_tracks","regional_tracks_east","regional_warning","regional_tracks_report"->true;
             case "regional_wheat","regional_copper","regional_seed","regional_pad",SEED_RELAY,"regional_lake_trial","regional_lake_wings",SOUTH_PACKET,SOUTH_RETURN,SOUTH_WINGS,SAND_FIELD,SAND_JOIN,SAND_HIRE,SAND_RESERVE,ABBEY_BOW,SPINDLE_DOWN,SPINDLE_UP,SPINDLE_REST,WATER_GUIDE->true;
-            case "regional_reed_locker"->true;
+            case PASSING,"regional_reed_locker"->true;
             case "regional_saddle","regional_saddlebags","regional_land","regional_iron","regional_order","regional_estate","regional_works","regional_relief","regional_asking","regional_house","regional_house_display","regional_house_legacy",EARN_HOME,"regional_house_estate","regional_east_coach","rye_free","rye_mail","rye_loot","rye_use","regional_charter","regional_picket","regional_village","regional_bridge","regional_home","regional_grain",
                     "regional_patrol","regional_march","regional_day","regional_hunt","regional_company",HOLD,"regional_stride"->true;
             case "regional_vault","regional_vault_guard","regional_vault_watch","regional_vault_reply","regional_locker","regional_reeve","regional_skiff","regional_harbour_skiff","regional_skiff_island"->true;

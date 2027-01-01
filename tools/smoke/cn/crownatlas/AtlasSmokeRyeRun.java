@@ -87,6 +87,7 @@ final class AtlasSmokeRyeRun {
             case AtlasSmokePreflight.EARN_HOME -> new AtlasSmokeHouse(p,save,scratch,seed,true);
             case "regional_house_estate" -> new AtlasSmokeHouseEstate(p,save,scratch,seed);
             case "regional_saddle" -> new AtlasSmokeSaddle(p,save,scratch,seed);
+            case AtlasSmokePreflight.PASSING -> new AtlasSmokeEscortPassing(p,save,scratch,seed);
             case "regional_saddlebags" -> new AtlasSmokeSaddle(p,save,scratch,seed,new AtlasSmokeSaddlebags());
             case "regional_land" -> new AtlasSmokeSaddle(p,save,scratch,seed,new AtlasSmokeLandTrade());
             case "regional_iron" -> new AtlasSmokeSaddle(p,save,scratch,seed,new AtlasSmokeLandTrade(true));
@@ -172,7 +173,7 @@ final class AtlasSmokeRyeRun {
     boolean atServerEnd(){return regional instanceof AtlasSmokeDelta||regional instanceof AtlasSmokeTracks||regional instanceof AtlasSmokeWarning||regional instanceof AtlasSmokeEastCoach||regional instanceof AtlasSmokeFront||regional instanceof AtlasSmokeFrontBows||
             regional instanceof AtlasSmokeFrontCaptain||regional instanceof AtlasSmokeFrontMuster||regional instanceof AtlasSmokeFrontField||
             regional instanceof AtlasSmokeSandField||regional instanceof AtlasSmokeSandJoin||regional instanceof AtlasSmokeSandReserve||regional instanceof AtlasSmokeAbbey||
-            regional instanceof AtlasSmokeFrontPost||regional instanceof AtlasSmokePacketCall||
+            regional instanceof AtlasSmokeFrontPost||regional instanceof AtlasSmokeEscortPassing||regional instanceof AtlasSmokePacketCall||
             regional instanceof AtlasSmokeHarbourSkiff||regional instanceof AtlasSmokeSoutheast||regional instanceof AtlasSmokeSpindleCoach||
             regional instanceof AtlasSmokeMarchParcel||regional instanceof AtlasSmokeSeedRelay||regional instanceof AtlasSmokeLakeTrial||
             regional instanceof AtlasSmokeSouthPacket||regional instanceof AtlasSmokeSouthWings||regional instanceof AtlasSmokeSpindle||regional instanceof AtlasSmokeSpindleRest;}

@@ -64,6 +64,10 @@ final class RoadFooting extends MoveControl {
         }
         return null;
     }
+    static boolean obstructed(double u,double v,double distance,double dx,double dz,double gap){
+        double along=u*dx+v*dz;
+        return along>.03&&along<gap+min(.43,distance)&&abs(u*dz-v*dx)<gap;
+    }
     private Step free(ServerLevel level,Vec3 target,List<LivingEntity> people){
         double x=target.x-mob.getX(),z=target.z-mob.getZ(),distance=hypot(x,z);
         if(distance<.04)return null;
@@ -78,8 +82,7 @@ final class RoadFooting extends MoveControl {
         for(var other:people){
             double dx=other.getX()-mob.getX(),dz=other.getZ()-mob.getZ();
             double gap=(mob.getBbWidth()+other.getBbWidth())*.5+.07;
-            double along=u*dx+v*dz;
-            if(along>.03&&along<gap+min(.43,distance)&&abs(u*dz-v*dx)<gap)return null;
+            if(obstructed(u,v,distance,dx,dz,gap))return null;
         }
         return new Step(next,min(1,distance*2),rise>.601);
     }

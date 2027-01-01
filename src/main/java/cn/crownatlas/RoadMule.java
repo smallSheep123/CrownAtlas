@@ -65,10 +65,13 @@ public final class RoadMule extends Mule {
         mule.run=run;mule.owner=owner;
         return RoadCompany.add(level,mule,id(level,run),owner,feet,yaw,hp);
     }
-    void order(ServerPlayer player,Vec3 waypoint){
+    void order(ServerPlayer player,Vec3 waypoint,boolean yielding){
         if(!(level() instanceof ServerLevel level)||level.getGameTime()<=last)return;
         last=level.getGameTime();
         if(!RoadCompany.present(this,owner,player))feet.halt();
-        else feet.walk(waypoint,1,Float.NaN);
+        // Passing in a tight gap: walk along the probed step even while
+        // turning, instead of moving forward along the old heading.
+        else feet.walk(waypoint,1,yielding?(float)Math.toDegrees(Math.atan2(
+                getX()-waypoint.x,waypoint.z-getZ())):Float.NaN);
     }
 }

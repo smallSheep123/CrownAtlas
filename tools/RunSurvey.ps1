@@ -1240,6 +1240,21 @@ function Assert-SurveyRegional {
             @($Section -cmatch '^\[ATLAS\] REGIONAL_COACH_OK rides=3 arrivals=2 shift=1 silver=2 ').Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] COACH_CHANGE from=1 here=0 next=2 gap=240').Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] COACH_TICKET ').Count -ne 3) {throw 'Incomplete coach journey'}
+    } elseif ($Name -ceq 'regional_escort_passing') {
+        $legs=@($Section -cmatch '^\[ATLAS\] PASS_ROUTE ' | ForEach-Object {$_ -creplace '^.* stage=([A-Z]+) .*$', '$1'})
+        if (($order -join ',') -cne 'regional_passing_yield,regional_passing_cross,regional_passing_paid' -or
+            ($legs -join ',') -cne 'ROAD,FORK,WOODS,CLEAR,ARRIVED' -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_escort_passing .* mode=SURVIVAL ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] PASS_FIXTURE localQA=true first=RETREATED stolen=2 publicOnly=true until=23999 balance=6 private=0 world=AtlasQA-').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] PASS_DISPATCH public=[0-9]+ step=781 batch=').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] PASS_OLD referenceOnly=true forward=blocked north=blocked south=blocked reverse=blocked actualPack=').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] PASS_YIELD stage=CLEAR silver=6 ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] PASS_CROSS stage=CLEAR ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] PASS_ARRIVE stage=ARRIVED silver=6 ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] SADDLE_EARN start=6 pay=6 silver=12 job=').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_ESCORT_PASSING_OK sold=4 deliveries=1 payout=6 silver=12 duplicate=false public=').Count -ne 1) {
+            throw 'Missing live fourth-run obstruction, passing manoeuvre or private payment proof'
+        }
     } elseif ($Name -in 'regional_saddle','regional_saddlebags','regional_land','regional_iron','regional_order','regional_estate') {
         $bags=$Name -eq 'regional_saddlebags'
         $estate=$Name -eq 'regional_estate'
@@ -2418,6 +2433,7 @@ try {
     $rye='rye_rearm','rye_safe','rye_battle','rye_flee','rye_loss','rye_free','rye_slain','rye_bow','rye_guard','rye_lane','rye_mail','rye_loot','rye_use'
     $regional='regional_map','regional_coach','regional_block','regional_west','regional_load','regional_charter','regional_wild','regional_inn','regional_village','regional_picket','regional_guide','regional_shops','regional_day','regional_patrol','regional_march','regional_hunt','regional_tracks','regional_tracks_east','regional_company','regional_stride'
     $regional+='regional_companion_hold'
+    $regional+='regional_escort_passing'
     $regional+='regional_saddle','regional_saddlebags','regional_land','regional_iron','regional_order','regional_estate','regional_works','regional_relief','regional_bridge','regional_home','regional_grain'
     $regional+='regional_vault','regional_vault_guard','regional_vault_watch','regional_vault_reply','regional_asking','regional_house','regional_house_display','regional_house_legacy','regional_house_earned','regional_house_estate','regional_east_coach','regional_locker','regional_reeve','regional_skiff'
     $regional+='regional_reed_locker'
