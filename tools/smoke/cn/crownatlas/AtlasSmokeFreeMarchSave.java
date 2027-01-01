@@ -104,6 +104,12 @@ final class AtlasSmokeFreeMarchSave {
         return p;
     }
     private UUID mount;
+    private boolean holding;
+    static AtlasSmokeFreeMarchSave waiting(Minecraft mc,Path save,String scratch,long seed){
+        var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,false);
+        trip.holding=true;
+        return trip;
+    }
     // A second, separately marked exit after the lesson. Never reuse or
     // overwrite the marker from the hunter's shelter.
     static AtlasSmokeFreeMarchSave afterWarning(Minecraft mc,Path save,String scratch,long seed,CompoundTag receipt){
@@ -118,6 +124,13 @@ final class AtlasSmokeFreeMarchSave {
     }
     private record Snapshot(CompoundTag roster,long silver,CompoundTag camp,
                             List<Freight.Bale> hand,List<Freight.Bale> panniers){}
+    private Snapshot heldAccount(VoyageBook b,Companion c){
+        var tag=c.save(new CompoundTag());
+        check(!b.locked()&&b.escorts.live(owner)==null&&b.coins(owner)==4&&!c.locked()&&
+                c.pact().equals(new CompanionPact(owner,1))&&tag.getInt("version")==2&&tag.getBoolean("holding")&&
+                c.lastFootprint(owner).equals(Companion.meeting()),"wrong waiting traveller, purse or footprint");
+        return new Snapshot(tag,b.coins(owner),new CompoundTag(),List.of(),List.of());
+    }
     private Snapshot relayAccount(VoyageBook b){
         AtlasSmokeSeedRelay.receipt(b,owner,7);
         var receipts=new CompoundTag();
@@ -182,6 +195,12 @@ final class AtlasSmokeFreeMarchSave {
                 var data=f.save(new CompoundTag());
                 if(back)check(data.equals(before.roster()),"changed Sandford battle on login");
                 else before=new Snapshot(data,b.coins(owner),new CompoundTag(),List.of(),List.of());
+            }else if(holding){
+                check(p.position().distanceToSqr(feet)<.04&&p.getInventory().isEmpty()&&
+                        p.distanceToSqr(Companion.meeting())>100,"not away from the waiting companion");
+                var now=heldAccount(b,Companion.get(l));
+                if(back)check(before.equals(now),"changed companion on login");
+                else before=now;
                 return true;
             }
             if(relay){
@@ -367,6 +386,13 @@ final class AtlasSmokeFreeMarchSave {
             return;
         }
         var raw=NbtIo.readCompressed(save.resolve("data/crownatlas_voyages_v1.dat").toFile()).getCompound("data");
+        if(holding){
+            var stored=NbtIo.readCompressed(save.resolve("data/"+Companion.KEY+".dat").toFile()).getCompound("data");
+            check(stored.equals(before.roster())&&heldAccount(VoyageBook.read(raw),Companion.load(stored)).equals(before)&&
+                    player.getList("Inventory",Tag.TAG_COMPOUND).isEmpty(),"companion agreement changed on disk");
+            log("HOLD_DISK world="+scratch+" owner="+owner+" v=2 revision=1 waiting=true silver=4");
+            return;
+        }
         if(island){
             var disk=VoyageBook.read(raw);
             check(!disk.locked()&&disk.coins(owner)==before.silver()&&AtlasSmokeSkiffIsland.sheets(disk.charts(owner)),
@@ -439,7 +465,7 @@ final class AtlasSmokeFreeMarchSave {
                     mc.player.position().distanceToSqr(feet)<.04&&mc.player.isAlive(),"march owner or position changed");
             if(!mc.player.onGround()||mc.player.tickCount<12)return false;
             if(!inspect(s,true))return false;
-            log((mount==null?label:"SADDLE_")+"LOGIN world="+scratch+" silver="+before.silver()+" feet="+mc.player.position());
+            log((holding?"HOLD_":mount==null?label:"SADDLE_")+"LOGIN world="+scratch+" silver="+before.silver()+" feet="+mc.player.position());
             step=Step.DONE;
             return true;
         }

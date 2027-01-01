@@ -144,6 +144,7 @@ final class AtlasSmokeRyeRun {
             case "regional_tracks" -> new AtlasSmokeTracks(p,save,scratch,seed);
             case "regional_hunt" -> new AtlasSmokeHunt(p,save,scratch,seed);
             case "regional_company" -> new AtlasSmokeHunt(p,save,scratch,seed,new AtlasSmokeCompany(p));
+            case AtlasSmokePreflight.HOLD -> new AtlasSmokeCompanionHold(p,save,scratch,seed);
             case "regional_day" -> new AtlasSmokeRoadDay(p,save,scratch,seed);
             case "regional_shops" -> new AtlasSmokeWorkshops(p);
             case "regional_patrol","regional_march" -> new AtlasSmokeFreeMarch(p,save,scratch,seed,

@@ -24,10 +24,11 @@ final class AtlasSmokePreflight {
     static final String SOUTH_WINGS="regional_south_wings";
     static boolean south(String name){return SOUTH_PACKET.equals(name)||SOUTH_RETURN.equals(name)||SOUTH_WINGS.equals(name);}
     static final String SEED_RELAY="regional_seed_relay";
-    static boolean naturalClock(String name){return EARN_HOME.equals(name)||SEED_RELAY.equals(name)||south(name)||SPINDLE_DOWN.equals(name)||SPINDLE_UP.equals(name)||SPINDLE_REST.equals(name)||SAND_FIELD.equals(name)||SAND_JOIN.equals(name)||SAND_HIRE.equals(name);}
+    static final String HOLD="regional_companion_hold";
+    static boolean naturalClock(String name){return HOLD.equals(name)||EARN_HOME.equals(name)||SEED_RELAY.equals(name)||south(name)||SPINDLE_DOWN.equals(name)||SPINDLE_UP.equals(name)||SPINDLE_REST.equals(name)||SAND_FIELD.equals(name)||SAND_JOIN.equals(name)||SAND_HIRE.equals(name);}
     private static final Set<String> REGIONAL=Set.of("regional_warning","regional_tracks_report","regional_tracks_east","regional_tracks","regional_saddle","regional_saddlebags","regional_land","regional_iron","regional_order","regional_estate","regional_works","regional_relief","regional_asking","regional_house","regional_house_display","regional_house_legacy",EARN_HOME,"regional_house_estate","regional_east_coach","regional_coach","regional_map","regional_block",
             "regional_west","regional_load","regional_charter","regional_wild","regional_inn","regional_locker","regional_reeve","regional_skiff","regional_harbour_skiff","regional_skiff_island","regional_village","regional_bridge","regional_home","regional_grain",
-            "regional_picket","regional_guide","regional_shops","regional_patrol","regional_march","regional_day","regional_hunt","regional_company","regional_stride","regional_front_food","regional_front_pass",
+            "regional_picket","regional_guide","regional_shops","regional_patrol","regional_march","regional_day","regional_hunt","regional_company",HOLD,"regional_stride","regional_front_food","regional_front_pass",
             "regional_wheat","regional_copper","regional_seed","regional_pad",SEED_RELAY,"regional_lake_trial","regional_lake_wings",SOUTH_PACKET,SOUTH_RETURN,SOUTH_WINGS,SAND_FIELD,SAND_JOIN,SAND_HIRE,SPINDLE_DOWN,SPINDLE_UP,SPINDLE_REST);
     static boolean rye(String name){return RYE.contains(name);}
     static boolean vault(String name){return name.equals("regional_vault")||name.equals("regional_vault_guard")||name.equals("regional_vault_watch")||name.equals("regional_vault_reply");}
@@ -41,8 +42,8 @@ final class AtlasSmokePreflight {
             case "regional_tracks","regional_tracks_east","regional_warning","regional_tracks_report"->true;
             case "regional_wheat","regional_copper","regional_seed","regional_pad",SEED_RELAY,"regional_lake_trial","regional_lake_wings",SOUTH_PACKET,SOUTH_RETURN,SOUTH_WINGS,SAND_FIELD,SAND_JOIN,SAND_HIRE,SPINDLE_DOWN,SPINDLE_UP,SPINDLE_REST->true;
             case "regional_reed_locker"->true;
-            case "regional_saddle","regional_saddlebags","regional_land","regional_iron","regional_order","regional_estate","regional_works","regional_relief","regional_asking","regional_house","regional_house_display","regional_house_legacy",EARN_HOME,"regional_house_estate","regional_east_coach","rye_free","rye_mail","rye_loot","rye_use","regional_charter","regional_picket","regional_village","regional_bridge","regional_home","regional_grain",
-                    "regional_patrol","regional_march","regional_day","regional_hunt","regional_company","regional_stride"->true;
+            case "regional_saddle","regional_saddlebags","regional_land","regional_iron","regional_order","regional_estate","regional_works","regional_relief","regional_asking","regional_house","regional_house_legacy",EARN_HOME,"regional_house_estate","regional_east_coach","rye_free","rye_mail","rye_loot","rye_use","regional_charter","regional_picket","regional_village","regional_bridge","regional_home","regional_grain",
+                    "regional_patrol","regional_march","regional_day","regional_hunt","regional_company",HOLD,"regional_stride"->true;
             case "regional_vault","regional_vault_guard","regional_vault_watch","regional_vault_reply","regional_locker","regional_reeve","regional_skiff","regional_harbour_skiff","regional_skiff_island"->true;
             case "regional_front","regional_front_join","regional_front_food","regional_front_service","regional_front_pay","regional_front_post","regional_front_fare","regional_front_bows","regional_front_muster","regional_front_captain","regional_front_field"->true;
             default->false;
