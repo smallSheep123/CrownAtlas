@@ -35,6 +35,7 @@ final class Travellers {
         }else attended.add(level);
         StreetLife.tick(level);
         GreenReeve.tick(level);
+        RugStall.tick(level);
         RoadFolk.tick(level);
         PackTrain.tick(level);
         Waystation.tick(level);

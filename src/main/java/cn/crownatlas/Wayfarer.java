@@ -150,7 +150,7 @@ public final class Wayfarer extends PathfinderMob {
     private boolean keepsFooting(){
         String id=identity();
         return GreyHunter.ID.equals(id)||Waystation.is(id)||EscortMarch.named(id)||PackRoad.GUIDE.equals(id)||
-                GreenReeve.ID.equals(id)||BridgeParty.is(id)||id.startsWith("deck/")||ShipGuest.street(id);
+                GreenReeve.ID.equals(id)||RugStall.ID.equals(id)||BridgeParty.is(id)||id.startsWith("deck/")||ShipGuest.street(id);
     }
     @Override public boolean isPushable(){return !keepsFooting()&&super.isPushable();}
     // Vanilla canBeHitByProjectile also consults isPickable. The training
@@ -254,6 +254,7 @@ public final class Wayfarer extends PathfinderMob {
     Component line(String field){
         String local=identity();
         if(WingBowman.is(local))return Component.translatable("journey.crownatlas.cape_guard.archer");
+        if(RugStall.ID.equals(local))return RugStall.text("weaver");
         if(BridgeParty.is(local))return Waystation.msg("bridge.trader."+field);
         if(GreyHunter.ID.equals(local))return Waystation.msg("hunt."+(switch(field){
             case "title"->"job";case "greet"->"scout";default->field;
@@ -450,6 +451,10 @@ public final class Wayfarer extends PathfinderMob {
         if(player instanceof ServerPlayer visitor){
             if(visitor.distanceToSqr(this)>25||!hasLineOfSight(visitor)||role()==Role.RAIDER||activity()==Activity.FIGHT)
                 return InteractionResult.PASS;
+            if(RugStall.ID.equals(identity())){
+                visitor.displayClientMessage(RugStall.text(HouseholdPlan.daytime(level().getDayTime())?"hint":"closed"),true);
+                return InteractionResult.CONSUME;
+            }
             if(busy()&&!speakingTo(visitor)){
                 visitor.displayClientMessage(Component.translatable("journey.crownatlas.inUse"),true);
                 return InteractionResult.FAIL;

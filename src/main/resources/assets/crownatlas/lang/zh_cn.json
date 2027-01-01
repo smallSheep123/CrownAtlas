@@ -1,4 +1,13 @@
 {
+  "journey.crownatlas.rug.weaver": "织毯匠",
+  "journey.crownatlas.rug.hint": "走近红白篷空手点白色样毯问价",
+  "journey.crownatlas.rug.offer": "红地毯一张要%s银，你身上有%s银，蹲下空手再点就拿一张",
+  "journey.crownatlas.rug.paid": "收好这张红地毯，你还剩%s银",
+  "journey.crownatlas.rug.sold": "今天的货卖完了，明天再来吧",
+  "journey.crownatlas.rug.poor": "你身上的银子不够",
+  "journey.crownatlas.rug.full": "你包里装不下了，先腾个地方吧",
+  "journey.crownatlas.rug.closed": "这会儿收摊了，白天再来吧",
+  "journey.crownatlas.rug.changed": "麻烦重新问一下价",
   "journey.crownatlas.sand.supply.tip": "羊毛送抵后方驿站后，下场战斗将制成 1 片羊毛护垫。西列 3 人中首次遭受使生命值降至 16 点及以下的非致命攻击时，护垫将减免一半伤害且上限为 4 点，仅生效 1 次。售予军棚不触发此效果。",
   "journey.crownatlas.sand.supply.ready": "%1$s 阵营已备妥羊毛护垫。",
   "journey.crownatlas.sand.supply.waiting": "%1$s 阵营备有 1 片羊毛护垫。",

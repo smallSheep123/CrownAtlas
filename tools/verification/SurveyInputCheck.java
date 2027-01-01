@@ -54,7 +54,7 @@ public final class SurveyInputCheck {
             throw new AssertionError("wrong saddle start");
         reject(()->AtlasSmokeViews.parse(List.of(saddle,rye)),"funded from a shared save");
         reject(()->AtlasSmokeViews.parse(List.of(saddle.replace("64.5","-115.5"))),"starting on the sale pitch");
-        for(var name:List.of("regional_land","regional_iron","regional_order","regional_estate","regional_asking","regional_house","regional_house_display","regional_house_legacy","regional_east_coach","regional_canvas_take","regional_locker","regional_reeve","regional_skiff","regional_harbour_skiff","regional_skiff_island","regional_lake_trial")){
+        for(var name:List.of("regional_land","regional_iron","regional_order","regional_estate","regional_asking","regional_home_shop","regional_house","regional_house_display","regional_house_legacy","regional_east_coach","regional_canvas_take","regional_locker","regional_reeve","regional_skiff","regional_harbour_skiff","regional_skiff_island","regional_lake_trial")){
             var journey=rye.replace("rye_safe",name);
             if(!AtlasSmokePreflight.survival(name)||
                     !AtlasSmokeViews.read(p.resolve(name+".tsv").toString()).equals(AtlasSmokeViews.parse(List.of(journey))))
@@ -132,6 +132,9 @@ public final class SurveyInputCheck {
         if(!AtlasSmokePreflight.naturalClock("regional_fen_skiff")||!AtlasSmokePreflight.reed("regional_fen_skiff"))
             throw new AssertionError("wrong west fen origin or time");
         reject(()->AtlasSmokeViews.parse(List.of("regional_fen_skiff 556.5 64.5 72.5 110 0 morning HUD 0 32")),"start at raft");
+        if(!AtlasSmokePreflight.naturalClock("regional_home_shop")||AtlasSmokePreflight.reed("regional_home_shop"))
+            throw new AssertionError("wrong rug shop start");
+        reject(()->AtlasSmokeViews.parse(List.of("regional_home_shop -9.5 83 33.5 180 0 morning HUD 0 32")),"skip rug road");
         if(AtlasSmokePreflight.naturalClock("regional_camp_night")||AtlasSmokePreflight.reed("regional_camp_night"))
             throw new AssertionError("wrong camp fixture or start");
         reject(()->AtlasSmokeViews.parse(List.of("regional_camp_night -112.5 89 270.5 180 0 dusk HUD 0 32")),"skip camp road");

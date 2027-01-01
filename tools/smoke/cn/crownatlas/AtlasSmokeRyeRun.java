@@ -128,6 +128,7 @@ final class AtlasSmokeRyeRun {
             case "regional_skiff" -> new AtlasSmokeSkiff(p);
             case "regional_harbour_skiff" -> new AtlasSmokeHarbourSkiff(p);
             case AtlasSmokePreflight.FEN -> new AtlasSmokeFenSkiff(p,save,scratch,seed);
+            case AtlasSmokePreflight.HOME_SHOP -> new AtlasSmokeHomeShop(p,save,scratch,seed);
             case AtlasSmokePreflight.CAMP_NIGHT -> new AtlasSmokeCampNight(p,save,scratch,seed);
             case AtlasSmokePreflight.QUARRY -> new AtlasSmokeQuarry(p,save,scratch,seed);
             case AtlasSmokePreflight.FEN_WATCH -> new AtlasSmokeFenWatch(p,save,scratch,seed);

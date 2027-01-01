@@ -48,6 +48,7 @@ public final class CrownAtlas {
         Bivouac.register();
         CapeKit.register();
         HouseOffer.register();
+        RugStall.register();
         HouseInterior.register();
         ReedGateDesk.register();
         SandColors.register();

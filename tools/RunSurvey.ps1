@@ -1947,6 +1947,36 @@ function Assert-SurveyFenWatch {
         throw 'Missing same-world scope use, empty cask, east arch or dry hut landing'
     }
 }
+function Assert-SurveyHomeShop {
+    param($Section,$Order)
+    $frames=foreach ($n in 'stall','price','paid','empty','deed','aisle','placed','return','hand') {"regional_rug_$n"}
+    $rows=@($Section -cmatch '^\[ATLAS\] (RUG_(START|ASK|PAID|SOLD|SHORT|CREDIT|DEED|AISLE|PLACED|DISK|LOGIN|REOPEN)|REGIONAL_RUG_OK) ')
+    if (($Order -join ',') -cne ($frames -join ',') -or
+        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_home_shop .* mode=SURVIVAL ').Count -ne 1 -or
+        $rows.Count -ne 13 -or
+        $rows[0] -cnotmatch ' RUG_START world=(AtlasQA-[a-f0-9-]{36}) owner=([a-f0-9-]{36}) cash=6 inventory=0$') {
+        throw 'Missing a fresh village start, rug owner or home shop pictures'
+    }
+    $world=$Matches[1]
+    $owner=$Matches[2]
+    if ($rows[1] -cne '[ATLAS] RUG_ASK hint=true price=2 cash=6 red=0' -or
+        $rows[2] -cne '[ATLAS] RUG_PAID ask=1 crouch=true weaver=1 cash=4 red=1' -or
+        $rows[3] -cne '[ATLAS] RUG_SOLD sameDay=true cash=4 red=1' -or
+        $rows[4] -cne '[ATLAS] RUG_SHORT cash=4 price=30 canBuy=false' -or
+        $rows[5] -cne "[ATLAS] RUG_CREDIT world=$world fixture=house_only before=4 delta=26 after=30" -or
+        $rows[6] -cne '[ATLAS] RUG_DEED price=30 cash=0 red=1') {
+        throw 'Missing rug price, depleted stock, exact fixture or purchased house'
+    }
+    if ($rows[7] -cne '[ATLAS] RUG_AISLE rejected=true red=1' -or
+        $rows[8] -cne '[ATLAS] RUG_PLACED x=-16 y=83 z=45 red=1 hand=0' -or
+        $rows[9] -cnotmatch " RUG_DISK world=$world owner=$owner cash=0 red=0 deed=true stock=sold feet=" -or
+        $rows[10] -cnotmatch " RUG_LOGIN world=$world silver=0 feet=" -or
+        $rows[11] -cne '[ATLAS] RUG_REOPEN stock=sold red=1 hand=0 brown=1 weaver=1' -or
+        $rows[12] -cnotmatch ' REGIONAL_RUG_OK purchased=1 recovered=1 owner=true silver=0 stock=sold original=1 walked=([0-9]+(?:\.[0-9]+)?)$' -or
+        [double]$Matches[1] -le 77 -or [double]$Matches[1] -ge 104) {
+        throw 'Wrong placement, reloaded ledger, carpet pickup or walking distance'
+    }
+}
 function Assert-SurveyCampNight {
     param($Section,$Order)
     $frames=foreach ($n in 'lane','tents','roll','cancel','reopen','dawn','exit') {"regional_biv_$n"}
@@ -2854,6 +2884,8 @@ function Assert-SurveyRegional {
             $events[7] -cnotmatch "^\[ATLAS\] REGIONAL_BEACON_OK flights=4 chart=116 clicks=2 rejoin=true remoteFog=true silver=6 items=0 ship=$ship walked=") {
             throw 'Lost the western chart, original packet or return walk'
         }
+    } elseif ($Name -ceq 'regional_home_shop') {
+        Assert-SurveyHomeShop $Section $order
     } elseif ($Name -ceq 'regional_camp_night') {
         Assert-SurveyCampNight $Section $order
     } elseif ($Name -ceq 'regional_quarry') {
@@ -3667,6 +3699,7 @@ try {
     $regional+='regional_harbour_skiff','regional_skiff_island'
     $regional+='regional_wheat','regional_copper','regional_seed','regional_pad','regional_seed_relay'
     $regional+='regional_quarry'
+    $regional+='regional_home_shop'
     $regional+='regional_camp_night'
     $regional+='regional_front_bows','regional_front_muster','regional_front_captain','regional_front_patrol','regional_front_rescue','regional_front_field','regional_sand_field','regional_sand_join','regional_sand_hire'
     $regional+='regional_sand_reserve','regional_sand_news','regional_sand_intel'

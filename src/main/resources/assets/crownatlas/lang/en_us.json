@@ -1,4 +1,13 @@
 {
+  "journey.crownatlas.rug.weaver": "Rug Weaver",
+  "journey.crownatlas.rug.hint": "Step up to the red-and-white awning and tap the white sample rug empty-handed to ask the price",
+  "journey.crownatlas.rug.offer": "One red rug is %s silver, you have %s silver on you, crouch and tap again empty-handed to buy one",
+  "journey.crownatlas.rug.paid": "Here is your red rug, you have %s silver left",
+  "journey.crownatlas.rug.sold": "Sold out for today, come back tomorrow",
+  "journey.crownatlas.rug.poor": "You do not have enough silver on you",
+  "journey.crownatlas.rug.full": "Your pack is full, make some room first",
+  "journey.crownatlas.rug.closed": "We are closed now, come back during the day",
+  "journey.crownatlas.rug.changed": "Please ask again",
   "journey.crownatlas.sand.supply.tip": "Delivering wool to the rear post prepares 1 wool pad for the next battle. When one of the 3 soldiers in the western column first takes a non-lethal hit that reduces health to 16 or below, the pad halves the damage up to 4 points, triggering only once. Selling to the army shed does not grant this effect.",
   "journey.crownatlas.sand.supply.ready": "The %1$s camp has a wool pad ready.",
   "journey.crownatlas.sand.supply.waiting": "The %1$s camp holds 1 wool pad in reserve.",
