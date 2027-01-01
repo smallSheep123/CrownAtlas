@@ -20,11 +20,24 @@ final class SandArms {
     static final BlockPos FORGE=new BlockPos(11738,70,8206);
     static final BlockPos SHIELD=FORGE.east();
     static final BlockPos WOOL=FORGE.west(),ARROWS=SHIELD.east();
+    // The original iron grille behind the fletcher. Old chunks need no
+    // block replacements, and there is no new container to loot or refill.
+    static final BlockPos RACK=ARROWS.north(2).above();
+    enum Product {
+        BLADE(Act.WEAPON,"forge"),SHIELD(Act.SHIELD,"shield"),
+        ARROWS(Act.ARROWS,"cloth.arrows"),GLASS(null,"glass.offer");
+        final Act kit;
+        final String label;
+        final int price;
+        Product(Act kit,String label){
+            this.kit=kit;this.label=label;price=kit==null?2:kit.price;
+        }
+    }
     private static final Map<ServerPlayer,Sale> stock=new WeakHashMap<>();
     private static final Map<ServerPlayer,Receipt> pay=new WeakHashMap<>();
     private static final Map<ServerPlayer,Ask> fleece=new WeakHashMap<>();
     private record Ask(FleeceOrder.Offer offer,int slot,int count,long at){}
-    private record Sale(Act item,long purse,long until){}
+    private record Sale(Product item,long purse,long until){}
     private record Receipt(SandWages.Offer offer,long until){}
     static boolean shelter(BlockPos pos){
         int x=pos.getX(),y=pos.getY(),z=pos.getZ();
@@ -47,8 +60,9 @@ final class SandArms {
         p.set(11737,70,8206,BROWN_WOOL);
         p.set(11740,70,8206,FLETCHING_TABLE);
     }
-    static Act product(BlockPos pos){
-        return FORGE.equals(pos)?Act.WEAPON:SHIELD.equals(pos)?Act.SHIELD:ARROWS.equals(pos)?Act.ARROWS:null;
+    static Product product(BlockPos pos){
+        return FORGE.equals(pos)?Product.BLADE:SHIELD.equals(pos)?Product.SHIELD:
+                ARROWS.equals(pos)?Product.ARROWS:RACK.equals(pos)?Product.GLASS:null;
     }
     static boolean open(ServerLevel l){
         return l.isPositionEntityTicking(FORGE)&&l.getBlockState(FORGE).is(SMITHING_TABLE)&&
@@ -61,6 +75,7 @@ final class SandArms {
         return open(l)&&l.getBlockState(WOOL).is(BROWN_WOOL)&&l.getBlockState(ARROWS).is(FLETCHING_TABLE);
     }
     static boolean counter(ServerLevel l,BlockPos pos){
+        if(RACK.equals(pos))return supplied(l)&&l.getBlockState(pos).is(IRON_BARS);
         return WOOL.equals(pos)||ARROWS.equals(pos)?supplied(l):open(l);
     }
     static boolean plain(ItemStack item){
@@ -100,16 +115,16 @@ final class SandArms {
         }
         p.sendSystemMessage(msg("cloth.again"));
     }
-    static void browse(ServerPlayer p,Act item,long now){
+    static void browse(ServerPlayer p,Product item,long now){
         var b=VoyageBook.get(p.serverLevel());
         var old=stock.remove(p);cancelPay(p);
-        if(item!=Act.WEAPON&&item!=Act.SHIELD&&item!=Act.ARROWS||ReedGateDesk.occupied(p,b)||p.containerMenu!=p.inventoryMenu){
+        if(item==null||ReedGateDesk.occupied(p,b)||p.containerMenu!=p.inventoryMenu){
             p.sendSystemMessage(Waystation.msg("coach.busy"));return;
         }
         UUID who=p.getUUID();
         long cash=b.coins(who);
         if(!p.isShiftKeyDown()){
-            p.sendSystemMessage(msg(item==Act.WEAPON?"forge":item==Act.SHIELD?"shield":"cloth.arrows",item.price,cash));
+            p.sendSystemMessage(msg(item.label,item.price,cash));
             if(cash<item.price)p.sendSystemMessage(msg("low"));
             else stock.put(p,new Sale(item,cash,now+360));
             return;
@@ -117,11 +132,12 @@ final class SandArms {
         if(old==null||old.item!=item||now>old.until||cash!=old.purse||cash<item.price){
             p.sendSystemMessage(msg("plain"));return;
         }
-        var plan=RoadKit.assemble(p,item);
+        var plan=item==Product.GLASS?RoadKit.spyglass(p):RoadKit.assemble(p,item.kit);
         if(plan==null){p.sendSystemMessage(msg("full"));return;}
         b.credit(who,-item.price);
         plan.handOver(p);
         p.sendSystemMessage(msg("bought",item.price,b.coins(who)));
+        if(item==Product.GLASS)p.sendSystemMessage(msg("glass.use"));
     }
     static void notice(ServerPlayer p,SandFront f,long now){
         var b=VoyageBook.get(p.serverLevel());

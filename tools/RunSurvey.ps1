@@ -421,6 +421,40 @@ function Assert-SurveyPatrolOrder {
         $rows[13] -cnotmatch " REGIONAL_PATROL_ORDER_OK batch=$batch run=$run owner=true prior=2 posted=true returned=true clicks=2 orders=2 silver=6 natural=true walked=([\d.]+)$" -or
         [double]$Matches[1] -le 560){throw 'No actual return march or changed captain, clock or purse'}
 }
+function Assert-SurveySandScope {
+    param([string[]]$Section,[string[]]$Order)
+    $frames=foreach($name in 'price','buy','post','march','bow','choice'){"regional_sand_scope_$name"}
+    $rows=@($Section -cmatch '^\[ATLAS\] (GLASS_(BUY|BLOCK|NORTH|SOUTH)|REGIONAL_SAND_SCOPE_OK) ')
+    $notes=@($Section -cmatch '^\[ATLAS\] GLASS_NOTE ')
+    if (($Order -join ',') -cne ($frames -join ',') -or $rows.Count -ne 5 -or $notes.Count -ne 8 -or
+        @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:sandford ').Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_sand_scope .* mode=SURVIVAL ').Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] SAND_(JOIN_KIT|FLAG) ').Count -ne 0 -or
+        $rows[0] -cnotmatch ' GLASS_BUY batch=([a-f0-9-]{36}) elapsed=(\d+) price=2 coins=4 count=1$'){
+        throw 'Missing the fresh Sandford glass purchase'
+    }
+    $batch=$Matches[1];$buy=[long]$Matches[2]
+    $wanted='glass.rack','glass.offer','bought','glass.use','glass.report','glass.report','terms','choose'
+    for($i=0;$i -lt $wanted.Count;$i++){
+        if(!$notes[$i].EndsWith(" key=journey.crownatlas.sand.$($wanted[$i]) valid=true")){throw 'Missing or repeated glass notice'}
+    }
+    if($notes[4] -cnotmatch ' step=NORTH ' -or $notes[5] -cnotmatch ' step=SOUTH ' -or
+        $rows[1] -cnotmatch " GLASS_BLOCK batch=$batch elapsed=(\d+) actor=(\d+) blocked=(\d+) reports=0$" -or
+        [long]$Matches[3] -lt 28 -or [long]$Matches[1] -lt ($buy+28)){throw 'No blind control behind a standard'}
+    $shield=$Matches[2];$blocked=[long]$Matches[1]
+    if($rows[2] -cnotmatch " GLASS_NORTH batch=$batch elapsed=(\d+) actor=$shield moving=(\d+) travelled=([\d.]+) reports=1$" -or
+        [long]$Matches[1] -lt ($blocked+32) -or [long]$Matches[1] -lt 532 -or [long]$Matches[2] -lt 32 -or
+        [double]$Matches[3] -le 0.5){throw 'Did not recognise the same advancing shield'}
+    $north=[long]$Matches[1]
+    if($rows[3] -cnotmatch " GLASS_SOUTH batch=$batch elapsed=(\d+) actor=(\d+) lined=(\d+) reports=1 shift=true pin=false$" -or
+        $Matches[2] -eq $shield -or [long]$Matches[1] -lt ($north+32) -or [long]$Matches[1] -lt 1022 -or
+        [long]$Matches[3] -lt 32){throw 'No crouched archer sight or spurious map mark'}
+    $south=[long]$Matches[1]
+    if($rows[4] -cnotmatch " REGIONAL_SAND_SCOPE_OK batch=$batch elapsed=(\d+) neutral=true choice=true coins=4 reports=2 natural=true walked=([\d.]+)$" -or
+        [long]$Matches[1] -le $south -or [long]$Matches[1] -ge 1400 -or [double]$Matches[2] -le 100){
+        throw 'Missing the neutral voluntary choice at the flag'
+    }
+}
 function Assert-SurveySandMarch {
     param([string[]]$Section,[string[]]$Order)
     $frames=foreach($name in 'north','south','return','advance','ranks','clash'){"regional_sand_march_$name"}
@@ -2075,6 +2109,8 @@ function Assert-SurveyRegional {
         Assert-SurveySandMarch $Section $order
     } elseif ($Name -ceq 'regional_patrol_order') {
         Assert-SurveyPatrolOrder $Section $order
+    } elseif ($Name -ceq 'regional_sand_scope') {
+        Assert-SurveySandScope $Section $order
     } elseif ($Name -ceq 'regional_sand_aid') {
         Assert-SurveySandAid $Section $order
     } elseif ($Name -ceq 'regional_front_field') {
@@ -3494,7 +3530,7 @@ try {
     $regional+='regional_sand_flank'
     $regional+='regional_sand_aid'
     $regional+='regional_patrol_order'
-    $regional+='regional_sand_march'
+    $regional+='regional_sand_march','regional_sand_scope'
     $regional+='regional_lake_trial','regional_lake_wings','regional_south_packet','regional_south_return','regional_south_wings','regional_spindle_down','regional_spindle_up','regional_spindle_rest','regional_water_guide'
     $regional+='regional_spindle_coach'
     $regional+='regional_canvas_take','regional_canvas_drop'

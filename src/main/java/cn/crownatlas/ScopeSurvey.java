@@ -10,19 +10,22 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import static net.minecraft.world.level.block.Blocks.*;
 
-/** One reading per deliberate use of a vanilla spyglass. No new survey
- * cells, waypoints or live-actor scans. The normal chart carries the pin. */
+/** One reading per deliberate use of a vanilla spyglass. The ordinary
+ * chart carries surface pins. A soldier is never a map target. */
 final class ScopeSurvey {
     static final BlockPos FLAG=new BlockPos(526,74,FenWatch.GATE);
     static final String KEY="journey.crownatlas.scope.";
     static final int HOLD=20,PERIOD=4;
-    private BlockPos focus;
+    // Either a fixed block or a particular live body, never the entity
+    // itself. Following its movement does not reset a steady observation.
+    private Object focus;
+    private Vec3 start;
     private long since;
     private int duration;
     private boolean reported;
 
     private void reset(){
-        focus=null;duration=0;reported=false;
+        focus=null;start=null;duration=0;reported=false;
     }
     // A release, interrupted use or a different first surface starts over.
     boolean waiting(int used){
@@ -30,7 +33,7 @@ final class ScopeSurvey {
         duration=used;
         return used>0&&!reported;
     }
-    boolean steady(BlockPos hit,long tick){
+    boolean steady(Object hit,long tick){
         if(reported||duration<=0)return false;
         if(hit==null||!hit.equals(focus)){
             focus=hit;since=tick;
@@ -47,6 +50,13 @@ final class ScopeSurvey {
         var eye=p.getEyePosition();
         int view=Math.max(0,level.getServer().getPlayerList().getViewDistance()-1)*16;
         int reach=Math.min(radius,view);
+        var soldier=SandLens.sight(p,eye,reach);
+        if(soldier!=null){
+            var face=soldier.face();
+            if(!face.equals(focus))start=soldier.soldier().position();
+            if(steady(face,tick))p.displayClientMessage(soldier.reading(eye,start),true);
+            return false;
+        }
         var hit=firstSurface(p,map,eye,reach);
         if(!steady(hit,tick))return false;
         double dx=hit.getX()+.5-eye.x,dz=hit.getZ()+.5-eye.z;

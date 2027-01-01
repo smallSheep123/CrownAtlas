@@ -46,8 +46,14 @@ final class RoadKit {
         }
     }
     static Plan assemble(ServerPlayer p,Act item){
+        return pack(p,item,pieces(item));
+    }
+    // Local to the Sandford counter, not a new general escort order.
+    static Plan spyglass(ServerPlayer p){
+        return pack(p,null,new ItemStack[]{new ItemStack(Items.SPYGLASS)});
+    }
+    private static Plan pack(ServerPlayer p,Act item,ItemStack[] lots){
         var inv=p.getInventory();
-        var lots=pieces(item);
         var order=new ArrayList<Put>();
         int next=0;
         for(int i=0;i<lots.length;i++){

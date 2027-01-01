@@ -38,7 +38,7 @@ final class AtlasSmokeRyeRun {
             case AtlasSmokePreflight.SOUTH_PACKET,AtlasSmokePreflight.SOUTH_RETURN,AtlasSmokePreflight.SOUTH_WINGS -> FirstStop.SOUTHBAY;
             case AtlasSmokePreflight.SAND_FIELD,AtlasSmokePreflight.SAND_JOIN,AtlasSmokePreflight.SAND_HIRE,
                     AtlasSmokePreflight.SAND_RESERVE,AtlasSmokePreflight.SAND_FLANK,AtlasSmokePreflight.ABBEY_BOW,AtlasSmokePreflight.ABBEY_RANGE,AtlasSmokePreflight.STALK,AtlasSmokePreflight.FLEECE,
-                    AtlasSmokePreflight.SAND_WAGON,AtlasSmokePreflight.SAND_AID,AtlasSmokePreflight.SAND_MARCH -> FirstStop.SANDFORD;
+                    AtlasSmokePreflight.SAND_WAGON,AtlasSmokePreflight.SAND_AID,AtlasSmokePreflight.SAND_MARCH,AtlasSmokePreflight.SAND_SCOPE -> FirstStop.SANDFORD;
             case AtlasSmokePreflight.SPINDLE_DOWN,AtlasSmokePreflight.SPINDLE_REST,AtlasSmokePreflight.WATER_GUIDE,
                     AtlasSmokePreflight.PACKET_CALL -> FirstStop.VINEYARD;
             case AtlasSmokePreflight.SPAN_OUT -> FirstStop.WHITEPORT;
@@ -150,6 +150,7 @@ final class AtlasSmokeRyeRun {
             case "regional_front_field" -> new AtlasSmokeFrontField(p,save,scratch,seed);
             case AtlasSmokePreflight.SAND_FIELD -> new AtlasSmokeSandField(p,save,scratch,seed);
             case AtlasSmokePreflight.SAND_MARCH -> new AtlasSmokeSandMarch(p,save,scratch,seed);
+            case AtlasSmokePreflight.SAND_SCOPE -> new AtlasSmokeSandScope(p);
             case AtlasSmokePreflight.SAND_AID -> new AtlasSmokeSandAid(p,save,scratch,seed);
             case AtlasSmokePreflight.SAND_JOIN -> new AtlasSmokeSandJoin(p);
             case AtlasSmokePreflight.ABBEY_BOW -> new AtlasSmokeAbbey(p,save,scratch,seed);

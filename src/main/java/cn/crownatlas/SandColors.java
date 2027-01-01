@@ -115,6 +115,7 @@ final class SandColors {
             if(real(l,1)&&real(l,2)){
                 p.sendSystemMessage(msg("call"));
                 if(SandArms.open(l))p.sendSystemMessage(msg(SandArms.supplied(l)?"cloth.store":"store"));
+                if(SandArms.counter(l,SandArms.RACK))p.sendSystemMessage(msg("glass.rack"));
             }
             p.sendSystemMessage(muster(f,now));
             if(sponsor)p.sendSystemMessage(msg("reserve.accepted"));
