@@ -31,6 +31,7 @@ final class AbbeyBow {
     static void register(){
         MinecraftForge.EVENT_BUS.addListener(AbbeyBow::use);
         MinecraftForge.EVENT_BUS.addListener(AbbeyBow::pass);
+        AbbeyRange.register();
     }
     private static Component msg(String key,Object...args){return Component.translatable(TEXT+key,args);}
     private static boolean clear(ServerPlayer p,BlockPos pos){
@@ -73,6 +74,8 @@ final class AbbeyBow {
             p.getInventory().setChanged();p.inventoryMenu.broadcastChanges();
             p.sendSystemMessage(msg("found",msg("bow"),12));
         }else p.sendSystemMessage(msg(result.name().toLowerCase(java.util.Locale.ROOT)));
+        if(result==AbbeyClaim.Result.FOUND||result==AbbeyClaim.Result.CLAIMED&&!p.isShiftKeyDown()&&
+                p.getUUID().equals(AbbeyClaim.get(l).owner()))AbbeyRange.explain(p);
     }
     private static boolean give(ServerPlayer p){
         // The kit lays out every stack, including merges, before the first

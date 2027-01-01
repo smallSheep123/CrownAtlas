@@ -338,6 +338,46 @@ function Assert-SurveySandField {
         [double]$Matches[1] -le 103) {throw 'Sandford withdrawal, reload or one-way fare mismatch'}
 }
 
+function Assert-SurveyRange {
+    param([string[]]$Section,[string[]]$Order)
+    $frames=foreach($name in 'window','wind','ridge','inspect','bow','short','near','middle','far','column','beam'){"regional_abbey_range_$name"}
+    $rows=@($Section -cmatch '^\[ATLAS\] (ABBEY_(SPUR|SIGHT|RACK)|RANGE_(SHOT|DISK|LOGIN|VIEW)|REGIONAL_RANGE_OK) ')
+    if (($Order -join ',') -cne ($frames -join ',') -or $rows.Count -ne 15 -or
+        @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:sandford ').Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_abbey_range .* mode=SURVIVAL ').Count -ne 1 -or
+        $rows[0] -cnotmatch '^\[ATLAS\] ABBEY_SPUR marker=ruin feet=' -or
+        $rows[1] -cnotmatch '^\[ATLAS\] ABBEY_SIGHT vane=1 hint=true feet=' -or
+        $rows[2] -cnotmatch '^\[ATLAS\] ABBEY_SIGHT vane=2 feet=' -or
+        $rows[3] -cne '[ATLAS] ABBEY_RACK n=1 shift=true reply=take claimed=false' -or
+        $rows[4] -cne '[ATLAS] ABBEY_RACK n=2 shift=false reply=inspect claimed=false' -or
+        $rows[5] -cne '[ATLAS] ABBEY_RACK n=3 shift=true reply=found claimed=true'){
+        throw 'Missing approach to the range or unassisted bow claim'
+    }
+    $targets='short','near','middle','far'
+    $answers='short','hit','hit','learned'
+    $least=4,8,16,28
+    $most=6,12,20,34
+    $fired=0
+    for($i=0;$i -lt 4;$i++){
+        if($rows[$i+6] -cnotmatch "^\[ATLAS\] RANGE_SHOT target=$($targets[$i]) shot=(\d+) metres=(\d+) reply=$($answers[$i]) hits=$i arrows=(\d+)$" -or
+                [int]$Matches[1] -le $fired -or [int]$Matches[2] -lt $least[$i] -or [int]$Matches[2] -gt $most[$i] -or
+                ([int]$Matches[3]+[int]$Matches[1]) -ne 12){throw "Invalid shot at stage $i"}
+        $fired=[int]$Matches[1]
+    }
+    $left=12-$fired
+    if($left -lt 1 -or @($Section -cmatch '^\[ATLAS\] RANGE_MISS ').Count -ne ($fired-4) -or
+            $rows[10] -cnotmatch "^\[ATLAS\] RANGE_DISK world=(AtlasQA-[a-f0-9-]{36}) owner=([a-f0-9-]{36}) hits=3 arrows=$left$"){
+        throw 'Missing persisted range mastery or incorrect quiver'
+    }
+    $world=$Matches[1]
+    $owner=$Matches[2]
+    if($rows[11] -cnotmatch "^\[ATLAS\] RANGE_LOGIN world=$world silver=6 feet=" -or
+            $rows[12] -cnotmatch '^\[ATLAS\] RANGE_VIEW surface=column metres=2[5-7] rise=2 hud=true$' -or
+            $rows[13] -cnotmatch '^\[ATLAS\] RANGE_VIEW surface=beam metres=3[0-2] rise=3 hud=true$' -or
+            $rows[14] -cne "[ATLAS] REGIONAL_RANGE_OK owner=$owner shots=$fired hits=3 arrows=$left left=$(64-$fired) silver=6 reload=true neutral=true views=2"){
+        throw 'Range view, unchanged inventory or owner missing on rejoin'
+    }
+}
 function Assert-SurveyAbbey {
     param([string[]]$Section,[string[]]$Order)
     $frames=foreach($name in 'window','wind','ridge','inspect','bow','again','draw','shot'){"regional_abbey_bow_$name"}
@@ -1176,6 +1216,8 @@ function Assert-SurveyRegional {
         Assert-SurveyMuster $Section $order
     } elseif ($Name -ceq 'regional_abbey_bow') {
         Assert-SurveyAbbey $Section $order
+    } elseif ($Name -ceq 'regional_abbey_range') {
+        Assert-SurveyRange $Section $order
     } elseif ($Name -ceq 'regional_sand_hire') {
         Assert-SurveySandJoin $Section $order -Paid
     } elseif ($Name -ceq 'regional_sand_reserve') {
@@ -2510,6 +2552,7 @@ try {
     $regional+='regional_delta_down','regional_delta_up'
     $regional+='regional_packet_call'
     $regional+='regional_abbey_bow'
+    $regional+='regional_abbey_range'
     $regional+='regional_span_out','regional_span_back'
     $regional+='regional_warning','regional_tracks_report'
     if ($Then -and ($Then -in $regional -or $Route -in $regional)) {throw 'Use -NextWorld for independent regional journeys'}

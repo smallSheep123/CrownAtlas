@@ -67,6 +67,7 @@ public final class SurveyInputCheck {
                 "regional_sand_field 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_sand_join 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_abbey_bow 11721.5 71 8124.5 0 0 morning HUD 0 32",
+                "regional_abbey_range 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_sand_hire 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_sand_reserve 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_spindle_down 5687.5 66 2754.5 -90 0 morning HUD 0 32",
