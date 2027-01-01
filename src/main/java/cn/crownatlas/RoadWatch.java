@@ -35,6 +35,10 @@ final class RoadWatch {
     private static final Point FRONT=new Point(89.5,85,5.5,103);
     static Point post(int i){return i==GUARDS?FRONT:slot(i);}
     boolean posted(RoadFighter f){return f.raider()&&watch[f.slot()-GUARDS]==f;}
+    RoadFighter tracked(int j){
+        var f=watch[j];
+        return f!=null&&f.raider()&&f.slot()==GUARDS+j&&f.run().equals(run)?f:null;
+    }
 
     private static final int UNKNOWN=-3;
     private static final BlockPos FIRE=new BlockPos(96,85,12);

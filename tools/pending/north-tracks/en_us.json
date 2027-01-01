@@ -1,0 +1,14 @@
+{
+  "journey.crownatlas.tracks.exercise": "Walk a few steps near the hunter. Look back at your tracks and hold Sneak.",
+  "journey.crownatlas.tracks.learned": "Tracking learned. Your tracks lead %s.",
+  "journey.crownatlas.tracks.seen": "Footprints. The hunter on the north road can teach you to read them.",
+  "journey.crownatlas.tracks.read": "Tracks lead %1$s, about %2$s s old.",
+  "journey.crownatlas.tracks.dir.e": "east",
+  "journey.crownatlas.tracks.dir.se": "southeast",
+  "journey.crownatlas.tracks.dir.s": "south",
+  "journey.crownatlas.tracks.dir.sw": "southwest",
+  "journey.crownatlas.tracks.dir.w": "west",
+  "journey.crownatlas.tracks.dir.nw": "northwest",
+  "journey.crownatlas.tracks.dir.n": "north",
+  "journey.crownatlas.tracks.dir.ne": "northeast"
+}
