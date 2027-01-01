@@ -2039,9 +2039,174 @@ function Assert-SurveyCompanionHold {
     }
 }
 
+function Assert-SurveyCapeBolts {
+    param([string[]]$Section,[string[]]$Order,[string]$RiverShip='',[int]$RiverArrows=0)
+    $relay=$RiverShip.Length -gt 0
+    $fixture=(!$relay).ToString().ToLowerInvariant()
+    $silver=if($relay){2}else{6}
+    $claim=if($relay){2}else{0}
+    $stock=if($relay){$RiverArrows}else{10}
+    $names='cast','ambush','hurt','west','stow','east','clear','turn','mail','back'
+    if(!$relay){$names=@('pier')+$names}
+    $frames=foreach($k in $names){"regional_bolts_$k"}
+    $id='[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}'
+    if(!$relay -and (@($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:cape ').Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_cape_bolts .* mode=SURVIVAL ').Count -ne 1)){
+        throw 'Expected one fresh Cape survivor'
+    }
+    $s=@($Section -cmatch '^\[ATLAS\] (BOLTS_(?!WAIT )[A-Z]+|REGIONAL_CAPE_BOLTS_OK) ')
+    if(($Order -join ',') -cne ($frames -join ',') -or $stock -lt 2 -or $stock -gt 12 -or $s.Count -lt 20 -or
+        $s[0] -cne "[ATLAS] BOLTS_KIT fixture=$fixture loaded=false wear=0 arrows=$stock silver=$silver river=$claim cape=0" -or
+        $s[1] -cnotmatch "^\[ATLAS\] BOLTS_PIER ship=($id) walked=([\d.]+) relay=$($relay.ToString().ToLowerInvariant())$"){
+        throw 'Missing crossbow, pictures or embarkation'
+    }
+    $ship=$Matches[1];$walk=[double]$Matches[2]
+    if(($relay -and ($walk -ne 0 -or $ship -cne $RiverShip)) -or (!$relay -and $walk -le 18) -or
+        $s[2] -cnotmatch "^\[ATLAS\] BOLTS_CAST ship=$ship crouch=(\d+) silver=$silver$" -or [int]$Matches[1] -lt 5 -or
+        $s[3] -cnotmatch "^\[ATLAS\] BOLTS_FORM tick=512 ship=$ship far=($id) west=($id) east=($id) left=($id) right=($id) v=10$"){
+        throw 'Missing physical four-ship raid or choice on the bow'
+    }
+    $ids=@($ship,$Matches[1],$Matches[2],$Matches[3],$Matches[4],$Matches[5])
+    if(@($ids|Sort-Object -Unique).Count -ne 6){throw 'Repeated hull or archer'}
+    $actor=@('',$ids[4],$ids[5]);$first=0,580,630
+    $incoming=@{};$outgoing=@{};$wounded=@{};$struck=@{}
+    $count=0,0,0;$mask=0;$retired=0;$charge=0;$aim=0;$last=512
+    for($j=4;$j -lt $s.Count-4;$j++){
+        $row=$s[$j]
+        if($row -cnotmatch '^\[ATLAS\] BOLTS_([A-Z]+) tick=(\d+) lane=([12]) '){throw "Invalid raid event $row"}
+        $kind=$Matches[1];$n=[int]$Matches[2];$i=[int]$Matches[3]
+        $who=$actor[$i];$want=if($mask -eq 0){1}elseif($mask -eq 1){2}else{0}
+        if($n -lt 512 -or $n -ge 912 -or ($kind -ne 'AIM' -and $n -lt $last)){throw 'Invalid raid clock'}
+        $last=[Math]::Max($last,$n)
+        switch($kind){
+            'IN' {
+                if($row -cnotmatch " lane=$i actor=$who id=($id)$" -or $n -ne $first[$i]+100*$count[$i] -or
+                    $count[$i] -ge 3 -or ($mask -band $i) -or $Matches[1] -in $ids){throw 'Wrong enemy volley'}
+                $key=$Matches[1];$ids+=$key;$incoming[$key]=@($i,$n);$count[$i]++
+            }
+            'HURT' {
+                if($row -cnotmatch " lane=$i id=($id) hp=([\d.]+) to=([\d.]+)$" -or
+                    [double]$Matches[2] -le [double]$Matches[3] -or [double]$Matches[3] -le 0){throw 'Expected real damage'}
+                $key=$Matches[1]
+                if(!$incoming.ContainsKey($key) -or $incoming[$key][0] -ne $i -or $wounded.ContainsKey($key) -or
+                    $n -le $incoming[$key][1] -or $n-$incoming[$key][1] -gt 16){throw 'Unrelated enemy wound'}
+                $wounded[$key]=$true
+            }
+            'LOAD' {
+                if($row -cnotmatch ' n=(\d+) draw=(\d+) left=(\d+)$' -or $i -ne $want -or $charge -ne $outgoing.Count -or
+                    [int]$Matches[1] -ne $charge+1 -or [int]$Matches[2] -lt 24 -or [int]$Matches[3] -ne $stock-$charge-1){
+                    throw 'Missing draw or incorrect arrow debit'
+                }
+                $charge++
+            }
+            'AIM' {
+                if($row -cnotmatch " n=$charge target=\(.+\) yaw=[\dEe+.-]+ pitch=[\dEe+.-]+$" -or $i -ne $want -or
+                    !$wounded.Count -or $aim+1 -ne $charge){throw 'Unobserved charged right click'}
+                $aim++
+            }
+            'OUT' {
+                if($row -cnotmatch " n=$aim id=($id) v=\(.+\)$" -or $i -ne $want -or
+                    $outgoing.Count+1 -ne $aim -or $Matches[1] -in $ids){throw 'Unpaid or repeated bolt'}
+                $key=$Matches[1];$ids+=$key;$outgoing[$key]=@($i,$n)
+            }
+            'HIT' {
+                $next=$mask -bor $i
+                if($row -cnotmatch " mask=$next id=($id) actor=$who wear=$($outgoing.Count)$" -or $i -ne $want){
+                    throw 'Incorrect attacker or hit credit'
+                }
+                $key=$Matches[1]
+                if(!$outgoing.ContainsKey($key) -or $outgoing[$key][0] -ne $i -or $struck.ContainsKey($key) -or
+                    $n -le $outgoing[$key][1] -or $n-$outgoing[$key][1] -gt 16){throw 'Missing matching bolt'}
+                $struck[$key]=$true;$mask=$next
+            }
+            'RETREAT' {
+                if($row -cnotmatch " actor=$who$" -or !($mask -band $i) -or ($retired -band $i)){throw 'Invalid withdrawal'}
+                $retired=$retired -bor $i
+            }
+            default {throw "Unexpected raid event $row"}
+        }
+    }
+    $spent=$outgoing.Count;$left=$stock-$spent;$taken=$wounded.Count
+    if($mask -ne 3 -or $retired -ne 3 -or $struck.Count -ne 2 -or $taken -lt 1 -or $spent -ne $aim -or
+        $spent -ne $charge -or $spent -gt $stock -or
+        $s[-4] -cne "[ATLAS] BOLTS_BREAK tick=912 decks=4 steps=400 mask=3 shots=$spent hurt=$taken" -or
+        $s[-3] -cnotmatch "^\[ATLAS\] BOLTS_DOCK ship=$ship tick=2636 metres=([\d.]+) silver=$silver mail=1$" -or
+        [Math]::Abs([double]$Matches[1]-952.23) -gt .01 -or
+        $s[-2] -cnotmatch "^\[ATLAS\] BOLTS_DISK world=(AtlasQA-$id) ship=$ship silver=$silver mail=1 cape=2 wear=$spent arrows=$left v=6$"){
+        throw 'Incomplete exchange, Cape return or compressed prize record'
+    }
+    $world=$Matches[1]
+    $ending=@($Section -cmatch '^\[ATLAS\] (BOLTS_DISK|SOUTH_LOGIN|REGIONAL_CAPE_BOLTS_OK) ')
+    if($ending.Count -lt 3 -or $ending[-3] -cne $s[-2] -or
+        $ending[-2] -cnotmatch "^\[ATLAS\] SOUTH_LOGIN world=$world silver=$silver feet=\(.+\)$" -or
+        $ending[-1] -cne $s[-1] -or
+        $s[-1] -cnotmatch "^\[ATLAS\] REGIONAL_CAPE_BOLTS_OK ship=$ship shots=$spent arrows=$left hurt=$taken hits=2 mask=3 mail=1 silver=$silver checks=(\d+) reload=true fixture=$fixture$" -or
+        [int]$Matches[1] -lt 60){throw 'Cape armour or carried gear changed on login'}
+}
+function Assert-SurveyBoltPassage {
+    param([string[]]$Section,[string[]]$Order,[string]$Journey='regional_bolt_passage')
+    Assert-SurveyRiverDuel $Section $Order[0..14] $Journey
+    $names='vine','bed1','wake1','arch1','bed2','wake2','arch2','spindle',
+           'west','bed3','wake3','arch3','ferry','cape','bed4','wake4','salt','bed5','wake5','haven','bow'
+    $frames=@($names|ForEach-Object {"regional_bolt_passage_$_"})
+    $receipt=@($Section -cmatch '^\[ATLAS\] DUEL_FILE ')
+    $r=@($Section -cmatch '^\[ATLAS\] (BOLT_PASS_(START|CAST|MARK|REST|MOOR)|REGIONAL_BOLT_PASSAGE_OK) ')
+    if($Order.Count -ne 36 -or ($Order[15..35] -join ',') -cne ($frames -join ',') -or
+            $receipt.Count -ne 1 -or $r.Count -ne 17 -or
+            $receipt[0] -cnotmatch '^\[ATLAS\] DUEL_FILE ship=([a-f0-9-]{36}) tick=4689 wear=(\d+) arrows=(\d+) silver=2 crossbow=1 claim=2 v=3$'){
+        throw 'No verified South Bay bow or return ticket'
+    }
+    $ship=$Matches[1];$wear=[int]$Matches[2];$left=[int]$Matches[3]
+    if ($left -lt 2 -or $left+$wear -ne 12 -or
+            $r[0] -cnotmatch "^\[ATLAS\] BOLT_PASS_START ship=$ship owner=([a-f0-9-]{36}) tick=4689 slot=2 left=$left wear=$wear silver=2 game=(\d+)$"){
+        throw 'Prize did not reach the downstream departure'
+    }
+    $owner=$Matches[1];$origin=[long]$Matches[2]
+    $hold=112,8892,112,112,14426
+    $wake=8452,15571,5375,13996,16118
+    $mark=8692,15811,5615,14236
+    $last=16522,6383,16478
+    $legStops=2,3,5
+    $i=1;$passed=0;$elapsed=0;$warm=0;$length=0
+    for($leg=1;$leg -le 3;$leg++){
+        if($r[$i++] -cnotmatch "^\[ATLAS\] BOLT_PASS_CAST leg=$leg tick=[01] crouch=(\d+) ship=$ship$" -or [int]$Matches[1] -lt 5){
+            throw "Missing downstream ticket for leg $leg"
+        }
+        while($passed -lt $legStops[$leg-1]){
+            $n=$passed+1
+            if($r[$i++] -cnotmatch "^\[ATLAS\] BOLT_PASS_REST n=$n leg=$leg from=(\d+) to=$($wake[$passed]) elapsed=(\d+) warm=(\d+) ship=$ship$"){
+                throw "Lost the berth on rest $n"
+            }
+            $from=[int]$Matches[1];$clock=[int]$Matches[2];$age=[int]$Matches[3]
+            $elapsed+=$wake[$passed]-$from
+            $warm+=$age
+            if($from -lt $hold[$passed] -or $from -gt $hold[$passed]+15 -or $age -lt 49 -or $age -gt 650 -or $elapsed -ne $clock){
+                throw "Incorrect rest or clock change at $n"
+            }
+            if($passed -lt 4){
+                if($r[$i++] -cnotmatch "^\[ATLAS\] BOLT_PASS_MARK n=$n leg=$leg tick=$($mark[$passed]) deck=(\d+) ship=$ship$" -or
+                        ($passed -lt 3 -and [int]$Matches[1] -lt 87) -or ($passed -eq 3 -and [int]$Matches[1] -ne 0)){
+                    throw "Missed physical landmark $n"
+                }
+            }
+            $passed++
+        }
+        $end=$last[$leg-1]
+        $length+=$end
+        $physical=$length-$elapsed
+        if($r[$i++] -cne "[ATLAS] BOLT_PASS_MOOR leg=$leg tick=$end elapsed=$elapsed physical=$physical left=$left ship=$ship"){
+            throw "Wrong ship, clock or arrows at landing $leg"
+        }
+    }
+    if($i -ne 16 -or $physical -lt 3525 -or $physical -gt 3600 -or
+            $r[$i] -cnotmatch "^\[ATLAS\] REGIONAL_BOLT_PASSAGE_OK ship=$ship owner=$owner slot=2 left=$left wear=$wear silver=2 keys=18 rests=5 marks=4 physical=$physical elapsed=$elapsed game=(\d+) bow=true feet=\(" -or
+            [long]$Matches[1] -lt $origin+$physical+$warm){
+        throw 'Original loaded inventory, daylight or packet was lost before the Cape'
+    }
+}
 function Assert-SurveyRiverDuel {
-    param([string[]]$Section,[string[]]$Order)
-    $ship=Assert-SurveyBayBow $Section $Order[0..5] 'regional_river_duel'
+    param([string[]]$Section,[string[]]$Order,[string]$Journey='regional_river_duel')
+    $ship=Assert-SurveyBayBow $Section $Order[0..5] $Journey
     $frames=foreach($n in 'cast','rival','hurt','draw','one','stow','arch','prize','back'){"regional_duel_$n"}
     $s=@($Section -cmatch '^\[ATLAS\] (DUEL_(CAST|SIGHT|VOLLEY|INJURY|DRAW|ARROW|HIT|STOW|ARCH|BERTH|FILE)|SOUTH_LOGIN|REGIONAL_RIVER_DUEL_OK) ')
     $id='[a-f0-9-]{36}'
@@ -3539,8 +3704,12 @@ function Assert-SurveyRegional {
         Assert-SurveyCapeShoot $Section $order
     } elseif ($Name -ceq 'regional_cape_guard') {
         Assert-SurveyCapeGuard $Section $order
+    } elseif ($Name -ceq 'regional_cape_bolts') {
+        Assert-SurveyCapeBolts $Section $order
     } elseif ($Name -ceq 'regional_river_duel') {
         Assert-SurveyRiverDuel $Section $order
+    } elseif ($Name -ceq 'regional_bolt_passage') {
+        Assert-SurveyBoltPassage $Section $order
     } elseif ($Name -ceq 'regional_bay_bow') {
         $null=Assert-SurveyBayBow $Section $order
     } elseif ($Name -ceq 'regional_cape_bow') {
@@ -4412,6 +4581,7 @@ try {
     $regional+='regional_lake_trial','regional_lake_wings','regional_south_packet','regional_south_return','regional_south_wings','regional_spindle_down','regional_spindle_up','regional_spindle_rest','regional_water_guide'
     $regional+='regional_bay_bow'
     $regional+='regional_river_duel'
+    $regional+='regional_bolt_passage'
     $regional+='regional_spindle_coach'
     $regional+='regional_canvas_take','regional_canvas_drop'
     $regional+='regional_rally','regional_rally_relay'
@@ -4420,6 +4590,7 @@ try {
     $regional+='regional_fen_watch'
     $regional+='regional_fen_signal'
     $regional+='regional_cape_beacon','regional_cape_wings','regional_cape_bow','regional_cape_shoot','regional_cape_guard'
+    $regional+='regional_cape_bolts'
     $regional+='regional_packet_call'
     $regional+='regional_abbey_bow'
     $regional+='regional_abbey_range'

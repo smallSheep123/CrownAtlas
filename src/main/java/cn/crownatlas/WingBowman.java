@@ -57,14 +57,21 @@ final class WingBowman {
     void pose(ServerLevel l,Windship ship,int lane,int phase){
         pose(l,ship,lane,phase,false);
     }
+    void raider(ServerLevel l,Windship ship,int lane,int phase){
+        place(l,ship,lane,phase,true,true);
+    }
     void pose(ServerLevel l,Windship ship,int lane,int phase,boolean hostile){
+        place(l,ship,lane,phase,hostile,false);
+    }
+    private void place(ServerLevel l,Windship ship,int lane,int phase,boolean hostile,boolean offshore){
         if(ship==null||l==null||ship.level()!=l||ship.isRemoved()||DeckArrow.bit(lane)==0||
                 ship.wingLane()!=lane||phase<0||phase>3){clear();return;}
-        if(wing!=ship||actor!=null&&(!actor.isAlive()||RiverDuel.foe(actor.identity())!=hostile))clear();
+        if(wing!=ship||actor!=null&&(!actor.isAlive()||RiverDuel.foe(actor.identity())!=hostile||
+                CapeRaid.foe(actor.identity())!=offshore))clear();
         var f=ship.frame();
         boolean fresh=actor==null;
         if(fresh){
-            var name=hostile?RiverDuel.id(ship.getUUID()):id(ship.getUUID(),lane);
+            var name=offshore?CapeRaid.id(ship.getUUID()):hostile?RiverDuel.id(ship.getUUID()):id(ship.getUUID(),lane);
             var existing=l.getEntity(Wayfarer.stableId(l,name));
             if(existing!=null){
                 if(!(existing instanceof Wayfarer w)||!w.isAlive()||!name.equals(w.identity()))return;

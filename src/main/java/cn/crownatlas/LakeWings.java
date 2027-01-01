@@ -40,6 +40,7 @@ final class LakeWings {
         return entity instanceof Windship s&&s.wingLane()==lane&&!s.isRemoved()?s:null;
     }
     WingBowman rival(){return bow[RiverDuel.LANE];}
+    WingBowman archer(int lane){return bow[lane];}
     void clear(ServerLevel level){
         bow[1].clear();bow[2].clear();
         if(parent==null)return;
@@ -62,6 +63,7 @@ final class LakeWings {
             if(!level.isPositionEntityTicking(at))return UNLOADED;
             if(lane==RiverDuel.LANE&&RiverDuel.active(trip.duel(),tick)&&RiverDuel.fires(tick+1)
                     &&rival().muzzle()==null)return OBSTACLE;
+            if(CapeRaid.fires(trip.raid(),lane,tick+1)&&bow[lane].muzzle()==null)return OBSTACLE;
             var status=PassageClearance.physical(level,pose.frame());
             if(status!=CLEAR)return status;
             if(ship==null||LakeFerry.waterTraffic(level,pose.frame(),ship,p))return OBSTACLE;
@@ -92,7 +94,8 @@ final class LakeWings {
                         !LakeFerry.open(level,pose)||LakeFerry.waterTraffic(level,pose.frame(),null,p))continue;
                 ship=new Windship(Voyages.SHIP.get(),level);
                 ship.setUUID(ids[lane]);
-                ship.setCustomName(trip.duel()>=0&&lane==RiverDuel.LANE?RiverDuel.msg("hull")
+                ship.setCustomName(trip.raid()>=0&&lane>0?CapeRaid.msg("hull"):
+                        trip.duel()>=0&&lane==RiverDuel.LANE?RiverDuel.msg("hull")
                         :SailText.get((trip.river()?RIVER_NAMES:NAMES)[lane]));
                 ship.presentWing(lane,pose,trip.sailing());
                 level.addFreshEntity(ship);
@@ -101,6 +104,8 @@ final class LakeWings {
             if(lane>0){
                 if(lane==RiverDuel.LANE&&trip.duel()>=0)
                     bow[lane].pose(level,ship,lane,RiverDuel.phase(trip.duel(),trip.tick()),true);
+                else if(trip.raid()>=0)
+                    bow[lane].raider(level,ship,lane,CapeRaid.phase(trip.raid(),lane,trip.tick()));
                 else if(trip.guard()<0)bow[lane].clear();
                 else bow[lane].pose(level,ship,lane,CapeGuard.phase(trip.guard(),lane,trip.tick()));
             }

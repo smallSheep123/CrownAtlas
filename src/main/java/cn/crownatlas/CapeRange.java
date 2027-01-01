@@ -51,10 +51,10 @@ final class CapeRange {
     }
     static int progress(ServerPlayer p){return marks(record(p),p.getUUID());}
     private static boolean target(LakeLaunch t){
-        return t!=null&&!t.locked()&&t.offshore()&&t.tick()>=CapeConvoy.FORM&&t.tick()<CapeConvoy.BREAK;
+        return t!=null&&!t.locked()&&t.offshore()&&t.raid()<0&&t.tick()>=CapeConvoy.FORM&&t.tick()<CapeConvoy.BREAK;
     }
     static void present(LakeLaunch t,ServerPlayer p,Windship hull,int lane){
-        if(!t.offshore()||lane==0){
+        if(!t.offshore()||t.raid()>=0||lane==0){
             hull.setTargetBoard(0);return;
         }
         if(t.guard()>=0){

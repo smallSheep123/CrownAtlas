@@ -253,6 +253,7 @@ public final class Wayfarer extends PathfinderMob {
     }
     Component line(String field){
         String local=identity();
+        if(CapeRaid.foe(local))return CapeRaid.msg("foe");
         if(RiverDuel.foe(local))return RiverDuel.msg("foe");
         if(WingBowman.is(local))return Component.translatable("journey.crownatlas.cape_guard.archer");
         if(RugStall.ID.equals(local))return RugStall.text("weaver");
@@ -388,6 +389,7 @@ public final class Wayfarer extends PathfinderMob {
         setActivity(before);
     }
     @Override public boolean hurt(DamageSource damage,float amount){
+        if(CapeRaid.foe(identity()))return CapeRaid.hit(this,damage,amount);
         if(RiverDuel.foe(identity()))return RiverDuel.hit(this,damage,amount);
         if(WingBowman.is(identity()))return false;
         boolean hurt=super.hurt(damage,amount);

@@ -23,7 +23,7 @@ final class LakeLaunch extends SavedData {
     private int tick;
     private final boolean river;
     private boolean convoy,upstream;
-    private int guard=-1;
+    private int guard=-1,raid=-1;
     // Only the opt-in armed passage from South Bay carries a bowman.
     // A missed berth or abandoned trip must not create a second claim.
     private int duel=-1;
@@ -185,6 +185,15 @@ final class LakeLaunch extends SavedData {
     // escort or downstream ticket. Both begin at different quays.
     int guard(){return guard;}
     int duel(){return duel;}
+    int raid(){return raid;}
+    boolean startRaid(UUID who){
+        if(!startCape(who,false))return false;
+        raid=0;setDirty();return true;
+    }
+    boolean repel(UUID who,int lane){
+        if(!sailing()||!offshore()||!owns(who)||!CapeRaid.active(raid,lane,tick))return false;
+        raid|=DeckArrow.bit(lane);setDirty();return true;
+    }
     boolean atBay(){return bank("southbay");}
     boolean startDuel(UUID who){
         if(!atBay()||!start(who,true))return false;
@@ -255,7 +264,7 @@ final class LakeLaunch extends SavedData {
         if(++tick==length()){
             visitor=null;
             // Return to the exact departure state of the normal v6 packet.
-            if(offshore()){tick=0;guard=-1;}
+            if(offshore()){tick=0;guard=raid=-1;}
             // The river escort waits clear of the landing. An ordinary return
             // ticket must remain readable by a solo-packet client.
             if(river){convoy=false;duel=-1;}
@@ -287,14 +296,14 @@ final class LakeLaunch extends SavedData {
     }
     boolean abandon(UUID who){
         if(locked()||state!=State.STOPPED||!owns(who)||hasFoot())return false;
-        visitor=null;duel=-1;setDirty();return true;
+        visitor=null;duel=raid=-1;setDirty();return true;
     }
     /** Caller has verified that the empty hull is unloaded and out of sight. */
     boolean recall(){
         if(locked()||state!=State.STOPPED||visitor!=null||hasFoot())return false;
         // A rejected landing reverses the timetable, not the home pier.
         if(longReach())upstream=originFar;
-        convoy=false;guard=duel=-1;tick=0;state=State.BERTH;setDirty();return true;
+        convoy=false;guard=duel=raid=-1;tick=0;state=State.BERTH;setDirty();return true;
     }
 
     private static boolean deckHeight(double y){
@@ -340,7 +349,8 @@ final class LakeLaunch extends SavedData {
         // Never reinterpret a longer excursion as the old track. An older
         // client must keep the record untouched, even before the first light.
         if(offshore()){
-            tag.putInt("v",guard>=0?8:7);
+            tag.putInt("v",raid>=0?10:guard>=0?8:7);
+            if(raid>=0)tag.putInt("raid",raid);
             if(guard>=0)tag.putInt("guard",guard);
             tag.putString("leg","cape-drill");tag.putInt("course",CapeConvoy.VERSION);
             tag.putString("origin","cape");
@@ -388,7 +398,7 @@ final class LakeLaunch extends SavedData {
                 l.upstream=tag.getBoolean("upstream");
                 l.originFar=l.reach.far.equals(tag.getString("origin"));
             }else if(river){
-                if(version==7||version==8){
+                if(version==7||version==8||version==10){
                     l.reach=RiverReach.CAPE;
                     l.convoy=l.originFar=true;
                 }else if(version==5||version==6){
@@ -410,6 +420,10 @@ final class LakeLaunch extends SavedData {
             require(!river||!l.convoy||!l.docked());
             require(!l.longReach()||!l.docked()||l.originFar==l.upstream);
             if(tag.hasUUID("visitor"))l.visitor=tag.getUUID("visitor");
+            if(version==10){
+                l.raid=tag.getInt("raid");
+                require(river&&l.offshore()&&l.visitor!=null&&CapeRaid.valid(l.raid,l.tick));
+            }
             if(version==9){
                 l.duel=tag.getInt("skirmish");
                 require(river&&l.reach==RiverReach.BAY&&!l.upstream&&l.convoy&&!l.docked()

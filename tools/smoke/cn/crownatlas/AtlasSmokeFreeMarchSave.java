@@ -99,6 +99,7 @@ final class AtlasSmokeFreeMarchSave {
         if(relief!=null&&reliefEnd)return save.resolve(".atlas-relief-truce");
         if(office!=null)return save.resolve(".atlas-birch-office");
         // The qualification leg of this same world owns .atlas-south.
+        if(bolts!=null)return save.resolve(".atlas-cape-bolts");
         return coverWear>0?save.resolve(".atlas-guard"):marker;
     }
     private void identify(Minecraft mc,boolean marked)throws IOException{
@@ -202,6 +203,13 @@ final class AtlasSmokeFreeMarchSave {
     static AtlasSmokeFreeMarchSave atSpan(Minecraft mc,Path save,String scratch,long seed,AtlasSmokeLakeSpan span){
         var a=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.LAKE);
         a.span=Objects.requireNonNull(span);
+        return a;
+    }
+    private AtlasSmokeCapeBolts bolts;
+    static AtlasSmokeFreeMarchSave atCapePrize(Minecraft mc,Path save,String scratch,long seed,AtlasSmokeCapeBolts bolts){
+        var a=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.SOUTH);
+        a.bolts=Objects.requireNonNull(bolts);
+        a.offshore=!bolts.fromRiver();
         return a;
     }
     private AtlasSmokeRiverDuel duel;
@@ -485,8 +493,8 @@ final class AtlasSmokeFreeMarchSave {
                 else before=new Snapshot(data,b.coins(owner),new CompoundTag(),List.of(),List.of());
                 return true;
             }
-            if(duel!=null){
-                var data=duel.receipt(p,feet);
+            if(duel!=null||bolts!=null){
+                var data=bolts==null?duel.receipt(p,feet):bolts.receipt(p,feet);
                 if(back)check(data.equals(before.roster()),"changed mooring on return");
                 else before=new Snapshot(data,b.coins(owner),new CompoundTag(),List.of(),List.of());
                 return true;
@@ -716,10 +724,11 @@ final class AtlasSmokeFreeMarchSave {
         if(lake){
             var data=NbtIo.readCompressed(save.resolve("data/"+(south?LakeLaunch.SOUTH_KEY:LakeLaunch.KEY)+".dat").toFile()).getCompound("data");
             var trip=south?LakeLaunch.readSouth(data):LakeLaunch.read(data);
-            if(duel!=null){
+            if(duel!=null||bolts!=null){
                 check(data.equals(before.roster()),"changed mooring on disk");
                 var account=NbtIo.readCompressed(save.resolve("data/crownatlas_voyages_v1.dat").toFile()).getCompound("data");
-                duel.disk(player,data,account,feet,world.getLong("Time"),world.getLong("DayTime"));
+                if(bolts!=null)bolts.disk(player,data,account,feet,world.getLong("Time"),world.getLong("DayTime"));
+                else duel.disk(player,data,account,feet,world.getLong("Time"),world.getLong("DayTime"));
                 return;
             }
             if(called!=null){

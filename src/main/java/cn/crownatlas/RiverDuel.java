@@ -11,7 +11,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageSource;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.item.BowItem;
@@ -34,8 +33,8 @@ final class RiverDuel {
     static final int DRAW=36, FLIGHT=8;
     private static final int[] VOLLEY={OPEN+58,OPEN+136,OPEN+214};
     private static final String PREFIX="deck/river-bow/", KEY="crownatlas:river_guard";
-    private static final int EARNED=1,COLLECTED=2;
-    static boolean foe(String id){return id.startsWith(PREFIX);}
+    private static final ConvoyPrize PRIZE=new ConvoyPrize(KEY,"bow");
+    static boolean foe(String id){return id.startsWith(PREFIX)||CapeRaid.foe(id);}
     static String id(UUID wing){return PREFIX+wing;}
     static Component msg(String key,Object...args){
         return Component.translatable("journey.crownatlas.river_guard."+key,args);
@@ -64,6 +63,7 @@ final class RiverDuel {
     private static final Map<ServerPlayer,Shot> casts=new WeakHashMap<>();
     private static final Map<AbstractArrow,Shot> arrows=new WeakHashMap<>();
     static void register(){
+        CapeRaid.register();
         var bus=MinecraftForge.EVENT_BUS;
         bus.addListener(EventPriority.LOWEST,RiverDuel::loose);
         bus.addListener(EventPriority.LOWEST,RiverDuel::spawn);
@@ -100,12 +100,15 @@ final class RiverDuel {
         if(shot.trip!=trip||!onWatch(p,trip)||age<1||age>24||trip.tick()<shot.tick||
                 trip.tick()-shot.tick>age+1||!body.identity().equals(id(LakeWings.identity(trip.ship(),LANE)))||
                 !trip.wound(shot.sailor))return false;
+        feedback(l,body);
+        p.sendSystemMessage(msg(trip.duel()==1?"first":"won"));
+        return true;
+    }
+    static void feedback(ServerLevel l,Wayfarer body){
         body.hurtTime=7;
         l.broadcastEntityEvent(body,(byte)2);
         l.playSound(null,body.blockPosition(),SoundEvents.ARROW_HIT_PLAYER,SoundSource.HOSTILE,.85f,1f);
         l.sendParticles(ParticleTypes.CRIT,body.getX(),body.getEyeY()-.25,body.getZ(),10,.2,.2,.2,.1);
-        p.sendSystemMessage(msg(trip.duel()==1?"first":"won"));
-        return true;
     }
     // Compute where a stationary sailor will be after the hull has moved
     // and turned. The arrow is not steered after release.
@@ -124,12 +127,16 @@ final class RiverDuel {
         if(!active(trip.duel(),tick))return;
         if(fires(tick+DRAW))p.sendSystemMessage(msg("fire"));
         if(!fires(tick))return;
+        fire(l,trip,p,bow);
+    }
+    static void fire(ServerLevel l,LakeLaunch trip,ServerPlayer p,WingBowman bow){
+        int tick=trip.tick();
         var start=bow.muzzle();
         var actor=bow.actor();
         if(start==null||actor==null||!foe(actor.identity()))return;
-        var frame=SouthCourse.at(false,tick-1).frame();
+        var frame=trip.at(tick-1).frame();
         double u=frame.u(p.getX(),p.getZ()),v=frame.v(p.getX(),p.getZ());
-        var next=SouthCourse.at(false,tick-1+FLIGHT).frame();
+        var next=trip.at(tick-1+FLIGHT).frame();
         var aim=new Vec3(next.wx(u,v),p.getY()+p.getBbHeight()*.64,next.wz(u,v));
         var vel=velocity(start,aim,FLIGHT);
         var arrow=new Arrow(l,actor);
@@ -141,49 +148,21 @@ final class RiverDuel {
             l.playSound(null,actor.blockPosition(),SoundEvents.ARROW_SHOOT,SoundSource.HOSTILE,1.3f,.86f);
     }
 
-    private static CompoundTag row(UUID owner,int stage){
-        var r=new CompoundTag();r.putInt("v",1);r.putUUID("sailor",owner);r.putInt("bow",stage);
-        return r;
-    }
-    static int status(CompoundTag root,UUID who){
-        if(root==null||!Freight.carrier(who))return -1;
-        if(!root.contains(KEY))return 0;
-        var r=root.getCompound(KEY);int stage=r.getInt("bow");
-        return (stage==EARNED||stage==COLLECTED)&&r.equals(row(who,stage))?stage:-1;
-    }
-    static boolean transition(CompoundTag root,UUID who,int target){
-        if((target!=EARNED&&target!=COLLECTED)||status(root,who)!=target-1)return false;
-        root.put(KEY,row(who,target));return true;
-    }
+    static int status(CompoundTag root,UUID who){return PRIZE.status(root,who);}
+    static boolean transition(CompoundTag root,UUID who,int target){return PRIZE.transition(root,who,target);}
     static boolean ready(ServerPlayer p){
         int stage=status(CapeRange.record(p),p.getUUID());
         if(p.gameMode.getGameModeForPlayer()!=GameType.SURVIVAL||stage<0){
             p.sendSystemMessage(msg("bad"));return false;
         }
-        if(stage==EARNED){p.sendSystemMessage(msg("space"));return false;}
+        if(stage==ConvoyPrize.EARNED){p.sendSystemMessage(msg("space"));return false;}
         if(p.getInventory().countItem(Items.ARROW)<2){
             p.sendSystemMessage(msg("empty"));return false;
         }
-        if(stage==COLLECTED)p.sendSystemMessage(msg("again"));
+        if(stage==ConvoyPrize.COLLECTED)p.sendSystemMessage(msg("again"));
         return true;
     }
-    static void landed(ServerPlayer p){
-        var root=CapeRange.record(p);
-        if(!transition(root,p.getUUID(),EARNED))return;
-        p.getPersistentData().put(Player.PERSISTED_NBT_TAG,root);
-        if(!retry(p))p.sendSystemMessage(msg("space"));
-    }
-    static boolean retry(ServerPlayer p){
-        if(!p.isAlive()||p.gameMode.getGameModeForPlayer()!=GameType.SURVIVAL)return false;
-        var root=CapeRange.record(p);
-        if(status(root,p.getUUID())!=EARNED)return false;
-        var bag=p.getInventory();
-        int slot=bag.getFreeSlot();
-        if(slot<0||!transition(root,p.getUUID(),COLLECTED))return false;
-        p.getPersistentData().put(Player.PERSISTED_NBT_TAG,root);
-        bag.setItem(slot,new ItemStack(Items.CROSSBOW).setHoverName(msg("bolt")));
-        bag.setChanged();p.inventoryMenu.broadcastChanges();
-        p.sendSystemMessage(msg("reward"));
-        return true;
-    }
+    private static ItemStack prize(){return new ItemStack(Items.CROSSBOW).setHoverName(msg("bolt"));}
+    static void landed(ServerPlayer p){PRIZE.landed(p,RiverDuel::prize,msg("reward"),msg("space"));}
+    static boolean retry(ServerPlayer p){return PRIZE.retry(p,RiverDuel::prize,msg("reward"));}
 }

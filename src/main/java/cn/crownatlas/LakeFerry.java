@@ -122,18 +122,21 @@ final class LakeFerry {
         if(!steady(p,ship)){say(p,"shore");return;}
         if(occupied(VoyageBook.get(l),p)){say(p,"busy");return;}
         if(cast&&!landing(l,trip)){say(p,"blocked");return;}
+        boolean raid=convoy&&trip.atCape()&&CapeRaid.requested(p,ship);
+        if(raid&&!CapeRaid.ready(p))return;
         boolean defend=convoy&&trip.atCape()&&CapeGuard.requested(p,ship);
         if(defend&&!CapeGuard.ready(p))return;
         boolean armed=convoy&&trip.atBay()&&CapeGuard.requested(p,ship);
         if(armed&&!RiverDuel.ready(p))return;
         boolean underway=!cast?trip.resume(id):down?trip.startDownstream(id):
-                armed?trip.startDuel(id):convoy&&trip.atCape()?trip.startCape(id,defend):trip.start(id,convoy);
+                armed?trip.startDuel(id):raid?trip.startRaid(id):convoy&&trip.atCape()?trip.startCape(id,defend):trip.start(id,convoy);
         if(underway){
             trip.remember(id,p.getX(),p.getY(),p.getZ());
             v.blocked=0;
             ship.presentLake(trip);
             if(cast&&span)p.displayClientMessage(SailText.get(trip.upstream()?"span.leaveBay":"span.leaveWhite"),true);
             else if(armed)p.sendSystemMessage(RiverDuel.msg("cast"));
+            else if(raid)p.sendSystemMessage(CapeRaid.msg("cast"));
             else if(defend)p.sendSystemMessage(CapeGuard.msg("cast"));
             else if(cast&&trip.offshore())say(p,"capeCast");
             else if(cast&&trip.delta())say(p,trip.capeward()?
@@ -236,11 +239,15 @@ final class LakeFerry {
             else{trip.pause(id);say(p,"blocked");}
             return;
         }
-        int cover=trip.guard(),armed=trip.duel();
+        int cover=trip.guard(),armed=trip.duel(),raid=trip.raid();
         if(!trip.advance(id))return;
         if(armed>=0){
             if(!trip.docked())RiverDuel.advance(l,trip,p,v.wings.rival());
             else if(armed==2)RiverDuel.landed(p);
+        }
+        if(raid>=0){
+            if(!trip.docked())CapeRaid.advance(l,trip,p,v.wings);
+            else if(raid==DeckArrow.BOTH)CapeRaid.landed(p);
         }
         if(cover>=0){
             if(!trip.docked())CapeGuard.advance(l,trip,p);
@@ -366,6 +373,10 @@ final class LakeFerry {
             p.sendSystemMessage(RiverDuel.msg("hint",Component.keybind("journey.crownatlas.openChart")));
         if(south&&trip.atVineyard()&&p.tickCount%20==0&&(byPier||ship.aboard(p)))
             RiverDuel.retry(p);
+        if(south&&trip.atCape()&&(byPier||ship.aboard(p))){
+            if(byPier&&!v.pier)p.sendSystemMessage(CapeRaid.msg("hint",Component.keybind("journey.crownatlas.openChart")));
+            if(p.tickCount%20==0)CapeRaid.retry(p);
+        }
         v.pier=byPier;
         if(v.rope.occupied())v.rope.tick(l,ship);
         v.rest.tick(l,p,trip,ship);
