@@ -74,6 +74,8 @@ final class GreyHunter {
             return;
         }
         var result=deliver(p);
+        var book=VoyageBook.get(l);
+        if(!book.locked())book.march.signs.offer(p,w);
         wire.send(PacketDistributor.PLAYER.with(()->p),new Reply(w.getId(),w.getUUID(),w.conversation(),result));
     }
     private static Speech deliver(ServerPlayer p){

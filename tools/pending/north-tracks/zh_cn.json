@@ -1,0 +1,14 @@
+{
+  "journey.crownatlas.tracks.exercise": "在猎人身边走两步，回头看脚印，按住潜行键辨认。",
+  "journey.crownatlas.tracks.learned": "已学会辨印。刚才的脚印朝%s。",
+  "journey.crownatlas.tracks.seen": "发现脚印。可向北路猎人学习辨认。",
+  "journey.crownatlas.tracks.read": "脚印朝%1$s，约 %2$s 秒前留下。",
+  "journey.crownatlas.tracks.dir.e": "东",
+  "journey.crownatlas.tracks.dir.se": "东南",
+  "journey.crownatlas.tracks.dir.s": "南",
+  "journey.crownatlas.tracks.dir.sw": "西南",
+  "journey.crownatlas.tracks.dir.w": "西",
+  "journey.crownatlas.tracks.dir.nw": "西北",
+  "journey.crownatlas.tracks.dir.n": "北",
+  "journey.crownatlas.tracks.dir.ne": "东北"
+}

@@ -92,6 +92,29 @@ public final class SurveyInputCheck {
         reject(()->AtlasSmokeViews.parse(List.of(village.replace(".5 84 64.5","18.5 82 -18.5"))),"starting at the bakery");
         reject(()->AtlasSmokeViews.parse(List.of(village.replace("morning","night"))),"skipping the working day");
         var hunt=rye.replace("rye_safe","regional_hunt");
+        var tracks=rye.replace("rye_safe","regional_tracks");
+        if(!AtlasSmokePreflight.survival("regional_tracks")||
+                !AtlasSmokeViews.read(p.resolve("regional_tracks.tsv").toString()).equals(AtlasSmokeViews.parse(List.of(tracks))))
+            throw new AssertionError("tracking must start in survival at the public spawn");
+        reject(()->AtlasSmokeViews.parse(List.of(tracks,hunt)),"shared hunter or sword");
+        reject(()->AtlasSmokeViews.parse(List.of(tracks.replace(".5 84 64.5","71.5 101 -570.5"))),"starting at lesson");
+        reject(()->AtlasSmokeViews.parse(List.of(tracks.replace("HUD","F1"))),"hidden tracking prompts");
+        var east=rye.replace("rye_safe","regional_tracks_east");
+        if(!AtlasSmokePreflight.survival("regional_tracks_east")||
+                !AtlasSmokeViews.read(p.resolve("regional_tracks_east.tsv").toString()).equals(AtlasSmokeViews.parse(List.of(east))))
+            throw new AssertionError("east tracking must start in survival at the public spawn");
+        reject(()->AtlasSmokeViews.parse(List.of(east,tracks)),"shared lesson with skill fixture");
+        reject(()->AtlasSmokeViews.parse(List.of(east.replace(".5 84 64.5","82.5 84 4.5"))),"starting on the print");
+        reject(()->AtlasSmokeViews.parse(List.of(east.replace("HUD","F1"))),"hidden east observation");
+        for(String name:List.of("regional_warning","regional_tracks_report")){
+            var warning=rye.replace("rye_safe",name);
+            if(!AtlasSmokePreflight.survival(name)||
+                    !AtlasSmokeViews.read(p.resolve(name+".tsv").toString()).equals(AtlasSmokeViews.parse(List.of(warning))))
+                throw new AssertionError("Martin warning must start in survival at the public spawn");
+            reject(()->AtlasSmokeViews.parse(List.of(warning,tracks)),"borrowed tracking lesson");
+            reject(()->AtlasSmokeViews.parse(List.of(warning.replace("64.5","46.5"))),"start at loading post");
+            reject(()->AtlasSmokeViews.parse(List.of(warning.replace("HUD","F1"))),"hidden handoff");
+        }
         var company=rye.replace("rye_safe","regional_company");
         if(!AtlasSmokePreflight.survival("regional_company")||
                 !AtlasSmokeViews.read(p.resolve("regional_company.tsv").toString()).equals(AtlasSmokeViews.parse(List.of(company))))
@@ -124,11 +147,15 @@ public final class SurveyInputCheck {
         // without the preview buyer scripts must still run the full matrix.
         String[][] paths={{"ration_walk","ration_apple,ration_shifts,marketlife"},{"helm","helm_posts,helm_bindings,helm_handoff"},
                 {"regional_saddle","regional_map,rye_safe"},
+                {"regional_warning","regional_grain,regional_tracks"},
+                {"regional_tracks_report","regional_warning,regional_tracks"},
                 {"regional_coach","regional_map,rye_safe"},{"regional_map","regional_coach,regional_block"},
                 {"regional_guide","regional_west,regional_inn"},{"regional_load","rye_loot,rye_use"},
                 {"regional_village","regional_inn,regional_shops"},
                 {"regional_wild","regional_charter,regional_picket"},
                 {"regional_hunt","regional_wild,regional_day"},
+                {"regional_tracks","regional_hunt,regional_wild"},
+                {"regional_tracks_east","regional_tracks,regional_picket"},
                 {"regional_company","regional_march,regional_hunt"},
                 {"regional_day","regional_shops"},
                 {"regional_patrol","regional_march,regional_shops"},

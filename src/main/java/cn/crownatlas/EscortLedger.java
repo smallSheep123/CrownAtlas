@@ -19,7 +19,7 @@ final class EscortLedger {
     enum Stage { HOME, ROAD, FORK, DIRECT, WOODS, FIGHT, CLEAR, ARRIVED }
     enum Result { NONE, DELIVERED, FLED, SLAIN, MULE, LOST }
     enum Act { HIRE, KIT, HEAL, FOOD, START, DIRECT, WOODS, STOP, WALK, GUARD, ATTACK, ABORT, GIVE,
-        WEAPON(ARM), SHIELD(2), BOW(4), ARROWS(1), MAIL(9), TAKE_BLADE, TAKE_BOW, SELL_SPOIL, FOLLOW, STAND_DOWN;
+        WEAPON(ARM), SHIELD(2), BOW(4), ARROWS(1), MAIL(9), TAKE_BLADE, TAKE_BOW, SELL_SPOIL, FOLLOW, STAND_DOWN, REPORT_TRACKS;
         final int price;
         Act(){this(0);}
         Act(int price){this.price=price;}
@@ -173,7 +173,7 @@ final class EscortLedger {
             case GUARD,ATTACK->c.stage==Stage.FIGHT&&c.guard==(act==Act.ATTACK);
             case ABORT->c.active();
             // Never accept a salvage choice through the ordinary trade path.
-            case TAKE_BLADE,TAKE_BOW,SELL_SPOIL,FOLLOW,STAND_DOWN->false;
+            case TAKE_BLADE,TAKE_BOW,SELL_SPOIL,FOLLOW,STAND_DOWN,REPORT_TRACKS->false;
             case GIVE->place==Place.SHELTER&&c.stage==Stage.ARRIVED&&c.hp[MULE]>0;
         };
     }

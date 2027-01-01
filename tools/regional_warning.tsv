@@ -1,0 +1,2 @@
+# Read an actual east-road print, alert Martin in person and rejoin for the following departure.
+regional_warning 0.5 84 64.5 180 0 morning HUD 0 32

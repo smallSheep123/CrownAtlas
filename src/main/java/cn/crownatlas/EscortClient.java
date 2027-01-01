@@ -139,7 +139,7 @@ public final class EscortClient {
             sending=60;
             EscortWire.choose(offer,act,index);
             switch(act){
-                case HIRE,HEAL,KIT,FOOD,GIVE,WEAPON,SHIELD,BOW,ARROWS,MAIL,TAKE_BLADE,TAKE_BOW,SELL_SPOIL,FOLLOW,STAND_DOWN->{}
+                case HIRE,HEAL,KIT,FOOD,GIVE,WEAPON,SHIELD,BOW,ARROWS,MAIL,TAKE_BLADE,TAKE_BOW,SELL_SPOIL,FOLLOW,STAND_DOWN,REPORT_TRACKS->{}
                 default->onClose();
             }
         }
@@ -169,6 +169,7 @@ public final class EscortClient {
         }
         private void add(int x,int y,int width,Act a,int i,Component title,int cost){
             var b=new Order(x,y,width,18,a,i,title);
+            if(a==Act.REPORT_TRACKS)b.setTooltip(net.minecraft.client.gui.components.Tooltip.create(title));
             b.active=offer.cash()>=cost;
             if(!b.active)b.setTooltip(net.minecraft.client.gui.components.Tooltip.create(msg("funds")));
             choices.add(addRenderableWidget(b));
@@ -360,6 +361,7 @@ public final class EscortClient {
                     if(permitted(c,at,Act.FOOD,0))add(x+w-115,lower+1,107,Act.FOOD,0,msg("quote",offer.cost()),offer.cost());
                     add(x+w-115,lower+21,107,Act.WEAPON,0,msg("personal"),ARM);
                 }
+                if(at==Place.FARM&&!c.active()&&offer.tracks())opts.add(new Option(Act.REPORT_TRACKS,msg("signOffer")));
                 if(permitted(c,at,Act.START,0))opts.add(new Option(Act.START,msg("departure")));
                 if(at==Place.FIELD&&!c.active()&&c.count()>0){
                     if(offer.following())opts.add(new Option(Act.STAND_DOWN,Waystation.msg("party.standDown")));

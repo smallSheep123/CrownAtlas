@@ -56,7 +56,7 @@ final class BridgeRoad {
         if(trip==null||journey.finished()){
             // The view of yesterday's unloaded wagon cannot veto a new
             // morning dispatch. Give the driver a short stop for conversation.
-            if(now%20!=0||!journey.schedule(now,clock,guards,book.escorts.active(player.getUUID()))){
+            if(now%20!=0||!journey.schedule(now,clock,guards,book.escorts.active(player.getUUID()),BridgeWarning.get(level))){
                 if(trip!=null){
                     if(far){
                         if(party.merchant()!=null||party.mule()!=null)party.retire();

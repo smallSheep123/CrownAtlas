@@ -117,9 +117,13 @@ final class AtlasSmokeRyeRun {
             case "regional_bridge" -> new AtlasSmokeBridgeTrip(p);
             case "regional_home" -> new AtlasSmokeGreenHome(p,save,scratch);
             case "regional_grain" -> new AtlasSmokeGrainBoard(p,save,scratch,seed);
+            case "regional_tracks_east" -> new AtlasSmokeTracksEast(p);
+            case "regional_warning" -> new AtlasSmokeWarning(p,save,scratch,seed,new AtlasSmokeTracksEast(p));
+            case "regional_tracks_report" -> new AtlasSmokeWarning(p,save,scratch,seed,new AtlasSmokeTracksReport(p,save,scratch,seed));
             case "regional_picket" -> new AtlasSmokePicket(p);
             case "regional_guide" -> new AtlasSmokeGuide(p);
             case "regional_stride" -> new AtlasSmokeStride(p);
+            case "regional_tracks" -> new AtlasSmokeTracks(p,save,scratch,seed);
             case "regional_hunt" -> new AtlasSmokeHunt(p,save,scratch,seed);
             case "regional_company" -> new AtlasSmokeHunt(p,save,scratch,seed,new AtlasSmokeCompany(p));
             case "regional_day" -> new AtlasSmokeRoadDay(p,save,scratch,seed);
@@ -136,7 +140,7 @@ final class AtlasSmokeRyeRun {
         driver=guard==null&&lane==null&&regional==null?new AtlasSmokeRye(p,route,save,scratch,seed):null;
     }
     void fallen(ServerPlayer p,RoadFighter f){if(guard!=null)guard.fallen(p,f);else if(driver!=null)driver.fallen(p,f);}
-    boolean atServerEnd(){return regional instanceof AtlasSmokeEastCoach||regional instanceof AtlasSmokeFront||regional instanceof AtlasSmokeFrontBows||
+    boolean atServerEnd(){return regional instanceof AtlasSmokeTracks||regional instanceof AtlasSmokeWarning||regional instanceof AtlasSmokeEastCoach||regional instanceof AtlasSmokeFront||regional instanceof AtlasSmokeFrontBows||
             regional instanceof AtlasSmokeFrontCaptain||regional instanceof AtlasSmokeFrontMuster||regional instanceof AtlasSmokeHarbourSkiff||regional instanceof AtlasSmokeSoutheast||
             regional instanceof AtlasSmokeMarchParcel||regional instanceof AtlasSmokeLakeTrial;}
     void sample(ServerPlayer p){

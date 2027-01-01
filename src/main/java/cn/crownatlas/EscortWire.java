@@ -21,10 +21,10 @@ final class EscortWire {
     private record Choose(long token,Act act,int index){}
     record View(long token,int actor,UUID npc,int session,Place place,long cash,int cost,int tomorrow,
                 long day,Company team,Component message,CarrierDesk.Page cargo,int skill,int camp,
-                int salvage,int resale,RoadLoad.View load,boolean following,boolean mayCall,int gathered){}
+                int salvage,int resale,RoadLoad.View load,boolean following,boolean mayCall,int gathered,boolean tracks){}
     private record Quote(long token,int actor,UUID npc,int session,Place place,long revision,
                          long cash,int cost,long day,long until,RoadSpoils claim,boolean wild,RoadResale buyback,
-                         boolean following,boolean mayCall){}
+                         boolean following,boolean mayCall,BridgeWarning.Offer warning){}
     record Hint(Stage stage,boolean waiting,boolean paused,int distance,int hp,int count,int morale){}
     private static final Map<ServerPlayer,Quote> prompts=new WeakHashMap<>();
     private static final Map<ServerPlayer,Long> asked=new WeakHashMap<>();
@@ -78,6 +78,8 @@ final class EscortWire {
         m.cargo.write(b);b.writeByte(m.skill);b.writeByte(m.camp);
         b.writeByte(m.salvage);b.writeByte(m.resale);m.load.write(b);
         b.writeBoolean(m.following);b.writeBoolean(m.mayCall);b.writeByte(m.gathered);
+        // Ordinary and legacy conversations retain their exact packet shape.
+        if(m.tracks)b.writeBoolean(true);
     }
     private static View read(FriendlyByteBuf b){
         long token=b.readLong();int actor=b.readVarInt();var npc=b.readUUID();int session=b.readVarInt();
@@ -91,7 +93,7 @@ final class EscortWire {
         for(int i=0;i<GUARDS;i++){c.hp[i]=b.readFloat();c.issue[i]=b.readVarInt();c.trips[i]=b.readVarInt();}
         return new View(token,actor,npc,session,place,silver,cost,next,day,c,b.readNullable(FriendlyByteBuf::readComponent),
                 CarrierDesk.Page.read(b),b.readUnsignedByte(),b.readByte(),b.readUnsignedByte(),b.readUnsignedByte(),
-                RoadLoad.View.read(b),b.readBoolean(),b.readBoolean(),b.readUnsignedByte());
+                RoadLoad.View.read(b),b.readBoolean(),b.readBoolean(),b.readUnsignedByte(),b.isReadable()&&b.readBoolean());
     }
     static void status(ServerPlayer p,Company c,boolean waiting){
         int left=(int)Math.ceil(EscortTrail.route(c.woods).length()-c.metres);
@@ -119,6 +121,16 @@ final class EscortWire {
     static Component notes(Component cargo,Component traveller){
         if(cargo==null)return traveller;
         return traveller==null?cargo:cargo.copy().append("\n").append(traveller);
+    }
+    private static boolean reporting(ServerPlayer p,VoyageBook book){
+        return !book.locked()&&RoadCamp.single(p.serverLevel())&&RoadResale.trading(p)&&
+                !p.isPassenger()&&!p.isSleeping()&&p.onGround()&&!book.escorts.active(p.getUUID())&&
+                FieldSigns.learned(p.getPersistentData(),p.getUUID());
+    }
+    private static Component decision(BridgeJourney run,BridgeWarning.Target target,long now,boolean first){
+        if(target.departure()==0)return msg("signNext");
+        var route=msg(run.trip().plan().woods()?"signWoods":"signMain");
+        return msg(first?"signReady":"signWait",route,(int)((target.departure()-now+19)/20));
     }
     static void show(ServerPlayer p,Wayfarer w,Component message){
         var l=p.serverLevel();var book=VoyageBook.get(l);
@@ -155,18 +167,26 @@ final class EscortWire {
             message=notes(cargo,companion);
         }
         long token=ThreadLocalRandom.current().nextLong(1,Long.MAX_VALUE),clock=l.getDayTime();
+        BridgeWarning.Offer warning=null;
+        if(place==Place.FARM&&reporting(p,book)){
+            var desk=BridgeWarning.get(l);
+            long now=l.getGameTime();
+            var wait=desk.waiting(book.bridge.journey,now,clock);
+            if(message==null&&wait!=null)message=decision(book.bridge.journey,wait,now,false);
+            warning=desk.offer(book.bridge.journey,p.getUUID(),book.march.signs.last(p.getUUID()),now,clock);
+        }
         if(message==null&&place!=Place.FIELD&&!team.active()&&RoadCamp.single(l))
             message=BridgePatrol.dispatch(book.bridge.journey,RoadCamp.get(l),book.bridge.notice(l.getGameTime()));
         var q=new Quote(token,w==null?-1:w.getId(),w==null?new UUID(0,0):w.getUUID(),
                 w==null?0:w.conversation(),place,team.revision,book.coins(p.getUUID()),
                 book.grainPrice(clock),ledger.day(clock),l.getGameTime()+880,salvage==2||salvage==4?claim:null,salvage==4,buyback,
-                book.march.free.travelling(p.getUUID()),place==Place.FIELD&&book.march.free.available(p,book));
+                book.march.free.travelling(p.getUUID()),place==Place.FIELD&&book.march.free.available(p,book),warning);
         prompts.put(p,q);
         wire.send(PacketDistributor.PLAYER.with(()->p),new View(token,q.actor,q.npc,q.session,place,
                 q.cash,q.cost,book.tomorrowGrain(clock),q.day,team,message,
                 CarrierDesk.Page.of(book,p.getUUID(),book.travelTime(l.getGameTime()),CarrierDesk.Reply.NONE),RoadVigor.rank(p),
                 team.stage==Stage.FORK?book.march.scout(p,team.run):-1,salvage,buyback==null?0:buyback.kind(),
-                RoadLoad.read(p,book),q.following,q.mayCall,q.following?book.march.free.gathered(p):0));
+                RoadLoad.read(p,book),q.following,q.mayCall,q.following?book.march.free.gathered(p):0,warning!=null));
     }
     private static boolean byFire(ServerPlayer p){
         return !p.isPassenger()&&p.distanceToSqr(96.5,85,12.5)<=36&&
@@ -188,6 +208,18 @@ final class EscortWire {
         }
         if(level.getGameTime()>q.until||q.day!=book.escorts.day(level.getDayTime())){
             show(p,w,msg("stale"));return;
+        }
+        if(m.act==Act.REPORT_TRACKS){
+            var who=p.getUUID();long now=level.getGameTime();
+            if(q.place!=Place.FARM||w==null||q.warning==null||m.index!=0||!reporting(p,book)||
+                    !BridgeWarning.get(level).accept(q.warning,book.bridge.journey,who,book.march.signs.last(who),
+                            now,level.getDayTime())){
+                show(p,w,msg("signStale"));return;
+            }
+            if(q.warning.target().departure()>0)book.setDirty();
+            var wait=BridgeWarning.get(level).waiting(book.bridge.journey,now,level.getDayTime());
+            show(p,w,wait==null?msg("signStale"):decision(book.bridge.journey,wait,now,true));
+            return;
         }
         if(m.act==Act.FOLLOW||m.act==Act.STAND_DOWN){
             boolean out=m.act==Act.FOLLOW;

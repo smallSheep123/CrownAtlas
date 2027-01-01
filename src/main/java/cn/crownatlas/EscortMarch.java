@@ -50,6 +50,7 @@ final class EscortMarch {
     private static Vec3 pos(Spot p){return new Vec3(p.x(),p.y(),p.z());}
     private final Map<UUID,Line> live=new HashMap<>();
     private final RoadWatch watch=new RoadWatch();
+    final FieldSigns signs=new FieldSigns(MULE-GUARDS);
     void ringAlarm(long now){watch.ring(now);}
     int scout(ServerPlayer p,UUID contract){return watch.scout(p,contract);}
     final FreeMarch free=new FreeMarch();
@@ -82,7 +83,7 @@ final class EscortMarch {
         return w;
     }
     void tick(ServerLevel l,VoyageBook book){
-        if(book.locked()){free.close();WoodlandWatch.tick(l,null);hunter.tick(l,null);return;}
+        if(book.locked()){free.close();signs.clear();WoodlandWatch.tick(l,null);hunter.tick(l,null);return;}
         long tick=l.getGameTime();
         if(tick%5==0){
             farmer=post(l,FARM,HIRER,farmer);
@@ -103,6 +104,7 @@ final class EscortMarch {
         var visitor=RoadCamp.single(l)?l.players().get(0):null;
         WoodlandWatch.tick(l,visitor);
         if(tick%5==0||visitor==null)hunter.tick(l,visitor);
+        signs.tick(visitor,watch);
         free.march();
         for(ServerPlayer p:l.players()){
             RoadVigor.tick(p,book);

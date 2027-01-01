@@ -27,6 +27,9 @@ final class BridgeJourney {
     private BridgeMarket market=BridgeMarket.open();
     private BridgeConsignment trip;
     private long day=-1,deadline;
+    // Observations are session-only. Keep the preceding cutoff for a short
+    // day crossed in bed, so an old print cannot jump over a departure.
+    private long previousDeparture=-1;
     private boolean robbed;
     BridgeConsignment trip(){return trip;}
     boolean robbed(){return robbed;}
@@ -53,14 +56,51 @@ final class BridgeJourney {
         return new Plan(world,batch,merchant,woods,departure,gate,steps,crew,load,2);
     }
     boolean schedule(long now,long clock,int guards,boolean occupied){
+        return schedule(now,clock,guards,occupied,null);
+    }
+    boolean schedule(long now,long clock,int guards,boolean occupied,BridgeWarning warning){
         if(occupied||guards<0||guards>3||now<BOOT||clock<0||clock/DAY<=day||clock%DAY>9000||
                 trip!=null&&!finished()||now>Long.MAX_VALUE-10_000||market.serial()==Long.MAX_VALUE)return false;
         if(world==null)world=UUID.randomUUID();
         // A previous loss is a reason for the next driver to take the
         // detour. If the camp is clear the main road is safe again.
         boolean woods=guards>0&&trip!=null&&trip.stolen()>0;
-        trip=BridgeConsignment.load(plan(world,market.serial()+1,now+LEAD,woods),OPENING);
+        long serial=market.serial()+1;
+        boolean wait=warning!=null&&warning.onLoad(world,identity(world,"grain/"+serial),clock/DAY,now);
+        if(trip!=null)previousDeparture=trip.plan().departure();
+        trip=BridgeConsignment.load(plan(world,serial,now+LEAD+(wait?BridgeWarning.DELAY:0),woods),OPENING);
         day=clock/DAY;deadline=0;robbed=false;
+        return true;
+    }
+    BridgeWarning.Target nextLoad(long now,long clock){
+        if(trip==null||now<0||now>Long.MAX_VALUE-10_000||clock<0||clock/DAY<day)return null;
+        var plan=trip.plan();
+        if(now<plan.departure()){
+            if(clock/DAY!=day||trip.revision()!=0||trip.stage()!=ROAD||trip.progress()!=0||
+                    plan.departure()-now>LEAD+BridgeWarning.DELAY)return null;
+            return new BridgeWarning.Target(world,plan.batch(),day,plan.departure());
+        }
+        if(now<trip.time())return null;
+        // The market advances its serial only after the previous load settles.
+        int ahead=finished()?1:2;
+        if(market.serial()>Long.MAX_VALUE-ahead)return null;
+        long morning=Math.max(day+1,clock/DAY+(clock%DAY>9000?1:0));
+        if(morning>Long.MAX_VALUE/DAY)return null;
+        return new BridgeWarning.Target(world,identity(world,"grain/"+(market.serial()+ahead)),morning,0);
+    }
+    boolean covers(BridgeWarning.Target target,long made,long now){
+        return target.departure()==0?made>trip.plan().departure():
+                target.departure()-now<=LEAD&&made>previousDeparture;
+    }
+    boolean hold(BridgeWarning.Target target,long now){
+        if(target==null||target.departure()<=now||target.departure()-now>LEAD||
+                !target.equals(nextLoad(now,day*DAY)))return false;
+        // The cart was already loaded. Move only the unopened departure,
+        // preserving its exact ledger, roster, destination and route.
+        var s=trip.snapshot();
+        var later=plan(world,market.serial()+1,target.departure()+BridgeWarning.DELAY,s.plan().woods());
+        trip=BridgeConsignment.restore(world,new Snapshot(s.version(),later,s.opening(),s.ledger(),
+                s.side(),s.stage(),s.revision(),later.departure(),s.progress(),s.crew(),s.stolen()));
         return true;
     }
     private boolean threatened(int guards){return guards>0&&!trip.plan().woods();}
