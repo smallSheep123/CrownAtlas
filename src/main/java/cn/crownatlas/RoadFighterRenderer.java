@@ -40,68 +40,9 @@ final class RoadFighterRenderer extends HumanoidMobRenderer<RoadFighter,RoadFigh
                 new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER_INNER_ARMOR)),
                 new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER_OUTER_ARMOR)),context.getModelManager()));
         addLayer(new ArmCloth(this));
-        addLayer(new Standard(this));
+        addLayer(new WestStandard(this,ArmCloth.WOOL));
     }
     @Override public ResourceLocation getTextureLocation(RoadFighter mob){return SKIN[ReedField.skin(mob.slot())];}
-
-    /** Back-mounted standards stay readable above the column. The wooden
-     * socket follows the torso; only the hinged cloth and its braid sway. */
-    private static final class Standard extends RenderLayer<RoadFighter,Body>{
-        private final ModelPart wood,bronze,cloth,rim,wheat,copper;
-        Standard(RoadFighterRenderer parent){
-            super(parent);
-            var mesh=new MeshDefinition();
-            var root=mesh.getRoot();
-            root.addOrReplaceChild("staff",CubeListBuilder.create().texOffs(0,0)
-                    .addBox(-.55f,-30,-.55f,1.1f,39,1.1f),PartPose.ZERO);
-            root.addOrReplaceChild("fittings",CubeListBuilder.create().texOffs(0,0)
-                    .addBox(-1,-31,-1,2,2,2).addBox(-.5f,-32,-.5f,1,1,1)
-                    .addBox(-.85f,-18,-.85f,1.7f,1.15f,1.7f)
-                    .addBox(-.85f,1,-.85f,1.7f,3,1.7f).addBox(-.85f,6,-.85f,1.7f,2,1.7f),PartPose.ZERO);
-            var silk=CubeListBuilder.create().texOffs(0,0).addBox(-.20f,-28,.5f,.4f,10,11.5f);
-            for(int i=0;i<4;i++)silk.addBox(-.20f,-28+i,12,.4f,1,4-i).addBox(-.20f,-19-i,12,.4f,1,4-i);
-            root.addOrReplaceChild("silk",silk,PartPose.ZERO);
-            root.addOrReplaceChild("braid",CubeListBuilder.create().texOffs(0,0)
-                    .addBox(-.28f,-28,1,.56f,.65f,15).addBox(-.28f,-18.65f,1,.56f,.65f,15)
-                    .addBox(-.29f,-27.4f,1,.58f,8.8f,.8f),PartPose.ZERO);
-            var wheatMark=CubeListBuilder.create().texOffs(0,0).addBox(-.32f,-26,6.45f,.64f,7,1);
-            var ridge=CubeListBuilder.create().texOffs(0,0);
-            for(int i=0;i<3;i++){
-                wheatMark.addBox(-.31f,-26+2*i,4.5f,.62f,1,1).addBox(-.31f,-25+2*i,5.5f,.62f,1,1)
-                        .addBox(-.31f,-26+2*i,8.5f,.62f,1,1).addBox(-.31f,-25+2*i,7.5f,.62f,1,1);
-            }
-            for(int i=-4;i<=4;i++){
-                ridge.addBox(-.32f,-26+Math.abs(i),7+i,.64f,2,1);
-                if(Math.abs(i)<=2)ridge.addBox(-.32f,-23+Math.abs(i),7+i,.64f,1,1);
-            }
-            root.addOrReplaceChild("wheat",wheatMark,PartPose.ZERO);
-            root.addOrReplaceChild("ridge",ridge,PartPose.ZERO);
-            var baked=LayerDefinition.create(mesh,64,64).bakeRoot();
-            wood=baked.getChild("staff");bronze=baked.getChild("fittings");
-            cloth=baked.getChild("silk");rim=baked.getChild("braid");
-            wheat=baked.getChild("wheat");copper=baked.getChild("ridge");
-        }
-        @Override public void render(PoseStack stack,MultiBufferSource source,int light,RoadFighter mob,
-                                     float swing,float amount,float partial,float age,float yaw,float pitch){
-            if(mob.isInvisible()||mob.gateSide()<3||!mob.hasCustomName()||
-                    !(mob.getCustomName().getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents t)||
-                    !t.getKey().equals("journey.crownatlas.west.banner"))return;
-            var sheet=source.getBuffer(RenderType.entityCutoutNoCull(ArmCloth.WOOL));
-            int overlay=OverlayTexture.NO_OVERLAY;
-            boolean grain=mob.gateSide()==3;
-            stack.pushPose();getParentModel().body.translateAndRotate(stack);
-            stack.translate(.19,0,.192);
-            stack.mulPose(new Quaternionf().rotationX(-.096f));
-            wood.render(stack,sheet,light,overlay,.33f,.19f,.087f,1);
-            bronze.render(stack,sheet,light,overlay,.96f,.67f,.22f,1);
-            stack.mulPose(new Quaternionf().rotationY(.13f+.14f*Mth.sin(age*.145f)));
-            cloth.render(stack,sheet,light,overlay,grain?.24f:.92f,grain?.46f:.35f,grain?.12f:.06f,1);
-            rim.render(stack,sheet,light,overlay,.98f,.81f,.41f,1);
-            if(grain)wheat.render(stack,sheet,light,overlay,1,.87f,.41f,1);
-            else copper.render(stack,sheet,light,overlay,.21f,.12f,.085f,1);
-            stack.popPose();
-        }
-    }
 
     /** Dyed wool over the sleeve or the actual pauldron. Friendlies also
      * have a cream edge so that recognition need not depend on hue. */

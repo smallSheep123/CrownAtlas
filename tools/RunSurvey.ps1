@@ -3277,6 +3277,8 @@ function Assert-SurveyRegional {
         Assert-SurveyWestPass $Section $order
     } elseif ($Name -ceq 'regional_sand_march') {
         Assert-SurveySandMarch $Section $order
+    } elseif ($Name -cin @('regional_stress_48','regional_stress_96')) {
+        & (Join-Path $PSScriptRoot 'AssertArmyStress.ps1') -Name $Name -Section $Section -Order $order -Folder $Folder
     } elseif ($Name -cin @('regional_bench_line','regional_bench_host')) {
         $size=if($Name -ceq 'regional_bench_line'){24}else{48}
         if (($order -join ',') -cne "${Name}_quiet,${Name}_line,${Name}_fight" -or
@@ -4828,6 +4830,7 @@ try {
     $regional+='regional_sand_relief','regional_bench_line','regional_bench_host'
     $regional+='regional_arrow_exit'
     $regional+='regional_west_pass','regional_west_detour'
+    $regional+='regional_stress_48','regional_stress_96'
     $regional+='regional_lake_trial','regional_lake_wings','regional_south_packet','regional_south_return','regional_south_wings','regional_spindle_down','regional_spindle_up','regional_spindle_rest','regional_water_guide'
     $regional+='regional_bay_bow'
     $regional+='regional_river_duel'
