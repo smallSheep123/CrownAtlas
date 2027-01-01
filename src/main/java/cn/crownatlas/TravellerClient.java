@@ -120,13 +120,15 @@ public final class TravellerClient {
         private final BridgeWire.Offer bridge;
         private ReeveReport news;
         private int leaf;
-        private Button grain,ledger,back,work,sign,claim;
+        private Button grain,ledger,back,work,sign,claim,post,deliver;
         private GrainDesk.Page order;
         private int orderRequest,orderWait;
         private boolean confirmQuit;
         Button reeveWork(){return work;}
         Button reeveSign(){return sign;}
         Button reeveClaim(){return claim;}
+        Button reevePost(){return post;}
+        Button reeveDeliver(){return deliver;}
         GrainOrders.Stage reeveOrderStage(){return order==null?null:order.view().stage();}
         Button reeveGrain(){return grain;}
         Button reeveLedger(){return ledger;}
@@ -139,6 +141,7 @@ public final class TravellerClient {
                 case 1->"reeve.question";
                 case 2->"reeve.browse";
                 case 3->"reeve.work";
+                case 4->"front.post.show";
                 default->null;
             };
             scroll=0;
@@ -188,7 +191,7 @@ public final class TravellerClient {
             onClose();
         }
         private void reeveOptions(int a,int bottom,int available){
-            grain=ledger=back=work=sign=claim=null;
+            grain=ledger=back=work=sign=claim=post=deliver=null;
             int step=smallPack?19:21;
             optionTop=bottom;
             if(leaf==0){
@@ -196,10 +199,21 @@ public final class TravellerClient {
                 grain=addRenderableWidget(new Reply(a,optionTop,available,text("reeve.question"),b->leaf(1)));
                 ledger=addRenderableWidget(new Reply(a,optionTop+step,available,text("reeve.browse"),b->leaf(2)));
                 work=addRenderableWidget(new Reply(a,bottom-step,available,text("reeve.work"),b->leaf(3)));
-                choice("stop",null,a,bottom,available);
+                if(news.mail()!=null){
+                    int half=(available-4)/2;
+                    post=addRenderableWidget(new Reply(a,bottom,half,text("front.post.show"),b->leaf(4)));
+                    choice("stop",null,a+half+4,bottom,half);
+                }else choice("stop",null,a,bottom,available);
                 return;
             }
-            if(leaf==2&&news.today()>0){
+            if(leaf==4&&news.mail()!=null){
+                optionTop-=step;
+                deliver=addRenderableWidget(new Reply(a,optionTop,available,text("front.post.give"),b->{
+                    b.active=false;
+                    GrainDesk.deliver(actor,session,news.mail().battle());
+                    onClose();
+                }));
+            }else if(leaf==2&&news.today()>0){
                 optionTop-=step*3;
                 addRenderableWidget(new Reply(a,optionTop,available,Waystation.msg("reeve.food",news.today()),
                         b->bearing(PostDirections.Place.GRAIN)));
@@ -566,6 +580,8 @@ public final class TravellerClient {
                 return switch(leaf){
                     case 1->news.road().copy().append("\n").append(Waystation.msg("reeve.price",news.today(),news.tomorrow()));
                     case 2->text("reeve.talk");
+                    case 4->ReedGateDesk.summary(news.mail().report()).copy().append("\n")
+                            .append(ReedGateDesk.msg("post.offer",news.mail().report().pay()));
                     default->terms();
                 };
             }

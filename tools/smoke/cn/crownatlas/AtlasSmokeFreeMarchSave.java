@@ -27,11 +27,11 @@ import static cn.crownatlas.EscortLedger.*;
 /** Reopen only the marked solo QA world. No editing of the ledger or
  * player data. Compare the HOME roster and the camp before and after login. */
 final class AtlasSmokeFreeMarchSave {
-    enum Stop { HOME, OUTSIDE, GREY_POST, GRAIN, SERVICE, BOWS, LAKE, ISLAND, MUSTER, WINGS, CAPTAIN, TRACKS, WARNING, RELAY, FIELD, SOUTH, PAY }
+    enum Stop { HOME, OUTSIDE, GREY_POST, GRAIN, SERVICE, BOWS, LAKE, ISLAND, MUSTER, WINGS, CAPTAIN, TRACKS, WARNING, RELAY, FIELD, SOUTH, PAY, POST }
     private enum Step { STILL, TITLE, LOGIN, DONE }
     private final Path save,marker;
     private final String scratch,token;
-    private final boolean outside,grain,service,bows,lake,island,muster,wings,captain,tracks,relay,field,south,pay;
+    private final boolean outside,grain,service,bows,lake,island,muster,wings,captain,tracks,relay,field,south,pay,post;
     private CompoundTag warning;
     private final String label;
     private final long seed;
@@ -63,11 +63,12 @@ final class AtlasSmokeFreeMarchSave {
         captain=stop==Stop.CAPTAIN;
         field=stop==Stop.FIELD;
         pay=stop==Stop.PAY;
-        service=stop==Stop.SERVICE||bows||muster||captain||field||pay;
+        post=stop==Stop.POST;
+        service=stop==Stop.SERVICE||bows||muster||captain||field||pay||post;
         // At the live post, save as soon as we have stopped. Keep both
         // independent client/server position checks before disconnecting.
         stillTicks=stop==Stop.GREY_POST?2:8;
-        label=south?"SOUTH_":stop==Stop.WARNING?"WARNING_":tracks?"TRACKS_":field?"FIELD_":captain?"CAPTAIN_":muster?"MUSTER_":island?"ISLE_":relay?"RELAY_":lake?"LAKE_":bows?"BOW_":service?"SERVICE_":grain?"GRAIN_":stop==Stop.GREY_POST?"HUNT_POST_":outside?"FREE_MARCH_OUTSIDE_":"FREE_MARCH_";
+        label=post?"POST_":south?"SOUTH_":stop==Stop.WARNING?"WARNING_":tracks?"TRACKS_":field?"FIELD_":captain?"CAPTAIN_":muster?"MUSTER_":island?"ISLE_":relay?"RELAY_":lake?"LAKE_":bows?"BOW_":service?"SERVICE_":grain?"GRAIN_":stop==Stop.GREY_POST?"HUNT_POST_":outside?"FREE_MARCH_OUTSIDE_":"FREE_MARCH_";
         var s=mc.getSingleplayerServer();
         check(Boolean.getBoolean("atlas.smoke")&&s!=null&&mc.player!=null&&mc.isLocalServer()
                 &&mc.getCurrentServer()==null&&mc.player.isAlive(),"not a local QA trip");
@@ -185,12 +186,13 @@ final class AtlasSmokeFreeMarchSave {
                 return true;
             }
             if(service){
-                check(p.position().distanceToSqr(feet)<.04&&p.getInventory().isEmpty()&&!b.locked()&&b.coins(owner)==(pay?12:6)&&
+                check(p.position().distanceToSqr(feet)<.04&&p.getInventory().isEmpty()&&!b.locked()&&b.coins(owner)==(pay?12:post?9:6)&&
                         b.escorts.live(owner)==null,"unexpected soldier, escort or purse");
                 // Survivors can still be leaving the arch when the player exits.
                 // Only the front ledger persists. Do not treat the guards as a party.
                 var data=ReedFront.get(l).save(new CompoundTag());
                 if(pay)check(b.payments.paid(owner,ReedFront.get(l).batch()),"lost the earned gate receipt");
+                if(post)AtlasSmokeFrontPost.receipt(b,ReedFront.get(l),owner);
                 if(back&&bows)checkBows(ReedFront.read(data));
                 else if(back&&muster)checkMuster(ReedFront.read(data));
                 else if(back)check(data.equals(before.roster()),"soldier or battle changed on login");
@@ -261,6 +263,13 @@ final class AtlasSmokeFreeMarchSave {
             var data=NbtIo.readCompressed(save.resolve("data/crownatlas_reed_front.dat").toFile()).getCompound("data");
             var f=ReedFront.read(data);
             var record=f.service(owner,1);
+            if(post){
+                check(data.equals(before.roster()),"changed gate after the courier returned");
+                var coin=NbtIo.readCompressed(save.resolve("data/crownatlas_voyages_v1.dat").toFile()).getCompound("data");
+                AtlasSmokeFrontPost.receipt(VoyageBook.read(coin),f,owner);
+                log("POST_DISK world="+scratch+" batch="+f.batch()+" silver=9 delivered=true order=OPEN");
+                return;
+            }
             if(field){
                 check(data.equals(before.roster())&&!f.locked()&&f.phase()==cn.crownatlas.conflict.Conflict.Phase.TRUCE&&
                         f.field()&&!f.bows()&&f.allegiance(owner)==0&&record.rank()==ReedService.Rank.CIVILIAN&&

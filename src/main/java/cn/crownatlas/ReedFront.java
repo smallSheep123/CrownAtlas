@@ -298,6 +298,9 @@ final class ReedFront extends SavedData {
         var e=new Conflict.Event(conflict.key(),conflict.lastEvent()+1,conflict.version(),at,at+1,action);
         conflict=conflict.propose(e,at).orElseThrow().after();
     }
+    static UUID battleId(UUID world,long at){
+        return UUID.nameUUIDFromBytes((world+"/reed/"+at).getBytes(StandardCharsets.UTF_8));
+    }
     private void open(long at,int defender,int next){
         opened=at;owner=defender;attacker=3-defender;nextField=next;
         rounds=held=supplied=0;observed=false;
@@ -305,7 +308,7 @@ final class ReedFront extends SavedData {
         Arrays.fill(feet,null);Arrays.fill(reserve,null);
         volunteers.clear();
         for(int slot:roster())life[slot]=20;
-        batch=UUID.nameUUIDFromBytes((world+"/reed/"+at).getBytes(StandardCharsets.UTF_8));
+        batch=battleId(world,at);
         var key=new Conflict.Key(world.toString(),batch.toString(),"red_ridge","green_bay","reed_east_gate");
         conflict=Conflict.peace(key,at,REST,ranks(),ranks());
         transition(at,Conflict.Signal.DISPUTE);
@@ -327,6 +330,24 @@ final class ReedFront extends SavedData {
     }
     int red(){return alive(ReedField.RED);}
     int bay(){return alive(ReedField.BAY);}
+    // A tie keeps the incumbent in control but supplies no victory to report.
+    private boolean decisive(){
+        return phase()==Phase.TRUCE&&(held!=0||strength(ReedField.RED)!=strength(ReedField.BAY));
+    }
+    ReedPost.Letter dispatch(UUID who,int side){
+        if(!mayBack(who,side)||owner!=side||!decisive()||muster(who).held())return null;
+        var v=new ReedPost.View(owner,ranks(),ranks()-red(),ranks()-bay(),ReedPost.FEE);
+        return new ReedPost.Letter(world,batch,opened,who,v);
+    }
+    boolean after(ReedPost.Letter letter){
+        return !locked()&&letter.world().equals(world)&&opened>letter.opened();
+    }
+    boolean recognises(ReedPost.Letter letter){
+        if(after(letter))return true;
+        var v=letter.view();
+        return !locked()&&letter.world().equals(world)&&letter.battle().equals(batch)&&decisive()&&
+                v.winner()==owner&&v.ranks()==ranks()&&v.redLoss()==ranks()-red()&&v.bayLoss()==ranks()-bay();
+    }
     private boolean defeated(){return red()==0||bay()==0;}
     private float force(int side,int count,int rear){
         float strike=side==attacker?2:1.5f;

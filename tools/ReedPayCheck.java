@@ -77,7 +77,7 @@ public final class ReedPayCheck {
     private static void packet(ReedFront f,int side,ReedPay.View view,boolean offered){
         var page=new ReedGateDesk.Page(71,52,f.batch(),f.phase(),side,f.owner(),f.attacker(),f.red(),f.bay(),
                 f.allegiance(A),f.supplied(),0,999,true,ReedGateDesk.Notice.NONE,f.service(A,side),f.bows(),
-                f.arrows(1),f.arrows(2),view);
+                f.arrows(1),f.arrows(2),view,null,false);
         var buffer=new FriendlyByteBuf(Unpooled.buffer());
         try{
             page.write(buffer);

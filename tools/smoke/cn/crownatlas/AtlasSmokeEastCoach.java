@@ -29,11 +29,13 @@ final class AtlasSmokeEastCoach implements AtlasSmokeRegional {
             "regional_east_change","regional_east_alley","regional_east_ticket","regional_east_coast","regional_east_harbour");
     static List<String> transferFrames(){return SHOTS.subList(0,5);}
     static List<String> gateFrames(){return SHOTS.subList(5,SHOTS.size());}
-    @Override public List<String> frames(){return transferOnly?transferFrames():first==1?gateFrames():SHOTS;}
+    private static final Leg WEST=new Leg(3,0);
+    static List<String> postFrames(){return List.of("regional_post_ticket","regional_post_ride","regional_post_home");}
+    @Override public List<String> frames(){return post?postFrames():transferOnly?transferFrames():first==1?gateFrames():SHOTS;}
 
     // Sample on the integrated server, including the ticks while a desk is open.
     private final UUID player;
-    private final boolean transferOnly;
+    private final boolean transferOnly,post;
     private final int initial,first;
     private final CoachEntity[] cars=new CoachEntity[2];
     private Vec3 previous;
@@ -41,17 +43,21 @@ final class AtlasSmokeEastCoach implements AtlasSmokeRegional {
     private double progress,driven,walked,peak;
     private volatile int arrivals,quote;
     private volatile boolean guided,alley,cleared,leftSpawn;
-    private enum Trip { THROUGH, PROVISIONS, REGULAR }
+    private enum Trip { THROUGH, PROVISIONS, REGULAR, POST }
+    private Leg route(int i){return post?WEST:PLAN[i];}
+    private String frame(int i){return post?postFrames().get(i):SHOTS.get(leg==0?i:5+i);}
     AtlasSmokeEastCoach(ServerPlayer p){this(p,Trip.THROUGH);}
     /** The provisions journey walks on from the second stand without buying a second ticket. */
     static AtlasSmokeEastCoach withProvisions(ServerPlayer p){return new AtlasSmokeEastCoach(p,Trip.PROVISIONS);}
     static AtlasSmokeEastCoach withRank(ServerPlayer p){return new AtlasSmokeEastCoach(p,Trip.REGULAR);}
+    static AtlasSmokeEastCoach westbound(ServerPlayer p){return new AtlasSmokeEastCoach(p,Trip.POST);}
     private AtlasSmokeEastCoach(ServerPlayer p,Trip trip){
         player=p.getUUID();previous=p.position();
         transferOnly=trip==Trip.PROVISIONS;
-        first=leg=trip==Trip.REGULAR?1:0;
+        post=trip==Trip.POST;
+        first=leg=trip==Trip.REGULAR||post?1:0;
         if(first==1){
-            var start=PLAN[1].start();
+            var start=route(1).start();
             check(!p.isPassenger()&&p.onGround()&&hypot(p.getX()-start.x(),p.getZ()-start.z())<1,
                     "did not walk back to Reed Bay");
             step=Step.TALK;
@@ -66,7 +72,7 @@ final class AtlasSmokeEastCoach implements AtlasSmokeRegional {
     private void ride(ServerPlayer p,CoachEntity car,double stride){
         if(rides==arrivals){
             check(first+rides<PLAN.length&&car!=cars[0]&&stride<6.1&&car.travelled()<1,"unexpected boarding "+p.position());
-            var start=PLAN[first+rides].start();
+            var start=route(first+rides).start();
             check(hypot(start.x()-car.getX(),start.z()-car.getZ())<1,"coach skipped departure");
             check(rides==0?quote==1:quote>=2&&quote<=4&&guided&&alley&&cleared,"wrong ticket price or change");
             cash-=quote;
@@ -75,7 +81,7 @@ final class AtlasSmokeEastCoach implements AtlasSmokeRegional {
             peak=max(peak,stride);
             check(stride<=CoachMotion.STRIDE+.002,"passenger jumped "+stride);
         }
-        var t=PLAN[first+rides-1];
+        var t=route(first+rides-1);
         double d=car.travelled();
         var at=t.road().at(t.from,d);
         check(cars[rides-1]==car&&car.from()==t.from&&car.to()==t.to&&car.getFirstPassenger()==p&&
@@ -99,7 +105,7 @@ final class AtlasSmokeEastCoach implements AtlasSmokeRegional {
         else{
             check(!p.isPassenger(),"unexpected mount");
             if(arrivals<rides){
-                var t=PLAN[first+arrivals];var stop=t.end();
+                var t=route(first+arrivals);var stop=t.end();
                 check(stride<.7&&abs(progress-t.road().length())<.002&&
                         hypot(p.getX()-stop.x(),p.getZ()-stop.z())<.1,"short trip "+t+" at "+p.position());
                 log("EAST_LAND town="+t.to+" silver="+cash+" metres="+progress+" feet="+p.position());
@@ -118,10 +124,10 @@ final class AtlasSmokeEastCoach implements AtlasSmokeRegional {
         if(first==1){
             check(rides==1&&arrivals==1&&leftSpawn&&cash==5&&quote==1&&
                     VoyageBook.get(p.serverLevel()).coins(player)==cash&&!p.isPassenger()&&p.onGround()&&
-                    abs(driven-PLAN[1].road().length())<.005&&seated*CoachMotion.STRIDE>=driven&&
+                    abs(driven-route(1).road().length())<.005&&seated*CoachMotion.STRIDE>=driven&&
                     cars[1]==null&&cars[0].isRemoved()&&p.serverLevel().getEntity(cars[0].getUUID())==null,
                     "incomplete gate journey");
-            log("FRONT_SEAT rides=1 arrivals=1 silver="+cash+" fare="+quote+" ghost=false driven="+driven+
+            log((post?"POST_SEAT":"FRONT_SEAT")+" rides=1 arrivals=1 silver="+cash+" fare="+quote+" ghost=false driven="+driven+
                     " maxStride="+peak+" seated="+seated);
             return;
         }
@@ -185,14 +191,15 @@ final class AtlasSmokeEastCoach implements AtlasSmokeRegional {
     private void buy(Minecraft mc,WaystationClient.Desk ui,Leg t,BiPredicate<Minecraft,String> photo){
         desk(ui,t.from,t.to);
         var o=ui.offer;
-        check(ui.board.here()!=null&&ui.board.here().dir()==Routes.E&&ChartClient.guide()==null&&
-                (leg==0?o.fare()==1:first==1?o.fare()==1&&o.gateFare():o.fare()>=2&&o.fare()<=4&&cleared),
+        check(ui.board.here()!=null&&ui.board.here().dir()==(post?Routes.W:Routes.E)&&ChartClient.guide()==null&&
+                (post?o.fare()==1&&!o.gateFare():
+                leg==0?o.fare()==1:first==1?o.fare()==1&&o.gateFare():o.fare()>=2&&o.fare()<=4&&cleared),
                 "wrong east stand or fare "+o);
         visible(ui,ui.ride());
-        if(first==1)check(Waystation.fare(t.from,t.to)==2&&
+        if(first==1)check(Waystation.fare(t.from,t.to)==(post?1:2)&&
                 ui.ride().getMessage().equals(Waystation.msg("coach.board",Waystation.town(t.to),1)),
-                "discount missing from the actual ticket button");
-        if(!photo.test(mc,SHOTS.get(leg==0?0:5)))return;
+                "wrong price on the actual ticket button");
+        if(!photo.test(mc,frame(0)))return;
         quote=o.fare(); // Bind the actual server quotation before sending the click.
         press(ui,ui.ride());
         log("EAST_TICKET from="+t.from+" to="+t.to+" price="+quote+" purse="+o.cash());
@@ -234,7 +241,7 @@ final class AtlasSmokeEastCoach implements AtlasSmokeRegional {
     }
     @Override public boolean drive(Minecraft mc,BiPredicate<Minecraft,String> photo){
         if(mc.level==null||mc.player==null||mc.getOverlay()!=null)return false;
-        var p=mc.player;var t=PLAN[leg];
+        var p=mc.player;var t=route(leg);
         walk.stop(mc);mc.options.keyJump.setDown(false);
         observe(mc);
         if(++age%300==0)log("EAST_WAIT leg="+leg+" step="+step+" feet="+p.position()+" menu="+mc.screen);
@@ -271,7 +278,7 @@ final class AtlasSmokeEastCoach implements AtlasSmokeRegional {
                 check(p.getVehicle() instanceof CoachEntity,"early dismount");
                 var c=(CoachEntity)p.getVehicle();
                 view(mc,c.heading(1)+(leg==0?45:0),leg==0?25:4);
-                if(c.travelled()>t.road().length()*(leg==0?.24:.86)&&photo.test(mc,SHOTS.get(leg==0?1:6)))next();
+                if(c.travelled()>t.road().length()*(post?.5:leg==0?.24:.86)&&photo.test(mc,frame(1)))next();
             }
             case ARRIVE->{
                 if(p.getVehicle() instanceof CoachEntity c){
@@ -283,7 +290,7 @@ final class AtlasSmokeEastCoach implements AtlasSmokeRegional {
             }
             case LAND->{
                 view(mc,t.end().yaw()+180,3);
-                if(age>20&&photo.test(mc,SHOTS.get(leg==0?2:7))){
+                if(age>20&&photo.test(mc,frame(2))){
                     check(hypot(t.end().x()-p.getX(),t.end().z()-p.getZ())<.5,"client returned to wrong town");
                     if(leg==1)return true;
                     next();

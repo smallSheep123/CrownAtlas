@@ -14,6 +14,7 @@ final class GrainDesk {
     private GrainDesk(){}
     private static SimpleChannel wire;
     private static long serial;
+    private record Handover(int actor,UUID id,int session,UUID battle){}
     record Pending(long token,GrainOrders.Quote quote){}
     private record Ask(int actor,UUID id,int session,int request,long token,GrainOrders.Act action){
         void write(FriendlyByteBuf b){
@@ -53,18 +54,50 @@ final class GrainDesk {
             ctx.enqueueWork(()->TravellerClient.grain(m));
             ctx.setPacketHandled(true);
         },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        channel.registerMessage(34,Handover.class,(m,b)->{
+            b.writeVarInt(m.actor).writeUUID(m.id).writeVarInt(m.session).writeUUID(m.battle);
+        },b->new Handover(b.readVarInt(),b.readUUID(),b.readVarInt(),b.readUUID()),(m,source)->{
+            var ctx=source.get();var p=ctx.getSender();
+            if(p!=null)ctx.enqueueWork(()->receive(p,m));
+            ctx.setPacketHandled(true);
+        },Optional.of(NetworkDirection.PLAY_TO_SERVER));
     }
     static void ask(Wayfarer w,int session,int request,Page seen,GrainOrders.Act act){
         wire.sendToServer(new Ask(w.getId(),w.getUUID(),session,request,seen==null?0:seen.token,act));
     }
 
-    private static void answer(ServerPlayer p,Ask ask){
+    static void deliver(Wayfarer w,int session,UUID battle){
+        wire.sendToServer(new Handover(w.getId(),w.getUUID(),session,battle));
+    }
+    private static Wayfarer speaker(ServerPlayer p,int actor,UUID id,int session){
         var l=p.serverLevel();
         if(!p.isAlive()||p.isRemoved()||p.isSpectator()||p.hasDisconnected()||
                 !(l.getChunkSource().getGenerator() instanceof MapGenerator)||
-                !(l.getEntity(ask.actor) instanceof Wayfarer w)||!w.getUUID().equals(ask.id)||
+                !(l.getEntity(actor) instanceof Wayfarer w)||!w.getUUID().equals(id)||
                 !GreenReeve.ID.equals(w.identity())||!w.isAlive()||w.isSleeping()||!w.speakingTo(p)||
-                w.conversation()!=ask.session||p.distanceToSqr(w)>25||!w.hasLineOfSight(p)||!p.hasLineOfSight(w))return;
+                w.conversation()!=session||p.distanceToSqr(w)>25||!w.hasLineOfSight(p)||!p.hasLineOfSight(w))return null;
+        return w;
+    }
+    private static void receive(ServerPlayer p,Handover request){
+        var l=p.serverLevel();
+        if(speaker(p,request.actor,request.id,request.session)==null||p.isCreative()||p.isPassenger()||
+                l.dimension()!=net.minecraft.world.level.Level.OVERWORLD||!RoadCamp.single(l))return;
+        var book=VoyageBook.get(l);
+        var who=p.getUUID();
+        var letter=book.post.held(who);
+        if(letter==null||!letter.battle().equals(request.battle))return;
+        var result=book.post.deliver(book,ReedFront.get(l),who,request.battle);
+        if(result==ReedPost.Result.PAID)FreightWire.sync(p);
+        p.displayClientMessage(switch(result){
+            case PAID->ReedGateDesk.msg("post.paid",letter.view().pay(),book.coins(who));
+            case FULL->ReedGateDesk.msg("post.full");
+            case STALE->ReedGateDesk.msg("post.stale");
+        },false);
+    }
+    private static void answer(ServerPlayer p,Ask ask){
+        var w=speaker(p,ask.actor,ask.id,ask.session);
+        if(w==null)return;
+        var l=p.serverLevel();
         var book=VoyageBook.get(l);
         var who=p.getUUID();
         var reply=Reply.QUOTE;
@@ -90,7 +123,7 @@ final class GrainDesk {
         var page=new Page(ask.actor,ask.id,ask.session,ask.request,pending==null?0:pending.token,
                 current==null?new GrainOrders.View(GrainOrders.Stage.OPEN,0,0):current.view(),
                 current==null?GrainOrders.Demand.NORMAL:current.demand(),current==null?Reply.CLOSED:reply,
-                ReeveReport.at(l));
+                ReeveReport.at(p));
         wire.send(PacketDistributor.PLAYER.with(()->p),page);
     }
     static void receipt(ServerPlayer p,VoyageBook book,GrainOrders.View before){

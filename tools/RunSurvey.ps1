@@ -47,6 +47,37 @@ function Open-SurveyCompiler {
     }
     throw 'All three survey compilers are busy. Retry with this profile after a client exits.'
 }
+function Assert-SurveyPost {
+    param([string[]]$Section,[string]$Battle,[int]$Winner,[string]$End)
+    $loser=3-$Winner
+    $r=@($Section -cmatch '^\[ATLAS\] (POST_(RESULT|FLAG|CANCEL|HELD|SEAT|VISIT|SIGNED|DISK|LOGIN)|EAST_TICKET|EAST_LAND|REGIONAL_POST_OK) ')
+    if ($r.Count -ne 14 -or $End -cnotmatch ' health=([\d.]+),([\d.]+),([\d.]+),([\d.]+)$') {
+        throw 'Missing original casualties or courier visit'
+    }
+    $red=[int]([double]$Matches[1] -eq 0)+[int]([double]$Matches[2] -eq 0)
+    $bay=[int]([double]$Matches[3] -eq 0)+[int]([double]$Matches[4] -eq 0)
+    if ($r[0] -cne "[ATLAS] POST_RESULT batch=$Battle winner=$Winner ranks=2 losses=$red,$bay fee=4 silver=6" -or
+        $r[1] -cnotmatch " n=1 side=$loser at=" -or $r[2] -cnotmatch " n=2 side=$Winner at=" -or
+        $r[3] -cne "[ATLAS] POST_CANCEL side=$Winner held=false silver=6" -or
+        $r[4] -cne "[ATLAS] POST_HELD batch=$Battle winner=$Winner silver=6") {
+        throw 'Wrong victory, fallen count or post confirmation'
+    }
+    if ($r[5] -cne '[ATLAS] EAST_TICKET from=3 to=0 price=1 purse=6' -or
+        $r[6] -cnotmatch '^\[ATLAS\] EAST_LAND town=0 silver=5 metres=([\d.]+) feet=' -or
+        [math]::Abs([double]$Matches[1]-521.454) -gt .005 -or
+        $r[7] -cnotmatch '^\[ATLAS\] POST_SEAT rides=1 arrivals=1 silver=5 fare=1 ghost=false driven=([\d.]+) maxStride=([\d.]+) seated=(\d+)$' -or
+        [math]::Abs([double]$Matches[1]-521.454) -gt .005 -or [double]$Matches[2] -gt .502 -or [int]$Matches[3] -lt 1043 -or
+        $r[8] -cnotmatch '^\[ATLAS\] POST_VISIT n=1 bernard=([a-f0-9-]{36}) feet=') {
+        throw 'Missing west coach, fare or actual delivery visit'
+    }
+    $recipient=$Matches[1]
+    if ($r[9] -cne "[ATLAS] POST_SIGNED batch=$Battle bernard=$recipient before=5 fee=4 silver=9" -or
+        $r[10] -cnotmatch "^\[ATLAS\] POST_DISK world=(AtlasQA-[a-f0-9-]{36}) batch=$Battle silver=9 delivered=true order=OPEN$" -or
+        $r[11] -cnotmatch "^\[ATLAS\] POST_LOGIN world=$($Matches[1]) silver=9 feet=" -or
+        $r[12] -cnotmatch "^\[ATLAS\] POST_VISIT n=2 bernard=$recipient feet=" -or
+        $r[13] -cnotmatch "^\[ATLAS\] REGIONAL_POST_OK batch=$Battle winner=$Winner joined=false posts=2 fee=4 fare=1 silver=9 visits=2 repeated=false order=OPEN rejoin=true walked=([\d.]+)$" -or
+        [double]$Matches[1] -le 780) {throw 'Courier reward, old order, saved world or identity changed'}
+}
 function Assert-SurveyPay {
     param([string[]]$Section,[string]$Battle,[string]$Saved)
     $pay=@($Section -cmatch '^\[ATLAS\] (FRONT_PAY_[A-Z]+|FRONT_POST|FRONT_SERVICE_OK|SERVICE_DISK|SERVICE_LOGIN) ')
@@ -596,7 +627,8 @@ function Assert-SurveyRegional {
         Assert-SurveyMuster $Section $order
     } elseif ($Name -ceq 'regional_front_field') {
         Assert-SurveyField $Section $order
-    } elseif ($Name -in 'regional_front','regional_front_join','regional_front_service','regional_front_fare','regional_front_bows','regional_front_captain','regional_front_pay') {
+    } elseif ($Name -in 'regional_front','regional_front_join','regional_front_service','regional_front_fare','regional_front_bows','regional_front_captain','regional_front_pay','regional_front_post') {
+        $postRun=$Name -ceq 'regional_front_post'
         $payRun=$Name -ceq 'regional_front_pay'
         $captain=$Name -ceq 'regional_front_captain'
         $bows=$Name -ceq 'regional_front_bows'
@@ -615,6 +647,10 @@ function Assert-SurveyRegional {
             if (!$payRun -and !$fareRide -and !$bows -and !$captain) {$frames+='retired'}
         }
         $sequence='regional_front_'+($frames -join ',regional_front_')
+        if ($postRun) {
+            $extra='other','ask','cancel','sealed','ticket','ride','home','reeve','read','back','paid','return','order'
+            $sequence+=',regional_post_'+($extra -join ',regional_post_')
+        }
         if ($fareRide) {$sequence+=',regional_east_ticket,regional_east_coast,regional_east_harbour'}
         if ($bows) {
             $more='offer','cancel','confirmed','neutral','ranks','draw','hit','resumed','verdict','post'
@@ -694,6 +730,7 @@ function Assert-SurveyRegional {
                 throw 'Missing voluntary enlistment, withdrawal, return or unarmed hit'
             }
         } elseif ($own -or $posts.Count -or $choices.Count) {throw 'Observer interfered in battle'}
+        if ($postRun) {Assert-SurveyPost $Section $battle $winner $end[0]}
         $hp=if ($joining) {'[\d.]+'} else {'20\.0'}
         $silver=if ($fareRide) {5} elseif ($payRun) {12} else {6}
         if (@($Section -cmatch "^\[ATLAS\] REGIONAL_FRONT_OK join=$mode fixture=false redHits=$red bayHits=$bay ownHits=$own posts=$($posts.Count) changes=$($choices.Count) owner=$winner announced=$winner silver=$silver hp=$hp walked=[\d.]+ seen=\d+$").Count -ne 1) {
@@ -1828,7 +1865,7 @@ try {
     $regional+='regional_saddle','regional_saddlebags','regional_land','regional_iron','regional_order','regional_estate','regional_works','regional_relief','regional_bridge','regional_home','regional_grain'
     $regional+='regional_vault','regional_vault_guard','regional_vault_watch','regional_vault_reply','regional_asking','regional_house','regional_house_display','regional_house_legacy','regional_house_earned','regional_house_estate','regional_east_coach','regional_locker','regional_reeve','regional_skiff'
     $regional+='regional_reed_locker'
-    $regional+='regional_front','regional_front_join','regional_front_food','regional_front_service','regional_front_pay'
+    $regional+='regional_front','regional_front_join','regional_front_food','regional_front_service','regional_front_pay','regional_front_post'
     $regional+='regional_front_pass','regional_front_fare'
     $regional+='regional_harbour_skiff','regional_skiff_island'
     $regional+='regional_wheat','regional_copper','regional_seed','regional_pad','regional_seed_relay'
