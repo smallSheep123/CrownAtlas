@@ -304,6 +304,11 @@ public final class RoadFighter extends PathfinderMob {
                 arrow.getOwner() instanceof ServerPlayer p)SandWages.launch(p,arrow);
     }
     @SubscribeEvent(priority=EventPriority.LOWEST)
+    public static void eastShot(EntityJoinLevelEvent event){
+        if(event.getEntity() instanceof AbstractArrow arrow&&!event.loadedFromDisk()&&
+                !arrow.level().isClientSide&&arrow.getOwner() instanceof ServerPlayer p)GreenBounty.launch(p,arrow);
+    }
+    @SubscribeEvent(priority=EventPriority.LOWEST)
     public static void mainTarget(AttackEntityEvent event){
         if(event.getTarget() instanceof RoadFighter f&&event.getEntity() instanceof ServerPlayer p&&
                 (f.raider()||f.formed())&&RoadCompany.hostile(f,p)){
@@ -350,7 +355,12 @@ public final class RoadFighter extends PathfinderMob {
             if(!raider()&&isDeadOrDying())applyService(0);
             if(watchmen!=null)watchmen.report(this);
             if(gate!=null&&hurt&&attacker instanceof ServerPlayer player)gate.hit(this,player,before);
-            if(post!=null&&attacker instanceof RoadFighter guard&&guard.patrolling())post.report(this,true);
+            if(post!=null&&attacker instanceof RoadFighter guard&&(guard.patrolling()||guard.freelance()))
+                post.reportBlow(this,guard.patrolling(),null,hurt?before:0);
+            else if(post!=null&&hurt&&attacker instanceof ServerPlayer p&&getHealth()<before&&
+                    (source.is(DamageTypes.PLAYER_ATTACK)&&source.getDirectEntity()==p||
+                     source.is(DamageTypes.ARROW)&&source.getDirectEntity() instanceof AbstractArrow a&&GreenBounty.inFlight(p,a)))
+                post.reportBlow(this,false,p,before);
             else reportPost();
             if(field!=null&&hurt&&(primary||volley)&&attacker instanceof ServerPlayer p&&getHealth()<before)
                 SandWages.hit(p,this,before);

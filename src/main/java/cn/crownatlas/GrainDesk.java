@@ -61,6 +61,7 @@ final class GrainDesk {
             if(p!=null)ctx.enqueueWork(()->receive(p,m));
             ctx.setPacketHandled(true);
         },Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        GreenBountyDesk.register(channel);
     }
     static void ask(Wayfarer w,int session,int request,Page seen,GrainOrders.Act act){
         wire.sendToServer(new Ask(w.getId(),w.getUUID(),session,request,seen==null?0:seen.token,act));
@@ -69,7 +70,7 @@ final class GrainDesk {
     static void deliver(Wayfarer w,int session,UUID battle){
         wire.sendToServer(new Handover(w.getId(),w.getUUID(),session,battle));
     }
-    private static Wayfarer speaker(ServerPlayer p,int actor,UUID id,int session){
+    static Wayfarer speaker(ServerPlayer p,int actor,UUID id,int session){
         var l=p.serverLevel();
         if(!p.isAlive()||p.isRemoved()||p.isSpectator()||p.hasDisconnected()||
                 !(l.getChunkSource().getGenerator() instanceof MapGenerator)||
