@@ -468,6 +468,23 @@ function Assert-SurveyRegional {
             @($Section -cmatch '^\[ATLAS\] TRACKS_LOGIN world=.* silver=6 ').Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] TRACKS_REJOIN same=true ').Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] REGIONAL_TRACKS_OK scout=3 marks=8 kills=0 silver=6 inventory=0 arrows=0 repeat=true rejoin=true ').Count -ne 1) {throw 'Incomplete shelter lesson'}
+    } elseif ($Name -eq 'regional_tracks_east') {
+        $steps=@($Section -cmatch '^\[ATLAS\] EAST_(SEEN|SKILL_FIXTURE|REPORT|READ) ')
+        $names=foreach($line in $steps){($line -split ' ')[1]}
+        if (($order -join ',') -cne 'regional_tracks_watch,regional_tracks_ground,regional_tracks_seen,regional_tracks_read' -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_tracks_east .* mode=SURVIVAL ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] EAST_BEGIN .* untrained=true armed=false$').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] EAST_BODY ').Count -ne 3 -or
+            @($Section -cmatch '^\[ATLAS\] EAST_WATCH visible=[1-9]\d* ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] EAST_RETIRED ').Count -ne 1 -or
+            ($names -join ',') -cnotmatch '^(EAST_SEEN,)+EAST_SKILL_FIXTURE,EAST_REPORT,EAST_READ(,EAST_READ)+$' -or
+            @($Section -cmatch '^\[ATLAS\] EAST_SEEN ' -cnotmatch ' noReport=true args=0 ').Count -or
+            @($Section -cmatch '^\[ATLAS\] EAST_SKILL_FIXTURE .* via=FieldSigns\.learn seen=[1-9]\d* lastBefore=null changes=learnerNBT_only hunterLesson=false$').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] EAST_READ ' -cnotmatch ' unchanged=true ').Count -or
+            @($Section -cmatch '^\[ATLAS\] EAST_DIAG ').Count -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_TRACKS_EAST_OK .* fixture=true repeatStable=true silver=6 jobs=0 ').Count -ne 1) {
+            throw 'Incomplete east sentry observations or unlabelled skill fixture'
+        }
     } elseif ($Name -eq 'regional_hunt') {
         if (($order -join ',') -cne 'regional_hunt_armed,regional_hunt_turn,regional_hunt_trail,regional_hunt_shelter,regional_hunt_bench,regional_hunt_meal,regional_hunt_scout,regional_hunt_fight,regional_hunt_ready,regional_hunt_done' -or
             @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_hunt .* mode=SURVIVAL ').Count -ne 1 -or
@@ -968,7 +985,7 @@ try {
     $tour='ration_walk','ration_apple','ration_shifts','citizen_market','citizen_tools',
         'helm','helm_posts','helm_bindings','helm_handoff','shoal_salt','shoal_signal'
     $rye='rye_rearm','rye_safe','rye_battle','rye_flee','rye_loss','rye_free','rye_slain','rye_bow','rye_guard','rye_lane','rye_mail','rye_loot','rye_use'
-    $regional='regional_map','regional_coach','regional_block','regional_west','regional_load','regional_charter','regional_wild','regional_inn','regional_village','regional_picket','regional_guide','regional_shops','regional_day','regional_patrol','regional_march','regional_hunt','regional_tracks','regional_company','regional_stride'
+    $regional='regional_map','regional_coach','regional_block','regional_west','regional_load','regional_charter','regional_wild','regional_inn','regional_village','regional_picket','regional_guide','regional_shops','regional_day','regional_patrol','regional_march','regional_hunt','regional_tracks','regional_tracks_east','regional_company','regional_stride'
     $regional+='regional_saddle','regional_saddlebags','regional_land','regional_iron','regional_order','regional_estate','regional_works','regional_relief','regional_bridge','regional_home','regional_grain'
     $regional+='regional_vault','regional_vault_guard','regional_vault_watch','regional_vault_reply','regional_asking','regional_house','regional_house_legacy','regional_east_coach','regional_locker','regional_reeve','regional_skiff'
     if ($Then -and ($Then -in $regional -or $Route -in $regional)) {throw 'Use -NextWorld for independent regional journeys'}
