@@ -48,13 +48,14 @@ final class AtlasSmokeRyeRun {
         var ground=AtlasSmokeField.ground(level,p.getX(),p.getZ());
         check(ground.clear()&&!ground.wet()&&Math.abs(ground.y()-view.y())<.001,"unsafe spawn "+ground);
         log((AtlasSmokePreflight.rye(view.name())?"ESCORT":"REGIONAL")+"_SPAWN route="+view.name()+" original="+p.position()+" initialYaw="+p.getYRot()+" mode="+p.gameMode.getGameModeForPlayer()+" ground="+ground.block());
-        level.setDayTime(view.time());
+        if(!view.name().equals(AtlasSmokePreflight.EARN_HOME))level.setDayTime(view.time());
         return new Mark(view,p.position(),ground,false);
     }
     AtlasSmokeRyeRun(ServerPlayer p,Mark mark,Path save,String scratch,long seed){
         checkOrigin(p,mark.view());
         check(!p.serverLevel().isRaining()&&!p.serverLevel().isThundering()&&
-                p.serverLevel().getDayTime()==mark.view().time()&&
+                p.serverLevel().getDayTime()==(mark.view().name().equals(AtlasSmokePreflight.EARN_HOME)?
+                        p.serverLevel().getGameTime():mark.view().time())&&
                 Math.abs(Mth.wrapDegrees(p.getYRot()-mark.view().yaw()))<.5,"expected clear morning and preset yaw");
         player=p.getUUID();
         route=mark.view().name();
@@ -64,6 +65,8 @@ final class AtlasSmokeRyeRun {
         regional=switch(route){
             case "regional_house" -> new AtlasSmokeHouse(p,save,scratch,seed);
             case "regional_house_legacy" -> new AtlasSmokeHouseLegacy(p,save,scratch,seed);
+            case AtlasSmokePreflight.EARN_HOME -> new AtlasSmokeHouse(p,save,scratch,seed,true);
+            case "regional_house_estate" -> new AtlasSmokeHouseEstate(p,save,scratch,seed);
             case "regional_saddle" -> new AtlasSmokeSaddle(p,save,scratch,seed);
             case "regional_saddlebags" -> new AtlasSmokeSaddle(p,save,scratch,seed,new AtlasSmokeSaddlebags());
             case "regional_land" -> new AtlasSmokeSaddle(p,save,scratch,seed,new AtlasSmokeLandTrade());

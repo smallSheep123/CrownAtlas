@@ -19,9 +19,11 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
 import net.minecraftforge.event.entity.player.AttackEntityEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
+import cn.crownatlas.combat.Duelist.Pose;
 import static cn.crownatlas.AtlasSmoke.*;
 import static java.lang.Math.*;
 
@@ -33,6 +35,7 @@ final class AtlasSmokeReedWatch {
     private static final Vec3 POST=new Vec3(737.5,60,126.5);
     private final Consumer<AttackEntityEvent> attack=this::swing;
     private final Consumer<LivingDamageEvent> damage=this::hurt;
+    private final Consumer<TickEvent.LevelTickEvent> timing=this::afterOrder;
     private final UUID owner,id;
     final boolean duel;
     AtlasSmokeReedReply response;
@@ -40,6 +43,9 @@ final class AtlasSmokeReedWatch {
     private volatile boolean ready,entered,fallen;
     private volatile String failure;
     private long lastSwing=-1,lastHit=-1;
+    private long raised=-1;
+    private int span;
+    private volatile int answers;
     private int hits,wear,received,dead;
     private float harm;
     private int previousKey=-100,focus;
@@ -51,6 +57,31 @@ final class AtlasSmokeReedWatch {
         var bus=MinecraftForge.EVENT_BUS;
         bus.addListener(EventPriority.LOWEST,true,AttackEntityEvent.class,attack);
         bus.addListener(EventPriority.LOWEST,false,LivingDamageEvent.class,damage);
+        bus.addListener(EventPriority.LOWEST,false,TickEvent.LevelTickEvent.class,timing);
+    }
+
+    // Observe the actual stance on the same server tick as the sentry order.
+    // A player END sample alone would see the previous tick's stance.
+    private void afterOrder(TickEvent.LevelTickEvent e){
+        if(!duel||!entered||fallen||e.phase!=TickEvent.Phase.END||
+                !(e.level instanceof net.minecraft.server.level.ServerLevel l)||
+                !(l.getEntity(id) instanceof RoadFighter f)||!f.isAlive())return;
+        long now=l.getGameTime();
+        if(f.pose()==Pose.WINDUP){
+            if(raised<0){
+                raised=now;span=f.windupTicks();
+                log("VAULT_WATCH_RAISE t="+now+" span="+span+" lastHit="+lastHit+" guard="+f.position());
+            }
+            if(span!=f.windupTicks()||now-raised>=span)failure="invalid west preparation at "+now;
+        }else if(raised>=0){
+            if(f.pose()==Pose.RECOVERY){
+                if(now-raised!=span||!f.swinging)failure="wrong west swing tick "+now+" from "+raised;
+                if(span==10)answers++;
+                log("VAULT_WATCH_RELEASE t="+now+" raised="+raised+" elapsed="+(now-raised)+
+                        " span="+span+" answers="+answers+" received="+received);
+            }
+            raised=-1;
+        }
     }
 
     private static boolean armed(Player p){
@@ -81,7 +112,10 @@ final class AtlasSmokeReedWatch {
         if(e.getEntity() instanceof ServerPlayer p&&owner.equals(p.getUUID())&&who instanceof RoadFighter f&&id.equals(f.getUUID())){
             received++;
             if(response!=null)response.hit(p,f);
-            log("VAULT_WATCH_COUNTER amount="+e.getAmount()+" hpBefore="+p.getHealth()+" pose="+f.pose());
+            long now=p.level().getGameTime();
+            log("VAULT_WATCH_COUNTER amount="+e.getAmount()+" hpBefore="+p.getHealth()+" pose="+f.pose()+
+                    " t="+now+" raised="+raised+" elapsed="+(now-raised)+" span="+span);
+            if(raised<0||now-raised!=span||f.pose()!=Pose.RECOVERY)failure="unannounced blow at "+now;
             if(!duel||!entered)failure="attacked on bypass";
         }else if(e.getEntity() instanceof RoadFighter f&&id.equals(f.getUUID())){
             long now=f.level().getGameTime();
@@ -189,6 +223,17 @@ final class AtlasSmokeReedWatch {
             return false;
         }
         double range=p.distanceTo(f);
+        // A fourth full-strength hit can kill the guard during the short
+        // counter. Stay in reach and watch him finish before the final click.
+        // Keep the normal click cadence for the first three blows. The
+        // separate cross-aisle route already waits for real damage and
+        // a return to post, and must keep its own retreat timing.
+        if(response==null&&swings>=3&&answers==0){
+            check(p.tickCount-previousKey<100,"west guard never answered before finishing hit");
+            if(range>2.10)walk.go(mc,f.getX(),f.getZ(),1.85);
+            else walk.face(mc,f.getX(),f.getEyeY()-.35,f.getZ());
+            return false;
+        }
         if(range>2.85){walk.go(mc,f.getX(),f.getZ(),2.25);return false;}
         if(!walk.face(mc,f.getX(),f.getEyeY()-.35,f.getZ())||!p.hasLineOfSight(f))return false;
         if(!engaged){
@@ -221,14 +266,14 @@ final class AtlasSmokeReedWatch {
     }
     void verify(ServerPlayer p,int receipt){
         var bus=MinecraftForge.EVENT_BUS;
-        bus.unregister(attack);bus.unregister(damage);
+        bus.unregister(attack);bus.unregister(damage);bus.unregister(timing);
         var room=ReedChamberData.get(p.serverLevel()).snapshot();
         if(response!=null)response.verify();
         check(failure==null&&seen&&back&&duel==fallen&&duel==entered&&duel==engaged&&duel==finished&&
-                inputs==swings&&(duel?hits>0&&wear>0:swings==0&&hits==0&&received==0&&wear==0)&&
+                inputs==swings&&(duel?hits>0&&wear>0&&(response!=null||answers>0):swings==0&&hits==0&&received==0&&wear==0)&&
                 room!=null&&room.receipt()==receipt&&room.revision()==receipt+1&&owner.equals(room.claimant())&&
                 room.lowWater()&&room.doorOpen(),"incomplete west watch "+failure);
         log("VAULT_WATCH_OK id="+id+" duel="+duel+" swords=1 receipt="+receipt+" swings="+swings+
-                " hits="+hits+" wear="+wear+" received="+received);
+                " hits="+hits+" wear="+wear+" received="+received+" answers="+answers);
     }
 }

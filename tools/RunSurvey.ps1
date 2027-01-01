@@ -101,6 +101,16 @@ function Assert-SurveyRegional {
                 @($Section -ceq '[ATLAS] VAULT_GUARD_REWARD id=reed_warden swords=1 receipt=5 remaining=0').Count -ne 1) {
                 throw 'Unverified high-water return, full pack or reward'
             }
+            $keys=@($Section -cmatch '^\[ATLAS\] VAULT_GUARD_KEY ')
+            if ($keys.Count -ne 5 -or $keys[0] -cne '[ATLAS] VAULT_GUARD_KEY tick=1 canceled=false swing=true' -or
+                @($Section -ceq '[ATLAS] VAULT_GUARD_HOLD ticks=17 presses=1 canceled=4 requests=1 handled=1 released=true').Count -ne 1) {
+                throw 'Missing continuous lever press or server receipt'
+            }
+            for ($i=1;$i -le 4;$i++) {
+                if ($keys[$i] -cne "[ATLAS] VAULT_GUARD_KEY tick=$($i*4+1) canceled=true swing=false") {
+                    throw "Unverified held lever repeat $i"
+                }
+            }
             $revision=0,1,2,3,4,4,5,6,6
             for ($i=0;$i -lt $actions.Count;$i++) {
                 if ($events[2*$i] -cnotmatch "^\[ATLAS\] VAULT_GUARD_REQUEST index=$($i+1) t=(\d+) target=(.+) revision=$($revision[$i]) ") {
@@ -133,6 +143,14 @@ function Assert-SurveyRegional {
             throw 'No west guard in view'
         }
         $id=$Matches[1]
+        if ($guard) {
+            $retreat=@($Section -cmatch '^\[ATLAS\] VAULT_GUARD_(WINDUP|RETREAT|CLEAR) ')
+            if ($retreat.Count -ne 3 -or
+                $retreat[0] -cnotmatch "^\[ATLAS\] VAULT_GUARD_WINDUP id=$id t=\d+ span=[1-9]\d* " -or
+                $retreat[1] -cnotmatch "^\[ATLAS\] VAULT_GUARD_RETREAT id=$id t=\d+ " -or
+                $retreat[2] -cnotmatch "^\[ATLAS\] VAULT_GUARD_CLEAR id=$id t=\d+ quiet=(\d+) recalled=true hp=20 " -or
+                [int]$Matches[1] -lt 41) {throw 'Unverified retreat or pursuit past the west aisle'}
+        }
         $receipt=if ($guard) {5} else {3}
         $hp=if ($duel) {0} else {20}
         $live=if ($duel) {0} else {1}
@@ -149,6 +167,19 @@ function Assert-SurveyRegional {
                 $proof[2] -cnotmatch "^\[ATLAS\] VAULT_WATCH_FALL id=$id hp=0 hits=$($hits.Count) wear=[1-9]\d* ")) -or
             (!$duel -and ($swings.Count -or @($Section -cmatch '^\[ATLAS\] VAULT_WATCH_COUNTER ').Count))) {
             throw 'West guard combat, bypass or save mismatch'
+        }
+        if ($Name -ceq 'regional_vault_watch') {
+            $answers=@($Section -cmatch '^\[ATLAS\] VAULT_WATCH_RELEASE t=\d+ raised=\d+ elapsed=10 span=10 ')
+            if (!$answers.Count) {throw 'Missing observed ten-tick guard response'}
+            foreach ($answer in $answers) {
+                if ($answer -cnotmatch ' t=(\d+) raised=(\d+) ' -or [long]$Matches[1]-[long]$Matches[2] -ne 10) {
+                    throw 'Incorrect west guard response interval'
+                }
+                $start=$Matches[2]
+                if (@($Section -cmatch "^\[ATLAS\] VAULT_WATCH_RAISE t=$start span=10 ").Count -ne 1) {
+                    throw 'Missing start of west guard response'
+                }
+            }
         }
         $previous=-10L
         for ($i=0;$i -lt $swings.Count;$i++) {
@@ -470,17 +501,83 @@ function Assert-SurveyRegional {
                 throw "Missing legacy reload $n"
             }
         }
-    } elseif ($Name -eq 'regional_house') {
+    } elseif ($Name -in 'regional_house','regional_house_earned','regional_house_estate') {
         $labels='regional_house_poor,regional_house_offer,regional_house_owned,regional_house_inside,regional_house_stored,regional_house_return,regional_house_reopen'
+        if ($Name -ceq 'regional_house_estate') {
+            $labels="regional_house_estate_quote,regional_house_estate_loaded,$labels,regional_house_estate_horse,regional_house_estate_bags"
+            $ledger=@($Section -cmatch '^\[ATLAS\] (ESTATE_(CREDIT|MOUNT|LOAD|WORKS|DISK|BACK)|HOUSE_POOR|REGIONAL_HOUSE(_ESTATE)?_OK) ')
+            $uuid='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}'
+            if ($ledger.Count -ne 9 -or $ledger[0] -cnotmatch "^\[ATLAS\] ESTATE_CREDIT localQA=true from=6 delta=48 to=54 horse=($uuid) source=VoyageBook\.credit world=(AtlasQA-$uuid)$") {
+                throw 'Missing or repeated estate fixture or step'
+            }
+            $horse=$Matches[1]
+            $world=$Matches[2]
+            if ($ledger[1] -cnotmatch "^\[ATLAS\] ESTATE_MOUNT price=12 silver=42 horse=$horse actor=\d+ feet=" -or
+                $ledger[2] -cne "[ATLAS] ESTATE_LOAD station=NORTH feed=1 revision=1 silver=42 horse=$horse" -or
+                $ledger[3] -cne "[ATLAS] ESTATE_WORKS localQA=true visitedForge=false price=36 silver=6 horse=$horse feed=1 source=BirchWorks.act" -or
+                $ledger[4] -cne '[ATLAS] HOUSE_POOR balance=6 price=30 active=false' -or
+                $ledger[5] -cnotmatch '^\[ATLAS\] REGIONAL_HOUSE_OK owner=true balance=0 stored=1 same=true price=30 localQA=24 decor=true rejoin=true posts=4 ' -or
+                $ledger[6] -cnotmatch "^\[ATLAS\] ESTATE_DISK versions=15/14/13 deed=true works=true stock=2 silver=0 horse=$horse feed=1 owner=($uuid)$") {
+                throw 'Missing estate horse, cargo, forge or deed'
+            }
+            $owner=$Matches[1]
+            if ($owner -ceq $horse -or
+                @($Section -ceq "[ATLAS] HOUSE_CREDIT localQA=true from=6 delta=24 to=30 world=$world source=VoyageBook.credit").Count -ne 1 -or
+                @($Section -cmatch "^\[ATLAS\] HOUSE_DISK world=$world owner=true balance=0 ").Count -ne 1 -or
+                @($Section -cmatch "^\[ATLAS\] HOUSE_PAID price=30 balance=0 owner=$owner ").Count -ne 1 -or
+                $ledger[7] -cnotmatch "^\[ATLAS\] ESTATE_BACK same=true saddled=true horse=$horse feed=1 actor=\d+ feet=.* player=" -or
+                $ledger[8] -cnotmatch "^\[ATLAS\] REGIONAL_HOUSE_ESTATE_OK horse=$horse feed=1 deed=true works=true silver=0 rejoin=true same=true localQA=48\+24 remoteForge=true walked=[0-9.]+ owner=$owner$") {
+                throw 'Wrong estate world, owner, loaded horse or return receipt'
+            }
+        }
+        $earned=$Name -ceq 'regional_house_earned'
+        $funding='HOUSE_CREDIT'
+        if ($earned) {
+            $funding='HOUSE_EARN_HOME'
+            $labels=$labels.Replace('regional_house_offer','regional_house_earn_1,regional_house_earn_2,regional_house_earn_3,regional_house_earn_4,regional_house_offer')
+            $history=@($Section -cmatch '^\[ATLAS\] HOUSE_EARN_STAGE ')
+            $receipts=@($Section -cmatch '^\[ATLAS\] HOUSE_EARN_RECEIPT ')
+            if ($history.Count -ne 24 -or $receipts.Count -ne 8 -or
+                @($Section -cmatch '^\[ATLAS\] HOUSE_STEPS_OK clients=[1-9]\d* packets=[1-9]\d* ends=[1-9]\d* ').Count -ne 1 -or
+                !@($Section -cmatch '^\[ATLAS\] HOUSE_FOOT FOURTH ').Count -or
+                @($Section -cmatch '^\[ATLAS\] HOUSE_STEP_FAIL ').Count -or
+                @($Section -cmatch '^\[ATLAS\] HOUSE_CREDIT ').Count -or
+                @($Section -cmatch '^\[ATLAS\] HOUSE_EARN_BEGIN balance=6 ').Count -ne 1 -or
+                @($Section -cmatch '^\[ATLAS\] HOUSE_EARN_HOME silver=30 jobs=4 elapsed=[1-9]\d* ').Count -ne 1 -or
+                @($Section -cmatch '^\[ATLAS\] REGIONAL_HOUSE_OK owner=true balance=0 stored=1 same=true price=30 localQA=0 earned=24 jobs=4 ').Count -ne 1) {
+                throw 'Missing actual house earnings'
+            }
+            $stages='ROAD','FORK','WOODS','CLEAR','ARRIVED','HOME'
+            $orders=@{}
+            for ($n=0;$n -lt 4;$n++) {
+                for ($j=0;$j -lt 6;$j++) {
+                    $paid=$n+[int]($j -eq 5)
+                    $expect="^\[ATLAS\] HOUSE_EARN_STAGE tick=\d+ order=([a-f0-9-]{36}) stage=$($stages[$j]) paid=$paid silver=$(6+6*$paid) "
+                    if ($history[$n*6+$j] -cnotmatch $expect) {throw 'Invalid escort or unexpected credit'}
+                    $key=$Matches[1]
+                    if ($j -eq 0) {
+                        if ($orders.ContainsKey($key)) {throw 'Repeated delivery'}
+                        $orders[$key]=$n
+                    } elseif ($orders[$key] -ne $n) {throw 'Different escort'}
+                }
+                for ($k=0;$k -lt 2;$k++) {
+                    $again=if ($k) {'true'} else {'false'}
+                    if ($receipts[$n*2+$k] -cne "[ATLAS] HOUSE_EARN_RECEIPT n=$($n+1) reopened=$again silver=$(12+6*$n) give=false") {
+                        throw 'Unexpected second payment or wrong receipt'
+                    }
+                }
+            }
+        } elseif (@($Section -cmatch '^\[ATLAS\] HOUSE_CREDIT localQA=true from=6 delta=24 to=30( |$)').Count -ne 1) {
+            throw 'Missing local balance fixture'
+        }
         if (($order -join ',') -cne $labels -or
-            @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_house .* mode=SURVIVAL ').Count -ne 1 -or
-            @($Section -cmatch '^\[ATLAS\] HOUSE_CREDIT localQA=true from=6 delta=24 to=30( |$)').Count -ne 1 -or
+            @($Section -cmatch "^\[ATLAS\] REGIONAL_SPAWN route=$Name .* mode=SURVIVAL ").Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] REGIONAL_HOUSE_OK owner=true balance=0 stored=1 same=true( |$)').Count -ne 1) {
             throw 'Incomplete house purchase, storage or rejoin'
         }
-        $steps=@($Section -cmatch '^\[ATLAS\] HOUSE_(POOR|CREDIT|CANCEL|PAID|LIFT|DECOR|STORED|DISK|REJOIN) ')
+        $steps=@($Section -cmatch '^\[ATLAS\] HOUSE_(POOR|CREDIT|EARN_HOME|CANCEL|PAID|LIFT|DECOR|STORED|DISK|REJOIN) ')
         $names=foreach($line in $steps){($line -split ' ')[1]}
-        if (($names -join ',') -cne 'HOUSE_POOR,HOUSE_CREDIT,HOUSE_CANCEL,HOUSE_PAID,HOUSE_LIFT,HOUSE_DECOR,HOUSE_STORED,HOUSE_DISK,HOUSE_REJOIN' -or
+        if (($names -join ',') -cne "HOUSE_POOR,$funding,HOUSE_CANCEL,HOUSE_PAID,HOUSE_LIFT,HOUSE_DECOR,HOUSE_STORED,HOUSE_DISK,HOUSE_REJOIN" -or
             $steps[0] -cne '[ATLAS] HOUSE_POOR balance=6 price=30 active=false' -or
             $steps[2] -cnotmatch ' HOUSE_CANCEL balance=30 sold=false ' -or
             $steps[3] -cnotmatch ' HOUSE_PAID price=30 balance=0 owner=' -or
@@ -1109,7 +1206,7 @@ try {
     $rye='rye_rearm','rye_safe','rye_battle','rye_flee','rye_loss','rye_free','rye_slain','rye_bow','rye_guard','rye_lane','rye_mail','rye_loot','rye_use'
     $regional='regional_map','regional_coach','regional_block','regional_west','regional_load','regional_charter','regional_wild','regional_inn','regional_village','regional_picket','regional_guide','regional_shops','regional_day','regional_patrol','regional_march','regional_hunt','regional_company','regional_stride'
     $regional+='regional_saddle','regional_saddlebags','regional_land','regional_iron','regional_order','regional_estate','regional_works','regional_relief','regional_bridge','regional_home','regional_grain'
-    $regional+='regional_vault','regional_vault_guard','regional_vault_watch','regional_vault_reply','regional_asking','regional_house','regional_house_legacy','regional_east_coach','regional_locker','regional_reeve','regional_skiff'
+    $regional+='regional_vault','regional_vault_guard','regional_vault_watch','regional_vault_reply','regional_asking','regional_house','regional_house_legacy','regional_house_earned','regional_house_estate','regional_east_coach','regional_locker','regional_reeve','regional_skiff'
     $regional+='regional_front','regional_front_join','regional_front_food','regional_front_service'
     $regional+='regional_front_pass','regional_front_fare'
     $regional+='regional_harbour_skiff'
