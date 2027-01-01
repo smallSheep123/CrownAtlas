@@ -146,6 +146,7 @@ public final class MapGenerator extends ChunkGenerator {
             Quarry.paint(p);
             SandStalk.paint(p);
             LakeSpanLanding.paint(p);
+            EastQuay.paint(p);
             Heightmap.primeHeightmaps(chunk,EnumSet.of(Heightmap.Types.OCEAN_FLOOR_WG,Heightmap.Types.WORLD_SURFACE_WG));
             return chunk;
         },Util.backgroundExecutor());

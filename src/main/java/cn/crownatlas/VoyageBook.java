@@ -310,6 +310,7 @@ final class VoyageBook extends SavedData {
         return a==b?-1:copySheets(who,a,b);
     }
     int copyCapeChart(UUID who){return copySheets(who,DeltaLanding.FERRY_TOWN);}
+    int copyEastCharts(UUID who){return copySheets(who,EastQuay.PORT,EastQuay.KEEP);}
     private int copySheets(UUID who,int... towns){
         if(locked||who==null)return -1;
         var before=charts(who);

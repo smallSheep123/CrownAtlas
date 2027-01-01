@@ -88,6 +88,7 @@ public final class SurveyInputCheck {
                 "regional_spindle_down 5687.5 66 2754.5 -90 0 morning HUD 0 32",
                 "regional_spindle_rest 5687.5 66 2754.5 -90 0 morning HUD 0 32",
                 "regional_packet_call 5687.5 66 2754.5 -90 0 morning HUD 0 32",
+                "regional_east_skiff 9362.5 66 -469.5 90 0 morning HUD 0 32",
                 "regional_span_out 2339.5 66 38.5 180 0 morning HUD 0 32",
                 "regional_span_back 6553.5 66 2329.5 180 0 morning HUD 0 32",
                 "regional_water_guide 5687.5 66 2754.5 -90 0 morning HUD 0 32",
@@ -196,6 +197,8 @@ public final class SurveyInputCheck {
             reject(()->AtlasSmokeViews.parse(List.of(row.replace(start," 7746.5 107 8782.5 90"))),"skipped canvas delivery");
             reject(()->AtlasSmokeViews.parse(List.of(row,canvas)),"shared rally world");
         }
+        if(!AtlasSmokePreflight.naturalClock("regional_east_skiff"))throw new AssertionError("east arm clock");
+        reject(()->AtlasSmokeViews.parse(List.of("regional_east_skiff 9341.5 64.5 -484.5 90 0 morning HUD 0 32")),"skip Amberford pier");
         for(var name:List.of("regional_span_out","regional_span_back")){
             if(!AtlasSmokePreflight.naturalClock(name))throw new AssertionError("lake calendar");
             reject(()->AtlasSmokeViews.parse(List.of(name+(name.endsWith("back")?

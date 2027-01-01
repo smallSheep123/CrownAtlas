@@ -1921,6 +1921,38 @@ function Assert-SurveyRally {
         throw 'Incorrect news, onward terms, civilian status, walk or clock'
     }
 }
+function Assert-SurveyEastSkiff {
+    param([string[]]$Section,[string[]]$Order)
+    $frames=foreach($n in 'quay','post','lights','lake','mouth','reach','bridge','roof','pavilion','table','chart','rejoin','back','turn','dry'){"regional_amber_$n"}
+    $rows=@($Section -cmatch '^\[ATLAS\] (AMBER_(BOARD|MARK|LAND|COPY|DISK|LOGIN)|REGIONAL_EAST_SKIFF_OK) ')
+    if (($Order -join ',') -cne ($frames -join ',') -or
+        @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:amberford ').Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_east_skiff .* mode=SURVIVAL ').Count -ne 1 -or
+        $rows.Count -ne 13 -or $rows[0] -cnotmatch ' AMBER_BOARD leg=1 empty=true silver=6 feet=') {
+        throw 'Wrong Amberford spawn, camera order or pilot count'
+    }
+    $prior=0
+    foreach($i in 1..5){
+        if ($rows[$i] -cnotmatch " AMBER_MARK mark=$i metres=(\d+)\.\d+ feet=" -or [int]$Matches[1] -le $prior) {
+            throw "Missing or out-of-order East River crossing at mark $i"
+        }
+        $prior=[int]$Matches[1]
+    }
+    if ($rows[6] -cnotmatch ' AMBER_LAND leg=1 dry=true metres=3(0[4-9]|1[0-4])\d\.\d+ feet=' -or
+        $rows[7] -cnotmatch ' AMBER_COPY sheets=2 fog=true silver=6 feet=' -or
+        $rows[8] -cnotmatch ' AMBER_DISK world=(AtlasQA-[a-f0-9-]{36}) sheets=2 silver=6$') {
+        throw 'Missing east bank walk or saved charts'
+    }
+    $saved=$Matches[1]
+    if ($rows[9] -cnotmatch " AMBER_LOGIN world=$saved silver=6 feet=" -or
+        $rows[10] -cnotmatch ' AMBER_BOARD leg=2 empty=true silver=6 feet=' -or
+        $rows[11] -cnotmatch ' AMBER_LAND leg=2 dry=true metres=(3[89]|4\d|5[0-3])\.\d+ feet=' -or
+        $rows[12] -cnotmatch ' REGIONAL_EAST_SKIFF_OK board=2 marks=5 dry=2 pilot=both sheets=2 copies=2 reload=true fog=true silver=6 ghost=false fixture=false walked=[\d.]+ metres=[\d.]+ strokes=(\d+) ticks=(\d+)$' -or
+        [int]$Matches[1] -le 6500 -or [int]$Matches[2] -le 7650) {
+        throw 'Missing east bank reload, repeat charts or local return to the low stage'
+    }
+}
+
 function Assert-SurveyFenWatch {
     param($Section,$Order,[bool]$Signal=$false)
     $routeName=if ($Signal) {'regional_fen_signal'} else {'regional_fen_watch'}
@@ -2949,6 +2981,8 @@ function Assert-SurveyRegional {
         Assert-SurveyQuarry $Section $order
     } elseif ($Name -ceq 'regional_fen_watch' -or $Name -ceq 'regional_fen_signal') {
         Assert-SurveyFenWatch $Section $order ($Name -ceq 'regional_fen_signal')
+    } elseif ($Name -ceq 'regional_east_skiff') {
+        Assert-SurveyEastSkiff $Section $order
     } elseif ($Name -ceq 'regional_fen_skiff') {
         $frames=foreach($n in 'flag','out','straight','hut','barrel','cast','path','road','empty','return','west','dry'){"regional_fen_$n"}
         $rows=@($Section -cmatch '^\[ATLAS\] (FEN_(SIGNS|BOARD|CHANNEL|LAND|DISK|LOGIN|CAST|LINK)|REGIONAL_FEN_OK) ')
@@ -3771,7 +3805,7 @@ try {
     $regional+='regional_canvas_take','regional_canvas_drop'
     $regional+='regional_rally','regional_rally_relay'
     $regional+='regional_delta_down','regional_delta_up'
-    $regional+='regional_fen_skiff'
+    $regional+='regional_fen_skiff','regional_east_skiff'
     $regional+='regional_fen_watch'
     $regional+='regional_fen_signal'
     $regional+='regional_cape_beacon','regional_cape_wings','regional_cape_bow','regional_cape_shoot','regional_cape_guard'

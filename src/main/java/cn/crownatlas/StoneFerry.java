@@ -57,6 +57,7 @@ final class StoneFerry {
             towerNotices.add(p);
         }
         if(p.getVehicle() instanceof BridgeSkiff skiff){
+            skiff.bearing(p);
             // A visible fork on this loan, never a waypoint into an unseen or legacy chunk.
             notices.remove(p);
             if(!forkNotices.contains(skiff)&&FenWatch.southbound(level,p,skiff)){
@@ -70,6 +71,7 @@ final class StoneFerry {
         if(notices.get(p)==slip||p.isPassenger()||!p.isAlive()||p.isSpectator()||!p.onGround()||
                 p.getY()<64.4||p.getY()>67||!level.isPositionEntityTicking(slip.post())||!slip.intact(level))return;
         if(slip==HarbourSlip.ISLAND&&needsCharts(p))tell(p,"shore");
+        if(slip==HarbourSlip.EAST)tell(p,"east_look");
         p.displayClientMessage(Component.translatable("journey.crownatlas.skiff.harbour_empty"),true);
         notices.put(p,slip);
     }
@@ -137,6 +139,7 @@ final class StoneFerry {
         var d=pos.getZ()<0?WEST:EAST;
         if(!(event.getEntity() instanceof ServerPlayer player))return;
         if(CapeBeacon.target(pos)){CapeBeacon.copy(event,player);return;}
+        if(EastQuay.TABLE.equals(pos)){EastQuay.copy(event,player);return;}
         if(pos.equals(LOOK)){copy(event,player);return;}
         var lake=HarbourSlip.target(pos);
         if(lake==null&&!target(d,pos))return;

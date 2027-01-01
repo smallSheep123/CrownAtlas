@@ -19,6 +19,7 @@ import static net.minecraft.world.level.block.Blocks.DARK_OAK_SLAB;
  * A loan ends as soon as its one passenger steps off. */
 final class BridgeSkiff extends Boat {
     private UUID borrower;
+    private EastPassage passage;
 
     BridgeSkiff(EntityType<? extends BridgeSkiff> type,Level level){super(type,level);}
 
@@ -34,7 +35,10 @@ final class BridgeSkiff extends Boat {
         float yaw=player.getYRot(),pitch=player.getXRot();
         player.setYRot(getYRot());
         player.setXRot(0);
-        if(player.startRiding(this)&&getFirstPassenger()==player&&!isRemoved())return true;
+        if(player.startRiding(this)&&getFirstPassenger()==player&&!isRemoved()){
+            passage=EastPassage.from(berth);
+            return true;
+        }
         player.setYRot(yaw);
         player.setXRot(pitch);
         discard();
@@ -60,14 +64,21 @@ final class BridgeSkiff extends Boat {
         super.tick();
     }
 
+    void bearing(ServerPlayer p){
+        if(passage!=null&&getFirstPassenger()==p)passage.guide(p,this);
+    }
     @Override public Vec3 getDismountLocationForPassenger(LivingEntity passenger){
+        var step=dryStep(passenger);
+        return step!=null?step:super.getDismountLocationForPassenger(passenger);
+    }
+    Vec3 dryStep(LivingEntity passenger){
         // Offer a dry step only when the hull is touching the actual boards.
         // Out on the river, Shift has the same consequences as on a private boat.
         if(level() instanceof ServerLevel level){
             var lip=HarbourSlip.landing(level,getBlockX(),getBlockZ());
             if(lip==null){
                 var dock=getZ()<0?WEST:EAST;
-                if(!dock.board(dock.lip(),getBlockZ()))return super.getDismountLocationForPassenger(passenger);
+                if(!dock.board(dock.lip(),getBlockZ()))return null;
                 lip=new BlockPos(dock.lip(),64,getBlockZ());
             }
             var feet=Vec3.atBottomCenterOf(lip).add(0,.5,0);
@@ -77,6 +88,6 @@ final class BridgeSkiff extends Boat {
                     level.noCollision(passenger,passenger.getDimensions(passenger.getPose()).makeBoundingBox(feet)))
                 return feet;
         }
-        return super.getDismountLocationForPassenger(passenger);
+        return null;
     }
 }
