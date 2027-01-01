@@ -101,6 +101,7 @@ final class AtlasSmokeRyeRun {
             case "regional_front_food" -> new AtlasSmokeFront(p,save,scratch,seed);
             case "regional_front_service","regional_front_fare" ->
                     AtlasSmokeFront.service(p,save,scratch,seed,route.equals("regional_front_fare"));
+            case "regional_front_pay" -> AtlasSmokeFront.pay(p,save,scratch,seed);
             case "regional_front_bows" -> new AtlasSmokeFrontBows(p,save,scratch,seed);
             case "regional_front_muster" -> new AtlasSmokeFrontMuster(p,save,scratch,seed);
             case "regional_front_captain" -> new AtlasSmokeFrontCaptain(p,save,scratch,seed);

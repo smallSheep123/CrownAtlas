@@ -19,7 +19,7 @@ final class ReedGateClient extends Screen {
     private Button join,withdraw,supply,confirm,back,bows;
     private Button file,enlist,promote,retire;
     private Button terms,report,decline,review;
-    private Button captain,west;
+    private Button captain,west,pay;
     private boolean fileOpen;
     private Action proposal;
     private Action sent;
@@ -52,6 +52,10 @@ final class ReedGateClient extends Screen {
     Button reviewButton(){return review;}
     Button captainButton(){return captain;}
     Button westButton(){return west;}
+    Button payButton(){return pay;}
+    int unpaid(){return page.pay().unpaid();}
+    int payAmount(){return page.pay().amount();}
+    long silver(){return page.pay().silver();}
     int orderSide(){return page.service().orderSide();}
     ReedMuster.View muster(){return page.service().muster();}
     int merit(){return page.service().merit();}
@@ -79,6 +83,7 @@ final class ReedGateClient extends Screen {
                     ui.page.allegiance()!=next.allegiance()||ui.page.supplied()!=next.supplied()||ui.page.bows()!=next.bows()||
                     !next.active()||ui.page.food()!=next.food()||!ui.page.service().equals(next.service())||
                     ui.proposal==Action.DECLINE&&!next.permits(Action.DECLINE)||
+                    ui.proposal==Action.PAY&&(!next.permits(Action.PAY)||!ui.page.pay().equals(next.pay()))||
                     ui.proposal==Action.WEST&&!next.permits(Action.WEST))ui.proposal=null;
             ui.page=next;
             ui.age=ui.waiting=0;
@@ -108,7 +113,7 @@ final class ReedGateClient extends Screen {
         join=withdraw=supply=confirm=back=bows=null;
         file=enlist=promote=retire=null;
         terms=report=decline=review=null;
-        captain=west=null;
+        captain=west=pay=null;
         if(proposal!=null){
             confirm=option(left,bottom,pair,msg("yes"),()->request(proposal));
             back=option(left+pair+5,bottom,pair,msg("no"),()->propose(null));
@@ -137,7 +142,12 @@ final class ReedGateClient extends Screen {
                 report=option(left,row,canDecline?pair:available,msg("call.report"),()->propose(Action.REPORT));
                 if(canDecline)decline=option(left+pair+5,row,pair,msg("call.decline"),()->propose(Action.DECLINE));
             }
-            back=option(left,bottom,available,msg("menuReturn"),()->{fileOpen=false;rebuildWidgets();});
+            if(page.active()&&unpaid()>0){
+                pay=option(left,bottom,pair,msg("pay.collect",payAmount()),()->propose(Action.PAY));
+                pay.active=page.permits(Action.PAY);
+            }
+            back=option(left+(pay==null?0:pair+5),bottom,pay==null?available:pair,msg("menuReturn"),
+                    ()->{fileOpen=false;rebuildWidgets();});
             return;
         }
         if(page.joinable()){
@@ -321,6 +331,11 @@ final class ReedGateClient extends Screen {
         if(fileOpen){
             line(g,record(),38,GOLD);
             if(proposal==Action.WEST)sketch(g);
+            else if(proposal==Action.PAY)
+                line(g,msg("pay.ask",unpaid(),payAmount(),silver(),silver()+payAmount()),58,TEXT);
+            else if(proposal==null&&page.notice()==Notice.PAID)
+                line(g,msg("pay.paid",payAmount(),silver()),58,GOLD);
+            else if(proposal==null&&pay!=null&&!page.pay().fits())line(g,msg("pay.full"),58,TEXT);
             else if(proposal==Action.ENLIST||proposal==Action.SIGN){
                 line(g,detail(),55,TEXT);
                 line(g,msg("call.terms"),61+font.wordWrapHeight(detail(),w-24),GOLD);
@@ -352,7 +367,7 @@ final class ReedGateClient extends Screen {
             else if(page.phase()==Phase.STANDOFF)line(g,msg("food",page.food()),86,MUTED);
         }
         if(page.phase()!=Phase.TRUCE)line(g,standing(),h-75,TEXT);
-        else if(page.service().won())line(g,msg("won"),h-75,GOLD);
+        else if(page.service().won())line(g,unpaid()>0?msg("pay.hint",payAmount()):msg("won"),h-75,GOLD);
         super.render(g,mx,my,partial);
     }
 }

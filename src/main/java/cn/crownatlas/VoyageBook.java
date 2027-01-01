@@ -1,5 +1,9 @@
 package cn.crownatlas;
 
+import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -14,11 +18,14 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.storage.LevelResource;
 
 /** A small level ledger owns the ship. Unattended passages drop all physical
  * bodies and stop the voyage clock. A harbour is reserved before departure. */
 final class VoyageBook extends SavedData {
+    private static final String KEY="crownatlas_voyages_v1";
     static final int FARE=3;
     private final ArrayList<ShipRecord> ships=new ArrayList<>();
     private final Map<UUID,Long> purses=new HashMap<>();
@@ -31,6 +38,7 @@ final class VoyageBook extends SavedData {
     final GrainOrders orders=new GrainOrders();
     final ReedPledge pledge=new ReedPledge();
     final MarchDelivery parcels=new MarchDelivery();
+    final ReedPay payments=new ReedPay();
     private final Map<UUID,Long> passages=new HashMap<>();
     long completed(UUID who){return passages.getOrDefault(who,0L);}
     private Freight freight=Freight.open();
@@ -54,14 +62,31 @@ final class VoyageBook extends SavedData {
     }
     VoyageBook(){}
     static VoyageBook get(ServerLevel level){
-        return level.getDataStorage().computeIfAbsent(VoyageBook::read,VoyageBook::new,"crownatlas_voyages_v1");
+        return level.getDataStorage().computeIfAbsent(VoyageBook::read,()->{
+            var root=level.getServer().getWorldPath(LevelResource.ROOT);
+            return missing(DimensionType.getStorageFolder(level.dimension(),root).resolve("data").resolve(KEY+".dat"));
+        },KEY);
+    }
+    // Vanilla also invokes the factory after an unreadable file. In that
+    // case never replace a player's purse and receipts with a fresh account.
+    static VoyageBook missing(Path file){
+        var book=new VoyageBook();
+        if(!Files.notExists(file,LinkOption.NOFOLLOW_LINKS)){
+            book.locked=true;
+            book.unsupported=new CompoundTag();
+        }
+        return book;
+    }
+    @Override public void save(File file){
+        if(!locked)super.save(file);
     }
     static VoyageBook read(CompoundTag t){
         var book=new VoyageBook();
         book.whiteSail=QuayRelay.read(t);
         book.packWork=PackWork.read(t);
         try{
-            int regional=book.parcels.unwrap(t,t.getInt("version"));
+            int payroll=book.payments.unwrap(t,t.getInt("version"));
+            int regional=book.parcels.unwrap(t,payroll);
             int village=book.pledge.unwrap(t,regional);
             int civic=book.orders.unwrap(t,village);
             int housing=book.works.unwrap(t,civic);
@@ -161,6 +186,7 @@ final class VoyageBook extends SavedData {
             book.orders.verify(book);
             book.pledge.verify(book);
             book.parcels.verify(book);
+            book.payments.verify(book);
             if(t.contains(ConsignmentSave.KEY)!=book.consignment.used())
                 throw new IllegalArgumentException("invalid carrier receipts");
         }catch(RuntimeException invalid){
@@ -170,6 +196,7 @@ final class VoyageBook extends SavedData {
             book.orders.clear();
             book.pledge.clear();
             book.parcels.clear();
+            book.payments.clear();
             book.locked=true;book.unsupported=t.copy();
             com.mojang.logging.LogUtils.getLogger().error("Cannot safely resume shipping. Leaving the original ledger untouched.",invalid);
         }
@@ -238,6 +265,7 @@ final class VoyageBook extends SavedData {
         orders.wrap(t);
         pledge.wrap(t);
         parcels.wrap(t);
+        payments.wrap(t);
         return t;
     }
     boolean ownsHouse(UUID who){return !locked&&house.owns(who);}

@@ -52,7 +52,7 @@ public final class ReedMusterCheck {
     private static ReedGateDesk.Page desk(ReedFront f,int side,long now){
         var page=new ReedGateDesk.Page(63,41,f.batch(),f.phase(),side,f.owner(),f.attacker(),f.red(),f.bay(),
                 f.allegiance(A),f.supplied(),3,(int)f.remaining(now),true,ReedGateDesk.Notice.NONE,
-                f.service(A,side),f.bows(),f.arrows(1),f.arrows(2));
+                f.service(A,side),f.bows(),f.arrows(1),f.arrows(2),new ReedPay.View(0,ReedPay.AWARD,6));
         var bytes=new FriendlyByteBuf(Unpooled.buffer());
         try{
             page.write(bytes);

@@ -47,6 +47,24 @@ function Open-SurveyCompiler {
     }
     throw 'All three survey compilers are busy. Retry with this profile after a client exits.'
 }
+function Assert-SurveyPay {
+    param([string[]]$Section,[string]$Battle,[string]$Saved)
+    $pay=@($Section -cmatch '^\[ATLAS\] (FRONT_PAY_[A-Z]+|FRONT_POST|FRONT_SERVICE_OK|SERVICE_DISK|SERVICE_LOGIN) ')
+    if ($pay.Count -ne 13 -or
+        $pay[2] -cnotmatch ' n=3 side=2 at=' -or
+        $pay[3] -cne '[ATLAS] FRONT_PAY_ENEMY side=2 due=0 silver=6' -or
+        $pay[4] -cnotmatch ' n=4 side=1 at=' -or
+        $pay[5] -cne '[ATLAS] FRONT_PAY_CANCEL side=1 due=1 amount=6 silver=6' -or
+        $pay[6] -cne "[ATLAS] FRONT_PAY_CREDIT batch=$Battle silver=12 merit=1" -or
+        $pay[7] -cne "[ATLAS] FRONT_PAY_DISK world=$Saved batch=$Battle silver=12 paid=true" -or
+        $pay[8] -cne "[ATLAS] SERVICE_DISK world=$Saved batch=$Battle rank=REGULAR merit=1" -or
+        $pay[9] -cnotmatch "^\[ATLAS\] SERVICE_LOGIN world=$Saved silver=12 feet=" -or
+        $pay[10] -cnotmatch ' n=5 side=1 at=' -or
+        $pay[11] -cne "[ATLAS] FRONT_PAY_OK batch=$Battle hints=1 silver=12 merit=1 unpaid=0 enemy=false repeated=false" -or
+        $pay[12] -cne "[ATLAS] FRONT_SERVICE_OK batch=$Battle announced=2 awards=1 retired=false merit=1") {
+        throw 'Missing enemy refusal, voluntary payment or durable one-time receipt'
+    }
+}
 function Assert-SurveyBows {
     param([string[]]$Section,[string]$First,[string]$Saved)
     $muster=@($Section -cmatch '^\[ATLAS\] BOW_MUSTER ')
@@ -578,11 +596,12 @@ function Assert-SurveyRegional {
         Assert-SurveyMuster $Section $order
     } elseif ($Name -ceq 'regional_front_field') {
         Assert-SurveyField $Section $order
-    } elseif ($Name -in 'regional_front','regional_front_join','regional_front_service','regional_front_fare','regional_front_bows','regional_front_captain') {
+    } elseif ($Name -in 'regional_front','regional_front_join','regional_front_service','regional_front_fare','regional_front_bows','regional_front_captain','regional_front_pay') {
+        $payRun=$Name -ceq 'regional_front_pay'
         $captain=$Name -ceq 'regional_front_captain'
         $bows=$Name -ceq 'regional_front_bows'
         $fareRide=$Name -ceq 'regional_front_fare'
-        $service=$captain -or $bows -or $fareRide -or $Name -ceq 'regional_front_service'
+        $service=$payRun -or $captain -or $bows -or $fareRide -or $Name -ceq 'regional_front_service'
         $joining=$service -or $Name -ceq 'regional_front_join'
         $mode=if ($joining) {'true'} else {'false'}
         $frames='flag','muster'
@@ -590,8 +609,10 @@ function Assert-SurveyRegional {
         elseif ($joining) {$frames+='offer','confirm','joined','left','refused','return','strike'}
         $frames+='clash','result'
         if ($service) {
-            $frames+='merit','promoted','reopened'
-            if (!$fareRide -and !$bows -and !$captain) {$frames+='retired'}
+            $frames+='merit','promoted'
+            if ($payRun) {$frames+='pay_enemy','pay_ask','pay_cancel','pay_paid'}
+            $frames+='reopened'
+            if (!$payRun -and !$fareRide -and !$bows -and !$captain) {$frames+='retired'}
         }
         $sequence='regional_front_'+($frames -join ',regional_front_')
         if ($fareRide) {$sequence+=',regional_east_ticket,regional_east_coast,regional_east_harbour'}
@@ -629,11 +650,13 @@ function Assert-SurveyRegional {
         }
         if ($service) {
             $records=@($Section -cmatch '^\[ATLAS\] SERVICE_')
-            $recordCount=if ($fareRide -or $bows -or $captain) {7} else {8}
-            if (!$own -or $winner -ne '1' -or $posts.Count -ne 3 -or $choices.Count -ne 1 -or
+            $recordCount=if ($payRun -or $fareRide -or $bows -or $captain) {7} else {8}
+            $postCount=if ($payRun) {5} else {3}
+            $loginSilver=if ($payRun) {12} else {6}
+            if (!$own -or $winner -ne '1' -or $posts.Count -ne $postCount -or $choices.Count -ne 1 -or
                 $choices[0] -cne '[ATLAS] FRONT_CHOICE n=1 side=1' -or
                 $posts[0] -cnotmatch ' n=1 side=1 at=' -or $posts[1] -cnotmatch ' n=2 side=1 at=' -or
-                $posts[2] -cnotmatch ' n=3 side=1 at=' -or $records.Count -ne $recordCount -or
+                (!$payRun -and $posts[2] -cnotmatch ' n=3 side=1 at=') -or $records.Count -ne $recordCount -or
                 $records[0] -cne '[ATLAS] SERVICE_DECLINE rank=CIVILIAN side=0 merit=0' -or
                 $records[1] -cne '[ATLAS] SERVICE_RANK rank=RECRUIT side=0 merit=0' -or
                 $records[2] -cne "[ATLAS] SERVICE_PENDING batch=$battle rank=RECRUIT side=1 merit=0" -or
@@ -643,10 +666,11 @@ function Assert-SurveyRegional {
                 throw 'Missing voluntary enlistment, earned victory or promotion on disk'
             }
             $saved=$Matches[1]
-            if ($records[6] -cnotmatch "^\[ATLAS\] SERVICE_LOGIN world=$saved silver=6 feet=") {
+            if ($records[6] -cnotmatch "^\[ATLAS\] SERVICE_LOGIN world=$saved silver=$loginSilver feet=") {
                 throw 'Wrong service world or purse after rejoining'
             }
-            if ($bows) {Assert-SurveyBows $Section $battle $saved}
+            if ($payRun) {Assert-SurveyPay $Section $battle $saved}
+            elseif ($bows) {Assert-SurveyBows $Section $battle $saved}
             elseif ($captain) {Assert-SurveyCaptain $Section $battle $saved}
             elseif ($fareRide) {
                 $receipts=@($Section -cmatch '^\[ATLAS\] (FRONT_FARE|EAST_TICKET|EAST_LAND|FRONT_SEAT|FRONT_SERVICE_OK) ')
@@ -671,7 +695,7 @@ function Assert-SurveyRegional {
             }
         } elseif ($own -or $posts.Count -or $choices.Count) {throw 'Observer interfered in battle'}
         $hp=if ($joining) {'[\d.]+'} else {'20\.0'}
-        $silver=if ($fareRide) {5} else {6}
+        $silver=if ($fareRide) {5} elseif ($payRun) {12} else {6}
         if (@($Section -cmatch "^\[ATLAS\] REGIONAL_FRONT_OK join=$mode fixture=false redHits=$red bayHits=$bay ownHits=$own posts=$($posts.Count) changes=$($choices.Count) owner=$winner announced=$winner silver=$silver hp=$hp walked=[\d.]+ seen=\d+$").Count -ne 1) {
             throw 'Unverified result, resources or observer health'
         }
@@ -1750,7 +1774,7 @@ try {
     $regional+='regional_saddle','regional_saddlebags','regional_land','regional_iron','regional_order','regional_estate','regional_works','regional_relief','regional_bridge','regional_home','regional_grain'
     $regional+='regional_vault','regional_vault_guard','regional_vault_watch','regional_vault_reply','regional_asking','regional_house','regional_house_legacy','regional_house_earned','regional_house_estate','regional_east_coach','regional_locker','regional_reeve','regional_skiff'
     $regional+='regional_reed_locker'
-    $regional+='regional_front','regional_front_join','regional_front_food','regional_front_service'
+    $regional+='regional_front','regional_front_join','regional_front_food','regional_front_service','regional_front_pay'
     $regional+='regional_front_pass','regional_front_fare'
     $regional+='regional_harbour_skiff','regional_skiff_island'
     $regional+='regional_wheat','regional_copper','regional_seed','regional_pad','regional_seed_relay'

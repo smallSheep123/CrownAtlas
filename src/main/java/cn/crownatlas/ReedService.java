@@ -61,6 +61,7 @@ final class ReedService {
         return count;
     }
     UUID pending(){return pending;}
+    Map<UUID,Integer> history(){return java.util.Collections.unmodifiableMap(results);}
     boolean won(UUID battle){return valid(battle)&&results.getOrDefault(battle,0)>0;}
     boolean couldHaveCalled(UUID battle){
         // A promotion earned from this very fight cannot authorise its opening volley.

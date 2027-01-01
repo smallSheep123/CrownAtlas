@@ -43,6 +43,7 @@ public final class AtlasSmokeFront implements AtlasSmokeRegional {
     private final boolean join;
     private final Delivery delivery;
     private final AtlasSmokeFrontService service;
+    private AtlasSmokeFrontPay pay;
     private volatile AtlasSmokeEastCoach fareCoach;
     private final UUID player;
     private ServerLevel level;
@@ -90,6 +91,11 @@ public final class AtlasSmokeFront implements AtlasSmokeRegional {
         route.nextMuster=true;
         return route;
     }
+    static AtlasSmokeFront pay(ServerPlayer p,Path save,String scratch,long seed){
+        var route=firstTerm(p,save,scratch,seed);
+        route.pay=new AtlasSmokeFrontPay();
+        return route;
+    }
     // The independent call-up route uses just this walk and the first right click.
     boolean handOverPost(){
         if(step!=Step.OFFER)return false;
@@ -128,7 +134,9 @@ public final class AtlasSmokeFront implements AtlasSmokeRegional {
         else if(join)names.addAll(List.of("offer","confirm","joined","left","refused","return","strike"));
         names.addAll(List.of("clash","result"));
         if(service!=null){
-            names.addAll(List.of("merit","promoted","reopened"));
+            names.addAll(List.of("merit","promoted"));
+            if(pay!=null)names.addAll(List.of("pay_enemy","pay_ask","pay_cancel","pay_paid"));
+            names.add("reopened");
             if(!service.stay)names.add("retired");
         }
         var frames=new ArrayList<>(names.stream().map(s->"regional_front_"+s).toList());
@@ -293,6 +301,7 @@ public final class AtlasSmokeFront implements AtlasSmokeRegional {
         var run=active;
         if(run==null||!(e.getMessage().getContents() instanceof TranslatableContents msg))return;
         if(msg.getKey().equals("journey.crownatlas.front.won")){run.awards++;return;}
+        if(run.pay!=null&&msg.getKey().equals("journey.crownatlas.front.pay.hint"))run.pay.hint(msg.getArgs());
         if(!msg.getKey().equals("journey.crownatlas.front.result"))return;
         run.notice++;
         if(msg.getArgs().length==1&&msg.getArgs()[0] instanceof Component who){
@@ -428,7 +437,8 @@ public final class AtlasSmokeFront implements AtlasSmokeRegional {
             fareCoach.sample(p);
         }else{
             check(!p.isPassenger()&&stride<1.3&&(delivery==null?
-                    front.supplied()==0&&b.coins(player)==6&&b.escorts.live(player)==null:b.coins(player)==3),
+                    front.supplied()==0&&b.coins(player)==(pay==null?6:pay.purse(b,front,player))&&
+                            b.escorts.live(player)==null:b.coins(player)==3),
                     "unexpected transport, supplies or silver");
             walked+=stride;
         }
@@ -517,9 +527,16 @@ public final class AtlasSmokeFront implements AtlasSmokeRegional {
         check(ui.side()==(step==Step.SWITCH?2:1),"wrong banner panel");
         if(delivery!=null){delivery.supply(mc,ui,shot);return;}
         if(service!=null){
+            if(pay!=null){
+                if(step==Step.SWITCH||step==Step.AGAIN){
+                    if(pay.visit(mc,ui,shot))move(step==Step.SWITCH?Step.RETURN:Step.SAVE);
+                    return;
+                }
+                if(pay.paid()&&ui.retireButton()!=null)pay.reopened(ui);
+            }
             switch(service.visit(mc,ui,shot,changes)){
                 case LINE->move(Step.LINE);
-                case SAVE->move(Step.SAVE);
+                case SAVE->move(pay==null?Step.SAVE:Step.BAY);
                 case DONE->move(byCoach()?Step.EXIT:Step.DONE);
                 case WAIT->{}
             }
@@ -631,7 +648,7 @@ public final class AtlasSmokeFront implements AtlasSmokeRegional {
         if(service!=null){
             mc.options.keyDown.setDown(false);
             if(step==Step.SAVE){
-                if(service.rejoin(mc))move(Step.ARCH);
+                if(service.rejoin(mc,pay!=null))move(Step.ARCH);
                 return false;
             }
         }
@@ -744,6 +761,7 @@ public final class AtlasSmokeFront implements AtlasSmokeRegional {
         }
         if(service!=null){
             service.verify();
+            if(pay!=null)pay.verify(VoyageBook.get(level),ReedFront.get(level),player);
             // Relog and returning to the fork by coach each report the holder.
             // Neither grants the award a second time.
             check(awards==1&&notice==(byCoach()?3:2),"award or post repeated "+awards+"/"+notice);
@@ -755,7 +773,7 @@ public final class AtlasSmokeFront implements AtlasSmokeRegional {
         }
         check(step==(fareCoach==null?Step.DONE:Step.FARE)&&walked>382&&phase==Phase.TRUCE&&visible>10&&holder==announced&&(service!=null||notice==1)&&
                 holder==ReedFront.get(level).owner()&&p.isAlive()&&p.onGround()&&p.getInventory().isEmpty()&&
-                (join?changes==(service==null?3:1)&&volunteer>0&&swings>=volunteer&&clicks==3:
+                (join?changes==(service==null?3:1)&&volunteer>0&&swings>=volunteer&&clicks==(pay==null?3:5):
                     changes==0&&volunteer==0&&swings==0&&clicks==0&&p.getHealth()==health),"unverified toll verdict");
         log("REGIONAL_FRONT_OK join="+join+" fixture=false redHits="+red+" bayHits="+bay+" ownHits="+volunteer+
                 " posts="+clicks+" changes="+changes+" owner="+holder+" announced="+announced+" silver="+VoyageBook.get(level).coins(player)+" hp="+

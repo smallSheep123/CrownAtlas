@@ -27,11 +27,11 @@ import static cn.crownatlas.EscortLedger.*;
 /** Reopen only the marked solo QA world. No editing of the ledger or
  * player data. Compare the HOME roster and the camp before and after login. */
 final class AtlasSmokeFreeMarchSave {
-    enum Stop { HOME, OUTSIDE, GREY_POST, GRAIN, SERVICE, BOWS, LAKE, ISLAND, MUSTER, WINGS, CAPTAIN, TRACKS, WARNING, RELAY, FIELD, SOUTH }
+    enum Stop { HOME, OUTSIDE, GREY_POST, GRAIN, SERVICE, BOWS, LAKE, ISLAND, MUSTER, WINGS, CAPTAIN, TRACKS, WARNING, RELAY, FIELD, SOUTH, PAY }
     private enum Step { STILL, TITLE, LOGIN, DONE }
     private final Path save,marker;
     private final String scratch,token;
-    private final boolean outside,grain,service,bows,lake,island,muster,wings,captain,tracks,relay,field,south;
+    private final boolean outside,grain,service,bows,lake,island,muster,wings,captain,tracks,relay,field,south,pay;
     private CompoundTag warning;
     private final String label;
     private final long seed;
@@ -62,7 +62,8 @@ final class AtlasSmokeFreeMarchSave {
         muster=stop==Stop.MUSTER;
         captain=stop==Stop.CAPTAIN;
         field=stop==Stop.FIELD;
-        service=stop==Stop.SERVICE||bows||muster||captain||field;
+        pay=stop==Stop.PAY;
+        service=stop==Stop.SERVICE||bows||muster||captain||field||pay;
         // At the live post, save as soon as we have stopped. Keep both
         // independent client/server position checks before disconnecting.
         stillTicks=stop==Stop.GREY_POST?2:8;
@@ -184,11 +185,12 @@ final class AtlasSmokeFreeMarchSave {
                 return true;
             }
             if(service){
-                check(p.position().distanceToSqr(feet)<.04&&p.getInventory().isEmpty()&&!b.locked()&&b.coins(owner)==6&&
+                check(p.position().distanceToSqr(feet)<.04&&p.getInventory().isEmpty()&&!b.locked()&&b.coins(owner)==(pay?12:6)&&
                         b.escorts.live(owner)==null,"unexpected soldier, escort or purse");
                 // Survivors can still be leaving the arch when the player exits.
                 // Only the front ledger persists. Do not treat the guards as a party.
                 var data=ReedFront.get(l).save(new CompoundTag());
+                if(pay)check(b.payments.paid(owner,ReedFront.get(l).batch()),"lost the earned gate receipt");
                 if(back&&bows)checkBows(ReedFront.read(data));
                 else if(back&&muster)checkMuster(ReedFront.read(data));
                 else if(back)check(data.equals(before.roster()),"soldier or battle changed on login");
@@ -291,6 +293,13 @@ final class AtlasSmokeFreeMarchSave {
             check(data.equals(before.roster())&&!f.locked()&&f.owner()==1&&f.allegiance(owner)==0&&
                     record.rank()==ReedService.Rank.REGULAR&&record.merit()==1&&record.won()&&!record.pending(),
                     "missing promotion or duplicate merit in saved front");
+            if(pay){
+                var coin=NbtIo.readCompressed(save.resolve("data/crownatlas_voyages_v1.dat").toFile()).getCompound("data");
+                var disk=VoyageBook.read(coin);
+                check(!disk.locked()&&disk.coins(owner)==12&&disk.payments.paid(owner,f.batch())&&
+                        disk.payments.quote(disk,f,owner,1)==null,"missing silver or repeated award on disk");
+                log("FRONT_PAY_DISK world="+scratch+" batch="+f.batch()+" silver=12 paid=true");
+            }
             log("SERVICE_DISK world="+scratch+" batch="+f.batch()+" rank=REGULAR merit=1");
             return;
         }

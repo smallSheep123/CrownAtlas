@@ -159,6 +159,14 @@ final class ReedFront extends SavedData {
         var s=rolls.get(who);
         return s==null||s.mayBack(batch,banner);
     }
+    /** The old banner honours a veteran's victories after retirement. Do
+     * not exchange enemy victories, unreviewed suspension or a pending hit. */
+    Map<UUID,Integer> payroll(UUID who,int side){
+        if(!mayBack(who,side)||phase()==Phase.WAR)return Map.of();
+        var s=rolls.get(who);
+        return s!=null&&s.banner()==side&&!s.muster().held()&&
+                (allegiance(who)==0||Math.abs(allegiance(who))==side)?s.history():Map.of();
+    }
     Service service(UUID who,int side){
         var s=rolls.get(who);
         boolean support=mayBack(who,side);

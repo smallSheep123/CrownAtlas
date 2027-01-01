@@ -34,8 +34,9 @@ final class AtlasSmokeFrontService {
         this.save=save;this.scratch=scratch;this.seed=seed;this.stay=stay;
     }
     boolean requested(){return page==Page.JOINED;}
-    boolean rejoin(Minecraft mc){
-        if(reload==null)reload=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,AtlasSmokeFreeMarchSave.Stop.SERVICE);
+    boolean rejoin(Minecraft mc,boolean paid){
+        if(reload==null)reload=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,
+                paid?AtlasSmokeFreeMarchSave.Stop.PAY:AtlasSmokeFreeMarchSave.Stop.SERVICE);
         return reload.rejoin(mc);
     }
     boolean loading(ServerPlayer p){return reload!=null&&(!reload.done()||p.isRemoved());}

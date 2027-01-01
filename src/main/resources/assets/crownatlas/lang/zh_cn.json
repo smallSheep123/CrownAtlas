@@ -1,4 +1,9 @@
 {
+  "journey.crownatlas.front.pay.collect": "领赏%s银",
+  "journey.crownatlas.front.pay.ask": "尚有%s场胜仗待领赏，本次先领一仗共%s银，战功分毫不减，钱袋将由%s银增至%s银。",
+  "journey.crownatlas.front.pay.paid": "已领赏银%s，钱袋现有%s银。",
+  "journey.crownatlas.front.pay.full": "钱袋已满，赏银暂存账上。",
+  "journey.crownatlas.front.pay.hint": "此胜可得赏银%s，去本方石柱查阅军籍即可领赏。",
   "journey.crownatlas.front.field.turn": "两军援兵正在赶来，站在北路旁观即可避开锋线。",
   "journey.crownatlas.front.field.notice": "双方各有两排步兵赶来增援，退到路旁仍可观战。",
   "journey.crownatlas.front.field.red": "赤岭援军",

@@ -29,19 +29,19 @@ import net.minecraftforge.network.simple.SimpleChannel;
  * the area, and no money, food amount or faction id comes from the client. */
 final class ReedGateDesk {
     private ReedGateDesk(){}
-    private static final String VERSION="5";
+    private static final String VERSION="6";
     private static final Map<ServerPlayer,Pending> open=new WeakHashMap<>();
     private static final Map<ServerPlayer,Sight> seen=new WeakHashMap<>();
     private static SimpleChannel wire;
     private static long serial;
     private record Sight(UUID batch,Phase phase,boolean atFork,boolean atYard){}
-    private record Pending(Page page,BlockPos post,long foodRevision,long until){}
+    private record Pending(Page page,BlockPos post,long foodRevision,long until,ReedPay.Offer pay){}
     private record Choice(long token,Action action){}
-    enum Action {BACK,REFRESH,JOIN,LEAVE,SUPPLY,ENLIST,RETIRE,PROMOTE,BOWS,SIGN,REPORT,DECLINE,REVIEW,CAPTAIN,WEST}
-    enum Notice {NONE,STALE,BUSY,NOFOOD,RESTORED,GRANTED,BLOCKED}
+    enum Action {BACK,REFRESH,JOIN,LEAVE,SUPPLY,ENLIST,RETIRE,PROMOTE,BOWS,SIGN,REPORT,DECLINE,REVIEW,CAPTAIN,WEST,PAY}
+    enum Notice {NONE,STALE,BUSY,NOFOOD,RESTORED,GRANTED,BLOCKED,PAID}
     record Page(long token,long previous,UUID batch,Phase phase,int side,int owner,int attacker,
                 int red,int bay,int allegiance,int supplied,int food,int ticks,boolean active,Notice notice,
-                ReedFront.Service service,boolean bows,int redArrows,int bayArrows){
+                ReedFront.Service service,boolean bows,int redArrows,int bayArrows,ReedPay.View pay){
         void write(FriendlyByteBuf b){
             b.writeLong(token).writeLong(previous);
             b.writeUUID(batch).writeEnum(phase);
@@ -57,6 +57,7 @@ final class ReedGateDesk {
             service.muster().write(b);
             b.writeBoolean(service.mayCommission()).writeByte(service.orderSide());
             b.writeBoolean(bows).writeByte(redArrows).writeByte(bayArrows);
+            b.writeVarInt(pay.unpaid()).writeVarInt(pay.amount()).writeLong(pay.silver());
         }
         static Page read(FriendlyByteBuf b){
             return new Page(b.readLong(),b.readLong(),b.readUUID(),b.readEnum(Phase.class),
@@ -65,7 +66,8 @@ final class ReedGateDesk {
                     new ReedFront.Service(b.readByte(),b.readEnum(ReedService.Rank.class),b.readVarInt(),
                             b.readBoolean(),b.readBoolean(),b.readBoolean(),b.readBoolean(),b.readBoolean(),b.readBoolean(),
                             ReedMuster.View.read(b),b.readBoolean(),b.readByte()),
-                    b.readBoolean(),b.readUnsignedByte(),b.readUnsignedByte());
+                    b.readBoolean(),b.readUnsignedByte(),b.readUnsignedByte(),
+                    new ReedPay.View(b.readVarInt(),b.readVarInt(),b.readLong()));
         }
         boolean joinable(){
             return active&&service.mayBack()&&(phase==Phase.STANDOFF||phase==Phase.WAR)&&
@@ -80,6 +82,7 @@ final class ReedGateDesk {
             if(!active||service.banner()!=side)return false;
             var view=service.muster();
             return switch(action){
+                case PAY->phase!=Phase.WAR&&!view.held()&&service.mayBack()&&pay.fits();
                 case CAPTAIN->service.mayCommission()&&phase!=Phase.WAR&&!view.held();
                 case WEST->service.rank()==ReedService.Rank.CAPTAIN&&service.mayBack()&&
                         phase==Phase.STANDOFF&&allegiance==side&&service.orderSide()==0&&
@@ -159,11 +162,13 @@ final class ReedGateDesk {
         long now=l.getGameTime();
         var c=b.escorts.view(p.getUUID());
         boolean busy=occupied(p,b);
+        var offer=busy?null:b.payments.quote(b,f,p.getUUID(),side);
+        var pay=offer==null?new ReedPay.View(0,ReedPay.AWARD,b.coins(p.getUUID())):offer.view();
         var page=new Page(++serial,previous,f.batch(),f.phase(),side,f.owner(),f.attacker(),f.red(),f.bay(),
                 f.allegiance(p.getUUID()),f.supplied(),c.food,(int)f.remaining(now),
                 !busy&&(ReedGate.active(l)||f.phase()==Phase.TRUCE),busy&&notice==Notice.NONE?Notice.BUSY:notice,
-                f.service(p.getUUID(),side),f.bows(),f.arrows(1),f.arrows(2));
-        open.put(p,new Pending(page,pos,c.revision,now+200));
+                f.service(p.getUUID(),side),f.bows(),f.arrows(1),f.arrows(2),pay);
+        open.put(p,new Pending(page,pos,c.revision,now+200,offer));
         wire.send(PacketDistributor.PLAYER.with(()->p),page);
     }
     private static void decide(ServerPlayer p,Choice choice){
@@ -187,6 +192,7 @@ final class ReedGateDesk {
                 case ENLIST->old.service.mayEnlist()&&f.enlist(id,old.side)?Notice.NONE:Notice.STALE;
                 case RETIRE->old.service.mayRetire()&&f.retire(id,old.side)?Notice.NONE:Notice.STALE;
                 case PROMOTE->old.service.mayPromote()&&f.promote(id,old.side)?Notice.NONE:Notice.STALE;
+                case PAY->old.permits(Action.PAY)&&b.payments.collect(b,f,id,old.side,prior.pay)?Notice.PAID:Notice.STALE;
                 case CAPTAIN->old.permits(Action.CAPTAIN)&&f.commission(id,old.side)?Notice.GRANTED:Notice.STALE;
                 case WEST->!old.permits(Action.WEST)||!f.mayOrder(id,old.batch,old.side,l.getGameTime())?
                         Notice.STALE:f.scene.massWest(p,old.batch,old.side)?Notice.NONE:Notice.BLOCKED;
@@ -221,8 +227,12 @@ final class ReedGateDesk {
                 // traveller still needs the result when reaching the fork.
                 if(!at&&!fork&&(old==null||old.phase!=Phase.WAR))return;
                 p.displayClientMessage(msg("result",name(f.owner())),false);
-                if(old!=null&&old.phase==Phase.WAR&&f.service(p.getUUID(),f.owner()).won())
+                if(old!=null&&old.phase==Phase.WAR&&f.service(p.getUUID(),f.owner()).won()){
                     p.displayClientMessage(msg("won"),false);
+                    var b=VoyageBook.get(level);
+                    var offer=b.payments.quote(b,f,p.getUUID(),f.owner());
+                    if(offer!=null)p.displayClientMessage(msg("pay.hint",offer.view().amount()),true);
+                }
             }
         }else if(f.phase()==Phase.WAR&&old!=null&&old.phase==Phase.STANDOFF){
             if(at||f.field()&&fork)p.displayClientMessage(msg(f.field()?"field.start":"start"),false);

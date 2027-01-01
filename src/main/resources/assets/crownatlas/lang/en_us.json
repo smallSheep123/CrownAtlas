@@ -1,4 +1,9 @@
 {
+  "journey.crownatlas.front.pay.collect": "Claim %s Silver",
+  "journey.crownatlas.front.pay.ask": "You have %s victories awaiting reward. Claiming one battle pays %s silver without spending any battle merit, raising your pouch from %s to %s silver.",
+  "journey.crownatlas.front.pay.paid": "Claimed %s silver. Your pouch now holds %s silver.",
+  "journey.crownatlas.front.pay.full": "Your pouch is full. Your reward silver stays on the roster.",
+  "journey.crownatlas.front.pay.hint": "Victory brings %s silver in reward. Check the roster at your faction pillar to claim it.",
   "journey.crownatlas.front.field.turn": "Reinforcements from both armies are approaching. Stand along the north road to watch safely.",
   "journey.crownatlas.front.field.notice": "Two ranks of infantry are arriving for each side. You can still step aside and watch.",
   "journey.crownatlas.front.field.red": "Redridge Reinforcements",

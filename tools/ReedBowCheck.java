@@ -45,7 +45,7 @@ public final class ReedBowCheck {
     private static void page(ReedFront f,int side,boolean allowed)throws IOException{
         var p=new ReedGateDesk.Page(91,87,f.batch(),f.phase(),side,f.owner(),f.attacker(),f.red(),f.bay(),
                 f.allegiance(WHO),f.supplied(),3,200,true,ReedGateDesk.Notice.NONE,
-                f.service(WHO,side),f.bows(),f.arrows(1),f.arrows(2));
+                f.service(WHO,side),f.bows(),f.arrows(1),f.arrows(2),new ReedPay.View(0,ReedPay.AWARD,6));
         var b=new FriendlyByteBuf(Unpooled.buffer());
         try{
             p.write(b);
