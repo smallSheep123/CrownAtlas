@@ -359,7 +359,9 @@ public final class AtlasSmokeSandJoin implements AtlasSmokeRegional {
                 var left=SandField.post(0);
                 if(!go(mc,left.x-2.2,left.z,.32,false)&&!writing)break;
                 boolean aim=walk.face(mc,left.x,left.y+1.25,left.z);
-                if(photo(mc,shot,"rank",aim&&stance==1&&phase==Phase.STANDOFF&&body(mc,0)!=null))move(Step.FRIEND);
+                var shield=body(mc,0);
+                if(photo(mc,shot,"rank",aim&&stance==1&&phase==Phase.STANDOFF&&shield!=null&&
+                        shield.distanceToSqr(left)<1.5))move(Step.FRIEND);
             }
             case FRIEND->{
                 if(allies>0){move(Step.FLANK);break;}

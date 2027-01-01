@@ -17,7 +17,7 @@ public final class SandFieldCheck {
     private final Saved saved;
     private int checks,visible,shots;
     private double grade,flank,margin=99;
-    private SandFieldCheck(Saved saved){this.saved=saved;}
+    SandFieldCheck(Saved saved){this.saved=saved;}
     private void check(boolean ok,String why){
         if(!ok)throw new AssertionError(why);
         checks++;
@@ -37,11 +37,17 @@ public final class SandFieldCheck {
         }
         return c.y()+1+(high>0&&high<15&&low==0&&relief==1?.5:0);
     }
+    double marchFeet(int x,int z){
+        return ground(x,z,true);
+    }
     private double feet(int x,int z){
+        return ground(x,z,false);
+    }
+    private double ground(int x,int z,boolean march){
         var c=Atlas.at(x,z);
         if(c.water()||c.road()||c.quay()||c.spur()||c.span()||c.reserved()||c.district()!=7)
             throw new AssertionError("not open sandstone "+x+","+z+" "+c);
-        return saved==null?bank(x,z):saved.feet(x,z);
+        return saved==null?bank(x,z):march?saved.open(x,z):saved.feet(x,z);
     }
     private void place(Vec3 p){
         double y=feet((int)floor(p.x),(int)floor(p.z));
@@ -159,7 +165,7 @@ public final class SandFieldCheck {
     /** Read only the relevant vertical band of zlib-compressed 1.20.1
      * chunks. A .6 m wide actor at a block centre touches all four outer
      * quarters of a sloping tile, hence its highest corner is the sole. */
-    private static final class Saved {
+    static final class Saved {
         private final Path dir;
         private final Map<Integer,double[]> chunks=new HashMap<>();
         private int banners;
@@ -249,8 +255,13 @@ public final class SandFieldCheck {
             }catch(IOException ex){throw new UncheckedIOException(ex);}
             return out;
         }
-        double feet(int x,int z){
+        double open(int x,int z){
             double h=chunks.computeIfAbsent((x>>4)*65536+(z>>4),i->load(x>>4,z>>4))[(z&15)*16+(x&15)];
+            if(!(h>=66&&h<=74))throw new AssertionError("unknown or blocked on approach at "+x+","+z+" top="+h);
+            return h;
+        }
+        double feet(int x,int z){
+            double h=open(x,z);
             if(!(h>=67&&h<=72))throw new AssertionError("unknown or blocked at "+x+","+z+" top="+h);
             return h;
         }

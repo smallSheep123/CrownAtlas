@@ -35,7 +35,7 @@ public final class AtlasSmokeSandField implements AtlasSmokeRegional {
     private enum Step { SOUTH,EAST,RANKS,FLAGS,VOLLEY,CLASH,RETIRE,LEAVE,SAVE,RETURN,DONE }
     private static volatile AtlasSmokeSandField active;
     private static final Vec3 CENTER=SandField.center(),WATCH=SandField.watch();
-    private static final AABB YARD=new AABB(CENTER,CENTER).inflate(40);
+    private static final AABB YARD=new AABB(CENTER,CENTER).inflate(60);
     private final Path save;
     private final String scratch;
     private final long seed;
@@ -142,7 +142,7 @@ public final class AtlasSmokeSandField implements AtlasSmokeRegional {
                 check(a!=null&&a.run().equals(id)&&a.owner().equals(player)&&a.slot()==i%6&&a.sandIndex()==i&&
                         a.gateSide()==side+2&&a.getUUID().equals(RoadFighter.id(level,id,i%6))&&
                         a.gear()==(i%6==0||i%6==3?1:0)&&a.getMainHandItem().is(Items.BOW)==SandFront.bow(i)&&
-                        a.position().distanceToSqr(SandField.approach(i))<2.5,"wrong arriving soldier "+i);
+                        a.position().distanceToSqr(SandMarch.arrive(i,now-opening,null))<2.5,"wrong arriving soldier "+i);
                 units[i]=a;start[i]=a.position();groups.add(id);
             }
             check(a==units[i]&&a.isAlive()&&a.getHealth()==20&&f.hp(i)==20&&

@@ -16,7 +16,7 @@ final class SandField {
     static {
         // Each file has its own open shooting lane two metres to the east.
         // The northern line descends to the hollow; the southern one climbs
-        // back to its terrace. Both walk five metres from their starting row.
+        // back to its terrace. REAR is the short retreat after the battle.
         for(int g=0;g<4;g++){
             double x=CENTER.x-6+4*g;
             double south=g<2?69:68;

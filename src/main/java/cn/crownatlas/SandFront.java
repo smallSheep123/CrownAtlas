@@ -110,11 +110,12 @@ final class SandFront extends SavedData {
     private boolean active(UUID id,int i){
         return batch!=null&&batch.equals(id)&&hp(i)>0;
     }
-    private static boolean inside(Vec3 v){
-        return v!=null&&Double.isFinite(v.x)&&Double.isFinite(v.y)&&Double.isFinite(v.z)&&SandField.inside(v);
+    boolean deployment(int i,Vec3 v){
+        return slot(i)&&v!=null&&Double.isFinite(v.x)&&Double.isFinite(v.y)&&Double.isFinite(v.z)&&
+                (SandField.inside(v)||phase()==Phase.STANDOFF&&SandMarch.lane(i,v));
     }
     boolean remember(UUID id,int i,Vec3 at,RoadReserve bar){
-        if(!active(id,i)||phase()==Phase.TRUCE||!inside(at)||bar==null)return false;
+        if(!active(id,i)||phase()==Phase.TRUCE||!deployment(i,at)||bar==null)return false;
         var next=bar.save();
         if(!bow(i)&&(next[4]!=0||next[5]!=0)||next[4]>0&&used[i]==0||
                 next[2]>Long.MAX_VALUE/2||bars[i]!=null&&next[2]<bars[i][2])return false;
@@ -189,7 +190,13 @@ final class SandFront extends SavedData {
         for(int g=0;g<groups.length;g++)groups[g]=group(batch,g*6);
         Arrays.fill(life,20);
     }
-    private void declare(){transition(opened+MUSTER,new Conflict.Declare(true,true,true));}
+    private void declare(){
+        // Absent columns have reached their posts by the end of muster.
+        // Do not import a stale approach into a live or remote battle.
+        for(int i=0;i<LIMIT;i++)if(feet[i]!=null)
+            feet[i]=SandField.inside(feet[i])?SandMarch.arrive(i,MUSTER,feet[i]):SandField.post(i);
+        transition(opened+MUSTER,new Conflict.Declare(true,true,true));
+    }
     private boolean defeated(){return alive(1)==0||alive(2)==0;}
     private void close(long at,int held){
         int a=alive(1),b=alive(2);
@@ -360,7 +367,7 @@ final class SandFront extends SavedData {
             }
             if(row.contains("x")){
                 var pos=new Vec3(row.getDouble("x"),row.getDouble("y"),row.getDouble("z"));
-                require(bars[i]!=null&&inside(pos));
+                require(bars[i]!=null&&deployment(i,pos));
                 feet[i]=pos;
             }
         }

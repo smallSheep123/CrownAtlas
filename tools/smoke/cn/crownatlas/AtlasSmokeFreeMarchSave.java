@@ -120,7 +120,11 @@ final class AtlasSmokeFreeMarchSave {
     private UUID mount;
     private AtlasSmokeStalk stalk;
     private AtlasSmokeFleece fleece;
-    private boolean aid;
+    private boolean aid,marching;
+    static AtlasSmokeFreeMarchSave marching(Minecraft mc,Path save,String scratch,long seed){
+        var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.SAND);
+        trip.marching=true;return trip;
+    }
     static AtlasSmokeFreeMarchSave dressing(Minecraft mc,Path save,String scratch,long seed){
         var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.SAND);
         trip.aid=true;return trip;
@@ -288,6 +292,15 @@ final class AtlasSmokeFreeMarchSave {
             }
             if(sand){
                 var f=SandFront.get(l);
+                if(marching){
+                    check(p.position().distanceToSqr(feet)<.04&&p.getInventory().isEmpty()&&
+                            p.distanceToSqr(SandField.watch())<1,"left the field lookout");
+                    AtlasSmokeSandMarch.checkpoint(b,f,owner,l.getGameTime());
+                    var tag=f.save(new CompoundTag());
+                    if(back)check(before.roster().equals(tag),"changed marching ranks on login");
+                    else before=new Snapshot(tag,b.coins(owner),new CompoundTag(),List.of(),List.of());
+                    return true;
+                }
                 if(aid){
                     check(p.position().distanceToSqr(feet)<.04&&p.getInventory().isEmpty(),"left the first aid lookout");
                     AtlasSmokeSandAid.account(b,f,owner,l.getGameTime());
@@ -458,6 +471,14 @@ final class AtlasSmokeFreeMarchSave {
             }
             var data=NbtIo.readCompressed(save.resolve("data/crownatlas_sand_front.dat").toFile()).getCompound("data");
             var f=SandFront.read(data);
+            if(marching){
+                var account=NbtIo.readCompressed(save.resolve("data/crownatlas_voyages_v1.dat").toFile()).getCompound("data");
+                check(data.equals(before.roster())&&player.getList("Inventory",Tag.TAG_COMPOUND).isEmpty(),
+                        "changed marching rows on disk");
+                AtlasSmokeSandMarch.checkpoint(VoyageBook.read(account),f,owner,world.getLong("Time"));
+                log("MARCH_DISK world="+scratch+" batch="+f.batch()+" feet=24 silver=6");
+                return;
+            }
             if(aid){
                 var account=NbtIo.readCompressed(save.resolve("data/crownatlas_voyages_v1.dat").toFile()).getCompound("data");
                 check(data.equals(before.roster())&&player.getList("Inventory",Tag.TAG_COMPOUND).isEmpty(),

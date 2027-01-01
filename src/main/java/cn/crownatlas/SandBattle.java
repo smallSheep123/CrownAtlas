@@ -31,6 +31,7 @@ final class SandBattle {
 
     SandBattle(SandFront front){this.front=front;}
     boolean active(){return ready;}
+    private boolean mustering(){return front.phase()==Phase.STANDOFF;}
     RoadFighter fighter(int i){
         var f=i>=0&&i<LIMIT?line[i]:null;
         return f==null||f.isRemoved()?null:f;
@@ -97,10 +98,11 @@ final class SandBattle {
         }
         return true;
     }
-    private Vec3 place(ServerLevel level,int i,Vec3[] taken){
+    private Vec3 place(ServerLevel level,int i,Vec3[] taken,long now){
         var origin=front.last(i);
         boolean saved=origin!=null;
-        if(origin==null)origin=front.phase()==Phase.STANDOFF?SandField.approach(i):SandField.post(i);
+        if(mustering())origin=SandMarch.arrive(i,now-front.opened(),origin);
+        else if(!saved)origin=SandField.post(i);
         var body=RoadCompany.FIGHTER.get().getDimensions();
         // Two men may be almost touching on save, or the witness may now
         // occupy a saved spot. Try only the immediate shoulder of that spot.
@@ -111,7 +113,7 @@ final class SandBattle {
             var at=StreetLifeGround.footing(level,x,origin.y,z);
             // A blow can lift the saved body above the normal step window.
             if(saved&&at==null)at=StreetLifeGround.footing(level,x,origin.y-1,z);
-            if(at==null||!SandField.inside(at))continue;
+            if(at==null||!front.deployment(i,at))continue;
             var box=body.makeBoundingBox(at);
             for(int j=0;j<i;j++)if(taken[j]!=null&&box.intersects(body.makeBoundingBox(taken[j])))continue next;
             if(level.getEntitiesOfClass(LivingEntity.class,box,e->e.isAlive()&&!e.isSpectator()).isEmpty())return at;
@@ -123,8 +125,11 @@ final class SandBattle {
         if(now<retry)return;
         var at=new Vec3[LIMIT];
         for(int i=0;i<LIMIT;i++)if(front.hp(i)>0){
-            at[i]=place(level,i,at);
-            if(at[i]==null){retry=now+12;return;}
+            at[i]=place(level,i,at,now);
+            // Never introduce a new formation over the witness's shoulder.
+            // A reloaded eyewitness may of course already be among them.
+            if(at[i]==null||mustering()&&front.last(i)==null&&p.distanceToSqr(at[i])<35*35&&
+                    StreetLifeGround.visible(level,at[i])){retry=now+12;return;}
         }
         batch=front.batch();witness=p.getUUID();
         for(int i=0;i<LIMIT;i++)if(at[i]!=null){
@@ -262,9 +267,12 @@ final class SandBattle {
                 goal=new Vec3(goal.x,goal.y,SandField.center().z+(SandFront.side(i)==1?-depth:depth));
                 foe[i]=target(p,i,now,advance, bow);
             }
-            if(!war&&f.distanceToSqr(goal)<.1)f.holdSand(SandFront.side(i)==1?0:180);
+            if(!war)goal=SandMarch.order(i,now-front.opened(),f.position());
+            if(!war&&Math.hypot(f.getX()-goal.x,f.getZ()-goal.z)<.32)f.holdSand(SandFront.side(i)==1?0:180);
             else f.order(p,goal,foe[i],false);
-            if((now+i)%10==0&&(war||!f.position().equals(front.last(i))))report(f);
+            // Preserve the exact step on quit. Stationary ranks do not
+            // touch the save, and combat keeps its staggered reporting.
+            if(war?(now+i)%10==0:!f.position().equals(front.last(i)))report(f);
         }
     }
     private void withdraw(ServerPlayer p,long now){

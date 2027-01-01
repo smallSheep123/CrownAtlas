@@ -384,6 +384,44 @@ function Assert-SurveySandNews {
     }
 }
 
+function Assert-SurveySandMarch {
+    param([string[]]$Section,[string[]]$Order)
+    $frames=foreach($name in 'north','south','return','advance','ranks','clash'){"regional_sand_march_$name"}
+    $rows=@($Section -cmatch '^\[ATLAS\] (MARCH_(ENTER|PAUSE|HALT|DISK|BACK|RANKS|WAR)|SAND_LOGIN|REGIONAL_SAND_MARCH_OK) ')
+    if (($Order -join ',') -cne ($frames -join ',') -or $rows.Count -ne 9 -or
+        @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:sandford ').Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_sand_march .* mode=SURVIVAL ').Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] SAND_(JOIN_KIT|FLAG) ').Count -ne 0 -or
+        $rows[0] -cnotmatch ' MARCH_ENTER batch=([a-f0-9-]{36}) opening=(\d+) at=(\d+) bodies=24 shields=8 reserve=8 bows=8 nearest=([\d.]+)$'){
+        throw 'Missing the two original field columns or a neutral observer'
+    }
+    $batch=$Matches[1];$opened=[long]$Matches[2];$enter=[long]$Matches[3];$nearest=[double]$Matches[4]
+    if ($enter -lt $opened -or $enter -ge ($opened+500) -or $nearest -lt 35 -or
+        $rows[1] -cnotmatch " MARCH_PAUSE batch=$batch at=(\d+) paused=16$"){throw 'Missing the paused march'}
+    $pause=[long]$Matches[1]
+    if ($pause -lt ($opened+500) -or $rows[2] -cnotmatch " MARCH_HALT batch=$batch at=(\d+) bodies=24 depth=15$"){
+        throw 'Missing the assembly halt'
+    }
+    $halt=[long]$Matches[1]
+    if ($halt -le $pause -or $rows[3] -cnotmatch " MARCH_DISK world=(AtlasQA-[a-f0-9-]{36}) batch=$batch feet=24 silver=6$"){
+        throw 'Missing the saved ranks'
+    }
+    $world=$Matches[1]
+    if ($rows[4] -cnotmatch " SAND_LOGIN world=$world silver=6 feet=" -or
+        $rows[5] -cnotmatch " MARCH_BACK batch=$batch at=(\d+) uuid=24 feet=24 bodies=24$"){
+        throw 'Incomplete marching roster after reload'
+    }
+    $back=[long]$Matches[1]
+    if ($back -le $halt -or $back -ge ($opened+805) -or
+        $rows[6] -cnotmatch " MARCH_RANKS batch=$batch at=(\d+) bodies=24 north=12 south=12 shortest=([\d.]+)$"){
+        throw 'Missing the second stage of the march'
+    }
+    $posted=[long]$Matches[1];$distance=[double]$Matches[2]
+    if ($distance -le 30 -or $posted -le ($opened+805) -or $posted -ge ($opened+1400) -or
+        $rows[7] -cne "[ATLAS] MARCH_WAR batch=$batch at=$($opened+1400) bodies=24" -or
+        $rows[8] -cnotmatch " REGIONAL_SAND_MARCH_OK batch=$batch bodies=24 paused=true saved=true volleys=2 hit=true neutral=true silver=6 natural=true walked=([\d.]+)$" -or
+        [double]$Matches[1] -le 103){throw 'Missing physical march, original battle time, or natural first contact'}
+}
 function Assert-SurveySandAid {
     param([string[]]$Section,[string[]]$Order)
     $frames=foreach($name in 'offer','line','cost','working','healed','spent','result','return'){"regional_sand_aid_$name"}
@@ -1966,6 +2004,8 @@ function Assert-SurveyRegional {
         Assert-SurveySandJoin $Section $order
     } elseif ($Name -ceq 'regional_sand_field') {
         Assert-SurveySandField $Section $order
+    } elseif ($Name -ceq 'regional_sand_march') {
+        Assert-SurveySandMarch $Section $order
     } elseif ($Name -ceq 'regional_sand_aid') {
         Assert-SurveySandAid $Section $order
     } elseif ($Name -ceq 'regional_front_field') {
@@ -3366,6 +3406,7 @@ try {
     $regional+='regional_sand_reserve','regional_sand_news'
     $regional+='regional_sand_flank'
     $regional+='regional_sand_aid'
+    $regional+='regional_sand_march'
     $regional+='regional_lake_trial','regional_lake_wings','regional_south_packet','regional_south_return','regional_south_wings','regional_spindle_down','regional_spindle_up','regional_spindle_rest','regional_water_guide'
     $regional+='regional_spindle_coach'
     $regional+='regional_canvas_take','regional_canvas_drop'

@@ -296,6 +296,8 @@ public final class AtlasSmokeSandAid implements AtlasSmokeRegional {
             case ASK,JOIN->flag(mc,shot);
             case LINE->{
                 var left=SandField.post(2);
+                // Let the front and reserve pass the spot by the archer.
+                if(clock-opening<SandMarch.RESUME+155){walk.face(mc,left.x,left.y+1.2,left.z);break;}
                 if(!walk(mc,left.x-1.4,left.z-1.65,.45,false)&&!writing)break;
                 boolean aim=walk.face(mc,left.x,left.y+1.2,left.z);
                 if(photo(mc,shot,"line",aim&&stance==1&&phase==Phase.STANDOFF))go(Step.SEEK);
