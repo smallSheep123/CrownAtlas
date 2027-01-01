@@ -140,6 +140,7 @@ final class StoneFerry {
         if(!(event.getEntity() instanceof ServerPlayer player))return;
         if(CapeBeacon.target(pos)){CapeBeacon.copy(event,player);return;}
         if(EastQuay.TABLE.equals(pos)){EastQuay.copy(event,player);return;}
+        if(ShoalTrail.SIGNAL.equals(pos)){ShoalSignal.signal(event,player);return;}
         if(pos.equals(LOOK)){copy(event,player);return;}
         var lake=HarbourSlip.target(pos);
         if(lake==null&&!target(d,pos))return;

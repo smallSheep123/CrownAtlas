@@ -104,7 +104,8 @@ final class LandCharter {
                 SpindleLanding.protects(level,pos,before)||
                 DeltaLanding.protects(level,pos,before)||LakeSpanLanding.protects(level,pos,before)||
                 BayKit.protects(level,pos,before)||
-                EastQuay.protects(level,pos,before)||BirchCache.protects(level,pos);
+                EastQuay.protects(level,pos,before)||ShoalTrail.protects(level,pos,before)||
+                BirchCache.protects(level,pos);
     }
     private static void deny(ServerPlayer player,net.minecraftforge.eventbus.api.Event event){
         event.setCanceled(true);

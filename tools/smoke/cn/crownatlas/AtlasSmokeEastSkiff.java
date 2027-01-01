@@ -248,7 +248,8 @@ public final class AtlasSmokeEastSkiff implements AtlasSmokeRegional {
     }
     private void lens(Minecraft mc,BridgeSkiff boat,BiPredicate<Minecraft,String> write){
         var x=boat.getX();var z=boat.getZ();
-        boolean clear=z< -710||x<9326;
+        // Looking up from behind a low skiff puts the camera underwater.
+        boolean clear=(z< -710||x<9326)&&!(x>9248&&x<9353&&z< -2100);
         mc.options.setCameraType(clear?CameraType.THIRD_PERSON_BACK:CameraType.FIRST_PERSON);
         // Pitch up on approach, relax it inside the span. Do not yaw the hull.
         if(x>9250&&x<9350&&z< -2100)mc.player.setXRot((float)(5-18*min(1,min(x-9250,9350-x)/17)));

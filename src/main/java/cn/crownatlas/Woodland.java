@@ -77,7 +77,8 @@ final class Woodland {
                 if(!p.intersects(x-6,z-6,x+6,z+6))continue;
                 var c=p.cell(x,z);
                 if(RidgeRefuge.leaveOpen(x,z)||FerryTrail.leaveOpen(x,z)||CreekLanding.leaveOpen(x,z)||IsleWatch.leaveOpen(x,z)||
-                        SouthLanding.leaveOpen(x,z)||SpindleLanding.leaveOpen(x,z)||DeltaLanding.leaveOpen(x,z))continue;
+                        SouthLanding.leaveOpen(x,z)||SpindleLanding.leaveOpen(x,z)||DeltaLanding.leaveOpen(x,z)||
+                        ShoalTrail.leaveOpen(x,z))continue;
                 if((!gaps.isEmpty()&&ForestOpening.leaveOpen(gaps,x,z))||c.reserved()||c.spur()||c.dist()<8.2||c.water()||c.y()>253||
                    c.y()>218&&!Windbreak.possible(c)||landmarkView(x,z))continue;
                 int y=c.y(),d=c.district();

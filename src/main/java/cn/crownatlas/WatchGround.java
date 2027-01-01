@@ -20,6 +20,7 @@ final class WatchGround {
         if(LakeSpanLanding.patrolled(x,y,z))return true;
         if(CreekLanding.patrolled(x,y,z))return true;
         if(EastQuay.patrolled(x,y,z))return true;
+        if(ShoalTrail.patrolled(x,y,z))return true;
         for(var town:Atlas.tile(x,z).towns){
             int dx=x-town.x(),dz=z-town.z(),r=town.edge()+APRON;
             if(dx*dx+dz*dz<=r*r&&y>=town.y()-20&&y<=town.y()+96)return true;

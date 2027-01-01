@@ -137,7 +137,17 @@ public final class Windship extends Entity {
     void setTargetBoard(int mark){
         if(mark!=targetBoard())entityData.set(TARGET,(byte)mark);
     }
-    int wingLane(){return wing()?-lakeToken()-1:-1;}
+    int wingLane(){return wing()&&shoalLane()<0?-lakeToken()-1:-1;}
+    int shoalLane(){return wing()&&entityData.get(LINE)==4?-lakeToken()-1:-1;}
+    // Transient cargo hulls share deck physics. The negative passenger
+    // token rules out helm, berth, rescue and passenger-order requests.
+    void presentShoal(int lane,LakeCourse.Pose pose,boolean moving){
+        if(lane<0||lane>=ShoalRun.COUNT)throw new IllegalArgumentException("merchant lane");
+        entityData.set(LINE,(byte)4);
+        entityData.set(LAKE,-1-lane);
+        entityData.set(LOAD,2+lane);
+        setLakePose(pose,moving,false);
+    }
     boolean lakeUnderWay(){return lake()&&!entityData.get(ANCHOR);}
     boolean longReach(){return lake()&&entityData.get(BED)!=0;}
     boolean riverResting(){return longReach()&&entityData.get(BED)==3;}

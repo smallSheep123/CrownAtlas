@@ -91,6 +91,7 @@ public final class SurveyInputCheck {
                 "regional_spindle_rest 5687.5 66 2754.5 -90 0 morning HUD 0 32",
                 "regional_packet_call 5687.5 66 2754.5 -90 0 morning HUD 0 32",
                 "regional_east_skiff 9362.5 66 -469.5 90 0 morning HUD 0 32",
+                "regional_shoal_bridge 9362.5 66 -469.5 90 0 morning HUD 0 32",
                 "regional_span_out 2339.5 66 38.5 180 0 morning HUD 0 32",
                 "regional_span_back 6553.5 66 2329.5 180 0 morning HUD 0 32",
                 "regional_water_guide 5687.5 66 2754.5 -90 0 morning HUD 0 32",
@@ -206,6 +207,9 @@ public final class SurveyInputCheck {
         }
         if(!AtlasSmokePreflight.naturalClock("regional_east_skiff"))throw new AssertionError("east arm clock");
         reject(()->AtlasSmokeViews.parse(List.of("regional_east_skiff 9341.5 64.5 -484.5 90 0 morning HUD 0 32")),"skip Amberford pier");
+        if(!AtlasSmokePreflight.naturalClock("regional_shoal_bridge"))throw new AssertionError("east bridge clock");
+        reject(()->AtlasSmokeViews.parse(List.of("regional_shoal_bridge 9348.5 96 -2215.5 90 0 morning HUD 0 32")),"skipped Amberford paddle");
+        reject(()->AtlasSmokeViews.parse(List.of("regional_shoal_bridge 9362.5 66 -469.5 90 0 night HUD 0 32")),"changed bridge clock");
         for(var name:List.of("regional_span_out","regional_span_back")){
             if(!AtlasSmokePreflight.naturalClock(name))throw new AssertionError("lake calendar");
             reject(()->AtlasSmokeViews.parse(List.of(name+(name.endsWith("back")?

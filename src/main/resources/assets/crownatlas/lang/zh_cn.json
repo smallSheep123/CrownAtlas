@@ -1,4 +1,12 @@
 {
+  "journey.crownatlas.shoal.keep": "上桥去岬堡",
+  "journey.crownatlas.shoal.hut": "下坡到渡亭",
+  "journey.crownatlas.shoal.post": "东桥信号台",
+  "journey.crownatlas.shoal.open": "空手右键铜桩，示意船队过桥。",
+  "journey.crownatlas.shoal.wait": "桥孔有小船或杂物阻挡，请等航道空出。",
+  "journey.crownatlas.shoal.sent": "四艘货船正从上游靠近。",
+  "journey.crownatlas.shoal.later": "下一队船还没到，过会儿再来吧。",
+  "journey.crownatlas.shoal.cleared": "船队已顺利过桥。",
   "journey.crownatlas.river_guard.hint": "在甲板中央出发即可照常乘船。持弓在船头潜行并按 %1$s 可选护船，河匪会还击。",
   "journey.crownatlas.river_guard.cast": "已选择护船。请在抵达第一座石桥前射中东侧船上的河匪两次，首次达成可获赠一把弩。",
   "journey.crownatlas.river_guard.near": "快过桥了，东边有水匪，往他身前瞄一点。",

@@ -2180,12 +2180,12 @@ function Assert-SurveyCoachHorse {
 }
 
 function Assert-SurveyEastSkiff {
-    param([string[]]$Section,[string[]]$Order)
+    param([string[]]$Section,[string[]]$Order,[string]$Name='regional_east_skiff')
     $frames=foreach($n in 'quay','post','lights','lake','mouth','reach','bridge','roof','pavilion','table','chart','rejoin','back','turn','dry'){"regional_amber_$n"}
     $rows=@($Section -cmatch '^\[ATLAS\] (AMBER_(BOARD|MARK|LAND|COPY|DISK|LOGIN)|REGIONAL_EAST_SKIFF_OK) ')
     if (($Order -join ',') -cne ($frames -join ',') -or
         @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:amberford ').Count -ne 1 -or
-        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_east_skiff .* mode=SURVIVAL ').Count -ne 1 -or
+        @($Section -cmatch "^\[ATLAS\] REGIONAL_SPAWN route=$Name .* mode=SURVIVAL ").Count -ne 1 -or
         $rows.Count -ne 13 -or $rows[0] -cnotmatch ' AMBER_BOARD leg=1 empty=true silver=6 feet=') {
         throw 'Wrong Amberford spawn, camera order or pilot count'
     }
@@ -2208,6 +2208,26 @@ function Assert-SurveyEastSkiff {
         $rows[12] -cnotmatch ' REGIONAL_EAST_SKIFF_OK board=2 marks=5 dry=2 pilot=both sheets=2 copies=2 reload=true fog=true silver=6 ghost=false fixture=false walked=[\d.]+ metres=[\d.]+ strokes=(\d+) ticks=(\d+)$' -or
         [int]$Matches[1] -le 6500 -or [int]$Matches[2] -le 7650) {
         throw 'Missing east bank reload, repeat charts or local return to the low stage'
+    }
+}
+
+function Assert-SurveyShoalBridge {
+    param([string[]]$Section,[string[]]$Order)
+    if ($Order.Count -ne 24) {throw 'Missing Amberford or bridge views'}
+    Assert-SurveyEastSkiff $Section $Order[0..14] 'regional_shoal_bridge'
+    $extra=foreach($n in 'path','fork','signal','hulls','arch','wake','clear','gate','keep'){"regional_shoal_$n"}
+    $rows=@($Section -cmatch '^\[ATLAS\] (REGIONAL_EAST_SKIFF_OK|SHOAL_(LINK|FORK|WAIT|CAST|CLEAR)|REGIONAL_SHOAL_BRIDGE_OK) ')
+    if (($Order[15..23] -join ',') -cne ($extra -join ',') -or $rows.Count -ne 7 -or
+        $rows[0] -cnotmatch ' REGIONAL_EAST_SKIFF_OK ' -or
+        $rows[1] -cnotmatch ' SHOAL_LINK hut=true dry=true saved=true silver=6 feet=' -or
+        $rows[2] -cnotmatch ' SHOAL_FORK signed=true climbed=22\.5 walked=(\d+)\.\d+ feet=' -or
+        [int]$Matches[1] -lt 132 -or [int]$Matches[1] -gt 180 -or
+        $rows[3] -cnotmatch ' SHOAL_WAIT ships=4 cargo=14 physical=true idle=true$' -or
+        $rows[4] -cnotmatch ' SHOAL_CAST hand=empty foot=true signal=true silver=6$' -or
+        $rows[5] -cnotmatch ' SHOAL_CLEAR ships=4 mask=15 ticks=500 metres=132 duplicate=false$' -or
+        $rows[6] -cnotmatch ' REGIONAL_SHOAL_BRIDGE_OK port=160 gate=163 ships=4 through=4 clicked=2 launched=1 dry=true silver=6 charts=2 fixture=false walked=(\d+)\.\d+ ticks=(\d+)$' -or
+        [int]$Matches[1] -lt 738 -or [int]$Matches[1] -gt 803 -or [int]$Matches[2] -lt 3500) {
+        throw 'Missing wharf, bridge signal, real four-ship formation or onward walk to Capekeep'
     }
 }
 
@@ -3250,6 +3270,8 @@ function Assert-SurveyRegional {
         Assert-SurveyQuarry $Section $order
     } elseif ($Name -ceq 'regional_fen_watch' -or $Name -ceq 'regional_fen_signal') {
         Assert-SurveyFenWatch $Section $order ($Name -ceq 'regional_fen_signal')
+    } elseif ($Name -ceq 'regional_shoal_bridge') {
+        Assert-SurveyShoalBridge $Section $order
     } elseif ($Name -ceq 'regional_east_skiff') {
         Assert-SurveyEastSkiff $Section $order
     } elseif ($Name -ceq 'regional_fen_skiff') {
@@ -4080,7 +4102,7 @@ try {
     $regional+='regional_canvas_take','regional_canvas_drop'
     $regional+='regional_rally','regional_rally_relay'
     $regional+='regional_delta_down','regional_delta_up'
-    $regional+='regional_fen_skiff','regional_east_skiff'
+    $regional+='regional_fen_skiff','regional_east_skiff','regional_shoal_bridge'
     $regional+='regional_fen_watch'
     $regional+='regional_fen_signal'
     $regional+='regional_cape_beacon','regional_cape_wings','regional_cape_bow','regional_cape_shoot','regional_cape_guard'
