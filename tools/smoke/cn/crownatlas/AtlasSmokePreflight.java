@@ -16,7 +16,7 @@ final class AtlasSmokePreflight {
     private static final Set<String> RYE=Set.of("rye_rearm","rye_safe","rye_battle","rye_flee","rye_loss","rye_free","rye_slain","rye_bow","rye_guard","rye_lane","rye_mail","rye_loot","rye_use");
     static final String EARN_HOME="regional_house_earned";
     private static final Set<String> REGIONAL=Set.of("regional_saddle","regional_saddlebags","regional_land","regional_iron","regional_order","regional_estate","regional_works","regional_relief","regional_asking","regional_house","regional_house_legacy",EARN_HOME,"regional_house_estate","regional_east_coach","regional_coach","regional_map","regional_block",
-            "regional_west","regional_load","regional_charter","regional_wild","regional_inn","regional_locker","regional_reeve","regional_skiff","regional_harbour_skiff","regional_village","regional_bridge","regional_home","regional_grain",
+            "regional_west","regional_load","regional_charter","regional_wild","regional_inn","regional_locker","regional_reeve","regional_skiff","regional_harbour_skiff","regional_skiff_island","regional_village","regional_bridge","regional_home","regional_grain",
             "regional_picket","regional_guide","regional_shops","regional_patrol","regional_march","regional_day","regional_hunt","regional_company","regional_stride","regional_front_food","regional_front_pass",
             "regional_wheat","regional_copper","regional_seed","regional_pad","regional_lake_trial");
     static boolean rye(String name){return RYE.contains(name);}
@@ -30,7 +30,7 @@ final class AtlasSmokePreflight {
             case "regional_wheat","regional_copper","regional_seed","regional_pad","regional_lake_trial"->true;
             case "regional_saddle","regional_saddlebags","regional_land","regional_iron","regional_order","regional_estate","regional_works","regional_relief","regional_asking","regional_house","regional_house_legacy",EARN_HOME,"regional_house_estate","regional_east_coach","rye_free","rye_mail","rye_loot","rye_use","regional_charter","regional_picket","regional_village","regional_bridge","regional_home","regional_grain",
                     "regional_patrol","regional_march","regional_day","regional_hunt","regional_company","regional_stride"->true;
-            case "regional_vault","regional_vault_guard","regional_vault_watch","regional_vault_reply","regional_locker","regional_reeve","regional_skiff","regional_harbour_skiff"->true;
+            case "regional_vault","regional_vault_guard","regional_vault_watch","regional_vault_reply","regional_locker","regional_reeve","regional_skiff","regional_harbour_skiff","regional_skiff_island"->true;
             case "regional_front","regional_front_join","regional_front_food","regional_front_service","regional_front_fare","regional_front_bows"->true;
             default->false;
         };

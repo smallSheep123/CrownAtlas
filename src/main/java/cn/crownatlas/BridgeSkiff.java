@@ -64,7 +64,7 @@ final class BridgeSkiff extends Boat {
         // Offer a dry step only when the hull is touching the actual boards.
         // Out on the river, Shift has the same consequences as on a private boat.
         if(level() instanceof ServerLevel level){
-            var lip=HarbourSlip.landing(getBlockX(),getBlockZ());
+            var lip=HarbourSlip.landing(level,getBlockX(),getBlockZ());
             if(lip==null){
                 var dock=getZ()<0?WEST:EAST;
                 if(!dock.board(dock.lip(),getBlockZ()))return super.getDismountLocationForPassenger(passenger);

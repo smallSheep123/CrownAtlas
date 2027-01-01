@@ -688,10 +688,15 @@ function Assert-SurveyRegional {
             @($Section -cmatch "^\[ATLAS\] MARCH_RIDE_OK $leg silver=3 metres=$metres active=false return=true( |$)").Count -ne 1) {
             throw "Missing fresh start, paid journey or return quote at $Name"
         }
-    } elseif ($Name -in 'regional_east_coach','regional_harbour_skiff','regional_lake_trial') {
+    } elseif ($Name -in 'regional_east_coach','regional_harbour_skiff','regional_skiff_island','regional_lake_trial') {
         $sequence='regional_east_desk,regional_east_road,regional_east_reed,regional_east_change,regional_east_alley,regional_east_ticket,regional_east_coast,regional_east_harbour'
-        if ($Name -eq 'regional_harbour_skiff') {
-            $sequence+=',regional_harbour_quay,regional_harbour_post,regional_harbour_out,regional_harbour_lights,regional_harbour_fort,regional_harbour_back,regional_harbour_home'
+        $island=$Name -eq 'regional_skiff_island'
+        if ($Name -eq 'regional_harbour_skiff' -or $island) {
+            $sequence+=',regional_harbour_quay,regional_harbour_post,regional_harbour_out,regional_harbour_lights,regional_harbour_fort'
+            if ($island) {
+                $sequence+=',regional_isle_lip,regional_isle_stairs,regional_isle_tower,regional_isle_top,regional_isle_chart,regional_isle_rejoin,regional_isle_base,regional_isle_post'
+            }
+            $sequence+=',regional_harbour_back,regional_harbour_home'
         } elseif ($Name -ceq 'regional_lake_trial') {
             $sequence+=',regional_lake_slip,regional_lake_pier,regional_lake_deck,regional_lake_anchor,regional_lake_rejoin,regional_lake_lights,regional_lake_turn,regional_lake_return,regional_lake_home'
         }
@@ -709,7 +714,7 @@ function Assert-SurveyRegional {
         $left=5-$cost
         if ($arrivals[1] -cnotmatch "^\[ATLAS\] EAST_LAND town=158 silver=$left( |$)" -or
             @($Section -cmatch "^\[ATLAS\] REGIONAL_EAST_COACH_OK rides=2 arrivals=2 silver=$left fares=1,$cost guide=true alley=true fixture=false ghost=false( |$)").Count -ne 1) {throw 'Eastern ticket mismatch'}
-        if ($Name -eq 'regional_harbour_skiff') {
+        if ($Name -eq 'regional_harbour_skiff' -or $island) {
             $board=@($Section -cmatch '^\[ATLAS\] HARBOUR_BOARD ')
             $pass=@($Section -cmatch '^\[ATLAS\] HARBOUR_PASS ')
             if (@($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:main ').Count -ne 1 -or
@@ -717,14 +722,35 @@ function Assert-SurveyRegional {
                 throw 'Missing public start or actual harbour boarding'
             }
             $loan=$Matches[1]
+            if ($island) {
+                $visit=@($Section -cmatch '^\[ATLAS\] ISLE_(LAND|TOWER|COPY|REPEAT|DISK|LOGIN|REJOIN|DOWN|BOARD) ')
+                if ($visit.Count -ne 9 -or
+                    $visit[0] -cnotmatch "^\[ATLAS\] ISLE_LAND dry=true id=$loan feet=" -or
+                    $visit[1] -cnotmatch '^\[ATLAS\] ISLE_TOWER walked=true feet=' -or
+                    $visit[2] -cnotmatch '^\[ATLAS\] ISLE_COPY sheets=2 fog=true feet=' -or
+                    $visit[3] -cne '[ATLAS] ISLE_REPEAT clicks=2 sheets=2 copied=1 already=1' -or
+                    $visit[4] -cnotmatch "^\[ATLAS\] ISLE_DISK world=(AtlasQA-[a-f0-9-]{36}) sheets=2 silver=$left$") {
+                    throw 'Missing island landing, walk, survey, second use or saved road sheets'
+                }
+                $journey=$Matches[1]
+                if ($visit[5] -cnotmatch "^\[ATLAS\] ISLE_LOGIN world=$journey silver=$left feet=" -or
+                    $visit[6] -cnotmatch '^\[ATLAS\] ISLE_REJOIN sheets=2 same=true feet=' -or
+                    $visit[7] -cnotmatch '^\[ATLAS\] ISLE_DOWN ladder=true feet=' -or
+                    $visit[8] -cnotmatch "^\[ATLAS\] ISLE_BOARD id=(\d+) first=$loan empty=true feet=" -or
+                    $Matches[1] -ceq $loan) {throw 'Missing chart reload, descent or second skiff loan'}
+                $loan=$Matches[1]
+                $result="REGIONAL_SKIFF_ISLAND_OK board=2 lights=2 fort=true dry=true returned=true sheets=2 repeated=true rejoin=true shore=1 overlook=1 silver=$left empty=true ghost=false fixture=false walked=[\d.]+ metres=[\d.]+ strokes=\d+ up=\d+ down=\d+"
+            } else {
+                $result="REGIONAL_HARBOUR_SKIFF_OK board=1 lights=2 fort=true dry=true returned=true notice=1 silver=$left empty=true ghost=false fixture=false walked=[\d.]+ metres=[\d.]+ strokes=\d+"
+            }
             if ($pass.Count -ne 2 -or
                 $pass[0] -cnotmatch '^\[ATLAS\] HARBOUR_PASS n=1 red=true green=true at=' -or
                 $pass[1] -cnotmatch '^\[ATLAS\] HARBOUR_PASS n=2 red=true green=true at=' -or
                 @($Section -cmatch '^\[ATLAS\] HARBOUR_ISLAND at=.+ metres=[\d.]+ strokes=\d+$').Count -ne 1 -or
                 @($Section -cmatch '^\[ATLAS\] HARBOUR_VIEW southGate=.+ yaw=.+ pitch=.+ at=').Count -ne 1 -or
                 @($Section -cmatch "^\[ATLAS\] HARBOUR_LAND dry=true at=.+ metres=[\d.]+ id=$loan$").Count -ne 1 -or
-                @($Section -cmatch "^\[ATLAS\] REGIONAL_HARBOUR_SKIFF_OK board=1 lights=2 fort=true dry=true returned=true notice=1 silver=$left empty=true ghost=false fixture=false walked=[\d.]+ metres=[\d.]+ strokes=\d+$").Count -ne 1) {
-                throw 'Missing two light passages, island view, unchanged fare or dry return of the same skiff'
+                @($Section -cmatch "^\[ATLAS\] $result$").Count -ne 1) {
+                throw 'Missing two light passages, island view, unchanged fare or dry return of the active skiff'
             }
         } elseif ($Name -ceq 'regional_lake_trial') {
             $keys=@($Section -cmatch '^\[ATLAS\] LAKE_KEY ')
@@ -1314,7 +1340,7 @@ try {
     $regional+='regional_vault','regional_vault_guard','regional_vault_watch','regional_vault_reply','regional_asking','regional_house','regional_house_legacy','regional_house_earned','regional_house_estate','regional_east_coach','regional_locker','regional_reeve','regional_skiff'
     $regional+='regional_front','regional_front_join','regional_front_food','regional_front_service'
     $regional+='regional_front_pass','regional_front_fare'
-    $regional+='regional_harbour_skiff'
+    $regional+='regional_harbour_skiff','regional_skiff_island'
     $regional+='regional_wheat','regional_copper','regional_seed','regional_pad'
     $regional+='regional_front_bows'
     $regional+='regional_lake_trial'

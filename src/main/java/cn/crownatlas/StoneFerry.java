@@ -29,6 +29,8 @@ import static net.minecraft.world.level.block.Blocks.*;
 final class StoneFerry {
     private StoneFerry(){}
     private static final java.util.Map<ServerPlayer,HarbourSlip> notices=new java.util.WeakHashMap<>();
+    private static final java.util.Set<ServerPlayer> towerNotices=java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+    private static final BlockPos LOOK=new BlockPos(IsleWatch.LOOK_X,IsleWatch.LOOK_Y,IsleWatch.LOOK_Z);
     private static final DeferredRegister<EntityType<?>> TYPES=DeferredRegister.create(ForgeRegistries.ENTITY_TYPES,"crownatlas");
     static final RegistryObject<EntityType<BridgeSkiff>> TYPE=TYPES.register("bridge_skiff",()->
             EntityType.Builder.<BridgeSkiff>of(BridgeSkiff::new,MobCategory.MISC)
@@ -45,17 +47,25 @@ final class StoneFerry {
         if(e.phase!=TickEvent.Phase.END||!(e.player instanceof ServerPlayer p)||p.tickCount%12!=0)return;
         var level=p.serverLevel();
         if(level.dimension()!=Level.OVERWORLD||!(level.getChunkSource().getGenerator() instanceof MapGenerator)){
-            notices.remove(p);return;
+            notices.remove(p);towerNotices.remove(p);return;
+        }
+        if(p.blockPosition().distSqr(LOOK)>49)towerNotices.remove(p);
+        else if(!towerNotices.contains(p)&&p.getY()>=LOOK.getY()&&p.onGround()&&p.isAlive()&&!p.isSpectator()&&
+                !p.isPassenger()&&marker(level)){
+            if(needsCharts(p))tell(p,"overlook");
+            towerNotices.add(p);
         }
         var slip=HarbourSlip.approach(p.getBlockX(),p.getBlockZ());
         if(slip==null){notices.remove(p);return;}
         if(notices.get(p)==slip||p.isPassenger()||!p.isAlive()||p.isSpectator()||!p.onGround()||
                 p.getY()<64.4||p.getY()>67||!level.isPositionEntityTicking(slip.post())||!slip.intact(level))return;
+        if(slip==HarbourSlip.ISLAND&&needsCharts(p))tell(p,"shore");
         p.displayClientMessage(Component.translatable("journey.crownatlas.skiff.harbour_empty"),true);
         notices.put(p,slip);
     }
 
     private static void leaving(PlayerEvent.PlayerLoggedOutEvent event){
+        notices.remove(event.getEntity());towerNotices.remove(event.getEntity());
         if(event.getEntity() instanceof ServerPlayer player&&player.getVehicle() instanceof BridgeSkiff skiff){
             player.stopRiding();
             skiff.discard();
@@ -82,10 +92,41 @@ final class StoneFerry {
         return hit.getType()==HitResult.Type.BLOCK&&pos.equals(hit.getBlockPos());
     }
 
+    private static boolean needsCharts(ServerPlayer p){
+        var owned=VoyageBook.get(p.serverLevel()).charts(p.getUUID());
+        var west=Inland.ports[0];var south=Inland.ports[3];
+        return !owned.bought(RoadCharts.centre(west.x(),west.z()))||!owned.bought(RoadCharts.centre(south.x(),south.z()));
+    }
+
+    private static boolean marker(ServerLevel level){
+        return level.isPositionEntityTicking(LOOK)&&level.getBlockState(LOOK).is(WAXED_CUT_COPPER)&&
+                level.getBlockState(LOOK.below()).is(CHISELED_STONE_BRICKS)&&
+                level.getBlockState(LOOK.below(2)).is(STRIPPED_DARK_OAK_LOG);
+    }
+
+    private static void copy(PlayerInteractEvent.RightClickBlock event,ServerPlayer p){
+        var level=p.serverLevel();
+        if(event.getLevel()!=level||level.dimension()!=Level.OVERWORLD||
+                !(level.getChunkSource().getGenerator() instanceof MapGenerator)||
+                p.getEyePosition().distanceToSqr(Vec3.atCenterOf(LOOK))>25||!marker(level))return;
+        event.setCanceled(true);event.setCancellationResult(InteractionResult.SUCCESS);
+        if(event.getHand()!=InteractionHand.MAIN_HAND||!p.isAlive()||p.isSpectator()||
+                p.isPassenger()||p.isVehicle()||p.isSleeping()||p.isShiftKeyDown()||
+                !p.onGround()||!p.getMainHandItem().isEmpty()||!reachable(p,LOOK))return;
+        int n=VoyageBook.get(level).copyIsleCharts(p.getUUID());
+        if(n<0)return;
+        towerNotices.add(p);
+        if(n==0){tell(p,"already");return;}
+        SurveyWalk.updateSheets(p);
+        p.displayClientMessage(Component.translatable("journey.crownatlas.skiff."+(n==1?"one":"copied"),
+                Component.keybind("chart.crownatlas.key")),false);
+    }
+
     private static void borrow(PlayerInteractEvent.RightClickBlock event){
         var pos=event.getPos();
         var d=pos.getZ()<0?WEST:EAST;
         if(!(event.getEntity() instanceof ServerPlayer player))return;
+        if(pos.equals(LOOK)){copy(event,player);return;}
         var lake=HarbourSlip.target(pos);
         if(lake==null&&!target(d,pos))return;
         var berth=lake==null?d.berth():lake.berth();
@@ -121,13 +162,18 @@ final class StoneFerry {
         tell(player,lake==null?(d==WEST?"west":"east"):lake.hint());
     }
 
-    private static boolean launch(ServerPlayer player,ServerLevel level,BlockPos berth,float heading,boolean harbour){
+    static boolean openWater(ServerLevel level,BlockPos berth){
         for(int x=-1;x<=1;x++)for(int z=-1;z<=1;z++){
             var at=berth.offset(x,0,z);
             if(!level.getBlockState(at.below()).is(WATER)||!level.getBlockState(at.below(2)).is(WATER)
                     ||!level.getBlockState(at).isAir()||!level.getBlockState(at.above()).isAir()
                     ||!level.getBlockState(at.above(2)).isAir())return false;
         }
+        return true;
+    }
+
+    private static boolean launch(ServerPlayer player,ServerLevel level,BlockPos berth,float heading,boolean harbour){
+        if(!openWater(level,berth))return false;
         if(harbour&&!level.getEntities(player,new AABB(berth).inflate(1,0,1).expandTowards(0,2,0),
                 entity->!entity.isSpectator()).isEmpty())return false;
         var boat=TYPE.get().create(level);

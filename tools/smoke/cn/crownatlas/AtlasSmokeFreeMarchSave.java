@@ -27,11 +27,11 @@ import static cn.crownatlas.EscortLedger.*;
 /** Reopen only the marked solo QA world. No editing of the ledger or
  * player data. Compare the HOME roster and the camp before and after login. */
 final class AtlasSmokeFreeMarchSave {
-    enum Stop { HOME, OUTSIDE, GREY_POST, GRAIN, SERVICE, BOWS, LAKE }
+    enum Stop { HOME, OUTSIDE, GREY_POST, GRAIN, SERVICE, BOWS, LAKE, ISLAND }
     private enum Step { STILL, TITLE, LOGIN, DONE }
     private final Path save,marker;
     private final String scratch,token;
-    private final boolean outside,grain,service,bows,lake;
+    private final boolean outside,grain,service,bows,lake,island;
     private final String label;
     private final long seed;
     private final UUID owner;
@@ -51,19 +51,20 @@ final class AtlasSmokeFreeMarchSave {
         this.save=save;this.scratch=scratch;this.seed=seed;
         this.outside=stop==Stop.OUTSIDE;
         grain=stop==Stop.GRAIN;
+        island=stop==Stop.ISLAND;
         lake=stop==Stop.LAKE;
         bows=stop==Stop.BOWS;
         service=stop==Stop.SERVICE||bows;
         // At the live post, save as soon as we have stopped. Keep both
         // independent client/server position checks before disconnecting.
         stillTicks=stop==Stop.GREY_POST?2:8;
-        label=lake?"LAKE_":bows?"BOW_":service?"SERVICE_":grain?"GRAIN_":stop==Stop.GREY_POST?"HUNT_POST_":outside?"FREE_MARCH_OUTSIDE_":"FREE_MARCH_";
+        label=island?"ISLE_":lake?"LAKE_":bows?"BOW_":service?"SERVICE_":grain?"GRAIN_":stop==Stop.GREY_POST?"HUNT_POST_":outside?"FREE_MARCH_OUTSIDE_":"FREE_MARCH_";
         var s=mc.getSingleplayerServer();
         check(Boolean.getBoolean("atlas.smoke")&&s!=null&&mc.player!=null&&mc.isLocalServer()
                 &&mc.getCurrentServer()==null&&mc.player.isAlive(),"not a local QA trip");
         owner=mc.player.getUUID();
         old=s.getRunningThread();
-        marker=save.resolve(lake?".atlas-lake":bows?".atlas-bows":service?".atlas-service":grain?".atlas-grain":stop==Stop.GREY_POST?".atlas-hunt-post":outside?".atlas-march-outside":".atlas-march-home");
+        marker=save.resolve(island?".atlas-island":lake?".atlas-lake":bows?".atlas-bows":service?".atlas-service":grain?".atlas-grain":stop==Stop.GREY_POST?".atlas-hunt-post":outside?".atlas-march-outside":".atlas-march-home");
         token=scratch+" "+owner+" "+UUID.randomUUID();
     }
 
@@ -136,6 +137,11 @@ final class AtlasSmokeFreeMarchSave {
                 if(back)check(trip.ship().equals(before.roster().getUUID("ship"))&&
                         trip.tick()==before.roster().getInt("tick")&&b.coins(owner)==before.silver(),"launch changed during login");
                 else before=new Snapshot(trip.save(new CompoundTag()),b.coins(owner),new CompoundTag(),List.of(),List.of());
+            }else if(island){
+                check(p.position().distanceToSqr(feet)<.04&&p.getInventory().isEmpty()&&!b.locked()&&
+                        b.escorts.live(owner)==null&&AtlasSmokeSkiffIsland.sheets(b.charts(owner))&&
+                        (!back||b.coins(owner)==before.silver()),"lost lookout charts, cash or position");
+                if(!back)before=new Snapshot(new CompoundTag(),b.coins(owner),new CompoundTag(),List.of(),List.of());
                 return true;
             }
             if(service){
@@ -216,6 +222,13 @@ final class AtlasSmokeFreeMarchSave {
             return;
         }
         var raw=NbtIo.readCompressed(save.resolve("data/crownatlas_voyages_v1.dat").toFile()).getCompound("data");
+        if(island){
+            var disk=VoyageBook.read(raw);
+            check(!disk.locked()&&disk.coins(owner)==before.silver()&&AtlasSmokeSkiffIsland.sheets(disk.charts(owner)),
+                    "missing island road sheets in saved ledger");
+            log("ISLE_DISK world="+scratch+" sheets=2 silver="+before.silver());
+            return;
+        }
         var file=save.resolve("data/crownatlas_green_picket.dat");
         var camp=Files.notExists(file)?new RoadCamp():RoadCamp.read(
                 NbtIo.readCompressed(file.toFile()).getCompound("data"));

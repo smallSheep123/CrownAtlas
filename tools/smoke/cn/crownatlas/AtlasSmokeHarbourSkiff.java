@@ -35,12 +35,13 @@ public final class AtlasSmokeHarbourSkiff implements AtlasSmokeRegional {
             "regional_harbour_out","regional_harbour_lights","regional_harbour_fort",
             "regional_harbour_back","regional_harbour_home");
     private static volatile AtlasSmokeHarbourSkiff active;
-    private enum Step { COACH,CHANGE,WALK,QUAY,TURN,LIP,USE,BOARD,OUT,FORT,BACK,DOCK,LEAVE,HOME }
+    private enum Step { COACH,CHANGE,WALK,QUAY,TURN,LIP,USE,BOARD,OUT,FORT,BACK,DOCK,LEAVE,HOME,ISLE }
     private volatile Step step=Step.COACH;
     private final AtlasSmokeEastCoach coach;
     private final AtlasSmokeTrailWalk walk=new AtlasSmokeTrailWalk(false);
     private final UUID owner;
-    private final ServerLevel level;
+    private ServerLevel level;
+    private final AtlasSmokeSkiffIsland visit;
     private final BlockPos arch;
     private volatile boolean transferred,mounted,landed;
     private volatile int notices,passes;
@@ -52,7 +53,9 @@ public final class AtlasSmokeHarbourSkiff implements AtlasSmokeRegional {
     private int strokes,age,shot;
     private boolean writing;
 
-    AtlasSmokeHarbourSkiff(ServerPlayer p){
+    AtlasSmokeHarbourSkiff(ServerPlayer p){this(p,null);}
+    AtlasSmokeHarbourSkiff(ServerPlayer p,AtlasSmokeSkiffIsland visit){
+        this.visit=visit;
         coach=new AtlasSmokeEastCoach(p);
         level=p.serverLevel();owner=p.getUUID();
         // RelicStone.ring places its south lintel seven blocks above the island's centre.
@@ -60,12 +63,18 @@ public final class AtlasSmokeHarbourSkiff implements AtlasSmokeRegional {
         active=this;
     }
     @Override public List<String> frames(){
-        var order=new ArrayList<>(coach.frames());order.addAll(SHOTS);return order;
+        var order=new ArrayList<>(coach.frames());
+        order.addAll(SHOTS.subList(0,5));
+        if(visit!=null)order.addAll(AtlasSmokeSkiffIsland.SHOTS);
+        order.addAll(SHOTS.subList(5,SHOTS.size()));
+        return order;
     }
     @SubscribeEvent public static void message(ClientChatReceivedEvent.System event){
         var run=active;
-        if(run!=null&&event.getMessage().getContents() instanceof TranslatableContents text&&
-                text.getKey().equals("journey.crownatlas.skiff.whiteport"))run.notices++;
+        if(run!=null&&event.getMessage().getContents() instanceof TranslatableContents text){
+            if(text.getKey().equals("journey.crownatlas.skiff.whiteport"))run.notices++;
+            if(run.visit!=null)run.visit.notice(text.getKey());
+        }
     }
     private static boolean mooring(Level level){
         return level.getBlockState(POST).is(STRIPPED_SPRUCE_LOG)&&level.getBlockState(POST.above()).is(STRIPPED_SPRUCE_LOG)&&
@@ -89,6 +98,9 @@ public final class AtlasSmokeHarbourSkiff implements AtlasSmokeRegional {
                     "wrong launch, pier or heading "+at+" "+boat.getYRot());
             loan=boat;mounted=true;
             log("HARBOUR_BOARD post="+POST+" empty=true walked="+walked+" silver="+purse+" at="+at+" id="+boat.getId());
+        }else if(step==Step.ISLE&&loan==null){
+            visit.launch(boat,previous);
+            loan=boat;
         }else{
             double advance=at.subtract(hull).horizontalDistance();
             check(loan==boat&&advance<1.6&&p.position().subtract(at).horizontalDistance()<1.6,
@@ -109,6 +121,11 @@ public final class AtlasSmokeHarbourSkiff implements AtlasSmokeRegional {
         hull=at;
     }
     @Override public void sample(ServerPlayer p){
+        if(step==Step.ISLE&&visit.loading(p))return;
+        if(step==Step.ISLE&&level!=p.serverLevel()){
+            visit.rejoined(p,previous);
+            level=p.serverLevel();
+        }
         check(owner.equals(p.getUUID())&&level==p.serverLevel(),"unexpected passenger or world");
         if(!transferred){
             coach.sample(p);
@@ -124,13 +141,16 @@ public final class AtlasSmokeHarbourSkiff implements AtlasSmokeRegional {
         var at=p.position();
         check(p.gameMode.getGameModeForPlayer()==GameType.SURVIVAL&&!p.getAbilities().mayfly&&
                 p.isAlive()&&!p.isInWall()&&!p.isUnderWater()&&p.getInventory().isEmpty()&&
-                !b.locked()&&b.coins(owner)==purse&&!b.charts(owner).any()&&SurveyMap.pin(p)==null&&
+                !b.locked()&&b.coins(owner)==purse&&(visit==null?!b.charts(owner).any():visit.account(p,b.charts(owner)))&&SurveyMap.pin(p)==null&&
                 b.escorts.live(owner)==null&&b.mounts.owned(owner)==null&&b.contract(owner)==null,
                 "unsafe harbour trip or changed assets "+at);
         double delta=at.subtract(previous).horizontalDistance();
         if(p.getVehicle() instanceof BridgeSkiff boat){
             check(delta<=3.25,"discontinuous boarding or flight");
             sailing(p,boat);
+        }else if(step==Step.ISLE){
+            visit.ashore(p,loan,previous);
+            loan=null;hull=null;
         }else if(mounted&&!landed){
             check(!p.isPassenger()&&step==Step.LEAVE&&passes==2&&island&&delta<2.1&&
                     p.getBlockX()==2349&&abs(p.getBlockZ()-53)<=1&&abs(at.y-64.5)<.1&&
@@ -147,12 +167,14 @@ public final class AtlasSmokeHarbourSkiff implements AtlasSmokeRegional {
     @Override public void verify(ServerPlayer p){
         active=null;
         check(step==Step.HOME&&transferred&&mounted&&landed&&passes==2&&island&&notices==1&&
-                shot==SHOTS.size()&&metres>680&&metres<780&&strokes>1420&&p.onGround()&&!p.isPassenger()&&
+                shot==SHOTS.size()&&(visit==null?metres>680&&metres<780:metres>770&&metres<880)&&
+                strokes>1420&&p.onGround()&&!p.isPassenger()&&
                 !p.isInWater()&&p.getInventory().isEmpty()&&VoyageBook.get(level).coins(owner)==purse&&
                 loan.isRemoved()&&level.getEntity(loan.getUUID())==null&&
                 level.getEntitiesOfClass(ItemEntity.class,loan.getBoundingBox().inflate(2)).isEmpty(),
                 "missing round trip, loan notice, dry landing or return");
-        log("REGIONAL_HARBOUR_SKIFF_OK board=1 lights=2 fort=true dry=true returned=true notice=1 silver="+purse+
+        if(visit!=null)visit.verify(p,loan,purse,metres,strokes);
+        else log("REGIONAL_HARBOUR_SKIFF_OK board=1 lights=2 fort=true dry=true returned=true notice=1 silver="+purse+
                 " empty=true ghost=false fixture=false walked="+walked+" metres="+metres+" strokes="+strokes);
     }
 
@@ -172,6 +194,13 @@ public final class AtlasSmokeHarbourSkiff implements AtlasSmokeRegional {
     @Override public boolean drive(Minecraft mc,BiPredicate<Minecraft,String> photo){
         if(step==Step.COACH){
             if(coach.drive(mc,photo))next();
+            return false;
+        }
+        if(step==Step.ISLE){
+            if(visit.drive(mc,photo,this)){
+                start((BridgeSkiff)mc.player.getVehicle());
+                step=Step.BACK;age=0;
+            }
             return false;
         }
         if(mc.level==null||mc.player==null||mc.getOverlay()!=null)return false;
@@ -229,7 +258,8 @@ public final class AtlasSmokeHarbourSkiff implements AtlasSmokeRegional {
                 if(capture(mc,photo,age>58&&island&&aimed&&lintel(mc.level))){
                     log("HARBOUR_VIEW southGate="+arch+" yaw="+p.getYRot()+" pitch="+p.getXRot()+" at="+p.position());
                     mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
-                    start((BridgeSkiff)p.getVehicle());next();
+                    start((BridgeSkiff)p.getVehicle());
+                    if(visit==null)next();else{step=Step.ISLE;age=0;}
                 }
             }
             case LEAVE->{
@@ -256,9 +286,11 @@ public final class AtlasSmokeHarbourSkiff implements AtlasSmokeRegional {
     private static final double[][] DOCK={{2356.5,53.5},{2350.62,53.5}};
     private int segment,lastTurn,lag;
     private double yaw;
-    private void start(BridgeSkiff boat){segment=1;lastTurn=0;yaw=boat.getYRot();}
+    void start(BridgeSkiff boat){segment=1;lastTurn=0;yaw=boat.getYRot();}
     private boolean row(Minecraft mc,BridgeSkiff boat){
-        var route=step==Step.OUT?OUT:step==Step.BACK?BACK:DOCK;
+        return row(mc,boat,step==Step.OUT?OUT:step==Step.BACK?BACK:DOCK);
+    }
+    boolean row(Minecraft mc,BridgeSkiff boat,double[][] route){
         double[] a=route[segment-1],b=route[segment];
         double length=hypot(b[0]-a[0],b[1]-a[1]);
         double tx=(b[0]-a[0])/length,tz=(b[1]-a[1])/length;
