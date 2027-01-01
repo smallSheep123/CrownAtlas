@@ -134,6 +134,7 @@ final class ReedGateDesk {
         },Optional.of(NetworkDirection.PLAY_TO_SERVER));
         ReedDispatch.register(wire);
         MinecraftForge.EVENT_BUS.addListener(ReedGateDesk::touch);
+        MinecraftForge.EVENT_BUS.addListener(ReedRelief::touch);
         MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST,ReedGateDesk::watch);
     }
     static void send(Page page,Action action){wire.sendToServer(new Choice(page.token,action));}
@@ -252,6 +253,7 @@ final class ReedGateDesk {
         if(f.locked()||f.batch()==null)return;
         boolean fork=Math.abs(p.getX()-1110)<16&&Math.abs(p.getZ()-41)<8;
         boolean at=ReedGate.inside(p.position());
+        ReedRelief.watch(p,f,at||fork);
         var old=seen.get(p);
         if(old!=null&&!old.batch.equals(f.batch()))old=null;
         if(f.phase()==Phase.TRUCE){

@@ -59,6 +59,13 @@ final class ReedMuster {
     void excuse(){
         if(view.active())view=new View(Stage.VOLUNTARY,0,view.reports);
     }
+    // Only an already excused soldier can surrender the option to report.
+    // In particular the desk cannot clear an acknowledged refusal.
+    boolean closeOptional(UUID battle,long now){
+        if(view.stage!=Stage.VOLUNTARY||!battle.equals(batch)||now<issued||now<checked)return false;
+        change(Stage.EXCUSED,0);
+        return true;
+    }
     boolean observe(long now,boolean available){
         if(!view.active())return false;
         if(available&&checked>=0&&(checked==now||checked==now-1)){

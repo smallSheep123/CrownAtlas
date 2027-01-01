@@ -254,6 +254,38 @@ function Assert-SurveyCaptain {
         throw 'Missing commission, physical flanking order, renewed roster or focus on the west guard'
     }
 }
+function Assert-SurveyReedAppeal {
+    param([string[]]$Section,[string[]]$Order)
+    $more='oath','hint','desk','review','restored','reopen'
+    $sequence='regional_front_flag,regional_front_muster,regional_appeal_'+($more -join ',regional_appeal_')
+    $start=@($Section -cmatch '^\[ATLAS\] FRONT_MUSTER ')
+    if (($Order -join ',') -cne $sequence -or
+        @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:reed ').Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_reed_appeal .* mode=SURVIVAL ').Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] FRONT_POST n=1 side=1 at=').Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] FRONT_(CHOICE|BLOW) ').Count -ne 0 -or
+        $start.Count -ne 1 -or $start[0] -cnotmatch '^\[ATLAS\] FRONT_MUSTER batch=([a-f0-9-]{36}) red=2 bay=2 hp=80 owner=1$'){
+        throw 'Missing Reed start, civilian walk or post'
+    }
+    $first=$Matches[1]
+    $r=@($Section -cmatch '^\[ATLAS\] (APPEAL_(OATH|HISTORY|DESK|RESTORED|DISK|LOGIN)|REGIONAL_REED_APPEAL_OK) ')
+    if ($r.Count -ne 8 -or $r[0] -cne "[ATLAS] APPEAL_OATH batch=$first rank=RECRUIT next=3" -or
+        $r[1] -cnotmatch "^\[ATLAS\] APPEAL_HISTORY localQA=true world=(AtlasQA-[a-f0-9-]{36}) first=$first batch=([a-f0-9-]{36}) at=(\d+) end=(\d+) modeled=regular,refusal,availability rank=REGULAR merit=1 held=true fare=2$"){
+        throw 'Missing enlistment or isolated prior service fixture'
+    }
+    $saved=$Matches[1]
+    $batch=$Matches[2]
+    $advance=[long]$Matches[4]-[long]$Matches[3]
+    if ($first -ceq $batch -or $advance -le 157400 -or $advance -gt 160400 -or
+        $r[2] -cne "[ATLAS] APPEAL_DESK batch=$batch xyz=1104,88,46 crouch=false held=true" -or
+        $r[3] -cne "[ATLAS] APPEAL_DESK batch=$batch xyz=1104,88,46 crouch=true held=true" -or
+        $r[4] -cne "[ATLAS] APPEAL_RESTORED batch=$batch fare=1 rank=REGULAR merit=1 silver=6" -or
+        $r[5] -cne "[ATLAS] APPEAL_DISK world=$saved batch=$batch rank=REGULAR held=false reports=0 merit=1" -or
+        $r[6] -cnotmatch "^\[ATLAS\] APPEAL_LOGIN world=$saved silver=6 feet=" -or
+        $r[7] -cne "[ATLAS] REGIONAL_REED_APPEAL_OK batch=$batch hints=1 review=1 restored=1 merit=1 reports=0 silver=6 fare=1 saved=true mayRetire=true"){
+        throw 'Changed offer, ledger, rank, fare, receipt or world in appeal'
+    }
+}
 function Assert-SurveyMuster {
     param([string[]]$Section,[string[]]$Order)
     $more='oath','free','road','call','choice','cancel','refused','report','once','reopen','neutral'
@@ -2396,6 +2428,8 @@ function Assert-SurveyRegional {
             @($Section -cmatch "^\[ATLAS\] REGIONAL_FRONT_FOOD_OK fixture=false silver=3 food=0 posts=2 joined=false owner=1 saved=true remote=1100 hp=20\.0 walked=[\d.]+ batch=$battle$").Count -ne 1) {
             throw 'Missing provision receipt, same-world reload or remote truce'
         }
+    } elseif ($Name -ceq 'regional_reed_appeal') {
+        Assert-SurveyReedAppeal $Section $order
     } elseif ($Name -ceq 'regional_front_muster') {
         Assert-SurveyMuster $Section $order
     } elseif ($Name -ceq 'regional_abbey_bow') {
@@ -3856,6 +3890,7 @@ try {
     $regional+='regional_harbour_skiff','regional_skiff_island'
     $regional+='regional_wheat','regional_copper','regional_seed','regional_pad','regional_seed_relay'
     $regional+='regional_quarry'
+    $regional+='regional_reed_appeal'
     $regional+='regional_road_quiet'
     $regional+='regional_home_shop'
     $regional+='regional_camp_night'

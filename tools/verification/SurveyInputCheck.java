@@ -219,6 +219,12 @@ public final class SurveyInputCheck {
                     " 5370.5 66 8528.5 -90 0 morning HUD 0 32":" 5569.5 66 15514.5 -90 0 morning HUD 0 32"))),
                     "wrong delta bank");
         }
+        var appeal="regional_reed_appeal 746.5 70 42.5 110 0 morning HUD 0 32";
+        if(!AtlasSmokePreflight.survival("regional_reed_appeal")||!AtlasSmokePreflight.reed("regional_reed_appeal")||
+                !AtlasSmokeViews.read(p.resolve("regional_reed_appeal.tsv").toString()).equals(AtlasSmokeViews.parse(List.of(appeal))))
+            throw new AssertionError("not a Reed survival start");
+        reject(()->AtlasSmokeViews.parse(List.of(appeal,rye)),"shared appeal history");
+        reject(()->AtlasSmokeViews.parse(List.of(appeal.replace("746.5","1104.5"))),"started at the inspector's table");
         var reedInn="regional_reed_locker 746.5 70 42.5 110 0 morning HUD 0 32";
         if(!AtlasSmokePreflight.survival("regional_reed_locker")||!AtlasSmokePreflight.reed("regional_reed_locker")||
                 !AtlasSmokeViews.read(p.resolve("regional_reed_locker.tsv").toString()).equals(AtlasSmokeViews.parse(List.of(reedInn))))

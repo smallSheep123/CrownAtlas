@@ -29,12 +29,12 @@ import static cn.crownatlas.EscortLedger.*;
 /** Reopen only the marked solo QA world. No editing of the ledger or
  * player data. Compare the HOME roster and the camp before and after login. */
 final class AtlasSmokeFreeMarchSave {
-    enum Stop { HOME, OUTSIDE, GREY_POST, GRAIN, SERVICE, BOWS, LAKE, ISLAND, MUSTER, WINGS, CAPTAIN, TRACKS, WARNING, RELAY, FIELD, SOUTH, PAY, POST, SOUTH_WINGS, SAND, HIRE, RESERVE, ABBEY, RANGE, BEACON, FEN, DETAIL, FEN_WATCH, QUARRY, QUARRY_HELM, CAMP_BREAK, CAMP_PASS, INTEL, RUG, AMBER }
+    enum Stop { HOME, OUTSIDE, GREY_POST, GRAIN, SERVICE, BOWS, LAKE, ISLAND, MUSTER, WINGS, CAPTAIN, TRACKS, WARNING, RELAY, FIELD, SOUTH, PAY, POST, SOUTH_WINGS, SAND, HIRE, RESERVE, ABBEY, RANGE, BEACON, FEN, DETAIL, FEN_WATCH, QUARRY, QUARRY_HELM, CAMP_BREAK, CAMP_PASS, INTEL, RUG, AMBER, APPEAL }
     private enum Step { STILL, TITLE, LOGIN, DONE }
     private final Path save,marker;
     private final String scratch,token;
     private final int quarry,campNight;
-    private final boolean amber,rug,intel,detail,outside,grain,service,bows,lake,island,muster,wings,captain,tracks,relay,field,south,pay,post,sand,hire,reserve,abbey,range,beacon,fen,fenWatch;
+    private final boolean appeal,amber,rug,intel,detail,outside,grain,service,bows,lake,island,muster,wings,captain,tracks,relay,field,south,pay,post,sand,hire,reserve,abbey,range,beacon,fen,fenWatch;
     private CompoundTag warning;
     private final String label;
     private final long seed;
@@ -64,6 +64,7 @@ final class AtlasSmokeFreeMarchSave {
         lake=stop==Stop.LAKE||wings||south;
         relay=stop==Stop.RELAY;intel=stop==Stop.INTEL;
         bows=stop==Stop.BOWS;
+        appeal=stop==Stop.APPEAL;
         muster=stop==Stop.MUSTER;
         captain=stop==Stop.CAPTAIN;
         field=stop==Stop.FIELD;
@@ -80,17 +81,17 @@ final class AtlasSmokeFreeMarchSave {
         fen=fenWatch||stop==Stop.FEN;
         sand=stop==Stop.SAND||hire||abbey;
         detail=stop==Stop.DETAIL;
-        service=detail||stop==Stop.SERVICE||bows||muster||captain||field||pay||post;
+        service=appeal||detail||stop==Stop.SERVICE||bows||muster||captain||field||pay||post;
         // At the live post, save as soon as we have stopped. Keep both
         // independent client/server position checks before disconnecting.
         stillTicks=stop==Stop.GREY_POST?2:8;
-        label=amber?"AMBER_":rug?"RUG_":intel?"INTEL_":campNight==1?"BIV_BREAK_":campNight==2?"BIV_PASS_":quarry==1?"QUARRY_LOAD_":quarry==3?"QUARRY_HELM_":detail?"DETAIL_":fenWatch?"WATCH_":fen?"FEN_":beacon?"BEACON_":range?"RANGE_":abbey?"ABBEY_":reserve?"RESERVE_":hire?"HIRE_":sand?"SAND_":post?"POST_":south?"SOUTH_":stop==Stop.WARNING?"WARNING_":tracks?"TRACKS_":field?"FIELD_":captain?"CAPTAIN_":muster?"MUSTER_":island?"ISLE_":relay?"RELAY_":lake?"LAKE_":bows?"BOW_":service?"SERVICE_":grain?"GRAIN_":stop==Stop.GREY_POST?"HUNT_POST_":outside?"FREE_MARCH_OUTSIDE_":"FREE_MARCH_";
+        label=appeal?"APPEAL_":amber?"AMBER_":rug?"RUG_":intel?"INTEL_":campNight==1?"BIV_BREAK_":campNight==2?"BIV_PASS_":quarry==1?"QUARRY_LOAD_":quarry==3?"QUARRY_HELM_":detail?"DETAIL_":fenWatch?"WATCH_":fen?"FEN_":beacon?"BEACON_":range?"RANGE_":abbey?"ABBEY_":reserve?"RESERVE_":hire?"HIRE_":sand?"SAND_":post?"POST_":south?"SOUTH_":stop==Stop.WARNING?"WARNING_":tracks?"TRACKS_":field?"FIELD_":captain?"CAPTAIN_":muster?"MUSTER_":island?"ISLE_":relay?"RELAY_":lake?"LAKE_":bows?"BOW_":service?"SERVICE_":grain?"GRAIN_":stop==Stop.GREY_POST?"HUNT_POST_":outside?"FREE_MARCH_OUTSIDE_":"FREE_MARCH_";
         var s=mc.getSingleplayerServer();
         check(Boolean.getBoolean("atlas.smoke")&&s!=null&&mc.player!=null&&mc.isLocalServer()
                 &&mc.getCurrentServer()==null&&mc.player.isAlive(),"not a local QA trip");
         owner=mc.player.getUUID();
         old=s.getRunningThread();
-        marker=save.resolve(amber?".atlas-amber":rug?".atlas-home-shop":intel?".atlas-intel":campNight==1?".atlas-biv-break":campNight==2?".atlas-biv-pass":quarry==1?".atlas-load":quarry==3?".atlas-helm":detail?".atlas-detail":fenWatch?".atlas-watch":fen?".atlas-fen":beacon?".atlas-beacon":range?".atlas-range":abbey?".atlas-abbey":reserve?".atlas-reserve":hire?".atlas-hire":sand?".atlas-sand":south?".atlas-south":stop==Stop.WARNING?".atlas-warning":tracks?".atlas-tracks":field?".atlas-field":captain?".atlas-captain":muster?".atlas-muster":island?".atlas-island":relay?".atlas-relay":lake?".atlas-lake":bows?".atlas-bows":service?".atlas-service":grain?".atlas-grain":stop==Stop.GREY_POST?".atlas-hunt-post":outside?".atlas-march-outside":".atlas-march-home");
+        marker=save.resolve(appeal?".atlas-appeal":amber?".atlas-amber":rug?".atlas-home-shop":intel?".atlas-intel":campNight==1?".atlas-biv-break":campNight==2?".atlas-biv-pass":quarry==1?".atlas-load":quarry==3?".atlas-helm":detail?".atlas-detail":fenWatch?".atlas-watch":fen?".atlas-fen":beacon?".atlas-beacon":range?".atlas-range":abbey?".atlas-abbey":reserve?".atlas-reserve":hire?".atlas-hire":sand?".atlas-sand":south?".atlas-south":stop==Stop.WARNING?".atlas-warning":tracks?".atlas-tracks":field?".atlas-field":captain?".atlas-captain":muster?".atlas-muster":island?".atlas-island":relay?".atlas-relay":lake?".atlas-lake":bows?".atlas-bows":service?".atlas-service":grain?".atlas-grain":stop==Stop.GREY_POST?".atlas-hunt-post":outside?".atlas-march-outside":".atlas-march-home");
         token=scratch+" "+owner+" "+UUID.randomUUID();
     }
 
@@ -686,6 +687,15 @@ final class AtlasSmokeFreeMarchSave {
                         f.arrows(1)==8&&f.arrows(2)==8&&record.rank()==ReedService.Rank.CAPTAIN&&
                         record.merit()==2&&!record.pending()&&!record.won(),"changed order or roster on disk");
                 log("CAPTAIN_DISK world="+scratch+" batch="+f.batch()+" order=1 ranks=6 arrows=8,8 merit=2");
+                return;
+            }
+            if(appeal){
+                check(data.equals(before.roster())&&!f.locked()&&f.allegiance(owner)==0&&
+                        f.phase()==cn.crownatlas.conflict.Conflict.Phase.TRUCE&&record.banner()==1&&
+                        record.rank()==ReedService.Rank.REGULAR&&!record.pending()&&record.merit()==1&&
+                        record.muster().stage()==ReedMuster.Stage.EXCUSED&&record.muster().reports()==0,
+                        "appearance of an award or a suspended record on disk");
+                log("APPEAL_DISK world="+scratch+" batch="+f.batch()+" rank=REGULAR held=false reports=0 merit=1");
                 return;
             }
             if(muster){

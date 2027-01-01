@@ -137,6 +137,12 @@ final class ReedFront extends SavedData {
         var s=rolls.get(who);
         if(!locked()&&s!=null&&s.duty!=null)changed(s.duty.observe(now,able));
     }
+    boolean closeExcused(UUID who,UUID id,int side,long now){
+        if(!mayBack(who,side)||phase()!=Phase.STANDOFF||!batch.equals(id)||sideOf(who)!=0||
+                now<opened||remaining(now)==0)return false;
+        var s=rolls.get(who);
+        return s!=null&&s.serving()&&s.banner()==side&&s.duty!=null&&changed(s.duty.closeOptional(id,now));
+    }
     boolean reply(UUID who,UUID id,int side,long now,ReedGateDesk.Action action){
         if(!mayBack(who,side)||!batch.equals(id)||now<opened)return false;
         var s=rolls.get(who);
