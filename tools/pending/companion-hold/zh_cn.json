@@ -1,0 +1,6 @@
+{
+  "journey.crownatlas.companion.holding": "旅伴已在此等候",
+  "journey.crownatlas.companion.following": "旅伴恢复跟随",
+  "journey.crownatlas.companion.holdBlocked": "先松开使用键，再松开潜行键。双手空着，等双方站稳再试。",
+  "journey.crownatlas.companion.help": "按 %s 找旅伴，马车不载旅伴。双手空着，潜行时对旅伴按使用键可切换守位和跟随。先松使用键，再松潜行键。"
+}

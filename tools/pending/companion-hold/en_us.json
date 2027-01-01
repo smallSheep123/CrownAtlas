@@ -1,0 +1,6 @@
+{
+  "journey.crownatlas.companion.holding": "Your companion will wait here.",
+  "journey.crownatlas.companion.following": "Your companion is following again.",
+  "journey.crownatlas.companion.holdBlocked": "Release Use, then Sneak. Empty both hands and wait for both of you to stand on solid ground.",
+  "journey.crownatlas.companion.help": "Press %s to locate your companion. Companions travel on foot. With both hands empty, sneak and press Use on your companion to switch between waiting and following. Release Use before Sneak."
+}

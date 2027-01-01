@@ -5,10 +5,14 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.WeakHashMap;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.BooleanSupplier;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.Level;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.network.NetworkDirection;
 import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.simple.SimpleChannel;
@@ -28,8 +32,21 @@ final class CompanionWire {
         return Component.translatable("journey.crownatlas.companion." + key, args);
     }
 
+    // A fighter can strike after Companion.tick and die to Thorns on the
+    // same blow. Capture the actual stamp before baseTick clears the mob.
+    // A stronger second blow need not restart the hurt animation.
+    private static void sampleHit(TickEvent.PlayerTickEvent event) {
+        if (event.phase != TickEvent.Phase.START || !(event.player instanceof ServerPlayer player)
+                || player.getLastHurtByMob() == null || !player.isAlive() || player.hasDisconnected()) return;
+        var level = player.serverLevel();
+        if (level.dimension() == Level.OVERWORLD && level.getChunkSource().getGenerator() instanceof MapGenerator
+                && RoadCamp.single(level) && level.players().get(0) == player)
+            Companion.get(level).recentlyHit(player);
+    }
+
     static void register(SimpleChannel channel) {
         wire = channel;
+        MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, CompanionWire::sampleHit);
         // Journey 17 is reserved for the hunter on the other integration branch.
         wire.registerMessage(18, Offer.class, (m, b) -> {
             b.writeLong(m.token);
@@ -53,6 +70,12 @@ final class CompanionWire {
     static void accept(Offer offer) { wire.sendToServer(new Accept(offer.token)); }
     static void release(ServerPlayer player) { pending.remove(player); }
 
+    // Keep both sight checks lazy. A stale, distant interaction must not
+    // cause a raycast through the intervening terrain.
+    static boolean canSpeak(double distanceSq, BooleanSupplier seesActor, BooleanSupplier seesVisitor) {
+        return distanceSq >= 0 && distanceSq <= 25 && seesActor.getAsBoolean() && seesVisitor.getAsBoolean();
+    }
+
     private static boolean valid(ServerPlayer player, Wayfarer actor) {
         var level = player.serverLevel();
         return level.dimension() == Level.OVERWORLD && level.getChunkSource().getGenerator() instanceof MapGenerator
@@ -61,14 +84,13 @@ final class CompanionWire {
                 && actor.level() == level && actor.speakingTo(player) && actor.identity().equals(Companion.ID)
                 && actor.getUUID().equals(Wayfarer.stableId(level, Companion.ID))
                 && level.getEntity(actor.getUUID()) == actor && level.isPositionEntityTicking(actor.blockPosition())
-                && player.distanceToSqr(actor) <= 25 && player.hasLineOfSight(actor) && actor.hasLineOfSight(player)
+                && canSpeak(player.distanceToSqr(actor), () -> player.hasLineOfSight(actor), () -> actor.hasLineOfSight(player))
                 && Companion.get(level).present(actor);
     }
 
     private static boolean danger(ServerPlayer player, VoyageBook book) {
         if (player.hurtTime > 0 || book.march.free.fighting(player)) return true;
-        int hurt = player.getLastHurtByMobTimestamp();
-        if (hurt > 0 && player.tickCount - hurt < 80) return true;
+        if (Companion.get(player.serverLevel()).recentlyHit(player)) return true;
         // A solo traveller has no FreeMarch leader or alert clock.
         var level = player.serverLevel();
         return !level.getEntitiesOfClass(Mob.class, player.getBoundingBox().inflate(12), mob ->
@@ -95,7 +117,20 @@ final class CompanionWire {
             return;
         }
         var level = player.serverLevel();
-        var pact = Companion.get(level).pact();
+        var data = Companion.get(level);
+        var pact = data.pact();
+        // A local gesture uses the existing main-hand interaction. No new
+        // choice, message or reinterpretation of the farewell token.
+        if (player.isShiftKeyDown() && player.getUUID().equals(pact.owner())) {
+            actor.endConversation();
+            var order = data.signal(player, actor);
+            if (order != Companion.Order.IGNORE) {
+                String key = order == Companion.Order.HOLD ? "holding"
+                        : order == Companion.Order.FOLLOW ? "following" : "holdBlocked";
+                player.displayClientMessage(msg(key), true);
+            }
+            return;
+        }
         var offer = new Offer(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE), actor.getId(),
                 actor.getUUID(), actor.conversation(), choice(player, pact));
         if (offer.choice.actionable())

@@ -19,13 +19,16 @@ import net.minecraft.world.phys.Vec3;
 final class Companion extends SavedData {
     static final String ID = "companion/birch/0";
     static final String KEY = "crownatlas_first_companion";
-    private static final int VERSION = 1;
+    private static final int VERSION = 1, HOLD_VERSION = 2;
     private static final Vec3 MEETING = meeting();
-    private static final Set<String> FIELDS = Set.of("version", "id", "revision", "owner", "x", "y", "z");
+    private static final Set<String> FIELDS = Set.of("version", "id", "revision", "owner", "x", "y", "z", "holding");
+    private boolean holding;
+    private boolean signalled; // only for the current continuous sneak; never persisted
     private CompanionPact pact = CompanionPact.FREE;
     private Vec3 feet;
     private CompoundTag unsupported;
     private WeakReference<Wayfarer> body;
+    private final RecentHit<ServerPlayer> injury = new RecentHit<>();
     private final StreetLifeGround gait = new StreetLifeGround();
     private final FreeMarchTrail trail = new FreeMarchTrail();
     private FreeMarchTrail.Mark cursor, landing;
@@ -38,6 +41,31 @@ final class Companion extends SavedData {
 
     CompanionPact pact() { return pact; }
     boolean locked() { return unsupported != null; }
+
+    // 1.20.1 saves HurtByTimestamp but restarts the player's tickCount on
+    // login. A number alone can look recent again even minutes later. Only
+    // remember a hit attributed to an attacker on this live player body.
+    // Keep the original deadline if the attacker then dies or disappears.
+    static final class RecentHit<P> {
+        private WeakReference<P> victim;
+        private int hit;
+
+        boolean active(P player, int tick, int stamp, boolean attributed) {
+            if (player == null) return false;
+            boolean same = victim != null && victim.get() == player;
+            if (attributed && stamp > 0 && stamp <= tick && tick - stamp < 80) {
+                if (!same) victim = new WeakReference<>(player);
+                if (!same || stamp > hit) hit = stamp;
+                same = true;
+            }
+            return same && tick >= hit && tick - hit < 80;
+        }
+    }
+
+    boolean recentlyHit(ServerPlayer player) {
+        return injury.active(player, player.tickCount, player.getLastHurtByMobTimestamp(),
+                player.getLastHurtByMob() != null);
+    }
 
     // Only the person travelling with us may inspect the last grounded
     // footprint. No lookup of the body or its chunk is needed after a ride.
@@ -54,15 +82,23 @@ final class Companion extends SavedData {
     static Companion load(CompoundTag tag) {
         var data = new Companion();
         try {
+            int version = tag.getInt("version");
             if (!FIELDS.containsAll(tag.getAllKeys()) || !tag.contains("version", Tag.TAG_INT)
-                    || tag.getInt("version") != VERSION || !ID.equals(tag.getString("id"))
+                    || !ID.equals(tag.getString("id"))
                     || !tag.contains("revision", Tag.TAG_LONG) || tag.contains("owner") && !tag.hasUUID("owner")
                     || !tag.contains("x", Tag.TAG_DOUBLE) || !tag.contains("y", Tag.TAG_DOUBLE)
                     || !tag.contains("z", Tag.TAG_DOUBLE)) throw new IllegalArgumentException("Companion fields");
             var at = new Vec3(tag.getDouble("x"), tag.getDouble("y"), tag.getDouble("z"));
             if (!valid(at)) throw new IllegalArgumentException("Companion position");
             UUID owner = tag.contains("owner") ? tag.getUUID("owner") : null;
+            // Keep v1 strict. Only an active owner and an explicit byte 1
+            // can claim the new shape. A changed version alone is unreadable.
+            boolean held = version == HOLD_VERSION && owner != null && tag.contains("holding", Tag.TAG_BYTE)
+                    && tag.getByte("holding") == 1;
+            if (!held && (version != VERSION || tag.contains("holding")))
+                throw new IllegalArgumentException("Companion order");
             data.pact = new CompanionPact(owner, tag.getLong("revision"));
+            data.holding = held;
             data.feet = at;
         } catch (IllegalArgumentException invalid) {
             data.unsupported = tag.copy();
@@ -79,10 +115,13 @@ final class Companion extends SavedData {
     @Override public CompoundTag save(CompoundTag tag) {
         if (locked()) return unsupported.copy();
         Vec3 at = feet == null ? MEETING : feet;
-        tag.putInt("version", VERSION);
+        tag.putInt("version", holding ? HOLD_VERSION : VERSION);
+        if (holding) tag.putBoolean("holding", true);
+        else tag.remove("holding");
         tag.putString("id", ID);
         tag.putLong("revision", pact.revision());
         if (pact.owner() != null) tag.putUUID("owner", pact.owner());
+        else tag.remove("owner");
         tag.putDouble("x", at.x);
         tag.putDouble("y", at.y);
         tag.putDouble("z", at.z);
@@ -95,12 +134,57 @@ final class Companion extends SavedData {
 
     boolean agree(ServerPlayer player, Wayfarer actor, long expected, CompanionPact.Choice choice) {
         if (!present(actor)) return false;
-        var next = pact.confirm(player.getUUID(), expected, choice, CompanionWire.choice(player, pact));
+        if (!confirm(player.getUUID(), expected, choice, CompanionWire.choice(player, pact))) return false;
+        stop(actor);
+        return true;
+    }
+
+    boolean confirm(UUID visitor, long expected, CompanionPact.Choice choice, CompanionPact.Choice current) {
+        if (locked()) return false;
+        var next = pact.confirm(visitor, expected, choice, current);
         if (next == pact) return false;
         pact = next;
-        stop(actor);
+        holding = signalled = false;
+        forgetTrail();
         setDirty();
         return true;
+    }
+
+    enum Order { HOLD, FOLLOW, BLOCKED, IGNORE }
+
+    // Vanilla repeats use on a held button. Spend even a rejected gesture,
+    // so finishing a meal or unequipping a shield cannot turn it into an order.
+    void observeSneak(boolean down, boolean usingItem) {
+        if (!down) signalled = false;
+        // During a meal the client suppresses entity use. Its first packet
+        // can arrive with both hands already empty on the very last bite.
+        else if (usingItem) signalled = true;
+    }
+
+    Order order(UUID visitor, boolean mainEmpty, boolean offEmpty, boolean usingItem, Vec3 ground) {
+        if (locked() || signalled || visitor == null || !visitor.equals(pact.owner())) return Order.IGNORE;
+        signalled = true;
+        if (!mainEmpty || !offEmpty || usingItem || ground == null || !valid(ground)) return Order.BLOCKED;
+        feet = ground;
+        holding = !holding;
+        forgetTrail();
+        setDirty();
+        return holding ? Order.HOLD : Order.FOLLOW;
+    }
+
+    Order signal(ServerPlayer player, Wayfarer actor) {
+        if (!present(actor) || !player.isShiftKeyDown()) return Order.IGNORE;
+        boolean stable = player.onGround() && !player.isPassenger() && !player.isSleeping()
+                && !player.isFallFlying() && !player.isInWaterOrBubble() && actor.onGround()
+                && !actor.isPassenger() && !actor.isInWaterOrBubble() && !actor.isInWall();
+        var result = order(player.getUUID(), player.getMainHandItem().isEmpty(),
+                player.getOffhandItem().isEmpty(), player.isUsingItem(), stable ? actor.position() : null);
+        if (result == Order.HOLD || result == Order.FOLLOW) {
+            stop(actor);
+            // Cancel only the residual horizontal stride at the agreed spot.
+            if (result == Order.HOLD) actor.setDeltaMovement(0, actor.getDeltaMovement().y, 0);
+        }
+        return result;
     }
 
     private void forgetTrail() {
@@ -155,10 +239,13 @@ final class Companion extends SavedData {
         var data = get(level);
         if (data.locked()) return;
         if (!RoadCamp.single(level)) {
+            data.observeSneak(false, false);
             data.retire();
             return;
         }
         var player = level.players().get(0);
+        data.observeSneak(player.isShiftKeyDown() && player.isAlive() && !player.hasDisconnected()
+                && player.getUUID().equals(data.pact.owner()), player.isUsingItem());
         var actor = data.body == null ? null : data.body.get();
         if (!player.isAlive() || player.isSpectator() || player.isCreative() || player.hasDisconnected()) {
             data.retire();
@@ -179,9 +266,9 @@ final class Companion extends SavedData {
             data.feet = actor.position();
             data.setDirty();
         }
-        if (actor.busy() || !player.getUUID().equals(data.pact.owner()) || player.isPassenger()) {
+        if (data.holding || actor.busy() || !player.getUUID().equals(data.pact.owner()) || player.isPassenger()) {
             data.stop(actor);
-            if (!actor.busy()) actor.noticeCustomer(player);
+            if (!data.holding && !actor.busy()) actor.noticeCustomer(player);
             return;
         }
         data.walk(level, actor, player);
@@ -194,6 +281,7 @@ final class Companion extends SavedData {
     // Keep the last real footprint when the server samples several steps
     // at once. Never interpolate a route across a ride or between floors.
     Vec3 nextStep(Vec3 here, Vec3 print) {
+        if (holding) return null;
         var last = trail.latest();
         if (print != null && trail.mark(print)) {
             if (trail.size() == 1) {
