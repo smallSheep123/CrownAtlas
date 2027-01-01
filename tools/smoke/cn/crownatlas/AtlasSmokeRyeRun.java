@@ -94,6 +94,7 @@ final class AtlasSmokeRyeRun {
             case "regional_picket" -> new AtlasSmokePicket(p);
             case "regional_guide" -> new AtlasSmokeGuide(p);
             case "regional_stride" -> new AtlasSmokeStride(p);
+            case "regional_tracks" -> new AtlasSmokeTracks(p,save,scratch,seed);
             case "regional_hunt" -> new AtlasSmokeHunt(p,save,scratch,seed);
             case "regional_company" -> new AtlasSmokeHunt(p,save,scratch,seed,new AtlasSmokeCompany(p));
             case "regional_day" -> new AtlasSmokeRoadDay(p,save,scratch,seed);
@@ -110,7 +111,7 @@ final class AtlasSmokeRyeRun {
         driver=guard==null&&lane==null&&regional==null?new AtlasSmokeRye(p,route,save,scratch,seed):null;
     }
     void fallen(ServerPlayer p,RoadFighter f){if(guard!=null)guard.fallen(p,f);else if(driver!=null)driver.fallen(p,f);}
-    boolean atServerEnd(){return regional instanceof AtlasSmokeEastCoach;}
+    boolean atServerEnd(){return regional instanceof AtlasSmokeEastCoach||regional instanceof AtlasSmokeTracks;}
     void sample(ServerPlayer p){
         if(fault!=null||!player.equals(p.getUUID()))return;
         try{if(regional!=null)regional.sample(p);else if(lane!=null)lane.sample(p);else if(guard!=null)guard.sample(p);else driver.sample(p);}

@@ -451,6 +451,23 @@ function Assert-SurveyRegional {
             @($Section -cmatch '^\[ATLAS\] COMPANY_BEARING key=journey\.crownatlas\.companion\.(near|far|level) distance=').Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] COMPANY_UNTRACKED parted=true( |$)').Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] REGIONAL_COMPANY_OK hires=1 enemies=1 arrows=12 silver=1 rejoin=true parted=true( |$)').Count -ne 1) {throw 'Incomplete companion journey'}
+    } elseif ($Name -eq 'regional_tracks') {
+        if (($order -join ',') -cne 'regional_tracks_turn,regional_tracks_trail,regional_tracks_shelter,regional_tracks_bench,regional_tracks_meal,regional_tracks_scout,regional_tracks_standing,regional_tracks_learned,regional_tracks_again' -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_tracks .* mode=SURVIVAL ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_WILD_OK marks=8 .* bites=1 ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] TRACKS_SCOUT ').Count -ne 3 -or
+            @($Section -cmatch '^\[ATLAS\] TRACKS_SCOUT number=1 learned=false arrows=0 ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] TRACKS_SCOUT number=2 learned=true arrows=0 ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] TRACKS_SCOUT number=3 learned=true arrows=0 ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] TRACKS_STILL learned=false shift=true ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] TRACKS_PRINT learned=false ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] TRACKS_LOOK learned=false shift=false ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] TRACKS_READ learned=true shift=true ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] TRACKS_REPEAT same=true arrows=0 ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] TRACKS_DISK world=.* version=1 inventory=0 arrows=0 ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] TRACKS_LOGIN world=.* silver=6 ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] TRACKS_REJOIN same=true ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_TRACKS_OK scout=3 marks=8 kills=0 silver=6 inventory=0 arrows=0 repeat=true rejoin=true ').Count -ne 1) {throw 'Incomplete shelter lesson'}
     } elseif ($Name -eq 'regional_hunt') {
         if (($order -join ',') -cne 'regional_hunt_armed,regional_hunt_turn,regional_hunt_trail,regional_hunt_shelter,regional_hunt_bench,regional_hunt_meal,regional_hunt_scout,regional_hunt_fight,regional_hunt_ready,regional_hunt_done' -or
             @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_hunt .* mode=SURVIVAL ').Count -ne 1 -or
@@ -951,7 +968,7 @@ try {
     $tour='ration_walk','ration_apple','ration_shifts','citizen_market','citizen_tools',
         'helm','helm_posts','helm_bindings','helm_handoff','shoal_salt','shoal_signal'
     $rye='rye_rearm','rye_safe','rye_battle','rye_flee','rye_loss','rye_free','rye_slain','rye_bow','rye_guard','rye_lane','rye_mail','rye_loot','rye_use'
-    $regional='regional_map','regional_coach','regional_block','regional_west','regional_load','regional_charter','regional_wild','regional_inn','regional_village','regional_picket','regional_guide','regional_shops','regional_day','regional_patrol','regional_march','regional_hunt','regional_company','regional_stride'
+    $regional='regional_map','regional_coach','regional_block','regional_west','regional_load','regional_charter','regional_wild','regional_inn','regional_village','regional_picket','regional_guide','regional_shops','regional_day','regional_patrol','regional_march','regional_hunt','regional_tracks','regional_company','regional_stride'
     $regional+='regional_saddle','regional_saddlebags','regional_land','regional_iron','regional_order','regional_estate','regional_works','regional_relief','regional_bridge','regional_home','regional_grain'
     $regional+='regional_vault','regional_vault_guard','regional_vault_watch','regional_vault_reply','regional_asking','regional_house','regional_house_legacy','regional_east_coach','regional_locker','regional_reeve','regional_skiff'
     if ($Then -and ($Then -in $regional -or $Route -in $regional)) {throw 'Use -NextWorld for independent regional journeys'}

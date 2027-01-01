@@ -27,11 +27,11 @@ import static cn.crownatlas.EscortLedger.*;
 /** Reopen only the marked solo QA world. No editing of the ledger or
  * player data. Compare the HOME roster and the camp before and after login. */
 final class AtlasSmokeFreeMarchSave {
-    enum Stop { HOME, OUTSIDE, GREY_POST, GRAIN }
+    enum Stop { HOME, OUTSIDE, GREY_POST, GRAIN, TRACKS }
     private enum Step { STILL, TITLE, LOGIN, DONE }
     private final Path save,marker;
     private final String scratch,token;
-    private final boolean outside,grain;
+    private final boolean outside,grain,tracks;
     private final String label;
     private final long seed;
     private final UUID owner;
@@ -51,16 +51,17 @@ final class AtlasSmokeFreeMarchSave {
         this.save=save;this.scratch=scratch;this.seed=seed;
         this.outside=stop==Stop.OUTSIDE;
         grain=stop==Stop.GRAIN;
+        tracks=stop==Stop.TRACKS;
         // At the live post, save as soon as we have stopped. Keep both
         // independent client/server position checks before disconnecting.
         stillTicks=stop==Stop.GREY_POST?2:8;
-        label=grain?"GRAIN_":stop==Stop.GREY_POST?"HUNT_POST_":outside?"FREE_MARCH_OUTSIDE_":"FREE_MARCH_";
+        label=tracks?"TRACKS_":grain?"GRAIN_":stop==Stop.GREY_POST?"HUNT_POST_":outside?"FREE_MARCH_OUTSIDE_":"FREE_MARCH_";
         var s=mc.getSingleplayerServer();
         check(Boolean.getBoolean("atlas.smoke")&&s!=null&&mc.player!=null&&mc.isLocalServer()
                 &&mc.getCurrentServer()==null&&mc.player.isAlive(),"not a local QA trip");
         owner=mc.player.getUUID();
         old=s.getRunningThread();
-        marker=save.resolve(grain?".atlas-grain":stop==Stop.GREY_POST?".atlas-hunt-post":outside?".atlas-march-outside":".atlas-march-home");
+        marker=save.resolve(tracks?".atlas-tracks":grain?".atlas-grain":stop==Stop.GREY_POST?".atlas-hunt-post":outside?".atlas-march-outside":".atlas-march-home");
         token=scratch+" "+owner+" "+UUID.randomUUID();
     }
 
@@ -95,6 +96,10 @@ final class AtlasSmokeFreeMarchSave {
                             List<Freight.Bale> hand,List<Freight.Bale> panniers){}
     private Snapshot observed(VoyageBook b,RoadCamp camp){
         var c=b.escorts.live(owner);
+        if(tracks){
+            check(!b.locked()&&c==null&&b.escorts.revision==0&&b.coins(owner)==6,"unexpected order or purchase");
+            return new Snapshot(new CompoundTag(),b.coins(owner),camp.save(new CompoundTag()),List.of(),List.of());
+        }
         if(grain){
             var road=b.bridge.journey;
             check(!b.locked()&&c==null&&b.escorts.revision==0&&b.coins(owner)==6&&camp.count()>=2&&
@@ -163,6 +168,12 @@ final class AtlasSmokeFreeMarchSave {
                 &&owner.equals(player.getUUID("UUID"))&&at.size()==3&&player.getFloat("Health")>0
                 &&feet.distanceToSqr(at.getDouble(0),at.getDouble(1),at.getDouble(2))<.04,"wrong saved host");
         feet=new Vec3(at.getDouble(0),at.getDouble(1),at.getDouble(2));
+        if(tracks){
+            // An untouched purse need not create a voyage file. Check the host's own receipt on disk.
+            AtlasSmokeTracks.disk(player,owner);
+            log("TRACKS_DISK world="+scratch+" owner="+owner+" version=1 inventory=0 arrows=0 feet="+feet);
+            return;
+        }
         var raw=NbtIo.readCompressed(save.resolve("data/crownatlas_voyages_v1.dat").toFile()).getCompound("data");
         var file=save.resolve("data/crownatlas_green_picket.dat");
         var camp=Files.notExists(file)?new RoadCamp():RoadCamp.read(

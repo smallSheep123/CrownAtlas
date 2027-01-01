@@ -16,14 +16,14 @@ final class AtlasSmokePreflight {
     private static final Set<String> RYE=Set.of("rye_rearm","rye_safe","rye_battle","rye_flee","rye_loss","rye_free","rye_slain","rye_bow","rye_guard","rye_lane","rye_mail","rye_loot","rye_use");
     private static final Set<String> REGIONAL=Set.of("regional_saddle","regional_saddlebags","regional_land","regional_iron","regional_order","regional_estate","regional_works","regional_relief","regional_asking","regional_house","regional_house_legacy","regional_east_coach","regional_coach","regional_map","regional_block",
             "regional_west","regional_load","regional_charter","regional_wild","regional_inn","regional_locker","regional_reeve","regional_skiff","regional_village","regional_bridge","regional_home","regional_grain",
-            "regional_picket","regional_guide","regional_shops","regional_patrol","regional_march","regional_day","regional_hunt","regional_company","regional_stride");
+            "regional_picket","regional_guide","regional_shops","regional_patrol","regional_march","regional_day","regional_hunt","regional_tracks","regional_company","regional_stride");
     static boolean rye(String name){return RYE.contains(name);}
     static boolean vault(String name){return name.equals("regional_vault")||name.equals("regional_vault_guard")||name.equals("regional_vault_watch")||name.equals("regional_vault_reply");}
     static boolean fromMain(String name){return rye(name)||REGIONAL.contains(name)||vault(name);}
     static boolean survival(String name){
         return switch(name){
             case "regional_saddle","regional_saddlebags","regional_land","regional_iron","regional_order","regional_estate","regional_works","regional_relief","regional_asking","regional_house","regional_house_legacy","regional_east_coach","rye_free","rye_mail","rye_loot","rye_use","regional_charter","regional_picket","regional_village","regional_bridge","regional_home","regional_grain",
-                    "regional_patrol","regional_march","regional_day","regional_hunt","regional_company","regional_stride"->true;
+                    "regional_patrol","regional_march","regional_day","regional_hunt","regional_tracks","regional_company","regional_stride"->true;
             case "regional_vault","regional_vault_guard","regional_vault_watch","regional_vault_reply","regional_locker","regional_reeve","regional_skiff"->true;
             default->false;
         };
