@@ -50,7 +50,7 @@ final class ChartInk {
         return true;
     }
     private static int tier(Kind kind){
-        return switch(kind){case CITY,PORT,SHIP->0;case NPC,HOSTILE,STOP->2;default->1;};
+        return switch(kind){case CITY,PORT,LANDING,SHIP->0;case NPC,HOSTILE,STOP->2;default->1;};
     }
 
     @SuppressWarnings("deprecation")
@@ -430,7 +430,7 @@ final class ChartInk {
                 g.fill(x-1,y-1,x+2,y+2,INK);g.fill(x,y,x+1,y+1,HIGH);
             }
             case SHIP -> needle(g,x,y,s.yaw(),true);
-            case PORT -> {
+            case PORT,LANDING -> {
                 g.fill(x-1,y-3,x+2,y,SEA);g.fill(x,y-2,x+1,y-1,HIGH);
                 g.fill(x-2,y,x+3,y+1,SEA);g.fill(x,y+1,x+1,y+4,SEA);
                 g.fill(x-2,y+2,x+3,y+3,SEA);

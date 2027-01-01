@@ -121,7 +121,7 @@ public final class Windship extends Entity {
     }
     int lakeToken(){return entityData.get(LAKE);}
     boolean lake(){return lakeToken()!=0;}
-    boolean river(){return lake()&&SouthCourse.district(getX(),getZ());}
+    boolean river(){return lake()&&LakeFerry.riverDistrict(getX(),getZ());}
     boolean wing(){return lakeToken()<0;}
     int wingLane(){return wing()?-lakeToken()-1:-1;}
     boolean lakeUnderWay(){return lake()&&!entityData.get(ANCHOR);}

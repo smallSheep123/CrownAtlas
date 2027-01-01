@@ -12,7 +12,7 @@ import java.util.Optional;
 
 /** Personal chart. The client may move a viewport and edit a pin, never the actor. */
 public final class ChartScreen extends Screen {
-    public enum Kind { CITY,PORT,TOWN,VILLAGE,CROSSING,LANDMARK,SHIP,NPC,CAPITAL,GUIDE,HOSTILE,STOP,OFFICE,REEVE }
+    public enum Kind { CITY,PORT,TOWN,VILLAGE,CROSSING,LANDMARK,SHIP,NPC,CAPITAL,GUIDE,HOSTILE,STOP,OFFICE,REEVE,LANDING }
     public record Symbol(double x,double z,Kind kind,Component label,double yaw,boolean aboard) {
         public Symbol(double x,double z,Kind kind,Component label,double yaw){this(x,z,kind,label,yaw,false);}
     }

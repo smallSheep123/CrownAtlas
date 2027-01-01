@@ -96,7 +96,11 @@ final class LandCharter {
         return SandColors.flagBlocks(pos)||LandCharterSites.at(pos.getX(),pos.getY(),pos.getZ())!=LandCharterSites.Site.OPEN;
     }
     private static boolean protectedAt(ServerPlayer player,BlockPos pos){
-        return protectedAt(pos)||FerryCharter.protects(player.serverLevel(),pos,java.util.List.of());
+        return protectedAt(player.serverLevel(),pos,java.util.List.of());
+    }
+    private static boolean protectedAt(ServerLevel level,BlockPos pos,
+                                       java.util.List<net.minecraftforge.common.util.BlockSnapshot> before){
+        return protectedAt(pos)||FerryCharter.protects(level,pos,before)||SpindleLanding.protects(level,pos,before);
     }
     private static void deny(ServerPlayer player,net.minecraftforge.eventbus.api.Event event){
         event.setCanceled(true);
@@ -119,7 +123,7 @@ final class LandCharter {
                 multi.getReplacedBlockSnapshots():java.util.List.of(event.getBlockSnapshot());
         for(var change:changes){
             var pos=change.getPos();
-            if(protectedAt(pos)||FerryCharter.protects(p.serverLevel(),pos,changes)){deny(p,event);return;}
+            if(protectedAt(p.serverLevel(),pos,changes)){deny(p,event);return;}
         }
     }
     static BlockPos bucketTarget(BlockHitResult hit,boolean pickup,boolean acceptsLiquid){

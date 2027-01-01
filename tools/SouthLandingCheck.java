@@ -114,10 +114,11 @@ public final class SouthLandingCheck {
 
     // Read-only, limited to the QA path and mooring. Vanilla 1.20.1 uses
     // padded palette entries and Zlib region chunks.
-    private static final class Saved implements SouthLanding.Survey {
+    static final class Saved implements SouthLanding.Survey {
         final Path folder;
         final Map<Integer,String[]> chunks=new HashMap<>();
         final Set<String> notices=new HashSet<>();
+        final Map<Long,String> spindleSigns=new HashMap<>();
         Saved(Path folder){this.folder=folder;}
         private String[] load(int cx,int cz){
             String[] states=new String[32*256];
@@ -137,6 +138,9 @@ public final class SouthLandingCheck {
                         var block=(net.minecraft.nbt.CompoundTag)e;
                         if(!block.getBoolean("is_waxed"))continue;
                         String text=block.getCompound("front_text").getList("messages",Tag.TAG_STRING).toString();
+                        long stamp=net.minecraft.core.BlockPos.asLong(block.getInt("x"),block.getInt("y"),block.getInt("z"));
+                        if(stamp!=0&&stamp==block.getCompound("ForgeData").getLong("crownatlas:spindle_landing_v1"))
+                            spindleSigns.put(stamp,text);
                         for(String key:new String[]{"slope","vineyard","pier","bay"})
                             if(text.contains("journey.crownatlas.south_landing."+key))notices.add(key);
                     }
@@ -170,7 +174,7 @@ public final class SouthLandingCheck {
             }catch(IOException io){throw new UncheckedIOException(io);}
             return states;
         }
-        private String at(int x,int y,int z){
+        String at(int x,int y,int z){
             String[] chunk=chunks.computeIfAbsent((x>>4)*65536+(z>>4),key->load(x>>4,z>>4));
             return Objects.requireNonNull(chunk[(y-62)*256+(z&15)*16+(x&15)],"missing block");
         }

@@ -202,6 +202,11 @@ public final class ChartClient {
             var provisions=RationClient.destination();
             if(provisions!=null)visible.add(provisions);
             visible.addAll(landmarks);
+            // A river stop is a local discovery, never an extra scheduled
+            // sea port on the public chart or a promise in an old world.
+            if(lastScale<=16&&known(SpindleLanding.X,SpindleLanding.Z)&&SpindleLanding.visible(level))
+                visible.add(new Symbol(SpindleLanding.X+.5,SpindleLanding.Z+.5,Kind.LANDING,
+                        Component.translatable("journey.crownatlas.spindle_landing.pier"),0));
             // A surveyed public door remains on the map even after the
             // workday ends. The person follows normal live sight below.
             if(lastScale<=4&&known(GreenReeve.door().getX(),GreenReeve.door().getZ()))visible.add(office);

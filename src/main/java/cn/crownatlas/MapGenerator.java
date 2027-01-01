@@ -139,6 +139,7 @@ public final class MapGenerator extends ChunkGenerator {
             IsleWatch.paint(p);
             SouthLanding.paint(p);
             SandColors.paint(p);
+            SpindleLanding.paint(p);
             Heightmap.primeHeightmaps(chunk,EnumSet.of(Heightmap.Types.OCEAN_FLOOR_WG,Heightmap.Types.WORLD_SURFACE_WG));
             return chunk;
         },Util.backgroundExecutor());

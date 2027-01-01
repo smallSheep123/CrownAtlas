@@ -22,6 +22,7 @@ final class LakeLaunch extends SavedData {
     private int tick;
     private final boolean river;
     private boolean convoy,upstream;
+    private boolean spindle,fromSpindle;
     private State state=State.BERTH;
     private Deck deck;
     private CompoundTag damaged;
@@ -32,6 +33,12 @@ final class LakeLaunch extends SavedData {
     }
     static LakeLaunch freshSouth(boolean fromVineyard){
         return fresh(true,fromVineyard);
+    }
+    static LakeLaunch freshSouth(double x,double z){
+        if(!SpindleCourse.nearSpindle(x,z,112))return freshSouth(SouthCourse.west(x));
+        var boat=fresh(true,true);
+        boat.spindle=boat.fromSpindle=true;
+        return boat;
     }
     private static LakeLaunch fresh(boolean river,boolean fromVineyard){
         var launch=new LakeLaunch(UUID.randomUUID(),river);
@@ -58,8 +65,11 @@ final class LakeLaunch extends SavedData {
             if(!Files.notExists(file,LinkOption.NOFOLLOW_LINKS))return read(null,south);
             // Either bank may be visited first. Once created, keep the same
             // physical boat on the bank at which the passenger left it.
-            return fresh(south,south&&world.players().size()==1&&
-                    SouthCourse.west(world.players().get(0).getX()));
+            if(south&&world.players().size()==1){
+                var passenger=world.players().get(0);
+                return freshSouth(passenger.getX(),passenger.getZ());
+            }
+            return fresh(south,false);
         },key);
     }
     boolean locked(){return damaged!=null;}
@@ -74,10 +84,21 @@ final class LakeLaunch extends SavedData {
     boolean convoy(){return convoy;}
     boolean river(){return river;}
     boolean upstream(){return upstream;}
-    boolean atVineyard(){return river&&docked()&&(tick==0?upstream:!upstream);}
-    int length(){return river?SouthCourse.last(upstream):convoy?LakeConvoy.LAST:LakeCourse.LAST;}
+    boolean spindle(){return spindle;}
+    // The far bank of the first reach is the near bank of the second.
+    // A visitor can keep the same feet and UUID when changing reaches.
+    private boolean farBank(){return tick==0?upstream:!upstream;}
+    boolean atSpindle(){return spindle&&docked()&&farBank();}
+    boolean atVineyard(){return river&&docked()&&(farBank()!=spindle);}
+    int length(){
+        if(spindle)return SpindleCourse.last(upstream);
+        return river?SouthCourse.last(upstream):convoy?LakeConvoy.LAST:LakeCourse.LAST;
+    }
+    private static LakeCourse.Pose riverAt(boolean spindle,boolean upstream,int n){
+        return spindle?SpindleCourse.at(upstream,n):SouthCourse.at(upstream,n);
+    }
     LakeCourse.Pose at(int n){
-        return river?SouthCourse.at(upstream,n):convoy?LakeConvoy.at(n):LakeCourse.at(n);
+        return river?riverAt(spindle,upstream,n):convoy?LakeConvoy.at(n):LakeCourse.at(n);
     }
     LakeCourse.Pose pose(){return at(tick);}
 
@@ -92,8 +113,20 @@ final class LakeLaunch extends SavedData {
         return start(who,false);
     }
     boolean start(UUID who,boolean withWings){
-        if(!docked()||!eligible(who)||deck!=null&&!who.equals(deck.who)||withWings&&atVineyard())return false;
-        if(river)upstream=atVineyard();
+        return depart(who,withWings,false);
+    }
+    boolean startSpindle(UUID who){
+        return atVineyard()&&depart(who,false,true);
+    }
+    private boolean depart(UUID who,boolean withWings,boolean toSpindle){
+        if(!docked()||!eligible(who)||deck!=null&&!who.equals(deck.who))return false;
+        if(river){
+            boolean terminal=atSpindle(),vine=atVineyard();
+            if(withWings&&(terminal||vine))return false;
+            boolean nextLeg=terminal||toSpindle,nextUp=terminal||(vine&&!toSpindle);
+            if(!pose().equals(riverAt(nextLeg,nextUp,0)))return false;
+            spindle=nextLeg;upstream=nextUp;fromSpindle=terminal;
+        }
         convoy=withWings;
         visitor=who;tick=0;state=State.SAILING;setDirty();return true;
     }
@@ -110,6 +143,7 @@ final class LakeLaunch extends SavedData {
             // The river escort waits clear of the landing. An ordinary return
             // ticket must remain readable by a solo-packet client.
             if(river)convoy=false;
+            if(spindle)fromSpindle=upstream;
             state=State.BERTH;
         }
         setDirty();return true;
@@ -119,7 +153,7 @@ final class LakeLaunch extends SavedData {
      * courses share the exact same heading and position at this point. */
     boolean missBerth(UUID who){
         if(!river||!sailing()||!owns(who)||tick+1!=length()||
-                !at(length()).equals(SouthCourse.at(!upstream,0)))return false;
+                !at(length()).equals(riverAt(spindle,!upstream,0)))return false;
         upstream=!upstream;
         convoy=false;
         tick=0;state=State.STOPPED;setDirty();return true;
@@ -141,6 +175,8 @@ final class LakeLaunch extends SavedData {
     /** Caller has verified that the empty hull is unloaded and out of sight. */
     boolean recall(){
         if(locked()||state!=State.STOPPED||visitor!=null||hasFoot())return false;
+        // A rejected landing reverses the timetable, not the home pier.
+        if(spindle)upstream=fromSpindle;
         convoy=false;tick=0;state=State.BERTH;setDirty();return true;
     }
 
@@ -176,12 +212,21 @@ final class LakeLaunch extends SavedData {
         return new Foot(x,deck.y,z);
     }
 
+    // If the loader could not even decode the existing file, there may be
+    // no tag to round-trip. Preserve that file even on an explicit save.
+    @Override public void save(java.io.File file){if(!locked())super.save(file);}
     @Override public CompoundTag save(CompoundTag tag){
         if(locked())return damaged.copy();
         // Never reinterpret a longer excursion as the old track. An older
         // client must keep the record untouched, even before the first light.
-        tag.putInt("v",river?(convoy?4:3):convoy?2:1);
-        tag.putInt("course",river?SouthCourse.VERSION:convoy?2:LakeCourse.VERSION);
+        if(spindle){
+            tag.putInt("v",5);tag.putString("leg","spindle");tag.putInt("course",SpindleCourse.VERSION);
+            tag.putString("origin",fromSpindle?"spindle":"vineyard");
+            if(fromSpindle!=upstream)tag.putBoolean("diverted",true);
+        }else{
+            tag.putInt("v",river?(convoy?4:3):convoy?2:1);
+            tag.putInt("course",river?SouthCourse.VERSION:convoy?2:LakeCourse.VERSION);
+        }
         if(river)tag.putBoolean("upstream",upstream);
         if(river&&convoy)tag.putInt("wings",SouthConvoy.count());
         tag.putUUID("ship",ship);tag.putInt("tick",tick);tag.putString("state",state.name());
@@ -209,13 +254,18 @@ final class LakeLaunch extends SavedData {
             int version=tag.getInt("v");
             l.convoy=version==(river?4:2);
             if(river){
-                require((version==3||l.convoy)&&tag.getInt("course")==SouthCourse.VERSION);
+                l.spindle=version==5;
+                if(l.spindle){
+                    require("spindle".equals(tag.getString("leg"))&&tag.getInt("course")==SpindleCourse.VERSION);
+                    l.fromSpindle="spindle".equals(tag.getString("origin"));
+                }else require((version==3||l.convoy)&&tag.getInt("course")==SouthCourse.VERSION);
                 l.upstream=tag.getBoolean("upstream");
                 require(!l.convoy||!l.upstream);
             }else require(l.convoy?tag.getInt("course")==2:tag.getInt("v")==1&&tag.getInt("course")==LakeCourse.VERSION);
             l.tick=tag.getInt("tick");
             l.state=State.valueOf(tag.getString("state"));
             require(!river||!l.convoy||!l.docked());
+            require(!l.spindle||!l.docked()||l.fromSpindle==l.upstream);
             if(tag.hasUUID("visitor"))l.visitor=tag.getUUID("visitor");
             require(valid(l.ship)&&l.tick>=0&&l.tick<=l.length()&&
                     (l.visitor==null||l.eligible(l.visitor)));

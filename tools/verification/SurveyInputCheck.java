@@ -67,6 +67,8 @@ public final class SurveyInputCheck {
                 "regional_sand_field 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_sand_join 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_sand_hire 11721.5 71 8124.5 0 0 morning HUD 0 32",
+                "regional_spindle_down 5687.5 66 2754.5 -90 0 morning HUD 0 32",
+                "regional_spindle_up 5370.5 66 8528.5 -90 0 morning HUD 0 32",
                 "regional_seed 7746.5 107 8782.5 90 0 morning HUD 0 32",
                 "regional_pad 12047.5 82 10956.5 180 0 morning HUD 0 32")){
             var name=journey.split(" ")[0];

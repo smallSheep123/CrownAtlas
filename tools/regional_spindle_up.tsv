@@ -1,0 +1,3 @@
+# A separate FirstStop.SPINDLE survival world. Take B upstream all the way to
+# Vineyard. Both trips run at the normal clock with no sleep or reload.
+regional_spindle_up 5370.5 66 8528.5 -90 0 morning HUD 0 32

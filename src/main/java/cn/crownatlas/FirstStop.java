@@ -9,7 +9,8 @@ enum FirstStop implements StringRepresentable {
     MAIN("main",180), SALT("salt",-90), REDRIDGE("redridge",180),
     FROST("frost",90), REED("reed",110),
     WHEAT("wheat",90), COPPER("copper",180), SOUTHBAY("southbay",180),
-    SANDFORD("sandford",0);
+    SANDFORD("sandford",0),
+    VINEYARD("vineyard",-90), SPINDLE("spindle",-90);
 
     static final Codec<FirstStop> CODEC=StringRepresentable.fromEnum(FirstStop::values);
     final String id;
@@ -29,6 +30,8 @@ enum FirstStop implements StringRepresentable {
             case COPPER -> new BlockPos(12047,82,10956); // north towards the southern gate
             case SOUTHBAY -> new BlockPos(6553,66,2329); // west loading pier, facing the packet berth
             case SANDFORD -> new BlockPos(11721,71,8124); // due south, towards the two standards
+            case VINEYARD -> new BlockPos(5687,66,2754);
+            case SPINDLE -> new BlockPos(5370,66,8528);
         };
     }
 }

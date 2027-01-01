@@ -44,7 +44,10 @@ final class SouthLanding {
         return sample(x,2);
     }
     static boolean deck(int x,int z){
-        return x>=ROOT&&x<=X&&abs(z-Z)<=(x>=X-4?11:2);
+        return deck(x,z,X,Z);
+    }
+    static boolean deck(int x,int z,int east,int mid){
+        return x>=east-20&&x<=east&&abs(z-mid)<=(x>=east-4?11:2);
     }
     static boolean leaveOpen(int x,int z){
         if(x<TURN-9||x>X+6||z<FORK-6||z>Z+17)return false;
@@ -56,12 +59,11 @@ final class SouthLanding {
     }
 
     // Keep Minecraft block states and notice text out of the chart survey.
-    private static final class Works {
+    static final class Works {
         static void paint(Painter p){
             for(int x=p.x0;x<p.x0+16;x++)for(int z=p.z0;z<p.z0+16;z++){
                 int h=tread(x,z);
                 if(h!=0)path(p,x,z,h);
-                else if(deck(x,z))timber(p,x,z);
             }
             // Copper caps mark the same line from the road to the landing.
             lamp(p,5573,85,2702);
@@ -72,25 +74,33 @@ final class SouthLanding {
                 if(p.intersects(x,z,x,z))lamp(p,x,p.ground(x,z)+1,z);
             }
             if(!p.intersects(ROOT,Z-11,X+1,Z+11))return;
-            for(int side:new int[]{-1,1}){
-                int edge=Z+2*side;
-                lamp(p,5688,Y,edge);
-                lamp(p,5700,Y,edge);
-                p.set(5694,Y,edge,STRIPPED_DARK_OAK_LOG);
-                p.set(5694,Y+1,edge,DARK_OAK_SLAB);
-                lamp(p,X-4,Y,Z+10*side);
-                int z=Z+9*side;
-                p.box(X+1,Y-2,z,X+1,Y-1,z,LADDER.defaultBlockState().setValue(HORIZONTAL_FACING,Direction.EAST));
-            }
+            pier(p,X,Z,CYAN_WOOL,HAY_BLOCK);
             notice(p,5687,Y+1,Z+2,Direction.WEST,"pier","客船码头","bay","渡往南汐湾");
+        }
+        // Two east-facing slips share the same boarding edge, step and
+        // water ladders. The path, signs and cargo belong to each town.
+        static void pier(Painter p,int east,int mid,net.minecraft.world.level.block.Block stripe,
+                         net.minecraft.world.level.block.Block cargo){
+            for(int x=p.x0;x<p.x0+16;x++)for(int z=p.z0;z<p.z0+16;z++)
+                if(deck(x,z,east,mid))timber(p,x,z,east,mid);
+            for(int side:new int[]{-1,1}){
+                int edge=mid+2*side;
+                cap(p,east-18,Y,edge);
+                cap(p,east-6,Y,edge);
+                p.set(east-12,Y,edge,STRIPPED_DARK_OAK_LOG);
+                p.set(east-12,Y+1,edge,DARK_OAK_SLAB);
+                cap(p,east-4,Y,mid+10*side);
+                int z=mid+9*side;
+                p.box(east+1,Y-2,z,east+1,Y-1,z,LADDER.defaultBlockState().setValue(HORIZONTAL_FACING,Direction.EAST));
+            }
             // Covered freight rack to the north, a bench facing the river to
             // the south. Keep the two outer aisles open to both rescue ladders.
-            for(int z=Z-8;z<=Z-4;z++){
-                p.box(X-4,Y+3,z,X-3,Y+3,z,(z&1)==0?WHITE_WOOL:CYAN_WOOL);
-                if(z==Z-8||z==Z-4)p.box(X-4,Y,z,X-4,Y+2,z,STRIPPED_SPRUCE_LOG);
-                else p.set(X-4,Y,z,z==Z-6?HAY_BLOCK:STRIPPED_OAK_LOG);
+            for(int z=mid-8;z<=mid-4;z++){
+                p.box(east-4,Y+3,z,east-3,Y+3,z,(z&1)==0?WHITE_WOOL:stripe);
+                if(z==mid-8||z==mid-4)p.box(east-4,Y,z,east-4,Y+2,z,STRIPPED_SPRUCE_LOG);
+                else p.set(east-4,Y,z,z==mid-6?cargo:STRIPPED_OAK_LOG);
             }
-            p.box(X-4,Y,Z+5,X-4,Y,Z+8,SPRUCE_STAIRS.defaultBlockState().setValue(HORIZONTAL_FACING,Direction.WEST));
+            p.box(east-4,Y,mid+5,east-4,Y,mid+8,SPRUCE_STAIRS.defaultBlockState().setValue(HORIZONTAL_FACING,Direction.WEST));
         }
         private static final int[] LIGHTS={5588,5612,5632,5650,5664,5683};
         private static void path(Painter p,int x,int z,int h){
@@ -104,21 +114,24 @@ final class SouthLanding {
             p.box(x,y,z,x,y+4,z,AIR);
             if((h&1)!=0)p.set(x,y,z,stairs?STONE_BRICK_SLAB:MUD_BRICK_SLAB);
         }
-        private static void timber(Painter p,int x,int z){
-            int d=abs(z-Z);
-            boolean ladder=x==X&&d==9;
-            boolean brace=x==5688||x==5694||x==5700;
-            if(brace&&d==2||ladder||x==X-4&&d==10||d==3&&(x==X||x==X-4))
+        private static void timber(Painter p,int x,int z,int east,int mid){
+            int d=abs(z-mid);
+            boolean ladder=x==east&&d==9;
+            boolean brace=x==east-18||x==east-12||x==east-6;
+            if(brace&&d==2||ladder||x==east-4&&d==10||d==3&&(x==east||x==east-4))
                 p.box(x,Math.min(Y-2,p.cell(x,z).bed()),z,x,Y-2,z,SPRUCE_LOG);
-            else if(brace||x==X||x==X-4)
+            else if(brace||x==east||x==east-4)
                 p.set(x,Y-2,z,SPRUCE_LOG.defaultBlockState().setValue(AXIS,Direction.Axis.Z));
-            else if(d==2&&x<X-4)
+            else if(d==2&&x<east-4)
                 p.set(x,Y-2,z,STRIPPED_DARK_OAK_LOG.defaultBlockState().setValue(AXIS,Direction.Axis.X));
-            p.set(x,Y-1,z,ladder?SPRUCE_LOG:x==X||d==2?OAK_PLANKS:SPRUCE_PLANKS);
+            p.set(x,Y-1,z,ladder?SPRUCE_LOG:x==east||d==2?OAK_PLANKS:SPRUCE_PLANKS);
             p.box(x,Y,z,x,Y+4,z,AIR);
         }
         private static void lamp(Painter p,int x,int y,int z){
             if(x<ROOT)p.set(x,y-1,z,COBBLESTONE);
+            cap(p,x,y,z);
+        }
+        static void cap(Painter p,int x,int y,int z){
             p.box(x,y,z,x,y+1,z,STRIPPED_SPRUCE_LOG);
             p.set(x,y+2,z,WAXED_WEATHERED_CUT_COPPER);
             p.set(x,y+3,z,LANTERN);
@@ -138,6 +151,10 @@ final class SouthLanding {
     enum Tile { DECK, POST, RUNG, WATER, AIR, OTHER }
     interface Survey { Tile read(int x,int y,int z); }
     static boolean ready(ServerLevel level){return inspect(new Loaded(level));}
+    static boolean ready(ServerLevel level,int east,int mid){
+        var actual=new Loaded(level);
+        return inspect((x,y,z)->actual.read(x-X+east,y,z-Z+mid));
+    }
     static boolean inspect(Survey s){
         for(int x=ROOT;x<=X;x++){
             int width=x>=X-1?9:1;
