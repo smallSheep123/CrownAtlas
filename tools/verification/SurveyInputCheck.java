@@ -215,6 +215,13 @@ public final class SurveyInputCheck {
         reject(()->AtlasSmokeViews.parse(List.of(company.replace(".5 84 64.5","-82.5 113 -788.5"))),"starting at Birch");
         var wild=rye.replace("rye_safe","regional_wild");
         var trail=rye.replace("rye_safe",AtlasSmokePreflight.TRAIL);
+        var watch=rye.replace("rye_safe",AtlasSmokePreflight.WATCH);
+        if(!AtlasSmokePreflight.survival(AtlasSmokePreflight.WATCH)||!AtlasSmokePreflight.naturalClock(AtlasSmokePreflight.WATCH)||
+                !AtlasSmokeViews.read(p.resolve(AtlasSmokePreflight.WATCH+".tsv").toString()).equals(AtlasSmokeViews.parse(List.of(watch))))
+            throw new AssertionError("companion warning requires an unmodified day and normal survival spawn");
+        reject(()->AtlasSmokeViews.parse(List.of(watch,trail)),"borrowed guest");
+        reject(()->AtlasSmokeViews.parse(List.of(watch.replace(".5 84 64.5","119.5 93 -606.9"))),"start by the watch");
+        reject(()->AtlasSmokeViews.parse(List.of(watch.replace("HUD","F1"))),"hidden warning");
         if(!AtlasSmokePreflight.survival(AtlasSmokePreflight.TRAIL)||!AtlasSmokePreflight.naturalClock(AtlasSmokePreflight.TRAIL)||
                 !AtlasSmokeViews.read(p.resolve(AtlasSmokePreflight.TRAIL+".tsv").toString()).equals(AtlasSmokeViews.parse(List.of(trail))))
             throw new AssertionError("traveller needs a fresh daytime survival walk and an ordinary paid coach");

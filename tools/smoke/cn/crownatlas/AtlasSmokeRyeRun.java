@@ -182,6 +182,7 @@ final class AtlasSmokeRyeRun {
             case "regional_company" -> new AtlasSmokeHunt(p,save,scratch,seed,new AtlasSmokeCompany(p));
             case AtlasSmokePreflight.HOLD -> new AtlasSmokeCompanionHold(p,save,scratch,seed);
             case AtlasSmokePreflight.TRAIL -> new AtlasSmokeCompanionTrail(p,save,scratch,seed);
+            case AtlasSmokePreflight.WATCH -> new AtlasSmokeCompanionWatch(p,save,scratch,seed);
             case "regional_day" -> new AtlasSmokeRoadDay(p,save,scratch,seed);
             case "regional_shops" -> new AtlasSmokeWorkshops(p);
             case "regional_patrol","regional_march" -> new AtlasSmokeFreeMarch(p,save,scratch,seed,
@@ -200,7 +201,7 @@ final class AtlasSmokeRyeRun {
             regional instanceof AtlasSmokeFrontCaptain||regional instanceof AtlasSmokeFrontPatrol||regional instanceof AtlasSmokeFrontMuster||regional instanceof AtlasSmokeFrontField||
             regional instanceof AtlasSmokeSandField||regional instanceof AtlasSmokeSandJoin||regional instanceof AtlasSmokeSandReserve||regional instanceof AtlasSmokeSandNews||regional instanceof AtlasSmokeAbbey||regional instanceof AtlasSmokeFleece||
             regional instanceof AtlasSmokeFrontPost||regional instanceof AtlasSmokeEscortPassing||regional instanceof AtlasSmokePacketCall||regional instanceof AtlasSmokeLakeSpan||regional instanceof AtlasSmokeCapeBeacon||regional instanceof AtlasSmokeCapeBow||regional instanceof AtlasSmokeCapeShoot||
-            regional instanceof AtlasSmokeCanvasSpan||regional instanceof AtlasSmokeCanvasRelay||regional instanceof AtlasSmokeRally||
+            regional instanceof AtlasSmokeCompanionWatch||regional instanceof AtlasSmokeCanvasSpan||regional instanceof AtlasSmokeCanvasRelay||regional instanceof AtlasSmokeRally||
             regional instanceof AtlasSmokeHarbourSkiff||regional instanceof AtlasSmokeFenSkiff||regional instanceof AtlasSmokeFenWatch||
             regional instanceof AtlasSmokeSoutheast||regional instanceof AtlasSmokeSpindleCoach||
             regional instanceof AtlasSmokeMarchParcel||regional instanceof AtlasSmokeSeedRelay||regional instanceof AtlasSmokeLakeTrial||
