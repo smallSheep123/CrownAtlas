@@ -111,7 +111,7 @@ final class Waystation {
         int base=fare(from,to);
         if(!sandLine(from,to)||base<=1||front==null||front.locked()||
                 front.phase()!=Phase.TRUCE||front.remaining(now)<=0)return base;
-        return front.owner()==(to==123?1:2)?base-1:base;
+        return front.agreed()||front.owner()==(to==123?1:2)?base-1:base;
     }
     private static int quote(ServerPlayer p,int from,int to){
         var level=p.serverLevel();

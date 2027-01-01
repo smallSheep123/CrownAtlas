@@ -64,7 +64,19 @@ public final class AtlasSmokeSandField implements AtlasSmokeRegional {
     private static final String[] RESPONSES={"choose","stand","leave","neutral","locked"};
     private int age,clicks,announced,go;
     private String response;
-    private boolean writing,pending;
+    private boolean writing,pending,mediator;
+    private volatile int departing;
+    // The pact survey shares the complete entity, strike, clock and retreat
+    // witness. Hand the camera over before the first volunteer interaction.
+    static AtlasSmokeSandField neutral(ServerPlayer p,Path save,String scratch,long seed){
+        var observer=new AtlasSmokeSandField(p,save,scratch,seed);
+        observer.mediator=true;
+        return observer;
+    }
+    boolean betweenFlags(){return step==Step.FLAGS;}
+    boolean exchanged(){return phase==Phase.WAR&&shots>0&&melee>0;}
+    boolean retreatBoth(){return retired>=24&&departing==3;}
+    void endObservation(){if(active==this)active=null;}
     private long clicked;
 
     AtlasSmokeSandField(ServerPlayer p,Path save,String scratch,long seed){
@@ -170,7 +182,7 @@ public final class AtlasSmokeSandField implements AtlasSmokeRegional {
     private void battle(ServerPlayer p,SandFront f,long now){
         if(battle==0){
             check(f.phase()==Phase.WAR&&now==opening+SandFront.MUSTER&&f.alive(1)==12&&f.alive(2)==12&&
-                    formed==24&&visible==3&&stance==-1&&f.sideOf(player)==0&&p.distanceToSqr(WATCH)<1,
+                    formed==24&&visible==3&&stance==(mediator?0:-1)&&f.sideOf(player)==0&&p.distanceToSqr(WATCH)<1,
                     "battle before formation or withdrawal");
             battle=now;fares(f,now,0);
             log("SAND_START batch="+batch+" at="+now+" formed=24 neutral=true");
@@ -200,10 +212,10 @@ public final class AtlasSmokeSandField implements AtlasSmokeRegional {
         owner=f.owner();closed=now;
         int deaths=LIMIT-f.alive(1)-f.alive(2);
         check(f.phase()==Phase.TRUCE&&now>battle&&now-battle<=SandFront.BATTLE&&
-                (owner==1||owner==2)&&archers==3&&hitSides==3&&deaths>0&&melee>0&&f.allegiance(player)==0,
+                (mediator?owner==0&&f.agreed():owner==1||owner==2)&&archers==3&&hitSides==3&&deaths>0&&melee>0&&f.allegiance(player)==0,
                 "incomplete fighting or no victor "+owner+" deaths="+deaths+" archers="+archers+" struck="+hitSides);
         result=f.save(new CompoundTag());
-        fares(f,now,owner);
+        if(!mediator)fares(f,now,owner);
         System.arraycopy(last,0,exit,0,LIMIT);
         log("SAND_END batch="+batch+" ticks="+(now-battle)+" owner="+owner+" wheat="+f.alive(1)+
                 " copper="+f.alive(2)+" blows="+blows+" shots="+shots+" deaths="+deaths);
@@ -218,7 +230,7 @@ public final class AtlasSmokeSandField implements AtlasSmokeRegional {
             check(hp[i]>0&&a.getHealth()==hp[i]&&!a.visibleEnemy()&&!a.gateHostile(p),"hostile survivor "+i);
             track(i);
             double away=(a.getZ()-exit[i].z)*(SandFront.side(i)==1?-1:1);
-            if(!left[i]&&a.retreating()&&away>1.5){left[i]=true;leaving++;}
+            if(!left[i]&&a.retreating()&&away>1.5){left[i]=true;leaving++;departing|=SandFront.side(i);}
         }
         retired=now-closed;
     }

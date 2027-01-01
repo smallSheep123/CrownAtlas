@@ -122,13 +122,14 @@ final class SandColors {
             if(sponsor)p.sendSystemMessage(msg("reserve.accepted"));
         }else if(f.phase()==Phase.WAR){
             p.sendSystemMessage(msg("go"));
+            if(f.allegiance(p.getUUID())==0)p.sendSystemMessage(msg("pact.hint"));
             if(f.sideOf(p.getUUID())!=0&&f.dressing()==null)p.sendSystemMessage(msg("aid.hint"));
             if(sponsor&&f.reserve.remaining(now)>0)p.sendSystemMessage(waiting(f,now));
             if(sponsor&&f.reserve.canFlank(p.getUUID(),f.sideOf(p.getUUID()),now))
                 p.sendSystemMessage(msg("flank.hint"));
         }
         else if(f.phase()==Phase.TRUCE&&f.remaining(l.getGameTime())>0){
-            p.sendSystemMessage(result(f.owner()));
+            p.sendSystemMessage(f.agreed()?msg("pact.done"):result(f.owner()));
             SandArms.notice(p,f,l.getGameTime());
             if(SandArms.supplied(l)&&!f.locked()&&!VoyageBook.get(l).fleece.filled(f)){
                 p.sendSystemMessage(msg("cloth.order"));
@@ -173,8 +174,8 @@ final class SandColors {
         if(f.locked()||f.batch()==null||f.remaining(now)<=0){p.sendSystemMessage(msg("invalid"));return;}
         if(f.phase()==Phase.TRUCE){
             if(!SandArms.claim(p,f,side,now)){
-                p.sendSystemMessage(result(f.owner()));
-                SurveyWalk.learn(p,SandIntel.flag(f.phase(),f.owner(),now));
+                p.sendSystemMessage(f.agreed()?msg("pact.done"):result(f.owner()));
+                SandPact.learn(p,f,now);
             }
             return;
         }
@@ -192,6 +193,8 @@ final class SandColors {
                 }else if(old!=null&&old.matches(f.batch(),side,side,false,2,now)){
                     p.sendSystemMessage(msg(f.reserve.flank(who,old.batch,side,now)?"flank.sent":"invalid"));
                 }else p.sendSystemMessage(msg("look"));
+            }else if(stone&&f.allegiance(who)<=0){
+                SandPact.approach(p,f,b,side,now);
             }else if(stone&&f.reserve.sponsor(who,side)&&f.reserve.remaining(now)>0){
                 if(!f.scene.active()||ReedGateDesk.occupied(p,b)||p.containerMenu!=p.inventoryMenu){
                     p.sendSystemMessage(Waystation.msg("coach.busy"));return;

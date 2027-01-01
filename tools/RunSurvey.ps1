@@ -600,6 +600,91 @@ function Assert-SurveySandAid {
         throw 'Lost field dressing, funds or neutral status on reload'
     }
 }
+function Assert-SurveySandPact {
+    param([string[]]$Section,[string[]]$Order)
+    $frames='regional_sand_ranks,regional_pact_battle,regional_pact_carry,regional_pact_done,regional_pact_retreat,regional_pact_report,regional_pact_again'
+    $r=@($Section -cmatch '^\[ATLAS\] (SAND_(OPEN|FLAG|START|HIT|END|LOGIN)|PACT_(TAP|AGREED|LEAVE|MAP|DISK)|REGIONAL_SAND_PACT_OK) ')
+    if (($Order -join ',') -cne $frames -or $r.Count -lt 14 -or
+        @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:sandford ').Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_sand_pact .* mode=SURVIVAL ').Count -ne 1 -or
+        $r[0] -cnotmatch '^\[ATLAS\] SAND_OPEN batch=([a-f0-9-]{36}) at=(\d+) units=24 groups=4 bows=8$'){
+        throw 'Missing natural start or formation'
+    }
+    $batch=$Matches[1]
+    $battle=[long]$Matches[2]+1400
+    if ($r[1] -cne "[ATLAS] SAND_START batch=$batch at=$battle formed=24 neutral=true"){
+        throw 'Changed assembly clock or badge'
+    }
+    $k=2
+    $loss=@(0,0)
+    $slain=@{}
+    $hits=0
+    $taps=0
+    $offers=0
+    $first=0
+    $last=$battle
+    $confirmed=0
+    $opening=0
+    while ($k -lt $r.Count -and $r[$k] -cnotmatch '^\[ATLAS\] SAND_END '){
+        if ($r[$k] -cmatch "^\[ATLAS\] SAND_HIT batch=$batch n=(\d+) at=(\d+) from=(\d+) to=(\d+) loss=([\d.]+) hp=([\d.]+)$"){
+            $from=[int]$Matches[3]
+            $to=[int]$Matches[4]
+            if ([int]$Matches[1] -ne ++$hits -or [long]$Matches[2] -lt $battle -or [long]$Matches[2] -gt $battle+1500 -or
+                $from -ge 24 -or $to -ge 24 -or ($from%6 -lt 3) -eq ($to%6 -lt 3) -or $slain.ContainsKey($to) -or
+                [double]$Matches[5] -le 0 -or [double]$Matches[6] -ge 20) {throw 'Wrong combat evidence'}
+            if ([double]$Matches[6] -eq 0){
+                $slain[$to]=$true
+                $loss[[int]($to%6 -ge 3)]++
+            }
+        }elseif ($r[$k] -cmatch "^\[ATLAS\] PACT_TAP batch=$batch n=(\d+) at=(\d+) side=([12]) sneak=(true|false) wheat=(\d+) copper=(\d+)$"){
+            $at=[long]$Matches[2]
+            $side=[int]$Matches[3]
+            $w=[int]$Matches[5]
+            $c=[int]$Matches[6]
+            if ([int]$Matches[1] -ne ++$taps -or $at -le $last -or $at -ge $battle+1500 -or
+                $w -lt 1 -or $w -gt 11 -or $c -lt 1 -or $c -gt 11 -or [math]::Abs($w-$c) -gt 2){
+                throw 'Early, unbalanced or late mediation'
+            }
+            if($Matches[4] -ceq 'false'){
+                $opening=$at
+                $first=$side
+                $offers++
+                $confirmed=0
+            }else{
+                if(!$first -or $first -eq $side -or $at-$opening -gt 300){throw 'Invalid second flagstone'}
+                $confirmed=$at
+                $first=0
+            }
+            $last=$at
+        }else{throw 'Unexpected enlistment or mixed field logs'}
+        $k++
+    }
+    if (!$confirmed -or $r.Count-$k -ne 8 -or
+        $r[$k] -cnotmatch "^\[ATLAS\] SAND_END batch=$batch ticks=(\d+) owner=0 wheat=(\d+) copper=(\d+) blows=$hits shots=([1-9]\d*) deaths=(\d+)$"){
+        throw 'Not a negotiated ceasefire'
+    }
+    $at=$battle+[long]$Matches[1]
+    $w=[int]$Matches[2]
+    $c=[int]$Matches[3]
+    if ($w -lt 1 -or $w -gt 11 -or $c -lt 1 -or $c -gt 11 -or [math]::Abs($w-$c) -gt 2 -or
+        $w -ne 12-$loss[0] -or $c -ne 12-$loss[1] -or [int]$Matches[5] -ne $slain.Count -or
+        $at -lt $confirmed -or $at-$opening -gt 302 -or $at -gt $battle+1500 -or
+        $r[$k+1] -cnotmatch "^\[ATLAS\] PACT_AGREED batch=$batch at=$at heard=(\d+) wheat=$w copper=$c source=FLAG owner=0 west=2 south=3 neutral=true$"){
+        throw 'Casualties or fares differ from the live battle'
+    }
+    $heard=[long]$Matches[1]
+    if ($heard -lt $confirmed -or $heard -gt $at -or $at-$heard -gt 2 -or
+        $r[$k+2] -cne "[ATLAS] PACT_LEAVE batch=$batch wheat=true copper=true retained=true" -or
+        $r[$k+3] -cne "[ATLAS] PACT_MAP n=1 batch=$batch heard=$heard source=FLAG news=PACT" -or
+        $r[$k+4] -cnotmatch "^\[ATLAS\] PACT_DISK world=(AtlasQA-[a-f0-9-]{36}) batch=$batch heard=$heard note=PACT$"){
+        throw 'Missing retreat, map entry or compressed agreement'
+    }
+    $saved=$Matches[1]
+    if ($r[$k+5] -cnotmatch "^\[ATLAS\] SAND_LOGIN world=$saved silver=6 feet=" -or
+        $r[$k+6] -cne "[ATLAS] PACT_MAP n=2 batch=$batch heard=$heard source=FLAG news=PACT" -or
+        $r[$k+7] -cnotmatch "^\[ATLAS\] REGIONAL_SAND_PACT_OK batch=$batch taps=$taps offers=([1-9]\d*) done=1 retreat=both map=2 silver=6 hp=20 neutral=true natural=true saved=true$" -or
+        [int]$Matches[1] -gt $offers){throw 'Another player, result or report after reload'}
+}
 function Assert-SurveySandField {
     param([string[]]$Section,[string[]]$Order)
     $frames='regional_sand_ranks,regional_sand_wheat,regional_sand_copper,regional_sand_volley,regional_sand_clash,regional_sand_retire,regional_sand_return'
@@ -2481,6 +2566,8 @@ function Assert-SurveyRegional {
         Assert-SurveySandIntel $Section $order
     } elseif ($Name -ceq 'regional_sand_join') {
         Assert-SurveySandJoin $Section $order
+    } elseif ($Name -ceq 'regional_sand_pact') {
+        Assert-SurveySandPact $Section $order
     } elseif ($Name -ceq 'regional_sand_field') {
         Assert-SurveySandField $Section $order
     } elseif ($Name -ceq 'regional_sand_march') {
@@ -3925,6 +4012,7 @@ try {
     $regional+='regional_home_shop'
     $regional+='regional_camp_night'
     $regional+='regional_front_bows','regional_front_muster','regional_front_captain','regional_front_patrol','regional_front_rescue','regional_front_field','regional_sand_field','regional_sand_join','regional_sand_hire'
+    $regional+='regional_sand_pact'
     $regional+='regional_sand_reserve','regional_sand_news','regional_sand_intel'
     $regional+='regional_sand_flank'
     $regional+='regional_sand_aid'

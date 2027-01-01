@@ -18,7 +18,7 @@ import net.minecraftforge.network.simple.SimpleChannel;
 final class SurveyChannel {
     private SurveyChannel(){}
     private static final SimpleChannel WIRE=NetworkRegistry.newSimpleChannel(
-            ResourceLocation.tryParse("crownatlas:travel"),()->"4","4"::equals,"4"::equals);
+            ResourceLocation.tryParse("crownatlas:travel"),()->"5","5"::equals,"5"::equals);
     record Note(UUID token,SandIntel report){}
     record Sheets(UUID token,int[] ids){}
     record Frame(UUID token,UUID owner,ResourceLocation world,boolean start,int range,

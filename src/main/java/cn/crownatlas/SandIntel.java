@@ -11,7 +11,7 @@ import net.minecraft.network.chat.Component;
  * battlefield, no target coordinates, troop counts or entitlement to a fare. */
 record SandIntel(Source source,News news,long heard,int west,int south){
     enum Source { COACH, FLAG, GLASS }
-    enum News { MARCH, MUSTER, BATTLE, WHEAT, COPPER, DRAW }
+    enum News { MARCH, MUSTER, BATTLE, WHEAT, COPPER, DRAW, PACT }
     static final String KEY="journey.crownatlas.sand.intel.";
 
     SandIntel {
@@ -19,7 +19,7 @@ record SandIntel(Source source,News news,long heard,int west,int south){
                 news==News.MARCH&&source!=Source.COACH||
                 source==Source.GLASS&&news!=News.MUSTER&&news!=News.BATTLE)
             throw new IllegalArgumentException("bad field note");
-        boolean priced=source==Source.COACH&&(news==News.WHEAT||news==News.COPPER||news==News.DRAW);
+        boolean priced=source==Source.COACH&&(news==News.WHEAT||news==News.COPPER||news==News.DRAW||news==News.PACT);
         if(priced?(west<=0||south<=0):(west!=0||south!=0))
             throw new IllegalArgumentException("unheard fare");
     }

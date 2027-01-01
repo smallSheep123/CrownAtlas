@@ -41,6 +41,26 @@ final class SandFront extends SavedData {
     private int rounds,holder,owner;
     private boolean observed;
     private Dressing dressing;
+    private SandPact pact;
+    boolean agreed(){return pact!=null;}
+    boolean talkable(UUID who,long now){
+        return !locked()&&valid(who)&&volunteers.isEmpty()&&dressing==null&&
+                signalWindow(now)&&remaining(now)>0&&SandPact.even(alive(1),alive(2));
+    }
+    /** Both commanders must still have a reason to negotiate when the
+     * messenger returns. Unseen advances cannot be countermanded. */
+    boolean agree(SandPact offered,UUID who,int other,long now){
+        if(offered==null||!talkable(who,now)||!offered.accepts(this,who,other,now))return false;
+        settle(offered,now);setDirty();return true;
+    }
+    private void settle(SandPact terms,long now){
+        transition(now,new Conflict.Agreement(true,true));
+        rounds=(int)((now-opened-MUSTER)/PERIOD);
+        holder=owner=0;
+        observed=false;
+        pact=terms;
+        reserve.clear();
+    }
     private CompoundTag damaged;
     final SandReserve reserve=new SandReserve(this);
     final SandSupply supply=new SandSupply(this);
@@ -214,7 +234,7 @@ final class SandFront extends SavedData {
     private void clear(){
         transition(conflict.truceUntil(),Conflict.Signal.REST_FINISHED);
         supply.end();
-        batch=world=null;conflict=null;dressing=null;
+        batch=world=null;conflict=null;dressing=null;pact=null;
         opened=rounds=owner=holder=0;
         Arrays.fill(groups,null);Arrays.fill(life,0);Arrays.fill(used,0);
         Arrays.fill(feet,null);Arrays.fill(bars,null);
@@ -322,6 +342,7 @@ final class SandFront extends SavedData {
         supply.save(t);
         if(conflict==null)return t;
         if(dressing!=null)t.put("dressing",dressing.write());
+        if(pact!=null)t.put("pact",pact.save());
         t.putUUID("world",world);t.putUUID("batch",batch);
         t.putLong("opened",opened);t.putLong("tick",conflict.tick());
         t.putInt("rounds",rounds);t.putBoolean("observed",observed);
@@ -381,8 +402,16 @@ final class SandFront extends SavedData {
             long end=t.getLong("tick");
             int held=t.getInt("holder");
             require(end>=opened+MUSTER&&end<=opened+MUSTER+BATTLE&&held>=0&&held<=2&&
-                    rounds==(end-opened-MUSTER)/PERIOD&&(defeated()||end==opened+MUSTER+BATTLE));
-            close(end,held);
+                    rounds==(end-opened-MUSTER)/PERIOD);
+            if(t.contains("pact")){
+                var terms=SandPact.read(t.getCompound("pact"));
+                require(!t.contains("dressing")&&talkable(terms.broker(),end)&&
+                        terms.accepts(this,terms.broker(),3-terms.first(),end));
+                settle(terms,end);
+            }else{
+                require(defeated()||end==opened+MUSTER+BATTLE);
+                close(end,held);
+            }
         }else for(Tag item:t.getList("volunteers",Tag.TAG_COMPOUND)){
             var entry=(CompoundTag)item;
             var player=entry.getUUID("player");int side=entry.getInt("side");

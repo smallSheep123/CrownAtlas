@@ -127,6 +127,11 @@ final class AtlasSmokeFreeMarchSave {
     private AtlasSmokeStalk stalk;
     private AtlasSmokeFleece fleece;
     private boolean aid,marching;
+    private SandIntel pact;
+    static AtlasSmokeFreeMarchSave pact(Minecraft mc,Path save,String scratch,long seed,SandIntel note){
+        var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.SAND);
+        trip.pact=Objects.requireNonNull(note);return trip;
+    }
     private AtlasSmokePatrolOrder patrolOrder;
     static AtlasSmokeFreeMarchSave patrol(Minecraft mc,Path save,String scratch,long seed,AtlasSmokePatrolOrder route){
         var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.DETAIL);
@@ -347,6 +352,15 @@ final class AtlasSmokeFreeMarchSave {
             }
             if(sand){
                 var f=SandFront.get(l);
+                if(pact!=null){
+                    check(p.position().distanceToSqr(feet)<.04&&p.getInventory().isEmpty()&&p.getHealth()==20&&
+                            !b.locked()&&b.coins(owner)==6,"changed mediator");
+                    AtlasSmokeSandPact.validate(f,SurveyMap.get(p),owner,l.getGameTime(),pact);
+                    var tag=f.save(new CompoundTag());
+                    if(back)check(before.roster().equals(tag),"changed ceasefire on login");
+                    else before=new Snapshot(tag,b.coins(owner),new CompoundTag(),List.of(),List.of());
+                    return true;
+                }
                 if(marching){
                     check(p.position().distanceToSqr(feet)<.04&&p.getInventory().isEmpty()&&
                             p.distanceToSqr(SandField.watch())<1,"left the field lookout");
@@ -556,6 +570,15 @@ final class AtlasSmokeFreeMarchSave {
             }
             var data=NbtIo.readCompressed(save.resolve("data/crownatlas_sand_front.dat").toFile()).getCompound("data");
             var f=SandFront.read(data);
+            if(pact!=null){
+                var file=save.resolve("data/crownatlas_chart_"+owner+".dat");
+                var chart=SurveyMap.read(NbtIo.readCompressed(file.toFile()).getCompound("data"),owner,"minecraft:overworld");
+                check(data.equals(before.roster())&&player.getList("Inventory",Tag.TAG_COMPOUND).isEmpty(),
+                        "changed agreement on disk");
+                AtlasSmokeSandPact.validate(f,chart,owner,world.getLong("Time"),pact);
+                log("PACT_DISK world="+scratch+" batch="+f.batch()+" heard="+pact.heard()+" note=PACT");
+                return;
+            }
             if(marching){
                 var account=NbtIo.readCompressed(save.resolve("data/crownatlas_voyages_v1.dat").toFile()).getCompound("data");
                 check(data.equals(before.roster())&&player.getList("Inventory",Tag.TAG_COMPOUND).isEmpty(),

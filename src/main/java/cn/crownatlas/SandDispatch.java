@@ -33,7 +33,7 @@ final class SandDispatch {
             case PEACE->msg(KEY+"march",seconds(f.musterAt()-now));
             case STANDOFF->msg(KEY+"muster",seconds(f.remaining(now)));
             case WAR->msg(KEY+"battle",f.alive(1),f.alive(2));
-            case TRUCE->msg(KEY+(f.owner()==1?"wheat":f.owner()==2?"copper":"draw"));
+            case TRUCE->f.agreed()?SandColors.msg("pact.news"):msg(KEY+(f.owner()==1?"wheat":f.owner()==2?"copper":"draw"));
         };
         return new Report(news,Waystation.sandQuote(134,123,f,now),Waystation.sandQuote(134,135,f,now));
     }
@@ -46,7 +46,9 @@ final class SandDispatch {
         if(r!=null){
             p.displayClientMessage(r.fares(),false);
             SandWagon.brief(p,SandFront.get(l));
-            if(r.west()>0&&r.south()>0)SurveyWalk.learn(p,SandIntel.coach(f.phase(),f.owner(),now,r.west(),r.south()));
+            if(r.west()>0&&r.south()>0)SurveyWalk.learn(p,f.agreed()?
+                    new SandIntel(SandIntel.Source.COACH,SandIntel.News.PACT,now,r.west(),r.south()):
+                    SandIntel.coach(f.phase(),f.owner(),now,r.west(),r.south()));
         }
     }
 }
