@@ -22,7 +22,7 @@ final class AtlasSmokeHouseSteps {
     private List<Foot> crossing,largest;
     private final long start=System.nanoTime();
     private Vec3 confirmed,client,prior,before;
-    private int ends,clients,packets,wouldCoast,pending;
+    private int ends,clients,packets,releases,pending;
     private double maxEnd,maxClient,maxPacket,maxOther;
     private volatile boolean active=true;
 
@@ -71,15 +71,20 @@ final class AtlasSmokeHouseSteps {
     static boolean coast(Vec3 here,Vec3 last){
         return here.subtract(last).horizontalDistanceSqr()>=1;
     }
-    // Diagnostic only. Keep the real movement keys and the strict check untouched.
+    // A slow render frame may deliver several walking ticks before the next server END.
+    // Leave room for inertia. Only release the survey's W key for the next client tick.
     synchronized void client(Minecraft mc){
         if(!active)return;
         var p=mc.player;
         if(client!=null)maxClient=Math.max(maxClient,p.position().distanceTo(client));
         clients++;client=p.position();
-        boolean forward=mc.options.keyUp.isDown();
-        if(forward&&coast(client,confirmed))wouldCoast++;
-        record(p,forward?"W":"IDLE",0);
+        var key=mc.options.keyUp;
+        boolean release=key.isDown()&&coast(client,confirmed);
+        if(release){
+            key.setDown(false);
+            releases++;
+        }
+        record(p,release?"RELEASE_W":key.isDown()?"W":"IDLE",0);
     }
     synchronized void end(ServerPlayer p,Vec3 last,boolean fourth){
         if(!active)return;
@@ -98,7 +103,7 @@ final class AtlasSmokeHouseSteps {
         }
     }
     private String summary(){
-        return "clients="+clients+" packets="+packets+" ends="+ends+" releaseW=0 mode=observe wouldCoast="+wouldCoast+
+        return "clients="+clients+" packets="+packets+" ends="+ends+" releaseW="+releases+" mode=pace"+
                 " maxClient="+maxClient+" maxAfter="+maxPacket+" maxOther="+maxOther+" maxEnd="+maxEnd;
     }
     private static void dump(String why,List<Foot> rows){
