@@ -52,6 +52,7 @@ final class WestCampaign extends SavedData {
             if(c.phase==Phase.MARCH)p.sendSystemMessage(msg("notice"));
             else if(c.phase==Phase.WAR)p.sendSystemMessage(msg("live"));
             else p.sendSystemMessage(c.result());
+            WestArrows.hint(p,c,now);
             return;
         }
         if(c.phase==Phase.MARCH)p.sendSystemMessage(c.plan==Plan.PASS?
@@ -93,7 +94,11 @@ final class WestCampaign extends SavedData {
     }
     private static boolean valid(UUID u){return u!=null&&(u.getMostSignificantBits()|u.getLeastSignificantBits())!=0;}
     private static long slot(long now){return now<FIRST?-1:FIRST+(now-FIRST)/PERIOD*PERIOD;}
-    private UUID identity(){return UUID.nameUUIDFromBytes((world+"/west/"+started).getBytes(StandardCharsets.UTF_8));}
+    UUID world(){return world;}
+    static UUID battleId(UUID world,long started){
+        return UUID.nameUUIDFromBytes((world+"/west/"+started).getBytes(StandardCharsets.UTF_8));
+    }
+    private UUID identity(){return battleId(world,started);}
     static Plan orders(SandFront f,long at){
         if(f.agreed())return Plan.PASS;
         // Leave the road to reinforcements during active fighting and

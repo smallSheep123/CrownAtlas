@@ -743,6 +743,63 @@ function Assert-SurveySandRelief {
     if ($rows[14] -cnotmatch " REGIONAL_SAND_RELIEF_OK batch=$batch owner=$winner wheat=$wheat copper=$copper fare123=$fare123 fare135=$fare135 groups=8 neutral=true silver=6 hp=20 saved=2 priorFixture=true walked=([\d.]+)$" -or
         [double]$Matches[1] -le 103 -or [double]$Matches[1] -ge 114){throw 'Wrong truce fare or observer state'}
 }
+function Assert-SurveyWestTrade {
+    param($Section,$Order)
+    $photos=foreach ($n in 'table','price','arrows','driver','news','camp','offer','paid','closed','return') {"regional_west_trade_$n"}
+    $r=@($Section -cmatch '^\[ATLAS\] (WEST_TRADE_(FIXTURE|MUSTER|CALL|END|NEWS|UNIT|TOUCH|DISK)|SAND_LOGIN|REGIONAL_WEST_TRADE_OK) ')
+    $shop=@($Section -cmatch '^\[ATLAS\] WEST_TRADE_SHOP ')
+    if (($Order -join ',') -cne ($photos -join ',') -or $r.Count -ne 14 -or $shop.Count -ne 2 -or
+        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_west_trade .* mode=SURVIVAL ').Count -ne 1 -or
+        $r[0] -cnotmatch ' WEST_TRADE_FIXTURE world=(AtlasQA-[a-f0-9-]{36}) before=(\d+) skip=12000 sun=(\d+) arrows=0 silver=6$' -or
+        $Matches[2] -cne $Matches[3] -or [int]$Matches[2] -ge 400) {throw 'Wrong merchant start, gear or views'}
+    $world=$Matches[1];$start=12000+[int]$Matches[2]
+    if ($r[1] -cnotmatch ' WEST_TRADE_MUSTER at=(\d+) near=true$' -or [int]$Matches[1] -le $start -or
+        [int]$Matches[1] -ge 16000) {throw 'No natural mobilisation on approach to Sandford'}
+    $muster=[int]$Matches[1]
+    if ($shop[0] -cnotmatch ' WEST_TRADE_SHOP step=PRICE at=(\d+) silver=6 arrows=0$' -or
+        [int]$Matches[1] -le $muster) {throw 'Missing empty-handed quote from fletcher'}
+    $price=[int]$Matches[1]
+    if ($shop[1] -cnotmatch ' WEST_TRADE_SHOP step=BUY at=(\d+) silver=5 arrows=12$' -or
+        [int]$Matches[1] -le $price) {throw 'No arrow purchase with real money'}
+    $purchase=[int]$Matches[1]
+    if ($r[2] -cnotmatch ' WEST_TRADE_CALL batch=([a-f0-9-]{36}) at=(\d+) open=(\d+)$' -or
+        [int]$Matches[2] -ne ($muster+400) -or [int]$Matches[3] -ne ($muster+1400)) {throw 'Unrelated battle'}
+    $batch=$Matches[1];$open=[int]$Matches[3]
+    if ($r[3] -cnotmatch " WEST_TRADE_END batch=$batch at=(\d+) side=([12]) survivors=(\d+)$" -or
+        [int]$Matches[1] -le $open -or [int]$Matches[1] -gt ($open+1500) -or [int]$Matches[3] -notin (1..12)) {
+        throw 'No surviving victor to trade with'
+    }
+    $end=[int]$Matches[1];$side=[int]$Matches[2];$survivors=[int]$Matches[3]
+    if ($r[4] -cnotmatch " WEST_TRADE_NEWS batch=$batch coach=134-123 at=(\d+) arrows=12 price=4 silver=5 desk=1 camp=0$" -or
+        [int]$Matches[1] -lt $end -or [int]$Matches[1] -le $purchase) {throw 'No demand reported at the western coach stop'}
+    $last=[int]$Matches[1]
+    foreach ($n in 5,11) {
+        $back=if ($n -eq 5) {'false'} else {'true'}
+        if ($r[$n] -cnotmatch " WEST_TRADE_UNIT batch=$batch index=(\d+) uuid=([a-f0-9-]{36}) rejoined=$back walked=([\d.]+)$" -or
+            [int]$Matches[1] -ge 24 -or (([int]$Matches[1]%6 -lt 3) -ne ($side -eq 1)) -or [double]$Matches[3] -le 600) {
+            throw 'Skipped road or wrong recipient'
+        }
+        if ($n -eq 5) {$first=$Matches[1];$person=$Matches[2]}
+        else {
+            $second=$Matches[1]
+            if (($second -ceq $first) -ne ($person -ceq $Matches[2]) -or
+                (($second -ceq $first) -ne ($survivors -eq 1))) {throw 'Did not retest the same detachment'}
+        }
+    }
+    foreach ($n in 6,7,8,12) {
+        $who=if ($n -eq 12) {$second} else {$first}
+        $action=switch($n){6{'ASK'}7{'SELL'}8{'REPEAT'}12{'AGAIN'}}
+        $reply=switch($n){6{'offer silver=5 arrows=12'}7{'paid silver=9 arrows=0'}default{'done silver=9 arrows=0'}}
+        if ($r[$n] -cnotmatch " WEST_TRADE_TOUCH batch=$batch step=$action index=$who at=(\d+) answer=$reply$" -or
+            [int]$Matches[1] -lt ($last+8) -or [int]$Matches[1] -ge ($end+3600) -or
+            ($n -eq 7 -and [int]$Matches[1] -gt ($last+200))) {throw "Unverified west sale at $action"}
+        $last=[int]$Matches[1]
+    }
+    if ($r[9] -cne "[ATLAS] WEST_TRADE_DISK world=$world batch=$batch arrows=0 silver=9" -or
+        $r[10] -cnotmatch " SAND_LOGIN world=$world silver=9 feet=" -or
+        $r[13] -cnotmatch " REGIONAL_WEST_TRADE_OK batch=$batch side=$side first=$first second=$second shop=2 camp=4 arrows=0 profit=3 silver=9 hp=20 neutral=true rejoined=true walked=([\d.]+)$" -or
+        [double]$Matches[1] -le 600) {throw 'Missing persisted earnings or duplicate-order protection'}
+}
 function Assert-SurveyWestJoin {
     param($Section,$Order)
     $photos=foreach ($name in 'watch','captain','invite','sworn','ready','strike','road','result') {"regional_west_join_$name"}
@@ -3370,6 +3427,8 @@ function Assert-SurveyRegional {
         Assert-SurveyBattleMark $Section $order
     } elseif ($Name -ceq 'regional_sand_field') {
         Assert-SurveySandField $Section $order
+    } elseif ($Name -ceq 'regional_west_trade') {
+        Assert-SurveyWestTrade $Section $order
     } elseif ($Name -ceq 'regional_west_join') {
         Assert-SurveyWestJoin $Section $order
     } elseif ($Name -ceq 'regional_west_battle') {
@@ -4935,6 +4994,7 @@ try {
     $regional+='regional_west_pass','regional_west_detour'
     $regional+='regional_stress_48','regional_stress_96'
     $regional+='regional_west_join'
+    $regional+='regional_west_trade'
     $regional+='regional_west_battle'
     $regional+='regional_lake_trial','regional_lake_wings','regional_south_packet','regional_south_return','regional_south_wings','regional_spindle_down','regional_spindle_up','regional_spindle_rest','regional_water_guide'
     $regional+='regional_bay_bow'

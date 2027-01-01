@@ -129,6 +129,12 @@ final class AtlasSmokeFreeMarchSave {
     private UUID mount;
     private AtlasSmokeStalk stalk;
     private AtlasSmokeFleece fleece;
+    private AtlasSmokeWestTrade westTrade;
+    static AtlasSmokeFreeMarchSave westTrade(Minecraft mc,Path save,String scratch,long seed,AtlasSmokeWestTrade test){
+        var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.SAND);
+        trip.westTrade=Objects.requireNonNull(test);
+        return trip;
+    }
     private AtlasSmokeWestDetour detour;
     static AtlasSmokeFreeMarchSave detour(Minecraft mc,Path save,String scratch,long seed,AtlasSmokeWestDetour test){
         var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.SAND);
@@ -434,6 +440,14 @@ final class AtlasSmokeFreeMarchSave {
                 return true;
             }
             if(sand){
+                if(westTrade!=null){
+                    check(p.position().distanceToSqr(feet)<.04&&p.getHealth()==20&&p.getInventory().isEmpty(),
+                            "changed west trader");
+                    var proof=westTrade.snapshot(b,WestCampaign.get(l),l.getGameTime(),l.getDayTime());
+                    if(back)check(before.roster().equals(proof),"different receipt on login");
+                    else before=new Snapshot(proof,b.coins(owner),new CompoundTag(),List.of(),List.of());
+                    return true;
+                }
                 if(detour!=null){
                     check(p.position().distanceToSqr(feet)<.04&&p.getHealth()==20&&p.getInventory().isEmpty(),
                             "changed detour witness");
@@ -670,6 +684,15 @@ final class AtlasSmokeFreeMarchSave {
             return;
         }
         if(sand){
+            if(westTrade!=null){
+                var west=NbtIo.readCompressed(save.resolve("data/"+WestCampaign.KEY+".dat").toFile()).getCompound("data");
+                var account=NbtIo.readCompressed(save.resolve("data/crownatlas_voyages_v1.dat").toFile()).getCompound("data");
+                var proof=westTrade.snapshot(VoyageBook.read(account),WestCampaign.read(west),world.getLong("Time"),world.getLong("DayTime"));
+                check(player.getList("Inventory",Tag.TAG_COMPOUND).isEmpty()&&player.getFloat("Health")==20&&
+                        proof.equals(before.roster()),"different receipt, arrows or health on disk");
+                log("WEST_TRADE_DISK world="+scratch+" batch="+west.getUUID("batch")+" arrows=0 silver=9");
+                return;
+            }
             if(detour!=null){
                 var file=save.resolve("data/"+WestCampaign.KEY+".dat");
                 var west=NbtIo.readCompressed(file.toFile()).getCompound("data");

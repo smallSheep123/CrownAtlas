@@ -27,17 +27,18 @@ final class WestOnsite implements View {
     private ServerPlayer witness;
     private int offer=-1;
     private long through;
+    private WestArrows.Offer arrows;
     WestOnsite(WestCampaign campaign,WestColumn line){
         this.c=campaign;this.line=line;reset();
     }
     void reset(){
-        live=finished=false;offer=-1;witness=null;
+        live=finished=false;offer=-1;witness=null;arrows=null;
         Arrays.fill(foes,NONE);
         releases.clear();
     }
     void inspect(ServerPlayer p,int i,long now){
         var w=c.fight();var who=p.getUUID();
-        if(w.ended()!=0){p.sendSystemMessage(c.result());return;}
+        if(w.ended()!=0){arrows=WestArrows.inspect(p,c,i,now,arrows);return;}
         if(!WestColumn.captain(i)){p.sendSystemMessage(msg("line"));return;}
         int side=SandFront.side(i);
         c.meet(who);
@@ -142,6 +143,7 @@ final class WestOnsite implements View {
         if(w.ended()!=0&&!finished){
             finished=true;releases.clear();
             p.sendSystemMessage(c.result());
+            WestArrows.hint(p,c,now);
         }
     }
 }

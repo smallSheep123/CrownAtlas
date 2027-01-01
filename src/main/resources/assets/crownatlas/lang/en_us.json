@@ -1,4 +1,10 @@
 {
+  "journey.crownatlas.west.arrows.hint": "After the fight south of West Station road, the winning camp buys %1$s plain arrows for %2$s silver. Speak empty-handed to any of their soldiers. Arrows are sold at the south fletching table.",
+  "journey.crownatlas.west.arrows.offer": "%1$s plain arrows for %2$s silver. Sneak and right-click this soldier empty-handed within 10 seconds to confirm.",
+  "journey.crownatlas.west.arrows.paid": "Handed over %1$s plain arrows for %2$s silver. You now carry %3$s silver.",
+  "journey.crownatlas.west.arrows.short": "Not enough arrows. Carry %1$s plain arrows in your pack to sell, as named arrows are not taken.",
+  "journey.crownatlas.west.arrows.again": "That offer expired, and nothing changed hands. Stand upright and ask again empty-handed.",
+  "journey.crownatlas.west.arrows.done": "All arrows needed after this battle have already been bought.",
   "journey.crownatlas.west.notice": "Two armed columns turned south of the road at the West Post. Carriages still run; take the north trail to bypass them.",
   "journey.crownatlas.west.live": "Steel is clashing south of the road. Watch your step passing through.",
   "journey.crownatlas.west.count": "Our side, %1$s, has %2$s standing; %3$s remain across the field.",
