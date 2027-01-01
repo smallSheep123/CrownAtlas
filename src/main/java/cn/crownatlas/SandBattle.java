@@ -22,6 +22,7 @@ final class SandBattle {
     private static final double RANGE=RoadMelee.PURSUIT*RoadMelee.PURSUIT;
     private static final int[] DX={-1,1,0,0,-1,-1,1,1},DZ={0,0,-1,1,-1,1,-1,1};
     private final SandFront front;
+    private final SandAid aid=new SandAid();
     private final RoadFighter[] line=new RoadFighter[LIMIT];
     private final LivingEntity[] foe=new LivingEntity[LIMIT];
     private UUID batch,witness;
@@ -51,6 +52,9 @@ final class SandBattle {
         return i>=0&&i<LIMIT&&line[i]==f&&batch!=null&&batch.equals(front.batch())&&
                 witness.equals(f.owner())&&f.gateSide()==2+SandFront.side(i);
     }
+    void inspect(ServerPlayer p,RoadFighter soldier){
+        if(ready&&belongs(soldier)&&witness.equals(p.getUUID()))aid.inspect(front,p,soldier);
+    }
     // Called again on every cut and arrow impact, even for a player attack.
     boolean hostile(RoadFighter f,Entity target){
         if(!ready||!belongs(f)||!SandField.inside(f.position()))return false;
@@ -71,6 +75,7 @@ final class SandBattle {
         if(front.hp(i)>0)front.remember(batch,i,f.position(),f.effort());
     }
     private void release(){
+        aid.clear();
         boolean deployed=ready;
         ready=false;
         for(int i=0;i<LIMIT;i++){
@@ -289,11 +294,15 @@ final class SandBattle {
         if(batch!=null&&(p==null||distance>LEAVE*LEAVE||!witness.equals(p.getUUID())||!batch.equals(front.batch())))release();
         if(p==null||front.phase()==Phase.PEACE)return;
         if(front.phase()==Phase.TRUCE){
+            aid.stop(p);
             if(batch!=null)withdraw(p,now);
             return;
         }
         if(ready&&!complete(level,p))release();
         if(!ready&&distance<=ENTER*ENTER)stage(level,p,now);
-        if(ready)orders(p,now);
+        if(ready){
+            aid.tick(front,p,now);
+            orders(p,now);
+        }
     }
 }

@@ -120,6 +120,7 @@ final class SandColors {
             if(sponsor)p.sendSystemMessage(msg("reserve.accepted"));
         }else if(f.phase()==Phase.WAR){
             p.sendSystemMessage(msg("go"));
+            if(f.sideOf(p.getUUID())!=0&&f.dressing()==null)p.sendSystemMessage(msg("aid.hint"));
             if(sponsor&&f.reserve.remaining(now)>0)p.sendSystemMessage(waiting(f,now));
             if(sponsor&&f.reserve.canFlank(p.getUUID(),f.sideOf(p.getUUID()),now))
                 p.sendSystemMessage(msg("flank.hint"));

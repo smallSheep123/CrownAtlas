@@ -40,6 +40,7 @@ final class SandFront extends SavedData {
     private long opened;
     private int rounds,holder,owner;
     private boolean observed;
+    private Dressing dressing;
     private CompoundTag damaged;
     final SandReserve reserve=new SandReserve(this);
     final SandBattle scene=new SandBattle(this);
@@ -130,6 +131,26 @@ final class SandFront extends SavedData {
         health(i,hp);observed=true;
         setDirty();return true;
     }
+    // Live treatment is the single exception to a file's decreasing health.
+    // Nothing here changes ammunition, paid service, initiative or fatigue.
+    record Dressing(UUID batch,UUID helper,int patient,long at,float before,float after,boolean wool){
+        CompoundTag write(){
+            var row=new CompoundTag();
+            row.putUUID("batch",batch);row.putUUID("helper",helper);row.putInt("patient",patient);
+            row.putLong("at",at);row.putFloat("before",before);row.putFloat("after",after);
+            row.putBoolean("wool",wool);
+            return row;
+        }
+    }
+    Dressing dressing(){return dressing;}
+    boolean bandage(UUID id,UUID helper,int patient,long now,float observedHealth,boolean wool){
+        if(locked()||dressing!=null||!active(id,patient)||!signalWindow(now)||remaining(now)==0||
+                sideOf(helper)!=side(patient)||defeated()||observedHealth!=life[patient]||observedHealth>=20)return false;
+        float after=Math.min(20,observedHealth+6);
+        dressing=new Dressing(batch,helper,patient,now,observedHealth,after,wool);
+        health(patient,after);
+        setDirty();return true;
+    }
     boolean shot(UUID id,int i,int spent){
         if(!active(id,i)||phase()!=Phase.WAR||!bow(i)||spent!=used[i]+1||spent>EscortLedger.QUIVER)return false;
         used[i]=spent;observed=true;
@@ -183,7 +204,7 @@ final class SandFront extends SavedData {
     }
     private void clear(){
         transition(conflict.truceUntil(),Conflict.Signal.REST_FINISHED);
-        batch=world=null;conflict=null;
+        batch=world=null;conflict=null;dressing=null;
         opened=rounds=owner=holder=0;
         Arrays.fill(groups,null);Arrays.fill(life,0);Arrays.fill(used,0);
         Arrays.fill(feet,null);Arrays.fill(bars,null);
@@ -287,6 +308,7 @@ final class SandFront extends SavedData {
         t.putInt("v",1);t.putString("phase",phase().name());
         reserve.save(t);
         if(conflict==null)return t;
+        if(dressing!=null)t.put("dressing",dressing.write());
         t.putUUID("world",world);t.putUUID("batch",batch);
         t.putLong("opened",opened);t.putLong("tick",conflict.tick());
         t.putInt("rounds",rounds);t.putBoolean("observed",observed);
@@ -352,6 +374,17 @@ final class SandFront extends SavedData {
             var entry=(CompoundTag)item;
             var player=entry.getUUID("player");int side=entry.getInt("side");
             require(valid(player)&&side>=-2&&side<=2&&side!=0&&volunteers.putIfAbsent(player,side)==null);
+        }
+        if(t.contains("dressing")){
+            var row=t.getCompound("dressing");
+            var d=new Dressing(row.getUUID("batch"),row.getUUID("helper"),row.getInt("patient"),
+                    row.getLong("at"),row.getFloat("before"),row.getFloat("after"),row.getBoolean("wool"));
+            // The soldier may have taken another hit or died after treatment.
+            require(batch.equals(d.batch)&&valid(d.helper)&&slot(d.patient)&&d.before>0&&d.before<d.after&&
+                    d.after<=20&&life[d.patient]<=d.after&&d.at>=opened+MUSTER&&d.at<opened+MUSTER+BATTLE&&
+                    (phase==Phase.WAR&&sideOf(d.helper)==side(d.patient)&&d.at<=signalThrough()||
+                            phase==Phase.TRUCE&&d.at<=tick()));
+            dressing=d;
         }
     }
     static SandFront read(CompoundTag t){

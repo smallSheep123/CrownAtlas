@@ -115,6 +115,11 @@ final class AtlasSmokeFreeMarchSave {
     private UUID mount;
     private AtlasSmokeStalk stalk;
     private AtlasSmokeFleece fleece;
+    private boolean aid;
+    static AtlasSmokeFreeMarchSave dressing(Minecraft mc,Path save,String scratch,long seed){
+        var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.SAND);
+        trip.aid=true;return trip;
+    }
     static AtlasSmokeFreeMarchSave trade(Minecraft mc,Path save,String scratch,long seed,AtlasSmokeFleece fleece){
         // The original hunt already owns this world's .atlas-abbey marker.
         var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.SAND);
@@ -272,6 +277,14 @@ final class AtlasSmokeFreeMarchSave {
             }
             if(sand){
                 var f=SandFront.get(l);
+                if(aid){
+                    check(p.position().distanceToSqr(feet)<.04&&p.getInventory().isEmpty(),"left the first aid lookout");
+                    AtlasSmokeSandAid.account(b,f,owner,l.getGameTime());
+                    var tag=f.save(new CompoundTag());
+                    if(back)check(before.roster().equals(tag),"changed treatment on login");
+                    else before=new Snapshot(tag,b.coins(owner),new CompoundTag(),List.of(),List.of());
+                    return true;
+                }
                 if(hire){
                     var bag=p.getInventory();
                     check(p.position().distanceToSqr(feet)<.04&&p.isAlive()&&bag.selected==1&&
@@ -434,6 +447,14 @@ final class AtlasSmokeFreeMarchSave {
             }
             var data=NbtIo.readCompressed(save.resolve("data/crownatlas_sand_front.dat").toFile()).getCompound("data");
             var f=SandFront.read(data);
+            if(aid){
+                var account=NbtIo.readCompressed(save.resolve("data/crownatlas_voyages_v1.dat").toFile()).getCompound("data");
+                check(data.equals(before.roster())&&player.getList("Inventory",Tag.TAG_COMPOUND).isEmpty(),
+                        "changed first aid record or gear on disk");
+                AtlasSmokeSandAid.account(VoyageBook.read(account),f,owner,world.getLong("Time"));
+                log("AID_DISK world="+scratch+" batch="+f.batch()+" slot="+f.dressing().patient()+" silver="+before.silver());
+                return;
+            }
             if(fleece!=null){
                 var coin=NbtIo.readCompressed(save.resolve("data/crownatlas_voyages_v1.dat").toFile()).getCompound("data");
                 fleece.disk(player,coin,f,world.getLong("Time"),before.roster());

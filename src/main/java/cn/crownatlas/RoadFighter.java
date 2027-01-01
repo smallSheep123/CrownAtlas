@@ -84,6 +84,11 @@ public final class RoadFighter extends PathfinderMob {
     }
     boolean courier(){return detailSide()!=0&&slot()==ReedPatrol.RUNNER;}
     @Override protected InteractionResult mobInteract(Player player,InteractionHand hand){
+        if(gateSide()>=3&&hand==InteractionHand.MAIN_HAND&&isAlive()&&
+                (player.getMainHandItem().isEmpty()||SandArms.plain(player.getMainHandItem()))){
+            if(field!=null&&player instanceof ServerPlayer p)field.inspect(p,this);
+            return InteractionResult.sidedSuccess(level().isClientSide);
+        }
         if(!courier()||hand!=InteractionHand.MAIN_HAND||!isAlive()||!player.getMainHandItem().isEmpty())
             return super.mobInteract(player,hand);
         if(patrol!=null&&player instanceof ServerPlayer p)patrol.rescue(p,this);

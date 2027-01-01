@@ -384,6 +384,35 @@ function Assert-SurveySandNews {
     }
 }
 
+function Assert-SurveySandAid {
+    param([string[]]$Section,[string[]]$Order)
+    $frames=foreach($name in 'offer','line','cost','working','healed','spent','result','return'){"regional_sand_aid_$name"}
+    $rows=@($Section -cmatch '^\[ATLAS\] (AID_(RANK|WOUND|TREATED|DISK)|SAND_LOGIN|REGIONAL_SAND_AID_OK) ')
+    if (($Order -join ',') -cne ($frames -join ',') -or $rows.Count -ne 6 -or
+        @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:sandford ').Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_sand_aid .* mode=SURVIVAL ').Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] SAND_JOIN_KIT ').Count -gt 0 -or
+        $rows[0] -cnotmatch ' AID_RANK batch=([a-f0-9-]{36}) ally=1 units=24 silver=6 armed=false at=(\d+)$'){
+        throw 'Missing unarmed volunteer or live Sandford formation'
+    }
+    $batch=$Matches[1];$war=[long]$Matches[2]
+    if ($rows[1] -cnotmatch " AID_WOUND batch=$batch slot=(\d+) hits=[1-9]\d* before=([\d.E-]+) after=([\d.E-]+) silver=5 actor=\d+ at=(\d+)$"){
+        throw 'Missing injury or verified recovery'
+    }
+    $slot=[int]$Matches[1];$hurt=[double]$Matches[2];$healed=[double]$Matches[3];$at=[long]$Matches[4]
+    if ($slot -ge 24 -or $slot%6 -gt 2 -or $at -lt ($war+16) -or $at -ge ($war+1500) -or
+        $hurt -le 0 -or $hurt -ge 20 -or [Math]::Abs([Math]::Min([double]20,$hurt+6)-$healed) -gt .0001 -or
+        $rows[2] -cnotmatch ' AID_TREATED prices=[1-9]\d* attempts=[1-9]\d* started=[1-9]\d* interrupted=\d+ paid=1 spent=1 wage=false$' -or
+        $rows[3] -cnotmatch " AID_DISK world=(AtlasQA-[a-f0-9-]{36}) batch=$batch slot=$slot silver=5$"){
+        throw 'Invalid ally, aid amount, fee, repeat or save'
+    }
+    $world=$Matches[1]
+    if ($rows[4] -cnotmatch " SAND_LOGIN world=$world silver=5 feet=" -or
+        $rows[5] -cnotmatch " REGIONAL_SAND_AID_OK batch=$batch slot=$slot winner=[012] silver=5 hands=empty attacks=0 neutral=true saved=true natural=true walked=([\d.]+)$" -or
+        [double]$Matches[1] -le 150){
+        throw 'Lost field dressing, funds or neutral status on reload'
+    }
+}
 function Assert-SurveySandField {
     param([string[]]$Section,[string[]]$Order)
     $frames='regional_sand_ranks,regional_sand_wheat,regional_sand_copper,regional_sand_volley,regional_sand_clash,regional_sand_retire,regional_sand_return'
@@ -1899,6 +1928,8 @@ function Assert-SurveyRegional {
         Assert-SurveySandJoin $Section $order
     } elseif ($Name -ceq 'regional_sand_field') {
         Assert-SurveySandField $Section $order
+    } elseif ($Name -ceq 'regional_sand_aid') {
+        Assert-SurveySandAid $Section $order
     } elseif ($Name -ceq 'regional_front_field') {
         Assert-SurveyField $Section $order
     } elseif ($Name -in 'regional_front','regional_front_join','regional_front_service','regional_front_fare','regional_front_bows','regional_front_captain','regional_front_patrol','regional_front_rescue','regional_front_pay','regional_front_post') {
@@ -3294,6 +3325,7 @@ try {
     $regional+='regional_front_bows','regional_front_muster','regional_front_captain','regional_front_patrol','regional_front_rescue','regional_front_field','regional_sand_field','regional_sand_join','regional_sand_hire'
     $regional+='regional_sand_reserve','regional_sand_news'
     $regional+='regional_sand_flank'
+    $regional+='regional_sand_aid'
     $regional+='regional_lake_trial','regional_lake_wings','regional_south_packet','regional_south_return','regional_south_wings','regional_spindle_down','regional_spindle_up','regional_spindle_rest','regional_water_guide'
     $regional+='regional_spindle_coach'
     $regional+='regional_canvas_take','regional_canvas_drop'

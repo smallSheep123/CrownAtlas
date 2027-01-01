@@ -66,6 +66,7 @@ public final class SurveyInputCheck {
                 "regional_sand_news 7746.5 107 8782.5 90 0 morning HUD 0 32",
                 "regional_copper 12047.5 82 10956.5 180 0 morning HUD 0 32",
                 "regional_sand_field 11721.5 71 8124.5 0 0 morning HUD 0 32",
+                "regional_sand_aid 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_sand_join 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_abbey_bow 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_abbey_range 11721.5 71 8124.5 0 0 morning HUD 0 32",
@@ -100,7 +101,8 @@ public final class SurveyInputCheck {
             reject(()->AtlasSmokeViews.parse(List.of(rye.replace("rye_safe",name))),"wrong preset "+name);
             reject(()->AtlasSmokeViews.parse(List.of(journey,rye)),"shared save "+name);
         }
-        for(String name:List.of("regional_sand_field","regional_sand_join","regional_sand_hire","regional_sand_reserve","regional_sand_flank","regional_sand_news"))
+        reject(()->AtlasSmokeViews.parse(List.of("regional_sand_aid 11742.5 70 8209.5 0 0 morning HUD 0 32")),"aid at battle");
+        for(String name:List.of("regional_sand_field","regional_sand_join","regional_sand_hire","regional_sand_reserve","regional_sand_flank","regional_sand_news","regional_sand_aid"))
             if(!AtlasSmokePreflight.naturalClock(name)||AtlasSmokePreflight.reed(name))
                 throw new AssertionError("wrong Sandford clock or area "+name);
         reject(()->AtlasSmokeViews.parse(List.of("regional_sand_news 11721.5 71 8124.5 0 0 morning HUD 0 32")),"skip distant report");
