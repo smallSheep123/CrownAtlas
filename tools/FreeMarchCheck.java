@@ -3,10 +3,13 @@ package cn.crownatlas;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.util.HashSet;
+import java.util.List;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.Shapes;
 import static cn.crownatlas.EscortLedger.*;
 import static cn.crownatlas.FreeMarchRoster.Change.*;
 
@@ -131,6 +134,37 @@ public final class FreeMarchCheck {
                     "lost wound or invented a prior delivery");
         }
     }
+    private static void uphill(){
+        // Sampled across the real west road at the width of a saddled horse.
+        double[] tops={72.375,72.5,72.5,72.5,72.625,72.75,72.8125,72.9375,73,73,
+                73.0625,73.1875,73.25,73.25,73.25,73.375,73.5,73.5,73.5,
+                73.625,73.6875,73.8125,73.9375,74,74};
+        var raw=new FreeMarchTrail();
+        var fixed=new FreeMarchTrail();
+        for(int i=0;i<tops.length;i++){
+            double x=Math.max(11477.661,11488.25-.465*i),y=tops[i];
+            var p=new Vec3(x,y,7997.89587-.055*(x-11477.661));
+            var box=new AABB(x-.69824,y,p.z-.69824,x+.69824,y+1.6,p.z+.69824);
+            var slab=Shapes.create(new AABB(x-.8,y-.25,p.z-.5,x-.5,y,p.z+.5));
+            var side=Shapes.create(new AABB(x+.7,y-.5,p.z-.5,x+1,y+.25,p.z+.5));
+            var terrain=List.of(side,slab);
+            boolean hit=FreeMarch.restingOn(box,terrain);
+            check(hit&&!FreeMarch.restingOn(box.move(0,.0005,0),terrain)&&
+                    !FreeMarch.restingOn(box,List.of(side))&&!FreeMarch.restingOn(box,List.of()),
+                    "only a supporting tread counts");
+            boolean onGround=i==0||y<=tops[i-1];
+            if(onGround)raw.mark(p);
+            if(onGround||hit)fixed.mark(p);
+        }
+        for(int i=0;i<2;i++){
+            var prior=new Vec3(11492+i*2,71.5,7997);
+            check(raw.lead(i,-1,prior)==null,"uphill control should lose the trail");
+            var m=fixed.lead(i,-1,prior);
+            check(m!=null&&m.feet().x>11487,"both hires must find the start of the climb");
+            for(int j=0;j<tops.length;j++)m=fixed.lead(i,m.sequence(),m.feet());
+            check(m.feet().distanceTo(fixed.latest().feet())<6,"both return within gathering range");
+        }
+    }
     private static void trail(){
         var path=new FreeMarchTrail();
         var south=new Vec3(0,0,1);
@@ -195,7 +229,7 @@ public final class FreeMarchCheck {
                 !FreeMarch.intercept(true,1,1,122)&&!FreeMarch.intercept(false,1,1,1),"left owner to chase");
     }
     public static void main(String[] args)throws Exception{
-        hires();casualties();handoff();trail();stride();woodland();
+        hires();casualties();handoff();trail();uphill();stride();woodland();
         System.out.println("FREE_MARCH_CHECK_OK checks="+checks+" snapshots="+saves+
                 " masks=8 footprints=4096 activeByDefault=false liveForge=false");
     }

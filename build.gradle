@@ -1,7 +1,7 @@
 plugins {
     id 'net.minecraftforge.gradle' version '[6.0.24,6.2)'
 }
-version = '0.7.0-alpha.147-bounty.1'
+version = '0.7.0-alpha.148-rider.1'
 group = 'cn.crownatlas'
 base { archivesName = 'crownatlas' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)

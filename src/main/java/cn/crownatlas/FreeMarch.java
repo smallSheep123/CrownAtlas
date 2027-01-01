@@ -3,12 +3,16 @@ package cn.crownatlas;
 import java.util.Arrays;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.animal.horse.Horse;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraft.world.phys.Vec3;
 import static cn.crownatlas.EscortLedger.*;
 
@@ -211,8 +215,23 @@ final class FreeMarch {
                 leader.displayClientMessage(Waystation.msg("party.fallback"),true);
         }
         var walker=horse!=null?horse:leader;
-        if(walker.onGround()&&!walker.isInWaterOrBubble())trail.mark(walker.position());
+        if(!walker.isInWaterOrBubble()&&(walker.onGround()||horse!=null&&supported(l,horse)))
+            trail.mark(walker.position());
         ready=true;
+    }
+
+    // An uphill vehicle packet has positive dy. Vanilla's onGround tracks
+    // a collision moving down, so a horse can stand on successive road
+    // steps without reporting a single landing. Check the actual hoofprint,
+    // never a rounded block height, a neighbouring mob or an unloaded chunk.
+    private static final double PROBE=.001;
+    private static boolean supported(ServerLevel level,Horse horse){
+        if(!RoadFooting.loaded(level,horse.position(),horse.position(),2))return false;
+        var box=horse.getBoundingBox();
+        return restingOn(box,level.getBlockCollisions(horse,box.expandTowards(0,-PROBE,0)));
+    }
+    static boolean restingOn(AABB box,Iterable<VoxelShape> ground){
+        return Math.abs(Shapes.collide(Direction.Axis.Y,box,ground,-PROBE))<1e-6;
     }
 
     // Only the watch's existing sight/alarm decision can start a fight.

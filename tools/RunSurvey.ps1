@@ -3665,6 +3665,8 @@ function Assert-SurveyRegional {
         Assert-SurveyWestBattle $Section $order -Bypass
     } elseif ($Name -ceq 'regional_west_detour') {
         Assert-SurveyWestDetour $Section $order
+    } elseif ($Name -ceq 'regional_west_rider') {
+        & (Join-Path $PSScriptRoot 'AssertWestRider.ps1') -Section $Section -Order $order
     } elseif ($Name -ceq 'regional_west_pass') {
         Assert-SurveyWestPass $Section $order
     } elseif ($Name -ceq 'regional_sand_march') {
@@ -5234,7 +5236,7 @@ try {
     $regional+='regional_sand_march','regional_sand_scope'
     $regional+='regional_sand_relief','regional_bench_line','regional_bench_host'
     $regional+='regional_arrow_exit'
-    $regional+='regional_west_pass','regional_west_detour'
+    $regional+='regional_west_pass','regional_west_detour','regional_west_rider'
     $regional+='regional_stress_48','regional_stress_96'
     $regional+='regional_west_join'
     $regional+='regional_west_trade'
