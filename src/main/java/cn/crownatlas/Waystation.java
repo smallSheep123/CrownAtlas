@@ -73,7 +73,8 @@ final class Waystation {
             };
         }
     }
-    private record Choice(long token,boolean coach){}
+    private enum Request { MAP,RIDE,NEWS }
+    private record Choice(long token,Request request){}
     private record Pending(Offer offer,long expires){}
     private record Post(int from,int to,double x,double y,double z,float yaw){
         String key(){return id(from,to);}
@@ -213,14 +214,15 @@ final class Waystation {
                 b.readVarLong(),b.readVarInt(),b.readBoolean(),b.readBoolean(),b.readNullable(MarchWire.Offer::read)),(m,source)->{
             var ctx=source.get();ctx.enqueueWork(()->WaystationClient.open(m));ctx.setPacketHandled(true);
         },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
-        wire.registerMessage(16,Choice.class,(m,b)->{b.writeLong(m.token);b.writeBoolean(m.coach);},
-                b->new Choice(b.readLong(),b.readBoolean()),(m,source)->{
+        wire.registerMessage(16,Choice.class,(m,b)->{b.writeLong(m.token);b.writeEnum(m.request);},
+                b->new Choice(b.readLong(),b.readEnum(Request.class)),(m,source)->{
                     var ctx=source.get();var p=ctx.getSender();
                     if(p!=null)ctx.enqueueWork(()->accept(p,m));
                     ctx.setPacketHandled(true);
                 },Optional.of(NetworkDirection.PLAY_TO_SERVER));
     }
-    static void choose(Offer offer,boolean ride){wire.sendToServer(new Choice(offer.token,ride));}
+    static void choose(Offer offer,boolean ride){wire.sendToServer(new Choice(offer.token,ride?Request.RIDE:Request.MAP));}
+    static void ask(Offer offer){wire.sendToServer(new Choice(offer.token,Request.NEWS));}
     static void release(ServerPlayer p){pending.remove(p);MarchWire.release(p);}
     static boolean driver(ServerPlayer p,Wayfarer actor){
         var post=Stops.catalog.get(actor.identity());
@@ -260,7 +262,11 @@ final class Waystation {
             var who=p.getUUID();var book=VoyageBook.get(l);
             if(book.locked()||q.expires<l.getGameTime()||book.coins(who)!=a.cash||
                     !valid(p,w,Stops.catalog.get(id(a.from,a.to)))){tell(p,"coach.invalid");return;}
-            if(!choice.coach){
+            if(choice.request==Request.NEWS){
+                if(!SandDispatch.serves(a.from,a.to)){tell(p,"coach.invalid");return;}
+                SandDispatch.answer(p);return;
+            }
+            if(choice.request==Request.MAP){
                 if(a.owned||book.charts(who).bought(a.from)){tell(p,"roads.owned");return;}
                 if(!SurveyMap.available(p)||SurveyMap.get(p).locked()){EscortWire.tell(p,"broken");return;}
                 if(!book.buyChart(who,a.from,a.cash)){tell(p,"roads.broke");return;}

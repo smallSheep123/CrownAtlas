@@ -122,8 +122,9 @@ public final class WaystationClient {
         final Offer offer;
         final Board board;
         final Component transfer,onward;
-        private Button ticket,chart,places,parcel;
+        private Button ticket,chart,places,parcel,news;
         Button parcelButton(){return parcel;}
+        Button newsButton(){return news;}
         private int left,top,w,h,age;
         private boolean sent,browsing;
         private final java.util.EnumMap<Place,Button> nearby=new java.util.EnumMap<>(Place.class);
@@ -241,7 +242,7 @@ public final class WaystationClient {
         @Override protected void init(){
             w=min(386,width-10);h=min(212,height-10);left=(width-w)/2;top=(height-h)/2;
             guides.clear();nearby.clear();
-            ticket=chart=places=parcel=null;
+            ticket=chart=places=parcel=news=null;
             var options=suggestions();
             if(browsing&&options.length>0){
                 int gap=min(26,(h-79)/options.length);
@@ -262,6 +263,15 @@ public final class WaystationClient {
                 row+=step;
             }
             int columns=2+(offer.to()>=0?1:0)+(options.length>0||offer.parcel()!=null?1:0);
+            if(SandDispatch.serves(offer.from(),offer.to())){
+                var ask=msg("sand.news.ask");
+                int width=min(w/3,max(72,font.width(ask)+16));
+                news=addRenderableWidget(new TravellerClient.Reply(left+w-width-11,top+h-45,width,ask,b->{
+                    if(sent)return;
+                    sent=true;
+                    Waystation.ask(offer);onClose();
+                }));
+            }
             int y=top+h-24,unit=(w-14)/columns;
             chart=addRenderableWidget(new TravellerClient.Reply(left+8,y,unit-3,msg(offer.owned()?"roads.owned":
                     offer.cash()<RoadCharts.PRICE?"roads.broke":"roads.map"),b->buy(false)));
@@ -315,7 +325,7 @@ public final class WaystationClient {
                     offer.cash()<offer.fare()?msg("coach.funds"):msg("coach.destination",coachName(offer.to())).copy().append("    ")
                             .append(msg("coach.section",CoachMotion.metres(offer.from(),offer.to()),offer.fare()));
             g.fill(left+13,top+h-48,left+w-13,top+h-47,0x624f3519);
-            line(g,font,detail,left+13,top+h-42,w-26,GREEN);
+            line(g,font,detail,left+13,top+h-42,w-26-(news==null?0:news.getWidth()+4),GREEN);
             super.render(g,mx,my,dt);
         }
     }

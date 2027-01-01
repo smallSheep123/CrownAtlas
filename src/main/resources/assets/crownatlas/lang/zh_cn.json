@@ -1,4 +1,13 @@
 {
+  "journey.crownatlas.sand.news.ask": "打听砂岩渡",
+  "journey.crownatlas.sand.news.march": "麦原和铜岭的人马都在往砂岩渡赶，估摸再过%1$s秒就摆开阵势了。",
+  "journey.crownatlas.sand.news.muster": "两军已经在砂岩渡南门外大路东边排好阵了，看样子还有%1$s秒就要交手。",
+  "journey.crownatlas.sand.news.battle": "砂岩渡那边正打着呢，听说场上麦原还剩%1$s人，铜岭还剩%2$s人。",
+  "journey.crownatlas.sand.news.wheat": "砂岩渡这仗是麦原赢了，眼下往金谷庄走能便宜一银。",
+  "journey.crownatlas.sand.news.copper": "砂岩渡这仗是铜岭赢了，眼下往铜铃城走能便宜一银。",
+  "journey.crownatlas.sand.news.draw": "砂岩渡那场仗最后谁也没赢下谁，算是打了个平手。",
+  "journey.crownatlas.sand.news.fare": "从砂岩渡发车去金谷庄眼下是%1$s银，去铜铃城是%2$s银，这都是现价，真上车的时候你再问问。",
+  "journey.crownatlas.sand.news.unknown": "砂岩渡那边眼下还没传回什么准信，我这儿也说不准。",
   "journey.crownatlas.creek.out": "南去渔棚",
   "journey.crownatlas.creek.home": "北返红旗棚",
   "journey.crownatlas.creek.loan": "空手点木桩",

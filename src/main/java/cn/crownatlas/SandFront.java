@@ -24,6 +24,9 @@ import net.minecraft.world.phys.Vec3;
 final class SandFront extends SavedData {
     private static final String KEY="crownatlas_sand_front";
     static final int LIMIT=24,MUSTER=1400,BATTLE=1500,REST=48000;
+    // The first southbound night coaches can still carry their normal
+    // tickets. A traveller who gets to the field first can see it sooner.
+    static final long FIRST=16_000;
     private static final int PERIOD=100,ROUNDS=BATTLE/PERIOD,CYCLE=MUSTER+BATTLE+REST;
     private static final int[] WHEAT={0,1,2},COPPER={3,5,4};
     private final UUID[] groups=new UUID[LIMIT/6];
@@ -235,9 +238,17 @@ final class SandFront extends SavedData {
         for(int i=0;i<LIMIT;i++)if(damage[i]>0)health(i,Math.max(0,life[i]-damage[i]));
     }
 
-    /** After first contact only this dispute runs unattended. At most 15
-     * exchanges are needed even after years away. In a live battle nearby
-     * means the complete surviving roster owned the preceding interval. */
+    long musterAt(){return Math.max(FIRST,reserve.earliest());}
+    /** Only the real field can take ownership of a live combat interval.
+     * A late first load starts a fresh muster now, never a backdated battle.
+     * The next muster waits for the actual end of the previous truce. */
+    boolean campaign(long now,boolean near,boolean local,int held){
+        boolean pending=phase()==Phase.PEACE||phase()==Phase.TRUCE;
+        return step(now,pending?near||now>=musterAt():local,local?held:0);
+    }
+
+    /** At most 15 exchanges are needed even after years away. In a live
+     * battle nearby means the surviving roster owned the prior interval. */
     boolean step(long now,boolean nearby,int held){
         if(locked()||now<0||held<0||held>2||conflict!=null&&now<conflict.tick())return false;
         var before=conflict;

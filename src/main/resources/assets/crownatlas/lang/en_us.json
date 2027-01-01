@@ -1,4 +1,13 @@
 {
+  "journey.crownatlas.sand.news.ask": "Ask about Sandford",
+  "journey.crownatlas.sand.news.march": "Both Wheatfield and Copper Ridge troops are marching on Sandford, likely forming up in about %1$s seconds.",
+  "journey.crownatlas.sand.news.muster": "Both sides are already lined up east of the main road outside Sandford's south gate, looking to clash in about %1$s seconds.",
+  "journey.crownatlas.sand.news.battle": "Fighting's still going on over at Sandford, word is Wheatfield has %1$s left standing and Copper Ridge has %2$s.",
+  "journey.crownatlas.sand.news.wheat": "Wheatfield took the fight at Sandford, so rides bound for Goldvale are one silver cheaper right now.",
+  "journey.crownatlas.sand.news.copper": "Copper Ridge won out at Sandford, so rides heading to Copperbell are one silver cheaper right now.",
+  "journey.crownatlas.sand.news.draw": "Neither side came out on top at Sandford in the end.",
+  "journey.crownatlas.sand.news.fare": "Leaving from Sandford right now costs %1$s silver to Goldvale and %2$s silver to Copperbell, though that's just current rates so ask again when you board.",
+  "journey.crownatlas.sand.news.unknown": "No solid word from Sandford yet, so I couldn't tell you for sure.",
   "journey.crownatlas.creek.out": "South to Hut",
   "journey.crownatlas.creek.home": "North to Flag",
   "journey.crownatlas.creek.loan": "Tap Post Bare",

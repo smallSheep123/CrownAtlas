@@ -36,11 +36,14 @@ final class SandBattle {
     }
 
     static void tick(ServerLevel level){
-        if(level.dimension()!=Level.OVERWORLD)return;
+        if(level.dimension()!=Level.OVERWORLD||!(level.getChunkSource().getGenerator() instanceof MapGenerator))return;
         var front=SandFront.get(level);
         if(front.locked())return;
         var p=RoadCamp.single(level)?level.players().get(0):null;
-        if(p!=null&&(p.isRemoved()||!p.isAlive()||p.isSpectator()||p.hasDisconnected()))p=null;
+        if(p==null||p.isRemoved()||!p.isAlive()||p.isSpectator()||p.hasDisconnected()||VoyageBook.get(level).locked()){
+            if(front.scene.batch!=null)front.scene.release();
+            return;
+        }
         front.scene.advance(level,p,level.getGameTime());
     }
     private boolean belongs(RoadFighter f){
@@ -225,12 +228,12 @@ final class SandBattle {
         double distance=p==null?Double.POSITIVE_INFINITY:p.position().subtract(SandField.center()).horizontalDistanceSqr();
         boolean near=distance<=NOTICE*NOTICE;
         var phase=front.phase();
-        if(phase==Phase.PEACE&&!near&&batch==null)return;
+        if(phase==Phase.PEACE&&!near&&batch==null&&now<front.musterAt())return;
         // Settle the preceding interval before changing authority. A player
         // first seeing a remote skirmish does not erase its previous blows.
         boolean local=ready&&batch.equals(front.batch());
         boolean decide=local&&phase==Phase.WAR&&front.remaining(now)==0;
-        front.step(now,phase==Phase.PEACE||phase==Phase.TRUCE?near:local,decide?holder(p):0);
+        front.campaign(now,near,local,decide?holder(p):0);
         if(batch!=null&&(p==null||distance>LEAVE*LEAVE||!witness.equals(p.getUUID())||!batch.equals(front.batch())))release();
         if(p==null||front.phase()==Phase.PEACE)return;
         if(front.phase()==Phase.TRUCE){

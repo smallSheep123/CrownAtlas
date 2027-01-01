@@ -63,6 +63,7 @@ public final class SurveyInputCheck {
             reject(()->AtlasSmokeViews.parse(List.of(journey.replace("64.5","-115.5"))),"skipped first job");
         }
         for(var journey:List.of("regional_wheat 7746.5 107 8782.5 90 0 morning HUD 0 32",
+                "regional_sand_news 7746.5 107 8782.5 90 0 morning HUD 0 32",
                 "regional_copper 12047.5 82 10956.5 180 0 morning HUD 0 32",
                 "regional_sand_field 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_sand_join 11721.5 71 8124.5 0 0 morning HUD 0 32",
@@ -92,9 +93,10 @@ public final class SurveyInputCheck {
             reject(()->AtlasSmokeViews.parse(List.of(rye.replace("rye_safe",name))),"wrong preset "+name);
             reject(()->AtlasSmokeViews.parse(List.of(journey,rye)),"shared save "+name);
         }
-        for(String name:List.of("regional_sand_field","regional_sand_join","regional_sand_hire","regional_sand_reserve"))
+        for(String name:List.of("regional_sand_field","regional_sand_join","regional_sand_hire","regional_sand_reserve","regional_sand_news"))
             if(!AtlasSmokePreflight.naturalClock(name)||AtlasSmokePreflight.reed(name))
                 throw new AssertionError("wrong Sandford clock or area "+name);
+        reject(()->AtlasSmokeViews.parse(List.of("regional_sand_news 11721.5 71 8124.5 0 0 morning HUD 0 32")),"skip distant report");
         if(!AtlasSmokePreflight.naturalClock("regional_packet_call"))throw new AssertionError("packet clock");
         if(!AtlasSmokePreflight.naturalClock("regional_fen_skiff")||!AtlasSmokePreflight.reed("regional_fen_skiff"))
             throw new AssertionError("wrong west fen origin or time");

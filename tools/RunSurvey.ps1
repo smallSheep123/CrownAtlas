@@ -299,6 +299,39 @@ function Assert-SurveySeedRelay {
         throw 'Missing north gate directions, unavailable return fare or walk to the felt counter'
     }
 }
+function Assert-SurveySandNews {
+    param([string[]]$Section,[string[]]$Order)
+    $frames='ask','march','muster','battle','fares','ticket' | ForEach-Object {"regional_alarm_$_"}
+    $rows=@($Section -cmatch '^\[ATLAS\] (ALARM_|REGIONAL_SAND_NEWS_OK )')
+    if(($Order -join ',') -cne ($frames -join ',') -or $rows.Count -ne 9 -or
+            @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:wheat ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_sand_news .* mode=SURVIVAL ').Count -ne 1 -or
+            $rows[0] -cnotmatch '^\[ATLAS\] ALARM_CLOCK world=AtlasQA-[a-f0-9-]{36} localQA=true before=(\d+) at=15540 first=16000 silver=6$' -or
+            [int]$Matches[1] -lt 1 -or [int]$Matches[1] -ge 2000 -or
+            $rows[1] -cnotmatch '^\[ATLAS\] ALARM_NEWS n=1 key=march gate=coach/115/123 tick=(\d+) troops=0/0 west=3 south=4 silver=6$' -or
+            [int]$Matches[1] -lt 15540 -or [int]$Matches[1] -ge 16000 -or
+            $rows[2] -cnotmatch '^\[ATLAS\] ALARM_MUSTER batch=([a-f0-9-]{36}) tick=16000 alive=12/12$'){
+        throw 'Missing fresh Wheat gate, one clock fixture, coachman or independent muster'
+    }
+    $batch=$Matches[1]
+    if($rows[3] -cnotmatch '^\[ATLAS\] ALARM_NEWS n=2 key=muster gate=coach/115/123 tick=(\d+) troops=12/12 west=3 south=4 silver=6$' -or
+            [int]$Matches[1] -le 16000 -or [int]$Matches[1] -ge 17400 -or
+            $rows[4] -cne "[ATLAS] ALARM_WAR batch=$batch tick=17400 troops=12/12" -or
+            $rows[5] -cnotmatch '^\[ATLAS\] ALARM_NEWS n=3 key=battle gate=coach/115/123 tick=(\d+) troops=([1-9]|1[01])/([1-9]|1[01]) west=3 south=4 silver=6$' -or
+            [int]$Matches[1] -lt 18300 -or [int]$Matches[1] -ge 18900 -or
+            $rows[6] -cnotmatch "^\[ATLAS\] ALARM_TRUCE batch=$batch tick=18900 winner=([12]) alive=4/4 remaining=48000$"){
+        throw 'Missing real losses on both sides, shared battle or two-day truce'
+    }
+    $winner=$Matches[1]
+    if($winner -eq '1'){$side='wheat';$fares='west=2 south=4'}else{$side='copper';$fares='west=3 south=3'}
+    if($rows[7] -cnotmatch "^\[ATLAS\] ALARM_NEWS n=4 key=$side gate=coach/115/123 tick=(\d+) troops=4/4 $fares silver=6$" -or
+            [int]$Matches[1] -lt 18900 -or [int]$Matches[1] -ge 66900 -or
+            $rows[8] -cnotmatch "^\[ATLAS\] REGIONAL_SAND_NEWS_OK batch=$batch winner=$winner asks=4 offers=5 ticket=3 silver=6 loaded=0 bodies=0 walked=([\d.]+)$" -or
+            [double]$Matches[1] -le 5 -or [double]$Matches[1] -ge 9){
+        throw 'Wrong post-battle fare or unintended payment during a distant conversation'
+    }
+}
+
 function Assert-SurveySandField {
     param([string[]]$Section,[string[]]$Order)
     $frames='regional_sand_ranks,regional_sand_wheat,regional_sand_copper,regional_sand_volley,regional_sand_clash,regional_sand_retire,regional_sand_return'
@@ -1369,6 +1402,8 @@ function Assert-SurveyRegional {
         Assert-SurveySandJoin $Section $order -Paid
     } elseif ($Name -ceq 'regional_sand_reserve') {
         Assert-SurveySandJoin $Section $order -Paid -Reserve
+    } elseif ($Name -ceq 'regional_sand_news') {
+        Assert-SurveySandNews $Section $order
     } elseif ($Name -ceq 'regional_sand_join') {
         Assert-SurveySandJoin $Section $order
     } elseif ($Name -ceq 'regional_sand_field') {
@@ -2744,7 +2779,7 @@ try {
     $regional+='regional_harbour_skiff','regional_skiff_island'
     $regional+='regional_wheat','regional_copper','regional_seed','regional_pad','regional_seed_relay'
     $regional+='regional_front_bows','regional_front_muster','regional_front_captain','regional_front_field','regional_sand_field','regional_sand_join','regional_sand_hire'
-    $regional+='regional_sand_reserve'
+    $regional+='regional_sand_reserve','regional_sand_news'
     $regional+='regional_lake_trial','regional_lake_wings','regional_south_packet','regional_south_return','regional_south_wings','regional_spindle_down','regional_spindle_up','regional_spindle_rest','regional_water_guide'
     $regional+='regional_spindle_coach'
     $regional+='regional_canvas_take','regional_canvas_drop'
