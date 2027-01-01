@@ -23,11 +23,11 @@ final class PacketCall {
     private static final int WAIT=60,EXPIRES=300;
 
     private static void tell(ServerPlayer p,String key,Object...args){
-        p.sendSystemMessage(Component.translatable("journey.crownatlas.call."+key,args));
+        p.sendSystemMessage(Component.translatable("journey.crownatlas."+(key.startsWith("span.")?"":"call.")+key,args));
     }
     static void away(ServerPlayer p,LakeLaunch boat){
         var pier=PacketPier.berth(boat);
-        if(pier!=null)tell(p,"away",SailText.get("call."+pier.key));
+        if(pier!=null)tell(p,pier.span()?"span.away":"away",SailText.get((pier.span()?"span.":"call.")+pier.key));
     }
     static void leave(ServerPlayer p){
         hands.remove(p);
@@ -58,7 +58,7 @@ final class PacketCall {
         if(pier==null||l.dimension()!=Level.OVERWORLD||!(l.getChunkSource().getGenerator() instanceof MapGenerator)||
                 !pier.planks(l,event.getPos())||!RoadCamp.single(l)||
                 !ReedGateDesk.clear(p,p.getEyePosition(),event.getPos()))return false;
-        var boat=LakeLaunch.savedSouth(l);
+        var boat=pier.saved(l);
         if(boat==null||boat.locked()||PacketPier.berth(boat)==pier)return false;
         event.setCancellationResult(InteractionResult.SUCCESS);
         event.setCanceled(true);
@@ -75,7 +75,7 @@ final class PacketCall {
         if(run==null)return false;
         if(!shift){
             calls.put(l,new Quote(p.getUUID(),pier,boat.pierToken(),run,now,false));
-            tell(p,"info",Math.round(run.ticks()/1000.0));
+            tell(p,pier.span()?"span.info":"info",Math.round(run.ticks()/1000.0));
             tell(p,"confirm");
         }else if(q!=null&&matches(p,boat,q,now)&&now-q.since>=4&&run.equals(q.run)){
             calls.put(l,new Quote(q.who,pier,q.token,run,now,true));
@@ -93,7 +93,7 @@ final class PacketCall {
         if(q==null)return;
         if(!RoadCamp.single(l)){calls.remove(l);return;}
         var p=l.players().get(0);
-        var boat=LakeLaunch.savedSouth(l);
+        var boat=q.pier.saved(l);
         long now=l.getGameTime();
         if(!matches(p,boat,q,now)||!free(p,boat)){
             calls.remove(l);
@@ -117,7 +117,7 @@ final class PacketCall {
         // berth owns the ship and neither clock nor saved route has changed.
         var ship=new Windship(Voyages.SHIP.get(),l);
         ship.setUUID(boat.ship());
-        ship.setCustomName(SailText.get("lake.packet"));
+        ship.setCustomName(SailText.get(boat.span()?"span.name":"lake.packet"));
         ship.presentLake(preview);
         if(!l.addFreshEntity(ship))return false;
         if(ship.isRemoved()||!boat.callEmpty(q.token,q.pier,q.run)){

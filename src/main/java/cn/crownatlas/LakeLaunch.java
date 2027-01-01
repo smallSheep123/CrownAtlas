@@ -13,6 +13,7 @@ import net.minecraft.world.level.storage.LevelResource;
 final class LakeLaunch extends SavedData {
     static final String KEY="crownatlas_lake_launch";
     static final String SOUTH_KEY="crownatlas_south_packet";
+    static final String SPAN_KEY="crownatlas_lake_span";
     enum State { BERTH, SAILING, STOPPED }
     record Foot(double x,double y,double z){}
     private record Deck(UUID who,double u,double y,double v){}
@@ -54,6 +55,25 @@ final class LakeLaunch extends SavedData {
         launch.setDirty();
         return launch;
     }
+    static LakeLaunch freshSpan(boolean bay){
+        var boat=fresh(false,false);
+        boat.reach=RiverReach.SPAN;
+        boat.originFar=boat.upstream=bay;
+        return boat;
+    }
+    static LakeLaunch span(ServerLevel l){
+        var world=l.getServer().overworld();
+        return world.getDataStorage().computeIfAbsent(LakeLaunch::readSpan,()->{
+            var file=world.getServer().getWorldPath(LevelResource.ROOT).resolve("data").resolve(SPAN_KEY+".dat");
+            if(!Files.notExists(file,LinkOption.NOFOLLOW_LINKS))return readSpan(null);
+            var passengers=world.players();
+            return freshSpan(passengers.size()==1&&LakeSpanCourse.nearBay(
+                    passengers.get(0).getX(),passengers.get(0).getZ(),112));
+        },SPAN_KEY);
+    }
+    static LakeLaunch savedSpan(ServerLevel level){
+        return level.getServer().overworld().getDataStorage().get(LakeLaunch::readSpan,SPAN_KEY);
+    }
     static LakeLaunch get(ServerLevel level){
         return service(level,false);
     }
@@ -91,10 +111,10 @@ final class LakeLaunch extends SavedData {
     /** A quote belongs to this exact mooring. Reloading, departing or
      * accepting a different call invalidates it, even on a round trip. */
     Object pierToken(){return restAnchor;}
-    boolean idlePacket(){return river&&docked()&&!convoy&&visitor==null&&deck==null;}
+    boolean idlePacket(){return (river||span())&&docked()&&!convoy&&visitor==null&&deck==null;}
     LakeLaunch previewEmpty(Object token,PacketPier dest,PacketPier.Run quoted){
         if(token!=restAnchor||!idlePacket())return null;
-        var copy=new LakeLaunch(ship,true);
+        var copy=new LakeLaunch(ship,river);
         copy.reach=reach;copy.upstream=upstream;copy.tick=tick;
         return copy.callEmpty(copy.pierToken(),dest,quoted)?copy:null;
     }
@@ -111,6 +131,8 @@ final class LakeLaunch extends SavedData {
     int tick(){return tick;}
     boolean convoy(){return convoy;}
     boolean river(){return river;}
+    boolean span(){return reach==RiverReach.SPAN;}
+    boolean atSpanBay(){return span()&&docked()&&farBank();}
     boolean upstream(){return upstream;}
     RiverReach reach(){return reach;}
     boolean spindle(){return reach==RiverReach.VINE;}
@@ -126,10 +148,10 @@ final class LakeLaunch extends SavedData {
     boolean atFerry(){return bank("west");}
     boolean atCape(){return bank("cape");}
     int length(){
-        return river?reach.last(upstream):convoy?LakeConvoy.LAST:LakeCourse.LAST;
+        return river||span()?reach.last(upstream):convoy?LakeConvoy.LAST:LakeCourse.LAST;
     }
     LakeCourse.Pose at(int n){
-        return river?reach.at(upstream,n):convoy?LakeConvoy.at(n):LakeCourse.at(n);
+        return river||span()?reach.at(upstream,n):convoy?LakeConvoy.at(n):LakeCourse.at(n);
     }
     LakeCourse.Pose pose(){return at(tick);}
 
@@ -154,7 +176,11 @@ final class LakeLaunch extends SavedData {
     }
     private boolean depart(UUID who,boolean withWings,boolean downstream){
         if(!docked()||!eligible(who)||deck!=null&&!who.equals(deck.who))return false;
-        if(river){
+        if(span()){
+            if(withWings||downstream||!pose().equals(reach.at(farBank(),0)))return false;
+            upstream=originFar=farBank();
+            restAnchor=new Object();
+        }else if(river){
             boolean bay=bank("southbay");
             if(withWings&&!bay)return false;
             RiverReach next=atCape()?RiverReach.CAPE:
@@ -210,7 +236,7 @@ final class LakeLaunch extends SavedData {
      * landing must neither open the rail nor maroon its passenger. Both
      * courses share the exact same heading and position at this point. */
     boolean missBerth(UUID who){
-        if(!river||!sailing()||!owns(who)||tick+1!=length()||
+        if(!(river||span())||!sailing()||!owns(who)||tick+1!=length()||
                 !at(length()).equals(reach.at(!upstream,0)))return false;
         upstream=!upstream;
         convoy=false;
@@ -282,14 +308,14 @@ final class LakeLaunch extends SavedData {
         // Never reinterpret a longer excursion as the old track. An older
         // client must keep the record untouched, even before the first light.
         if(longReach()){
-            tag.putInt("v",delta()?6:5);tag.putString("leg",reach.leg);tag.putInt("course",reach.version());
+            tag.putInt("v",span()?1:delta()?6:5);tag.putString("leg",reach.leg);tag.putInt("course",reach.version());
             tag.putString("origin",reach.origin(originFar));
             if(originFar!=upstream)tag.putBoolean("diverted",true);
         }else{
             tag.putInt("v",river?(convoy?4:3):convoy?2:1);
             tag.putInt("course",river?SouthCourse.VERSION:convoy?2:LakeCourse.VERSION);
         }
-        if(river)tag.putBoolean("upstream",upstream);
+        if(river||span())tag.putBoolean("upstream",upstream);
         if(river&&convoy)tag.putInt("wings",SouthConvoy.count());
         tag.putUUID("ship",ship);tag.putInt("tick",tick);tag.putString("state",state.name());
         if(visitor!=null)tag.putUUID("visitor",visitor);
@@ -309,13 +335,21 @@ final class LakeLaunch extends SavedData {
     static LakeLaunch readSouth(CompoundTag tag){
         return read(tag,true);
     }
-    private static LakeLaunch read(CompoundTag tag,boolean river){
+    static LakeLaunch readSpan(CompoundTag tag){return read(tag,false,true);}
+    private static LakeLaunch read(CompoundTag tag,boolean river){return read(tag,river,false);}
+    private static LakeLaunch read(CompoundTag tag,boolean river,boolean span){
         try{
             require(tag!=null&&tag.hasUUID("ship"));
             var l=new LakeLaunch(tag.getUUID("ship"),river);
             int version=tag.getInt("v");
             l.convoy=version==(river?4:2);
-            if(river){
+            if(span){
+                l.reach=RiverReach.SPAN;
+                require(version==1&&l.reach.leg.equals(tag.getString("leg"))&&
+                        tag.getInt("course")==l.reach.version());
+                l.upstream=tag.getBoolean("upstream");
+                l.originFar=l.reach.far.equals(tag.getString("origin"));
+            }else if(river){
                 if(version==5||version==6){
                     String leg=tag.getString("leg");
                     l.reach=version==5?RiverReach.VINE:

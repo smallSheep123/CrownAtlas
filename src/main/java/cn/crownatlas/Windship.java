@@ -33,6 +33,7 @@ public final class Windship extends Entity {
     // A zero value always denotes an ordinary coastal vessel. The trial
     // boat changes the serial only at mooring, departure and anchor changes.
     private static final EntityDataAccessor<Integer> LAKE=SynchedEntityData.defineId(Windship.class,EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Byte> LINE=SynchedEntityData.defineId(Windship.class,EntityDataSerializers.BYTE);
     private static final EntityDataAccessor<Byte> BED=SynchedEntityData.defineId(Windship.class,EntityDataSerializers.BYTE);
     private final DeckParts deck;
     final ShipAir air=new ShipAir();
@@ -70,6 +71,7 @@ public final class Windship extends Entity {
         entityData.define(ANCHOR,true);
         entityData.define(LAKE,0);
         entityData.define(BED,(byte)0);
+        entityData.define(LINE,(byte)0);
     }
     @Override public void setId(int id){
         super.setId(id);
@@ -123,13 +125,18 @@ public final class Windship extends Entity {
     }
     int lakeToken(){return entityData.get(LAKE);}
     boolean lake(){return lakeToken()!=0;}
-    boolean river(){return lake()&&LakeFerry.riverDistrict(getX(),getZ());}
+    // Both passenger services meet in the same harbour. A coordinate
+    // alone cannot identify the hull or grant an order on the other ship.
+    boolean span(){return lake()&&entityData.get(LINE)==3;}
+    boolean river(){return lake()&&(entityData.get(LINE)==2||
+            entityData.get(LINE)==0&&LakeFerry.riverDistrict(getX(),getZ()));}
     boolean wing(){return lakeToken()<0;}
     int wingLane(){return wing()?-lakeToken()-1:-1;}
     boolean lakeUnderWay(){return lake()&&!entityData.get(ANCHOR);}
     boolean longReach(){return lake()&&entityData.get(BED)!=0;}
     boolean riverResting(){return longReach()&&entityData.get(BED)==3;}
     boolean riverBed(){return longReach()&&entityData.get(BED)==2;}
+    boolean restAhead(){return longReach()&&entityData.get(BED)==4;}
     void riverResting(boolean value){
         if(riverResting()==value||wing()||!lake())return;
         entityData.set(BED,(byte)(value?3:1));
@@ -143,11 +150,11 @@ public final class Windship extends Entity {
         setLakePose(pose,underway,false);
     }
     void presentLake(LakeLaunch trip){
+        entityData.set(LINE,(byte)(trip.span()?3:trip.river()?2:1));
         var pose=trip.pose();
         int mode=trip.docked()?1:trip.sailing()?2:3;
         if(!trip.longReach()||trip.docked())entityData.set(BED,(byte)0);
-        else if(!riverResting())entityData.set(BED,(byte)(!trip.sailing()&&
-                SpindleRestPlan.target(trip)>=0?2:1));
+        else if(!riverResting())entityData.set(BED,(byte)(SpindleRestPlan.target(trip)<0?1:trip.sailing()?4:2));
         if((lakeToken()&3)!=mode)entityData.set(LAKE,((lakeToken()+4)&0x7ffffffc)|mode);
         setLakePose(pose,trip.sailing(),trip.docked());
     }

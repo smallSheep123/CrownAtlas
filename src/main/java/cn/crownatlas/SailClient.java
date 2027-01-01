@@ -307,7 +307,7 @@ public final class SailClient {
         }
     }
     private static boolean offersEscort(Windship ship){
-        return !ship.river()||!SouthCourse.west(ship.getX());
+        return !ship.span()&&(!ship.river()||!SouthCourse.west(ship.getX()));
     }
     private static boolean vineyard(Windship ship){
         return ship.river()&&ship.mooring()&&SouthCourse.west(ship.getX())&&
@@ -425,11 +425,13 @@ public final class SailClient {
                     Component.translatable("journey.crownatlas.lake."+key,board);
             Component choice=lake==CAST&&(offersEscort(vessel)||downstream!=null)?Component.translatable(
                     "journey.crownatlas.lake."+(downstream!=null?downstream:vessel.river()?"riverWings":"wings"),crouch,board):null;
+            if(lake==CAST&&vessel.span())line=Component.translatable("journey.crownatlas.span."+
+                    (LakeSpanCourse.nearBay(vessel.getX(),vessel.getZ(),12)?"bayKey":"whiteKey"),board);
             if(lake==WAKE)line=SpindleRest.msg("wait",board);
             else if(lake==REST_EVENT)line=SpindleRest.msg("rest",crouch,board);
             else if(vessel.longReach()){
-                if(lake==HOLD)choice=SpindleRest.msg("guide");
-                else if(lake==RESUME)choice=!vessel.riverBed()?SpindleRest.msg("near"):
+                if(lake==HOLD&&vessel.restAhead())choice=vessel.span()?SailText.get("span.guide"):SpindleRest.msg("guide");
+                else if(lake==RESUME)choice=!vessel.riverBed()?(vessel.span()?SailText.get("span.near"):SpindleRest.msg("near")):
                         SpindleRest.msg(SpindleRest.atBed(vessel,mc.player.getX(),mc.player.getZ())?"rest":"mat",crouch,board);
             }
             int width=Math.max(mc.font.width(line),choice==null?0:mc.font.width(choice)),bottom=choice==null?23:35;

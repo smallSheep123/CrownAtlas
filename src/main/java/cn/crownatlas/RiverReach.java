@@ -6,7 +6,8 @@ enum RiverReach {
     BAY("bay","southbay","vineyard"),
     VINE("spindle","vineyard","spindle"),
     WEST("west","spindle","west"),
-    CAPE("cape","west","cape");
+    CAPE("cape","west","cape"),
+    SPAN("span","white","southbay");
 
     final String leg,near,far;
     RiverReach(String leg,String near,String far){
@@ -19,6 +20,7 @@ enum RiverReach {
             case BAY -> SouthCourse.VERSION;
             case VINE -> SpindleCourse.VERSION;
             case WEST,CAPE -> DeltaCourse.VERSION;
+            case SPAN -> LakeSpanCourse.VERSION;
         };
     }
     LakeCourse.Pose at(boolean up,int n){
@@ -26,6 +28,7 @@ enum RiverReach {
             case BAY -> SouthCourse.at(up,n);
             case VINE -> SpindleCourse.at(up,n);
             case WEST,CAPE -> DeltaCourse.at(this==CAPE,up,n);
+            case SPAN -> LakeSpanCourse.at(up,n);
         };
     }
     int last(boolean up){
@@ -33,9 +36,10 @@ enum RiverReach {
             case BAY -> SouthCourse.last(up);
             case VINE -> SpindleCourse.last(up);
             case WEST,CAPE -> DeltaCourse.last(this==CAPE,up);
+            case SPAN -> LakeSpanCourse.last(up);
         };
     }
-    int count(){return this==VINE?2:1;}
+    int count(){return this==SPAN?LakeSpanCourse.MARKS:this==VINE?2:1;}
     int mark(boolean up,int i){
         if(i<0||i>=count())throw new IndexOutOfBoundsException(i);
         return switch(this){
@@ -43,6 +47,7 @@ enum RiverReach {
             case VINE -> SpindleCourse.bridge(up,i);
             case WEST -> DeltaCourse.bridge(up);
             case CAPE -> DeltaCourse.sea(up);
+            case SPAN -> LakeSpanCourse.mark(up,i);
         };
     }
 }

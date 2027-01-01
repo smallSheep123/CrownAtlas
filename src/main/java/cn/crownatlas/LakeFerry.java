@@ -19,9 +19,10 @@ import static cn.crownatlas.PassageClearance.Status.*;
  * per service keep a passenger's last deck and the other bank independent
  * of each other and of the ocean charter book. */
 final class LakeFerry {
-    private static final LakeFerry WHITE=new LakeFerry(false),SOUTH=new LakeFerry(true);
-    private final boolean south;
-    private LakeFerry(boolean south){this.south=south;}
+    private static final LakeFerry WHITE=new LakeFerry(false,false),SOUTH=new LakeFerry(true,false),
+            SPAN=new LakeFerry(false,true);
+    private final boolean south,span;
+    private LakeFerry(boolean south,boolean span){this.south=south;this.span=span;}
     private final Map<ServerLevel,Visit> visits=new WeakHashMap<>();
     private final Map<ServerLevel,UUID> away=new WeakHashMap<>();
     private static final double SEE=112.,FADE=136.;
@@ -43,11 +44,18 @@ final class LakeFerry {
                 DeltaCourse.nearBank(p.getX(),p.getZ(),radius);
     }
     private boolean district(ServerPlayer p){
-        return p.level().dimension()==Level.OVERWORLD&&(south?riverDistrict(p.getX(),p.getZ()):
+        return p.level().dimension()==Level.OVERWORLD&&(span?LakeSpanCourse.district(p.getX(),p.getZ()):south?riverDistrict(p.getX(),p.getZ()):
                 p.getX()>=2200&&p.getX()<=2880&&p.getZ()>=-175&&p.getZ()<=240);
     }
-    private LakeLaunch trip(ServerLevel l){return south?LakeLaunch.south(l):LakeLaunch.get(l);}
+    private boolean quay(ServerPlayer p,double radius){
+        return span?LakeSpanCourse.nearBank(p.getX(),p.getZ(),radius):south&&riverPier(p,radius);
+    }
+    private LakeLaunch existing(ServerLevel l){
+        return span?LakeLaunch.savedSpan(l):south?LakeLaunch.savedSouth(l):trip(l);
+    }
+    private LakeLaunch trip(ServerLevel l){return span?LakeLaunch.span(l):south?LakeLaunch.south(l):LakeLaunch.get(l);}
     private static boolean landing(ServerLevel l,LakeLaunch trip){
+        if(trip.span())return LakeSpanLanding.ready(l,trip.docked()?trip.atSpanBay():!trip.upstream());
         if(!trip.river())return LakeCourse.landing(l);
         // When sailing the landing to check is the destination. At rest
         // validate the actual quay next to this vessel, even after a reload.
@@ -80,7 +88,7 @@ final class LakeFerry {
                 ship.frame().covers(p.getX(),p.getZ(),2.6);
     }
     static void request(ServerPlayer p,Windship ship,SailOrder op,long token){
-        (ship.river()?SOUTH:WHITE).handle(p,ship,op,token);
+        (ship.span()?SPAN:ship.river()?SOUTH:WHITE).handle(p,ship,op,token);
     }
     private void handle(ServerPlayer p,Windship ship,SailOrder op,long token){
         var l=p.serverLevel();
@@ -94,7 +102,7 @@ final class LakeFerry {
         if(op==SailOrder.WAKE){v.rest.cancel(p,ship);return;}
         if(v.rest.busy())return;
         if(op==SailOrder.REST_EVENT){
-            if(south&&trip.longReach()&&!v.rope.occupied())v.rest.ask(p,ship,trip);
+            if((south||span)&&trip.longReach()&&!v.rope.occupied())v.rest.ask(p,ship,trip);
             return;
         }
         if(op==SailOrder.RESCUE){
@@ -118,7 +126,8 @@ final class LakeFerry {
             trip.remember(id,p.getX(),p.getY(),p.getZ());
             v.blocked=0;
             ship.presentLake(trip);
-            if(cast&&trip.delta())say(p,trip.capeward()?
+            if(cast&&span)p.displayClientMessage(SailText.get(trip.upstream()?"span.leaveBay":"span.leaveWhite"),true);
+            else if(cast&&trip.delta())say(p,trip.capeward()?
                     (trip.upstream()?"toFerry":"toCape"):(trip.upstream()?"backSpindle":"toFerry"));
             else if(cast&&trip.spindle())say(p,trip.upstream()?"fromSpindle":"toSpindle");
             else if(cast&&south)say(p,convoy?"riverCast":trip.upstream()?"fromVine":"fromBay");
@@ -129,13 +138,14 @@ final class LakeFerry {
     // Boarding shares the existing client login protection. On the server
     // the shore remains untouched; never place the player on a missing boat.
     static UUID returning(ServerPlayer p){
-        return (SOUTH.district(p)?SOUTH:WHITE).resumeAtLogin(p);
+        UUID passage=SPAN.resumeAtLogin(p);
+        return passage!=null?passage:(SOUTH.district(p)?SOUTH:WHITE).resumeAtLogin(p);
     }
     private UUID resumeAtLogin(ServerPlayer p){
         if(!district(p)||!p.isAlive()||p.isSpectator()||p.isPassenger()||
                 !p.getServer().isSingleplayerOwner(p.getGameProfile())||p.getServer().isPublished())return null;
         var l=p.serverLevel();
-        var trip=south?LakeLaunch.savedSouth(l):trip(l);
+        var trip=existing(l);
         if(trip==null||trip.locked()||trip.rejoin(p.getUUID(),p.getX(),p.getY(),p.getZ())==null)return null;
         visit(l).waiting=new Waiting(p.getUUID(),p.position(),l.getGameTime());
         return trip.ship();
@@ -144,6 +154,7 @@ final class LakeFerry {
         PacketCall.leave(p);
         WHITE.departAtLogout(p);
         SOUTH.departAtLogout(p);
+        SPAN.departAtLogout(p);
     }
     private void departAtLogout(ServerPlayer p){
         var l=p.serverLevel();
@@ -217,7 +228,16 @@ final class LakeFerry {
             return;
         }
         if(!trip.advance(id))return;
-        if(trip.docked())say(p,!trip.river()?"moored":trip.atCape()?"capeDock":trip.atFerry()?"ferryDock":
+        if(trip.span()){
+            if(trip.docked())p.displayClientMessage(SailText.get(trip.atSpanBay()?"span.atBay":"span.atWhite"),true);
+            else for(int i=0;i<LakeSpanCourse.MARKS;i++){
+                if(trip.tick()!=LakeSpanCourse.mark(trip.upstream(),i)-75)continue;
+                String sight=switch(LakeSpanCourse.sight(trip.upstream(),i)){
+                    case 0 -> "fort";case 1 -> "willow";default -> "reed";
+                };
+                p.displayClientMessage(SailText.get("span."+sight),true);
+            }
+        }else if(trip.docked())say(p,!trip.river()?"moored":trip.atCape()?"capeDock":trip.atFerry()?"ferryDock":
                 trip.atSpindle()?"spindleDock":trip.atVineyard()?"grapeDock":"bayDock");
         else if(trip.delta()){
             boolean up=trip.upstream();
@@ -242,6 +262,7 @@ final class LakeFerry {
         PacketCall.tick(l);
         WHITE.service(l);
         SOUTH.service(l);
+        SPAN.service(l);
     }
     private void service(ServerLevel l){
         var v=visits.get(l);
@@ -263,16 +284,15 @@ final class LakeFerry {
         if(v==null&&!district(p))return;
         // Crossing the road west of the river must not assign the first
         // boat to the wrong bank. Existing mid-channel journeys still load.
-        var trip=south&&v==null&&!riverPier(p,SEE)
-                ?LakeLaunch.savedSouth(l):trip(l);
+        var trip=(south||span)&&v==null&&!quay(p,SEE)?existing(l):trip(l);
         if(trip==null||trip.locked()){
             if(v!=null)v.rest.release(l);
             return;
         }
         var here=trip.pose();
         double d=p.distanceToSqr(here.x(),67,here.z());
-        if(south){
-            if(d>FADE*FADE&&trip.docked()&&riverPier(p,8)&&
+        if(south||span){
+            if(d>FADE*FADE&&trip.docked()&&quay(p,8)&&
                     Math.abs(p.getY()-LakeCourse.PIER_Y)<2){
                 if(!p.getUUID().equals(away.put(l,p.getUUID())))PacketCall.away(p,trip);
             }else away.remove(l);
@@ -304,19 +324,22 @@ final class LakeFerry {
                     waterTraffic(l,here.frame(),null,p))return;
             var boat=new Windship(Voyages.SHIP.get(),l);
             boat.setUUID(trip.ship());
-            boat.setCustomName(SailText.get(south?"lake.packet":"lake.dock"));
+            boat.setCustomName(SailText.get(span?"span.name":south?"lake.packet":"lake.dock"));
             boat.presentLake(trip);
             if(!l.addFreshEntity(boat))return;
             actor=boat;
         }
         if(!(actor instanceof Windship ship)||!ship.lake())return;
-        int x=!south?LakeCourse.PIER_X:trip.atCape()?DeltaLanding.CAPE_X:trip.atFerry()?DeltaLanding.FERRY_X:
+        int x=span?(trip.atSpanBay()?LakeSpanLanding.BAY_X:LakeSpanLanding.WHITE_X):
+                !south?LakeCourse.PIER_X:trip.atCape()?DeltaLanding.CAPE_X:trip.atFerry()?DeltaLanding.FERRY_X:
                 trip.atSpindle()?SpindleLanding.X:trip.atVineyard()?SouthLanding.X:SouthCourse.BAY_X;
-        int z=!south?LakeCourse.PIER_Z:trip.atCape()?DeltaLanding.CAPE_Z:trip.atFerry()?DeltaLanding.FERRY_Z:
+        int z=span?(trip.atSpanBay()?LakeSpanLanding.BAY_Z:LakeSpanLanding.WHITE_Z):
+                !south?LakeCourse.PIER_Z:trip.atCape()?DeltaLanding.CAPE_Z:trip.atFerry()?DeltaLanding.FERRY_Z:
                 trip.atSpindle()?SpindleLanding.Z:trip.atVineyard()?SouthLanding.Z:SouthCourse.BAY_Z;
         boolean byPier=trip.docked()&&p.distanceToSqr(x+.5,LakeCourse.PIER_Y,z+.5)<8*8&&
                 !ship.aboard(p)&&p.onGround();
-        if(byPier&&!v.pier)say(p,!south?"near":trip.atCape()?"nearCape":trip.atFerry()?"nearFerry":
+        if(byPier&&!v.pier&&span)p.displayClientMessage(SailText.get(trip.atSpanBay()?"span.nearBay":"span.nearWhite"),true);
+        else if(byPier&&!v.pier)say(p,!south?"near":trip.atCape()?"nearCape":trip.atFerry()?"nearFerry":
                 trip.atSpindle()?"nearSpindle":trip.atVineyard()?"nearVine":"nearBay");
         v.pier=byPier;
         if(v.rope.occupied())v.rope.tick(l,ship);

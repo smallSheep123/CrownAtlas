@@ -25,7 +25,7 @@ public final class PacketChartCheck {
     }
     public static void main(String...args){
         var legs=PacketChart.legs();
-        check(legs.size()==4&&PacketChart.stops.equals(List.of(BAY,VINEYARD,SPINDLE,WEST,CAPE)),"termini");
+        check(legs.size()==5&&PacketChart.stops.equals(List.of(BAY,VINEYARD,SPINDLE,WEST,CAPE,WHITE,LAKE)),"termini");
         int dots=0;
         int[] out={4,14,5,14},back={4,14,6,12};
         for(int i=0;i<4;i++){
@@ -46,6 +46,18 @@ public final class PacketChartCheck {
             var reverse=i<2?(i==0?SouthCourse.at(true,0):SpindleCourse.at(true,0)):DeltaCourse.at(i==3,true,0);
             check(reverse.x()==b.x()&&reverse.z()==b.z(),"no return");
         }
+        var crossing=legs.get(4);
+        check(crossing.from()==WHITE&&crossing.to()==LAKE&&crossing.fromStop(WHITE)==12&&
+                crossing.fromStop(LAKE)==12,"lake schedule");
+        int index=0;
+        for(var dot:crossing.track()){
+            int t=min(index++*32,LakeSpanCourse.last(false));
+            var pos=LakeSpanCourse.at(false,t);
+            check(dot.x()==pos.x()&&dot.z()==pos.z(),"island route chord");
+            dots++;
+        }
+        check(PacketChart.tip(LAKE,new Paper(RoadCharts.empty(),Set.of(LAKE))).size()==4&&
+                PacketChart.tip(WHITE,new Paper(RoadCharts.empty(),Set.of(WHITE))).size()==4,"cross-lake transfer");
         var blank=new Paper(RoadCharts.empty(),Set.of());
         var atPier=new Paper(RoadCharts.empty(),Set.of(VINEYARD));
         var sheet=new Paper(RoadCharts.empty().add(BAY.town),Set.of());
@@ -59,6 +71,6 @@ public final class PacketChartCheck {
         }
         check(!atPier.known(BAY.x,BAY.z)&&!atPier.known(SPINDLE.x,SPINDLE.z)&&BAY.named(sheet),"changed paper");
         check(!CAPE.named(sheet)&&CAPE.named(new Paper(RoadCharts.empty(),Set.of(CAPE))),"cape visit");
-        System.out.println("PACKET_CHART_OK checks="+checks+" dots="+dots+" legs=4 docks=5");
+        System.out.println("PACKET_CHART_OK checks="+checks+" dots="+dots+" legs=5 docks=7");
     }
 }

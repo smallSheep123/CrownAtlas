@@ -541,6 +541,66 @@ function Assert-SurveyField {
         $events[-1] -cnotmatch "^\[ATLAS\] REGIONAL_FIELD_OK batch=$batch $result waves=4 ranks=12 joined=false neutral=true merit=0 notice=1 start=1 retreat=$leaving saved=true silver=6 hp=20 walked=([\d.]+)$" -or
         [double]$Matches[1] -le 31) {throw 'Field ownership, civilian status or casualties changed on reload'}
 }
+function Assert-SurveySpan {
+    param([string[]]$Section,[string[]]$Order,[bool]$Back)
+    if ($Back) {
+        $direction='back';$up='true';$bay='false';$preset='southbay';$last=14159
+        $landmarks='reeds','willow','fort';$marks=4621,6424,12873
+        $anchors=112,4806,6609;$wakes=4381,6184,12633;$a=4;$b=2
+        $frames='pier,cast,bunk1,wake1,login,reeds,bunk2,wake2,willow,bunk3,wake3,fort,approach,land,transfer,board'
+    } else {
+        $direction='out';$up='false';$bay='true';$preset='whiteport';$last=14258
+        $landmarks='fort','willow','reeds';$marks=941,7389,9192
+        $anchors=1126,7574,9377;$wakes=7149,8952,13898;$a=2;$b=4
+        $frames='pier,cast,fort,bunk1,wake1,login,willow,bunk2,wake2,reeds,bunk3,wake3,approach,land,transfer,board'
+    }
+    $expected=@($frames.Split(',') | ForEach-Object {"regional_span_$($direction)_$_"})
+    $r=@($Section -cmatch '^\[ATLAS\] (SPAN_(WALK_OK|PIER|DISK|REJOIN|BERTH|LAND)|REGIONAL_SPAN_OK) ')
+    $sights=@($Section -cmatch '^\[ATLAS\] SPAN_SIGHT ')
+    $keys=@($Section -cmatch '^\[ATLAS\] SPAN_KEY ')
+    $holds=@($Section -cmatch '^\[ATLAS\] SPAN_HOLD ')
+    $rests=@($Section -cmatch '^\[ATLAS\] SPAN_WAKE ')
+    if (($Order -join ',') -cne ($expected -join ',') -or $r.Count -ne 8 -or
+        $keys.Count -ne 10 -or $sights.Count -ne 3 -or $holds.Count -ne 3 -or $rests.Count -ne 3 -or
+        @($Section -cmatch "^\[ATLAS\] PRESET confirmed=crownatlas:$preset ").Count -ne 1 -or
+        @($Section -cmatch "^\[ATLAS\] REGIONAL_SPAWN route=regional_span_$direction .* mode=SURVIVAL ").Count -ne 1 -or
+        $r[0] -cnotmatch "^\[ATLAS\] SPAN_WALK_OK bay=$up toSpan=true signs=$a metres=([\d.]+) feet=" -or
+        [double]$Matches[1] -lt 70 -or $keys[0] -cne '[ATLAS] SPAN_KEY n=1 order=CAST tick=0' -or
+        $r[1] -cnotmatch "^\[ATLAS\] SPAN_PIER ship=([a-f0-9-]{36}) local=([a-f0-9-]{36}) owner=([a-f0-9-]{36}) back=$up silver=6$") {
+        throw 'Missing pier, second hull, departure, photographs or inputs'
+    }
+    $hull=$Matches[1];$localHull=$Matches[2];$passenger=$Matches[3];$elapsed=0
+    for($i=0;$i -lt 3;$i++){
+        $n=$i+1;$k=3*$i+1;$to=$wakes[$i]
+        if ($sights[$i] -cnotmatch "^\[ATLAS\] SPAN_SIGHT ship=$hull name=$($landmarks[$i]) tick=$($marks[$i]) awake=true feet=" -or
+            $keys[$k] -cnotmatch "^\[ATLAS\] SPAN_KEY n=$($k+1) order=HOLD tick=(\d+)$" -or
+            [int]$Matches[1] -lt $anchors[$i]) {throw 'Missed an island or an anchor order'}
+        $given=[int]$Matches[1]
+        if ($holds[$i] -cnotmatch "^\[ATLAS\] SPAN_HOLD n=$n tick=(\d+) wake=$to$") {throw 'Missing landing plan'}
+        $from=[int]$Matches[1]
+        $elapsed+=$to-$from
+        if ($from -lt $given -or $from -gt $anchors[$i]+15 -or $to-$from -lt 900 -or
+            $keys[$k+1] -cne "[ATLAS] SPAN_KEY n=$($k+2) order=REST_EVENT tick=$from" -or
+            $keys[$k+2] -cne "[ATLAS] SPAN_KEY n=$($k+3) order=RESUME tick=$to" -or
+            $rests[$i] -cnotmatch "^\[ATLAS\] SPAN_WAKE n=$n from=$from to=$to elapsed=$elapsed warm=(\d+)$" -or
+            [int]$Matches[1] -lt 49 -or [int]$Matches[1] -gt 650) {throw 'Unexpected rest or passage time'}
+        if ($i -eq 0 -and ($r[2] -cne "[ATLAS] SPAN_DISK ship=$hull local=$localHull tick=$to elapsed=$elapsed v=1 leg=span" -or
+            @($Section -cmatch '^\[ATLAS\] LAKE_LOGIN world=AtlasQA-[a-f0-9-]{36} silver=6 feet=').Count -ne 1 -or
+            $r[3] -cne "[ATLAS] SPAN_REJOIN ship=$hull owner=$passenger tick=$to elapsed=$elapsed")) {
+            throw 'Changed vessel or clock across the save'
+        }
+    }
+    $physical=$last-$elapsed
+    if ($r[4] -cne "[ATLAS] SPAN_BERTH ship=$hull tick=$last physical=$physical elapsed=$elapsed" -or
+        $r[5] -cnotmatch "^\[ATLAS\] SPAN_LAND ship=$hull local=([a-f0-9-]{36}) bay=$bay feet=") {throw 'Missed destination'}
+    $connection=$Matches[1]
+    if ($localHull -ceq $hull -or $connection -ceq $hull -or $connection -ceq $localHull -or
+        $r[6] -cnotmatch "^\[ATLAS\] SPAN_WALK_OK bay=$bay toSpan=false signs=$b metres=([\d.]+) feet=" -or
+        [double]$Matches[1] -lt 130 -or
+        $r[7] -cnotmatch "^\[ATLAS\] REGIONAL_SPAN_OK ship=$hull back=$up join=$connection rests=3 sights=3 keys=10 saved=true aboard=true silver=6 tick=$last physical=$physical elapsed=$elapsed feet=") {
+        throw 'Did not walk to a distinct local vessel and board it'
+    }
+}
 function Assert-SurveyPacketCall {
     param([string[]]$Section,[string[]]$Order)
     $frames='empty','busy','quote','cancel','wait','here','login','board'
@@ -1659,19 +1719,21 @@ function Assert-SurveyRegional {
             throw 'Missing natural Vineyard start or physical packet landing'
         }
         $ship=$Matches[1]
-        if ($rows[1] -cnotmatch '^\[ATLAS\] WATER_ATLAS legs=4 docks=5 crowns=11 countries=11 scale=(\d+)$' -or
+        if ($rows[1] -cnotmatch '^\[ATLAS\] WATER_ATLAS legs=5 docks=7 crowns=11 countries=11 scale=(\d+)$' -or
             [int]$Matches[1] -lt 64) {throw 'Missing country labels in overview'}
         $scale=[int]$Matches[1]
         if ($rows[4] -cnotmatch '^\[ATLAS\] WATER_CAPTIONS folded=11 cards=([0-2]) width=(\d+) height=(\d+)$' -or
             ([int]$Matches[2] -ge 420 -and [int]$Matches[3] -ge 216 -and
                 [int]$Matches[2] - 49152/$scale -ge 176 -and [int]$Matches[1] -ne 2) -or
             $rows[2] -cne '[ATLAS] WATER_TRANSFER name=true exits=2 unknown=2 minutes=4,14' -or
-            $rows[3] -cne '[ATLAS] WATER_FOG terminals=4 pinned=false names=false' -or
+            $rows[3] -cne '[ATLAS] WATER_FOG terminals=6 pinned=false names=false' -or
             $rows[5] -cnotmatch "^\[ATLAS\] REGIONAL_WATER_GUIDE_OK m=2 toggles=2 cash=6 fog=true pinned=false moved=false ship=$ship feet=") {
             throw 'Missing packet timetable, hidden terminal or unchanged return'
         }
     } elseif ($Name -ceq 'regional_delta_down' -or $Name -ceq 'regional_delta_up') {
         Assert-SurveyDelta $Section $order ($Name -ceq 'regional_delta_up')
+    } elseif ($Name -ceq 'regional_span_out' -or $Name -ceq 'regional_span_back') {
+        Assert-SurveySpan $Section $order ($Name -ceq 'regional_span_back')
     } elseif ($Name -ceq 'regional_packet_call') {
         Assert-SurveyPacketCall $Section $order
     } elseif ($Name -ceq 'regional_spindle_rest') {
@@ -2448,6 +2510,7 @@ try {
     $regional+='regional_delta_down','regional_delta_up'
     $regional+='regional_packet_call'
     $regional+='regional_abbey_bow'
+    $regional+='regional_span_out','regional_span_back'
     $regional+='regional_warning','regional_tracks_report'
     if ($Then -and ($Then -in $regional -or $Route -in $regional)) {throw 'Use -NextWorld for independent regional journeys'}
     if ($Then -and ($Then -in $rye -or $Route -in $rye)) {throw 'Use -NextWorld for independent escort worlds'}

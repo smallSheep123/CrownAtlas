@@ -105,7 +105,7 @@ final class AtlasSmokeLakeTrial implements AtlasSmokeRegional {
         var pose=trip.pose();
         if(wings!=null)wings.sample(p,book,trip,ship,tick,reload!=null&&reload.done());
         else check(!trip.convoy(),"ordinary trial started a formation");
-        check(hull.equals(trip.ship())&&ship.lake()&&!ship.shouldBeSaved()&&
+        check(hull.equals(trip.ship())&&ship.lake()&&!ship.span()&&!ship.shouldBeSaved()&&
                 hypot(pose.x()-ship.getX(),pose.z()-ship.getZ())<.001&&n>=tick&&n-tick<=1,
                 "lost hull or course "+tick+" -> "+n);
         if(trip.sailing()&&!started){
@@ -147,7 +147,7 @@ final class AtlasSmokeLakeTrial implements AtlasSmokeRegional {
         check(step==Step.VERIFY&&arrived&&passes==2&&clicks==3&&shot==shots.size()&&
                 trip.docked()&&trip.tick()==(wings==null?LAST:LakeConvoy.LAST)&&trip.visitor()==null&&trip.ship().equals(hull)&&
                 l.getEntity(hull) instanceof Windship ship&&ship.mooring()&&!ship.aboard(p)&&
-                l.getEntitiesOfClass(Windship.class,p.getBoundingBox().inflate(45),Windship::lake).size()==1&&
+                l.getEntitiesOfClass(Windship.class,p.getBoundingBox().inflate(45),w->w.lake()&&!w.span()).size()==1&&
                 p.onGround()&&p.position().distanceToSqr(PIER_X+.5,PIER_Y,PIER_Z+1.5)<.6&&
                 !p.isInWaterOrBubble()&&VoyageBook.get(l).coins(owner)==purse,"wet landing or duplicate vessel");
         if(wings!=null)wings.verify(p,purse,travelled);
@@ -171,7 +171,7 @@ final class AtlasSmokeLakeTrial implements AtlasSmokeRegional {
     }
     private Windship ship(Minecraft mc){
         if(hull!=null)for(var s:mc.level.getEntitiesOfClass(Windship.class,mc.player.getBoundingBox().inflate(18)))
-            if(s.getUUID().equals(hull)&&s.lake())return s;
+            if(s.getUUID().equals(hull)&&s.lake()&&!s.span())return s;
         return null;
     }
     private boolean ready(Minecraft mc,Windship ship,SailOrder action){

@@ -72,6 +72,8 @@ public final class SurveyInputCheck {
                 "regional_spindle_down 5687.5 66 2754.5 -90 0 morning HUD 0 32",
                 "regional_spindle_rest 5687.5 66 2754.5 -90 0 morning HUD 0 32",
                 "regional_packet_call 5687.5 66 2754.5 -90 0 morning HUD 0 32",
+                "regional_span_out 2339.5 66 38.5 180 0 morning HUD 0 32",
+                "regional_span_back 6553.5 66 2329.5 180 0 morning HUD 0 32",
                 "regional_water_guide 5687.5 66 2754.5 -90 0 morning HUD 0 32",
                 "regional_spindle_up 5370.5 66 8528.5 -90 0 morning HUD 0 32",
                 "regional_spindle_coach 5370.5 66 8528.5 -90 0 morning HUD 0 32",
@@ -90,6 +92,12 @@ public final class SurveyInputCheck {
             if(!AtlasSmokePreflight.naturalClock(name)||AtlasSmokePreflight.reed(name))
                 throw new AssertionError("wrong Sandford clock or area "+name);
         if(!AtlasSmokePreflight.naturalClock("regional_packet_call"))throw new AssertionError("packet clock");
+        for(var name:List.of("regional_span_out","regional_span_back")){
+            if(!AtlasSmokePreflight.naturalClock(name))throw new AssertionError("lake calendar");
+            reject(()->AtlasSmokeViews.parse(List.of(name+(name.endsWith("back")?
+                    " 2339.5 66 38.5 180 0 morning HUD 0 32":" 6553.5 66 2329.5 180 0 morning HUD 0 32"))),
+                    "wrong span bank");
+        }
         reject(()->AtlasSmokeViews.parse(List.of("regional_packet_call 5706.5 66 2754.5 -90 0 morning HUD 0 32")),"start at the call plank");
         if(!AtlasSmokePreflight.naturalClock("regional_spindle_coach"))
             throw new AssertionError("coach clock");

@@ -100,7 +100,7 @@ final class AtlasSmokeFreeMarchSave {
         var p=s.getPlayerList().getPlayer(owner);
         check(p!=null&&p.isAlive()&&s.isSingleplayerOwner(p.getGameProfile())&&s.getPlayerCount()==1
                 &&p.serverLevel()==s.overworld()&&s.overworld().getChunkSource().getGenerator() instanceof MapGenerator g
-                &&g.start==(called!=null?FirstStop.VINEYARD:delta!=null?(delta.up()?FirstStop.CAPE:FirstStop.SPINDLE):
+                &&g.start==(span!=null?span.preset():called!=null?FirstStop.VINEYARD:delta!=null?(delta.up()?FirstStop.CAPE:FirstStop.SPINDLE):
                     sand?FirstStop.SANDFORD:south?FirstStop.SOUTHBAY:relay?FirstStop.WHEAT:service?FirstStop.REED:FirstStop.MAIN)
                 &&s.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize().equals(save)
                 &&s.getWorldData().getLevelName().equals(scratch)&&s.overworld().getSeed()==seed
@@ -115,6 +115,12 @@ final class AtlasSmokeFreeMarchSave {
         return trip;
     }
     private AtlasSmokeDeltaPlan delta;
+    private AtlasSmokeLakeSpan span;
+    static AtlasSmokeFreeMarchSave atSpan(Minecraft mc,Path save,String scratch,long seed,AtlasSmokeLakeSpan span){
+        var a=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.LAKE);
+        a.span=Objects.requireNonNull(span);
+        return a;
+    }
     private UUID called;
     static AtlasSmokeFreeMarchSave atPacketCall(Minecraft mc,Path save,String scratch,long seed,UUID hull){
         var a=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.SOUTH);
@@ -243,6 +249,13 @@ final class AtlasSmokeFreeMarchSave {
                 else before=snapshot;
                 return true;
             }
+            if(span!=null){
+                var data=span.anchored(p,feet);
+                if(back)check(data.getUUID("ship").equals(before.roster().getUUID("ship"))&&
+                        data.getInt("tick")==before.roster().getInt("tick"),"changed crossing on login");
+                else before=new Snapshot(data,b.coins(owner),new CompoundTag(),List.of(),List.of());
+                return true;
+            }
             if(called!=null){
                 check(p.position().distanceToSqr(feet)<.04&&p.getInventory().isEmpty(),"moved while waiting on shore");
                 var trip=LakeLaunch.savedSouth(l);
@@ -365,6 +378,10 @@ final class AtlasSmokeFreeMarchSave {
                 check(!warning.isEmpty()&&filed.equals(warning),"stored dispatch differs from signed receipt");
             }
             log(label+"DISK world="+scratch+" owner="+owner+" version=1 inventory=0 arrows=0 feet="+feet);
+            return;
+        }
+        if(span!=null){
+            span.disk(save,world,feet,before.roster());
             return;
         }
         if(lake){

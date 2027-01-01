@@ -18,7 +18,11 @@ final class PacketChart {
         VINEYARD(167,SouthLanding.X,SouthLanding.Z,"journey.crownatlas.water.vineyard"),
         SPINDLE(107,SpindleLanding.X,SpindleLanding.Z,"journey.crownatlas.spindle_landing.pier"),
         WEST(116,DeltaLanding.FERRY_X,DeltaLanding.FERRY_Z,"journey.crownatlas.delta_landing.ferry"),
-        CAPE(-1,DeltaLanding.CAPE_X,DeltaLanding.CAPE_Z,"journey.crownatlas.delta_landing.cape");
+        CAPE(-1,DeltaLanding.CAPE_X,DeltaLanding.CAPE_Z,"journey.crownatlas.delta_landing.cape"),
+        WHITE(158,LakeSpanLanding.WHITE_X,LakeSpanLanding.WHITE_Z,"chart.crownatlas.site.158"),
+        LAKE(161,LakeSpanLanding.BAY_X,LakeSpanLanding.BAY_Z,"chart.crownatlas.site.161");
+
+        boolean lake(){return this==WHITE||this==LAKE;}
 
         final int town,x,z;
         private final String name;
@@ -31,6 +35,7 @@ final class PacketChart {
         // Visible planks and fittings, never a speculative chunk request.
         // In particular, a legacy world may have no landing at this site.
         boolean present(Level level){
+            if(lake())return LakeSpanLanding.visible(level,this==LAKE);
             if(this==SPINDLE)return SpindleLanding.visible(level);
             if(this==WEST||this==CAPE)return DeltaLanding.visible(level,this==CAPE);
             var lip=new BlockPos(x,65,z);
@@ -55,7 +60,8 @@ final class PacketChart {
                 sample(Stop.BAY,Stop.VINEYARD,RiverReach.BAY),
                 sample(Stop.VINEYARD,Stop.SPINDLE,RiverReach.VINE),
                 sample(Stop.SPINDLE,Stop.WEST,RiverReach.WEST),
-                sample(Stop.WEST,Stop.CAPE,RiverReach.CAPE));
+                sample(Stop.WEST,Stop.CAPE,RiverReach.CAPE),
+                sample(Stop.WHITE,Stop.LAKE,RiverReach.SPAN));
         private static Leg sample(Stop from,Stop to,RiverReach reach){
             int last=reach.last(false);
             var track=new ArrayList<Routes.Point>();
@@ -72,17 +78,19 @@ final class PacketChart {
     static List<Component> tip(Stop here,ChartScreen.Source source){
         var lines=new ArrayList<Component>();
         if(here.named(source))lines.add(here.title());
-        lines.add(Waystation.msg("water.service",Waystation.msg("lake.packet")));
+        lines.add(Waystation.msg("water.service",Waystation.msg(here.lake()?"span.name":"lake.packet")));
         int exits=0;
         for(var leg:legs()){
             var dest=leg.other(here);
             if(dest==null)continue;
             var line=dest.named(source)?Waystation.msg("water.toward",dest.title(),leg.fromStop(here)):
                     Waystation.msg("water.unknown",leg.fromStop(here));
-            lines.add(ChartScreen.text(dest.z<here.z?"north":"south").copy().append("  ").append(line));
+            lines.add(ChartScreen.text(here.lake()?(dest.x<here.x?"west":"east"):dest.z<here.z?"north":"south").copy().append("  ").append(line));
             exits++;
         }
         if(exits>1)lines.add(Waystation.msg("water.change"));
+        if(here.named(source)&&(here==Stop.LAKE||here==Stop.BAY))lines.add(Waystation.msg("span.carrier"));
+        if(here==Stop.WHITE&&here.named(source))lines.add(Waystation.msg("span.toward"));
         return List.copyOf(lines);
     }
 }

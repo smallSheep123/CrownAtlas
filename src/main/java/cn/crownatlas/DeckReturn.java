@@ -49,11 +49,13 @@ public final class DeckReturn {
         var msg=arriving;
         if(msg==null)return;
         arriving=null;
-        if(msg.run()==BerthWire.RIVER){
+        if(msg.run()==BerthWire.RIVER||msg.run()==BerthWire.SPAN){
             // The only offshore event on the packet route is the river mouth.
             String hint=msg.stop()==PassengerPlan.Stop.PORT?"edge":p.getZ()>15000?"wakeSea":"wake";
-            p.displayClientMessage(SpindleRest.msg(hint,
-                    SailClient.Keys.BOARD.getTranslatedKeyMessage()),true);
+            var button=SailClient.Keys.BOARD.getTranslatedKeyMessage();
+            p.displayClientMessage(msg.run()==BerthWire.SPAN&&msg.stop()!=PassengerPlan.Stop.PORT
+                    ?net.minecraft.network.chat.Component.translatable("journey.crownatlas.span.wake",button)
+                    :SpindleRest.msg(hint,button),true);
             p.displayClientMessage(BerthPassage.text("minutes",msg.ticks()/1200,msg.ticks()/20%60),false);
             return;
         }

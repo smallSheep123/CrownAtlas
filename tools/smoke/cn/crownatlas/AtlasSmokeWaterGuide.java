@@ -57,6 +57,7 @@ final class AtlasSmokeWaterGuide implements AtlasSmokeRegional {
                 "wrong timetable "+stop+" "+lines);
         for(var line:lines)check(!line.getString().contains(BAY.title().getString())&&
                 !line.getString().contains(WEST.title().getString())&&!line.getString().contains(CAPE.title().getString())&&
+                !line.getString().contains(WHITE.title().getString())&&
                 !line.getString().contains(SPINDLE.title().getString())&&!line.getString().contains("crownatlas."),
                 "untranslated or leaked terminal "+line);
     }
@@ -85,13 +86,13 @@ final class AtlasSmokeWaterGuide implements AtlasSmokeRegional {
                 }
             }
             case 2->{
-                if(s.crownCount()!=11||!s.waterVisible()||s.packetLegCount()!=4)break;
+                if(s.crownCount()!=11||!s.waterVisible()||s.packetLegCount()!=5)break;
                 check(s.crownLabelCount()==11&&s.realmLabelCount()==11,
                         "lost royal captions "+s.crownLabelCount()+"/"+s.realmLabelCount()+" "+s.view());
                 for(var stop:PacketChart.stops)check(s.dock(stop)!=null&&stop.named(s.source)==(stop==VINEYARD),"pier "+stop);
                 if(shot.test(mc,SHOTS.get(step))){
                     overview=s.view();countries=s.realmLabelCount();
-                    log("WATER_ATLAS legs=4 docks=5 crowns=11 countries="+countries+" scale="+overview.scale());
+                    log("WATER_ATLAS legs=5 docks=7 crowns=11 countries="+countries+" scale="+overview.scale());
                     inspect(s,VINEYARD);next();
                 }
             }
@@ -113,7 +114,9 @@ final class AtlasSmokeWaterGuide implements AtlasSmokeRegional {
                     inspect(s,SPINDLE);
                     inspect(s,WEST);
                     inspect(s,CAPE);
-                    log("WATER_FOG terminals=4 pinned=false names=false");
+                    inspect(s,WHITE);
+                    inspect(s,LAKE);
+                    log("WATER_FOG terminals=6 pinned=false names=false");
                     click(s,overview.left()+112,overview.top()-15);next();
                 }
             }
@@ -129,7 +132,7 @@ final class AtlasSmokeWaterGuide implements AtlasSmokeRegional {
                 }
             }
             case 6->{
-                if(s==null||s.packetLegCount()!=4)break;
+                if(s==null||s.packetLegCount()!=5)break;
                 check(s.waterVisible()&&overview.equals(s.view())&&s.crownLabelCount()==11&&
                         s.realmLabelCount()==countries&&s.dock(VINEYARD)!=null,"failed to restore water layer");
                 AtlasSmokeMap.key(mc,GLFW_KEY_M);next();

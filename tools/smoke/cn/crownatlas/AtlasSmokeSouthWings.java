@@ -88,7 +88,7 @@ final class AtlasSmokeSouthWings implements AtlasSmokeRegional {
         var l=p.serverLevel();
         boolean load=reload!=null&&reload.done();
         boolean sailing=trip.sailing(),moving=sailing&&n>tick;
-        int found=l.getEntitiesOfClass(Windship.class,p.getBoundingBox().inflate(66),Windship::lake).size();
+        int found=l.getEntitiesOfClass(Windship.class,p.getBoundingBox().inflate(66),w->w.lake()&&!w.span()).size();
         if(found<ids.length&&load&&!restored&&!sailing&&++waitDecks<=80)return;
         check(found==ids.length,"fleet size "+found+" at "+n);
         boolean beneath=abs(n-ARCH)<=24&&(moving||!stopped||load&&!restored);
@@ -260,7 +260,7 @@ final class AtlasSmokeSouthWings implements AtlasSmokeRegional {
         return !writing;
     }
     private boolean complete(Minecraft mc,boolean sail){
-        var hulls=mc.level.getEntitiesOfClass(Windship.class,mc.player.getBoundingBox().inflate(66),Windship::lake);
+        var hulls=mc.level.getEntitiesOfClass(Windship.class,mc.player.getBoundingBox().inflate(66),w->w.lake()&&!w.span());
         if(hulls.size()!=ids.length)return false;
         int mask=0;
         for(var s:hulls){

@@ -19,7 +19,7 @@ public final class PacketCallCheck {
     }
     private static CompoundTag save(LakeLaunch boat){return boat.save(new CompoundTag());}
     public static void main(String...args)throws Exception{
-        var all=PacketPier.values();
+        var all=java.util.Arrays.stream(PacketPier.values()).filter(p->!p.span()).toList();
         var who=UUID.randomUUID();
         for(var origin:all){
             var boat=LakeLaunch.freshSouth(origin.x+.5,origin.z+.5);

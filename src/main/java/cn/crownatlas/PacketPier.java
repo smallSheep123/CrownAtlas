@@ -12,7 +12,9 @@ enum PacketPier {
     GRAPE("vineyard",SouthLanding.X,SouthLanding.Z,RiverReach.BAY),
     SPINDLE("spindle",SpindleLanding.X,SpindleLanding.Z,RiverReach.VINE),
     WEST("west",DeltaLanding.FERRY_X,DeltaLanding.FERRY_Z,RiverReach.WEST),
-    CAPE("cape",DeltaLanding.CAPE_X,DeltaLanding.CAPE_Z,RiverReach.CAPE);
+    CAPE("cape",DeltaLanding.CAPE_X,DeltaLanding.CAPE_Z,RiverReach.CAPE),
+    HARBOR("white",LakeSpanLanding.WHITE_X,LakeSpanLanding.WHITE_Z,null),
+    POINT("south",LakeSpanLanding.BAY_X,LakeSpanLanding.BAY_Z,RiverReach.SPAN);
 
     private static final PacketPier[] ALL=values();
     final String key;
@@ -21,8 +23,14 @@ enum PacketPier {
     PacketPier(String key,int x,int z,RiverReach previous){
         this.key=key;this.x=x;this.z=z;this.previous=previous;
     }
+    boolean span(){return this==HARBOR||this==POINT;}
+    LakeLaunch saved(ServerLevel level){
+        return span()?LakeLaunch.savedSpan(level):LakeLaunch.savedSouth(level);
+    }
     static PacketPier berth(LakeLaunch trip){
-        if(trip==null||!trip.river()||!trip.docked())return null;
+        if(trip==null||!trip.docked())return null;
+        if(trip.span())return trip.atSpanBay()?POINT:HARBOR;
+        if(!trip.river())return null;
         return trip.atCape()?CAPE:trip.atFerry()?WEST:trip.atSpindle()?SPINDLE:
                 trip.atVineyard()?GRAPE:SOUTH;
     }
@@ -45,13 +53,14 @@ enum PacketPier {
             case SPINDLE -> SpindleLanding.ready(l);
             case WEST -> DeltaLanding.ready(l,false);
             case CAPE -> DeltaLanding.ready(l,true);
+            case POINT,HARBOR -> LakeSpanLanding.ready(l,this==POINT);
         };
     }
     record Run(RiverReach last,boolean up,int ticks){
         LakeCourse.Pose landing(){return last.at(up,last.last(up));}
     }
     Run from(PacketPier origin){
-        if(origin==null||origin==this)return null;
+        if(origin==null||origin==this||origin.span()!=span())return null;
         int src=origin.ordinal(),dest=ordinal(),duration=0;
         boolean up=src>dest;
         for(int i=Math.min(src,dest)+1;i<=Math.max(src,dest);i++)

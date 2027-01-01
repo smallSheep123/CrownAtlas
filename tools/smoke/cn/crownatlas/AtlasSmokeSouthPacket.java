@@ -166,20 +166,20 @@ final class AtlasSmokeSouthPacket implements AtlasSmokeRegional {
                     "lost berth while walking the slope");
             return;
         }
-        check(actor instanceof Windship ship&&ship.lake()&&!ship.wing()&&!ship.shouldBeSaved(),"missing river hull");
+        check(actor instanceof Windship ship&&ship.river()&&!ship.wing()&&!ship.shouldBeSaved(),"missing river hull");
         var ship=(Windship)actor;
         advance(p,trip,ship);
         if(!onPier&&now==Step.PIER&&p.onGround()&&!ship.aboard(p)&&
                 p.position().distanceToSqr(VINE_X,66,VINE_Z)<.65){
             check(docked==1&&SouthLanding.ready(l)&&
-                    l.getEntitiesOfClass(Windship.class,p.getBoundingBox().inflate(40),Windship::lake).size()==1,
+                    l.getEntitiesOfClass(Windship.class,p.getBoundingBox().inflate(40),w->w.lake()&&!w.span()).size()==1,
                     "missing landing or duplicate passenger vessel");
             onPier=true;log("SOUTH_OFF ship="+hull+" feet="+p.position());
         }
     }
     private Windship ship(Minecraft mc){
         if(hull!=null)for(var s:mc.level.getEntitiesOfClass(Windship.class,mc.player.getBoundingBox().inflate(22)))
-            if(s.getUUID().equals(hull)&&s.lake()&&!s.wing())return s;
+            if(s.getUUID().equals(hull)&&s.river()&&!s.wing())return s;
         return null;
     }
     private void go(Step next){age=0;step=next;}
@@ -319,7 +319,7 @@ final class AtlasSmokeSouthPacket implements AtlasSmokeRegional {
             check(step==Step.VERIFY&&!stopped&&reload==null&&bay(l)&&
                     p.position().distanceToSqr(BAY_X,66,BAY_Z)<.7&&
                     l.getEntity(hull) instanceof Windship s&&s.mooring()&&!s.aboard(p)&&
-                    l.getEntitiesOfClass(Windship.class,p.getBoundingBox().inflate(40),Windship::lake).size()==1,
+                l.getEntitiesOfClass(Windship.class,p.getBoundingBox().inflate(40),w->w.lake()&&!w.span()).size()==1,
                     "not back on the original pier");
         }else{
             var c=Atlas.at(5570,2696);

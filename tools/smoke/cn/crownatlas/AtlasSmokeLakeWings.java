@@ -50,7 +50,7 @@ final class AtlasSmokeLakeWings {
         if(n<FORM||n>BREAK)return;
         var level=p.serverLevel();
         boolean sailing=trip.sailing();
-        int count=level.getEntitiesOfClass(Windship.class,p.getBoundingBox().inflate(46),Windship::lake).size();
+        int count=level.getEntitiesOfClass(Windship.class,p.getBoundingBox().inflate(46),w->w.lake()&&!w.span()).size();
         // During login chunks two lanes away may start ticking after the lead.
         // No resume is possible until every real collision deck is back.
         if(count<4&&loaded&&!rejoined&&!sailing&&++waitForDecks<80)return;
@@ -60,7 +60,7 @@ final class AtlasSmokeLakeWings {
             check(entity instanceof Windship,"missing convoy member "+ids[k]);
             var actor=(Windship)entity;
             var pose=k==0?at(n):wing(n,k-1);
-            check(actor.lake()&&actor.wing()==(k>0)&&actor.wingLane()==k-1&&!actor.shouldBeSaved()&&
+            check(actor.lake()&&!actor.span()&&actor.wing()==(k>0)&&actor.wingLane()==k-1&&!actor.shouldBeSaved()&&
                     !actor.isRemoved()&&abs(Mth.wrapDegrees(actor.getYRot()+90))<.01&&
                     actor.position().distanceToSqr(pose.x(),LakeCourse.DECK_Y,pose.z())<1e-6&&
                     abs(actor.getX()-lead.getX())<.001&&actor.lakeUnderWay()==sailing&&
@@ -117,7 +117,7 @@ final class AtlasSmokeLakeWings {
         }
         var p=mc.player;
         boolean facing=walk.face(mc,p.getX()+(port?8:-6),p.getEyeY()-(port?1.8:3),p.getZ()+(port?-24:19));
-        var visible=mc.level.getEntitiesOfClass(Windship.class,p.getBoundingBox().inflate(46),Windship::lake);
+        var visible=mc.level.getEntitiesOfClass(Windship.class,p.getBoundingBox().inflate(46),w->w.lake()&&!w.span());
         boolean sailing=visible.size()==4&&visible.stream().allMatch(s->s.lakeUnderWay()&&s.sail()>.96f&&s.air.sheet(1)>.74f);
         steady=facing&&sailing?steady+1:0;
         return steady>=15;
