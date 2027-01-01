@@ -678,6 +678,7 @@ public final class AtlasSmoke {
         age++;total++;
         check(age<(mark!=null&&(AtlasSmokeVoyage.matches(mark.view())||AtlasSmokeCoastalPay.matches(mark.view()))?160000:ryeStart&&stage==Stage.SETTLE?(plan.get(0).name().equals("regional_estate")?30000:
                 plan.get(0).name().equals(AtlasSmokePreflight.SEED_RELAY)?36000:
+                plan.get(0).name().equals(AtlasSmokePreflight.CANVAS_RELAY)?45000:
                 AtlasSmokePreflight.naturalClock(plan.get(0).name())||plan.get(0).name().equals("regional_skiff_island")||plan.get(0).name().equals("regional_front_captain")||plan.get(0).name().equals("regional_lake_wings")?24000:16400):stage==Stage.TREK||crossing!=null?18000:7200)+(stage==Stage.SETTLE?settled:0),"timeout "+stage+" row="+index+" screen="+mc.screen);
         if(stage==Stage.DRAIN){
             if(departing.isAlive()||mc.getSingleplayerServer()!=null||mc.level!=null||

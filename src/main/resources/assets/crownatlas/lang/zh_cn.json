@@ -1,4 +1,7 @@
 {
+  "journey.crownatlas.march.white": "北栈桥登归帆号",
+  "journey.crownatlas.march.bay": "南汐湾登平潮号",
+  "journey.crownatlas.march.route": "东行过白帆港至水边北臂登归帆号，抵南汐湾换乘平潮号，至葡萄谷按%1$s 加 %2$s前往纺锤城。",
   "journey.crownatlas.march.canvas": "一卷帆布",
   "journey.crownatlas.march.canvasHint": "已抵白帆港，可在西站返苇湾车夫处领一份免押运单。",
   "journey.crownatlas.march.canvasOffer": "代运%1$s至%2$s，亲交往麦束城车夫领%3$s银，免押金无期限，占一席重四千克，原车夫可退，交妥当日不可再领。",

@@ -20,7 +20,7 @@ final class ChartCompass {
         return caption(font,Waystation.msg("find."+target.key()),metres,room);
     }
     static Component caption(Font font,ChartTrail.Step step,int room){
-        var station=step.coach()?Waystation.coachName(step.next()):ChartScreen.text("site."+step.next());
+        var station=ChartScreen.waypoint(step);
         var next=Waystation.msg("roads.next",station);
         int used=font.width(next)+font.width(" ")+font.width(Waystation.msg("roads.metres",step.metres()));
         return caption(font,used>room?station:next,step.metres(),room);

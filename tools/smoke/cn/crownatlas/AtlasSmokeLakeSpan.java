@@ -29,6 +29,8 @@ final class AtlasSmokeLakeSpan implements AtlasSmokeRegional {
         MIDDLE,RESUME,DOCK,EDGE,OFF,LAND,CHANGE,LOCAL,JOIN,END }
     private final AtlasSmokeSpanPlan plan;
     private final boolean back;
+    private final MarchDelivery.Ticket parcel;
+    private final int silver;
     private final List<String> shots;
     private final Path save;
     private final String scratch;
@@ -49,14 +51,30 @@ final class AtlasSmokeLakeSpan implements AtlasSmokeRegional {
     private boolean writing;
 
     AtlasSmokeLakeSpan(ServerPlayer p,Path save,String scratch,long seed,boolean back){
+        this(p,save,scratch,seed,back,null);
+    }
+    static AtlasSmokeLakeSpan withCanvas(ServerPlayer p,Path save,String scratch,long seed,MarchDelivery.Ticket parcel){
+        check(parcel!=null&&parcel.kind()==MarchDelivery.Kind.CANVAS&&parcel.pay()==5,"unexpected west stand parcel");
+        return new AtlasSmokeLakeSpan(p,save,scratch,seed,false,parcel);
+    }
+    private AtlasSmokeLakeSpan(ServerPlayer p,Path save,String scratch,long seed,boolean back,MarchDelivery.Ticket parcel){
+        this.parcel=parcel;silver=parcel==null?6:3;
         this.save=save;this.scratch=scratch;this.seed=seed;this.back=back;
         plan=new AtlasSmokeSpanPlan(back);shots=plan.shots();
         approach=new AtlasSmokeSpanWalk(back,true);transfer=new AtlasSmokeSpanWalk(!back,false);
         owner=p.getUUID();last=p.position();
-        check(p.blockPosition().equals(preset().feet())&&p.getPersistentData().getBoolean(preset().seen())&&
-                VoyageBook.get(p.serverLevel()).elapsed==0,"wrong lake start "+last);
+        var b=VoyageBook.get(p.serverLevel());
+        // The through journey reaches the same boards entirely on foot.
+        // It must never acquire a Whiteport start marker.
+        check(p.blockPosition().equals(plan.preset().feet())&&p.getPersistentData().getBoolean(preset().seen())&&
+                (parcel==null||!p.getPersistentData().getBoolean(FirstStop.WHITEPORT.seen()))&&
+                b.elapsed==0&&assets(b),"wrong lake start "+last);
     }
-    FirstStop preset(){return plan.preset();}
+    FirstStop preset(){return parcel==null?plan.preset():FirstStop.MAIN;}
+    private boolean assets(VoyageBook b){
+        return !b.locked()&&b.coins(owner)==silver&&java.util.Objects.equals(parcel,b.parcels.ticket(owner))&&
+                RoadLoad.parcels(b,owner)==(parcel==null?0:4000);
+    }
     @Override public List<String> frames(){return shots;}
     private static double x(boolean bay){return (bay?BAY_X:WHITE_X)+.5;}
     private static double z(boolean bay){return (bay?BAY_Z:WHITE_Z)+.5;}
@@ -72,7 +90,7 @@ final class AtlasSmokeLakeSpan implements AtlasSmokeRegional {
         check(t!=null&&!t.locked()&&t.span()&&!t.river()&&!t.convoy()&&t.upstream()==back&&
                 t.state()==LakeLaunch.State.STOPPED&&t.owns(owner)&&t.tick()==plan.wake(0)&&
                 t.ship().equals(hull)&&t.rejoin(owner,at.x,at.y,at.z)!=null&&
-                !b.locked()&&b.contract(owner)==null&&b.coins(owner)==6&&b.elapsed==elapsed&&elapsed>0&&
+                assets(b)&&b.contract(owner)==null&&b.elapsed==elapsed&&elapsed>0&&
                 day==game+elapsed,"changed crossing, footprint or passage clock");
     }
     CompoundTag anchored(ServerPlayer p,Vec3 feet){
@@ -97,6 +115,8 @@ final class AtlasSmokeLakeSpan implements AtlasSmokeRegional {
                 "STOPPED".equals(tag.getString("state"))&&owner.equals(tag.getCompound("deck").getUUID("who")),
                 "lost span or mixed harbour saves");
         log("SPAN_DISK ship="+hull+" local="+departing+" tick="+t.tick()+" elapsed="+b.elapsed+" v=1 leg=span");
+        if(parcel!=null)log("CANVAS_DISK world="+scratch+" owner="+owner+" ship="+hull+
+                " silver="+b.coins(owner)+" grams="+RoadLoad.parcels(b,owner)+" pay="+parcel.pay());
     }
 
     private static void clear(ServerPlayer p,Windship ship){
@@ -183,7 +203,7 @@ final class AtlasSmokeLakeSpan implements AtlasSmokeRegional {
         long now=l.getGameTime(),spent=b.elapsed;
         check(p.getUUID().equals(owner)&&p.isAlive()&&!p.isPassenger()&&!p.getAbilities().mayfly&&
                 p.gameMode.getGameModeForPlayer()==GameType.SURVIVAL&&!p.isInWall()&&!p.isInWaterOrBubble()&&
-                p.getInventory().isEmpty()&&!b.locked()&&b.coins(owner)==6&&b.onFoot(owner)==0&&b.contract(owner)==null&&
+                p.getInventory().isEmpty()&&assets(b)&&b.onFoot(owner)==0&&b.contract(owner)==null&&
                 (time<0||now>=time&&now<=time+1||state==Step.LOGIN&&!restored)&&
                 l.getGameRules().getBoolean(GameRules.RULE_DAYLIGHT)&&l.getDayTime()==now+spent&&
                 b.travelTime(now)==l.getDayTime(),"wrong lake passenger or time "+now+" / "+spent);
@@ -206,7 +226,7 @@ final class AtlasSmokeLakeSpan implements AtlasSmokeRegional {
                     pos.distanceToSqr(x(back),66,z(back))<.6,"wrong starting bank");
             hull=t.ship();
             departing=pair(p,s,back);
-            log("SPAN_PIER ship="+hull+" local="+departing+" owner="+owner+" back="+back+" silver=6");
+            log("SPAN_PIER ship="+hull+" local="+departing+" owner="+owner+" back="+back+" silver="+silver);
         }
         check(hull.equals(t.ship())&&b.find(hull)==null&&n>=tick&&t.pose().equals(plan.at(n))&&
                 s.position().distanceToSqr(t.pose().x(),67,t.pose().z())<1e-6&&s.lakeUnderWay()==t.sailing()&&
@@ -407,9 +427,9 @@ final class AtlasSmokeLakeSpan implements AtlasSmokeRegional {
                 t.docked()&&!t.hasFoot()&&t.visitor()==null&&p.onGround()&&
                 l.getEntity(hull) instanceof Windship s&&connecting.equals(pair(p,s,!back))&&
                 l.getEntity(connecting) instanceof Windship w&&w.mooring()&&w.aboard(p)&&old.hasFoot()&&
-                b.coins(owner)==6&&b.elapsed==elapsed&&l.getDayTime()==l.getGameTime()+elapsed,
+                assets(b)&&b.elapsed==elapsed&&l.getDayTime()==l.getGameTime()+elapsed,
                 "unfinished lake transfer");
         log("REGIONAL_SPAN_OK ship="+hull+" back="+back+" join="+connecting+" rests=3 sights=3 keys=10"+
-                " saved=true aboard=true silver=6 tick="+tick+" physical="+physical+" elapsed="+elapsed+" feet="+p.position());
+                " saved=true aboard=true silver="+silver+" tick="+tick+" physical="+physical+" elapsed="+elapsed+" feet="+p.position());
     }
 }

@@ -33,6 +33,9 @@ final class AtlasSmokeSpindleRest implements AtlasSmokeRegional {
     private static int holdAt(int i){return i==0?112:arch(0)+200;}
     private static int wakeAt(int i){return arch(i)-240;}
     private final UUID owner;
+    private final AtlasSmokeCanvasSpan.Handoff relay;
+    private final long inherited;
+    private final int purse;
     private final AtlasSmokeTrailWalk walk=new AtlasSmokeTrailWalk(false);
     private volatile Step step=Step.EDGE;
     private volatile UUID hull;
@@ -46,11 +49,20 @@ final class AtlasSmokeSpindleRest implements AtlasSmokeRegional {
     private boolean writing,sawWaiting;
 
     AtlasSmokeSpindleRest(ServerPlayer p){
+        relay=null;inherited=0;purse=6;
         owner=p.getUUID();previous=p.position();
         var l=p.serverLevel();
         check(p.blockPosition().equals(FirstStop.VINEYARD.feet())&&p.getPersistentData().getBoolean(FirstStop.VINEYARD.seen())&&
                 previous.distanceToSqr(X-19,66,Z)<.1&&VoyageBook.get(l).coins(owner)==6&&VoyageBook.get(l).elapsed==0,
                 "wrong Vineyard rest start "+previous);
+    }
+    static List<String> labels(){return SHOTS;}
+    AtlasSmokeSpindleRest(ServerPlayer p,AtlasSmokeCanvasSpan.Handoff relay){
+        this.relay=relay;owner=relay.owner();inherited=relay.elapsed();purse=3;
+        previous=relay.feet();previousTime=relay.gameTime();step=Step.PIER;
+        relay.inTransit(p,0);
+        check(previous.equals(p.position())&&previous.distanceToSqr(X,66,Z)<.65&&p.onGround()&&
+                SouthLanding.ready(p.serverLevel()),"not at the same Vineyard landing");
     }
     @Override public List<String> frames(){return SHOTS;}
 
@@ -123,20 +135,23 @@ final class AtlasSmokeSpindleRest implements AtlasSmokeRegional {
         }else if(preparing>=0){
             check(previews==1&&!cancelled&&keys==4&&here&&hypot(u-bedU,v-bedV)<.08&&
                     clock==0&&time>preparing&&n==heldAt&&trip.hasFoot(),"cancellation moved or charged the traveller");
-            log("NAP_CANCEL tick="+n+" held="+(time-preparing)+" elapsed=0 silver=6");
+            log("NAP_CANCEL tick="+n+" held="+(time-preparing)+" elapsed=0 silver="+purse);
             preparing=-1;cancelled=true;
         }
     }
     @Override public void sample(ServerPlayer p){
         var phase=step;
         var l=p.serverLevel();var b=VoyageBook.get(l);var pos=p.position();
-        long time=l.getGameTime(),clock=b.elapsed;
+        // Only subtract the frozen lake offset in this leg's arithmetic.
+        // The real world clock and saved ledger must keep the full amount.
+        long time=l.getGameTime(),clock=b.elapsed-inherited;
+        if(relay!=null)relay.inTransit(p,clock);
         check(owner.equals(p.getUUID())&&p.isAlive()&&!p.isRemoved()&&!p.isPassenger()&&!p.getAbilities().mayfly&&
                 p.gameMode.getGameModeForPlayer()==GameType.SURVIVAL&&!p.isInWall()&&!p.isInWaterOrBubble()&&
-                p.getInventory().isEmpty()&&!b.locked()&&b.coins(owner)==6&&b.onFoot(owner)==0&&b.contract(owner)==null&&
+                p.getInventory().isEmpty()&&!b.locked()&&b.coins(owner)==purse&&b.onFoot(owner)==0&&b.contract(owner)==null&&
                 (previousTime<0||time>=previousTime&&time-previousTime<=1)&&
                 l.getGameRules().getBoolean(GameRules.RULE_DAYLIGHT)&&
-                l.getDayTime()==time+clock&&b.travelTime(time)==l.getDayTime(),"unexpected traveller or calendar "+time+" / "+clock);
+                l.getDayTime()==time+inherited+clock&&b.travelTime(time)==l.getDayTime(),"unexpected traveller or calendar "+time+" / "+clock);
         if(clock==elapsed)check(pos.subtract(previous).horizontalDistance()<(started&&!landed?2.5:1.4)&&
                 abs(pos.y-previous.y)<1.5,"unrequested displacement "+previous+" -> "+pos);
         else check(clock>elapsed&&preparing>=0,"unrequested calendar advance "+elapsed+" -> "+clock);
@@ -148,15 +163,22 @@ final class AtlasSmokeSpindleRest implements AtlasSmokeRegional {
         var actor=l.getEntity(trip.ship());
         if(hull==null){
             if(actor==null&&phase==Step.PIER)return;
-            check(trip.atVineyard()&&trip.tick()==0&&SouthLanding.ready(l)&&
+            check(trip.atVineyard()&&trip.tick()==(relay==null?0:SouthCourse.last(false))&&SouthLanding.ready(l)&&
                     pos.distanceToSqr(X,66,Z)<.7,"wrong boarding point");
             hull=trip.ship();
-            log("NAP_PIER ship="+hull+" silver=6 feet="+pos);
+            log("NAP_PIER ship="+hull+" silver="+purse+" feet="+pos);
         }
         check(hull.equals(trip.ship())&&b.find(hull)==null&&actor instanceof Windship ship&&
                 ship.river()&&!ship.wing()&&!ship.shouldBeSaved(),"changed passenger hull");
         var s=(Windship)actor;
+        // A previously arrived packet retains the completed SouthCourse
+        // counter until the actual DOWNRIVER command starts a new leg.
         int n=trip.tick();
+        if(relay!=null&&!started&&trip.docked()){
+            check(n==SouthCourse.last(false)&&trip.atVineyard()&&!trip.spindle()&&!trip.upstream(),
+                    "replaced Vineyard packet before departure");
+            n=0;
+        }
         var pose=SpindleCourse.at(false,n);
         check(n>=tick&&trip.pose().equals(pose)&&trip.sailing()==s.lakeUnderWay()&&trip.docked()==s.mooring()&&
                 s.position().distanceToSqr(pose.x(),LakeCourse.DECK_Y,pose.z())<1e-6,"hull, berth or course mismatch "+n);
@@ -336,11 +358,19 @@ final class AtlasSmokeSpindleRest implements AtlasSmokeRegional {
         check(step==Step.LAND&&shot==SHOTS.size()&&keys==9&&cancelled&&started&&landed&&dry&&sawWaiting&&
                 holds==2&&beds==2&&previews==3&&wakes==2&&arches==2&&physical+elapsed==LAST&&elapsed>14900&&
                 t!=null&&t.atSpindle()&&t.tick()==LAST&&t.ship().equals(hull)&&t.visitor()==null&&
-                b.coins(owner)==6&&b.elapsed==elapsed&&l.getDayTime()==l.getGameTime()+elapsed&&
+                b.coins(owner)==purse&&b.elapsed==inherited+elapsed&&l.getDayTime()==l.getGameTime()+b.elapsed&&
                 p.onGround()&&p.position().distanceToSqr(END_X,66,END_Z)<.7&&
                 l.getEntity(hull) instanceof Windship s&&s.mooring()&&!s.aboard(p),"incomplete rest sailing");
-        log("REGIONAL_SPINDLE_REST_OK ship="+hull+" keys=9 cancelled=1 rests=2 arches=2 solo=true dry=true silver=6 tick="+
+        log("REGIONAL_SPINDLE_REST_OK ship="+hull+" keys=9 cancelled=1 rests=2 arches=2 solo=true dry=true silver="+purse+" tick="+
                 LAST+" physical="+physical+" elapsed="+elapsed+" clock=true feet="+p.position());
+    }
+    AtlasSmokeCanvasSpan.Handoff spindle(ServerPlayer p){
+        check(relay!=null,"no incoming packet");
+        verify(p);
+        var next=relay.ashore(p,elapsed);
+        log("CANVAS_SPINDLE packet="+hull+" owner="+owner+" tick="+tick+" elapsed="+next.elapsed()+
+                " game="+next.gameTime()+" silver=3 grams=4000 feet="+next.feet());
+        return next;
     }
     /** Survey the actual path to and from the bedding for each permissible
      * command latency. A delayed HOLD changes the ship's heading and deck

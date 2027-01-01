@@ -120,5 +120,8 @@ final class MarchWire {
             case DELIVER->msg("paid",name,ticket.pay(),b.coins(p.getUUID()));
             default->throw new IllegalStateException("inactive parcel offer");
         },false);
+        if(a.quote.action()==Action.TAKE&&ticket.kind()==Kind.CANVAS)
+            p.displayClientMessage(msg("route",Component.keybind("key.sneak"),
+                    Component.keybind("journey.crownatlas.openChart")),false);
     }
 }

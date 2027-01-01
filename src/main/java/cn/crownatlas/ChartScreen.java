@@ -45,8 +45,12 @@ public final class ChartScreen extends Screen {
         this.source=Objects.requireNonNull(source);
     }
     static Component text(String key,Object... args){return Component.translatable("chart.crownatlas."+key,args);}
+    static Component waypoint(ChartTrail.Step leg){
+        if(leg.boat()!=null)return MarchWire.msg(leg.boat()==PacketPier.HARBOR?"white":"bay");
+        return leg.coach()?Waystation.coachName(leg.next()):text("site."+leg.next());
+    }
     static Component itinerary(ChartTrail.Step leg){
-        var next=leg.coach()?Waystation.coachName(leg.next()):text("site."+leg.next());
+        var next=waypoint(leg);
         return leg.goal()==leg.next()?Waystation.msg("roads.next",next).copy().append(" ")
                 .append(Waystation.msg("roads.metres",leg.metres())):
                 Waystation.msg("roads.via",text("site."+leg.goal()),next,leg.total());

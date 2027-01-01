@@ -180,7 +180,41 @@ public final class MarchDeliveryCheck {
     }
     private static void landing(){
         var trail=new ChartTrail();
-        check(trail.delivery(CANVAS,2046,38)==null&&trail.delivery(CANVAS,3650,3200)==null,"no path across water");
+        check(trail.delivery(CANVAS,3650,3200)==null&&trail.delivery(CANVAS,2178,61)==null&&
+                trail.delivery(CANVAS,6580,2288)==null,"no directions across open water or back streets");
+        int before=Integer.MAX_VALUE;
+        for(int x=2046;x<=2339;x++){
+            var s=trail.delivery(CANVAS,x,38);
+            check(s!=null&&s.boat()==PacketPier.HARBOR&&!s.coach()&&s.next()==158&&
+                    s.metres()<before&&s.metres()==s.total(),"walk across White Sail "+x);
+            before=s.metres();
+        }
+        for(boolean bay:new boolean[]{false,true}){
+            var h=HarbourPlan.ALL[bay?3:0];
+            var d=LakeSpanLanding.slip(bay);
+            int[][] nodes={{h.x(-24,201),h.z(-24,201)},{h.x(-27,201),h.z(-27,201)},
+                    {h.x(-27,169),h.z(-27,169)},{h.x(0,169),h.z(0,169)},
+                    {h.x(29,169),h.z(29,169)},{h.x(29,203),h.z(29,203)},
+                    {d.x(2,0),d.z(2,0)},{d.x(0,0),d.z(0,0)}};
+            if(bay)java.util.Collections.reverse(java.util.Arrays.asList(nodes));
+            var end=nodes[nodes.length-1];
+            before=Integer.MAX_VALUE;
+            for(int n=bay?1:4;n<nodes.length;n++){
+                var a=nodes[n-1];var b=nodes[n];
+                int dx=b[0]-a[0],dz=b[1]-a[1],len=Math.max(Math.abs(dx),Math.abs(dz));
+                for(int i=0;i<=len;i++){
+                    int x=a[0]+(int)Math.round(dx*i/(double)len),z=a[1]+(int)Math.round(dz*i/(double)len);
+                    var s=trail.delivery(CANVAS,x,z);
+                    if(Math.hypot(x-end[0],z-end[1])<2.5){
+                        check(s==null,"hide at the rail");
+                        continue;
+                    }
+                    check(s!=null&&s.boat()==(bay?PacketPier.SOUTH:PacketPier.HARBOR)&&
+                            !s.coach()&&s.metres()<=before+1L&&s.metres()>0,"jetty walk "+x+"/"+z);
+                    before=s.metres();
+                }
+            }
+        }
         var pier=trail.delivery(CANVAS,SpindleLanding.X,SpindleLanding.Z);
         check(pier.coach()&&pier.pointer().getX()==SpindleLanding.ROOT&&pier.next()==107,"turn west on the jetty");
         for(int z=SpindleLanding.Z;z>SpindleLanding.FORK_Z+3;z--){

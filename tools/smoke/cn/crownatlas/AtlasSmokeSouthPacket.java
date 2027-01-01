@@ -31,6 +31,10 @@ final class AtlasSmokeSouthPacket implements AtlasSmokeRegional {
     private final long seed,startedAt;
     private final UUID owner;
     private final boolean back;
+    private final AtlasSmokeCanvasSpan.Handoff relay;
+    private long previousTime;
+    static final List<String> THROUGH=List.of("regional_south_deck","regional_south_lights",
+            "regional_south_arch","regional_south_land");
     private final List<String> shots;
     private volatile Step step=Step.ARM;
     private volatile AtlasSmokeFreeMarchSave reload;
@@ -43,6 +47,7 @@ final class AtlasSmokeSouthPacket implements AtlasSmokeRegional {
     private boolean writing;
 
     AtlasSmokeSouthPacket(ServerPlayer p,Path save,String scratch,long seed,boolean back){
+        relay=null;
         this.save=save;this.scratch=scratch;this.seed=seed;this.back=back;
         owner=p.getUUID();previous=p.position();startedAt=p.serverLevel().getGameTime();
         check(p.blockPosition().equals(FirstStop.SOUTHBAY.feet())&&
@@ -53,6 +58,17 @@ final class AtlasSmokeSouthPacket implements AtlasSmokeRegional {
         names.addAll(List.of("arch","land"));
         names.addAll(back?List.of("back","arch_back","lights_back","home"):List.of("path","road"));
         shots=names.stream().map(s->"regional_south_"+s).toList();
+    }
+    /** Already aboard the river packet after crossing the lake. No extra
+     * rejoin or anchoring between South Bay and the Vineyard pier. */
+    AtlasSmokeSouthPacket(ServerPlayer p,AtlasSmokeCanvasSpan.Handoff relay){
+        this.relay=relay;owner=relay.owner();hull=relay.packet();previous=relay.feet();
+        save=null;scratch=null;seed=0;back=false;startedAt=previousTime=relay.gameTime();
+        step=Step.CAST;shots=THROUGH;
+        relay.inTransit(p,0);
+        var t=LakeLaunch.savedSouth(p.serverLevel());
+        check(t.docked()&&!t.upstream()&&t.tick()==0&&t.hasFoot()&&p.position().equals(previous)&&
+                p.serverLevel().getEntity(hull) instanceof Windship s&&s.aboard(p)&&s.mooring(),"lost the packet at transfer");
     }
     @Override public List<String> frames(){return shots;}
     private static boolean loaded(Level l,BlockPos pos){
@@ -81,7 +97,7 @@ final class AtlasSmokeSouthPacket implements AtlasSmokeRegional {
             var at=new BlockPos(x,y,z);
             if(l.getBlockState(at).getCollisionShape(l,at).isEmpty())continue;
             check(s.aboard(p)&&PassageClearance.physical(l,pose.frame())==PassageClearance.Status.CLEAR&&
-                    posts==1&&(back||resumed),"blocked or unentered arch");
+                    posts==1&&(back||resumed||relay!=null),"blocked or unentered arch");
             arches++;
             log("SOUTH_ARCH n="+arches+" up="+up+" tick="+n+" deck="+y+" feet="+p.position());
             return;
@@ -94,7 +110,7 @@ final class AtlasSmokeSouthPacket implements AtlasSmokeRegional {
             check(n<=1&&trip.owns(owner)&&s.aboard(p)&&(up?back&&keys==2&&onPier&&sailed==1:
                     keys==1&&sailed==0),"unrequested direction or departure");
             tick=0;sailed++;
-            log("SOUTH_CAST ship="+hull+" n="+sailed+" up="+up+" silver=6 feet="+p.position());
+            log("SOUTH_CAST ship="+hull+" n="+sailed+" up="+up+" silver="+VoyageBook.get(p.serverLevel()).coins(owner)+" feet="+p.position());
         }
         check((sailed==2)==up&&n>=tick&&n-tick<=1&&n<=SouthCourse.last(up),"course jumped "+tick+" -> "+n);
         var pose=SouthCourse.at(up,n);
@@ -116,7 +132,7 @@ final class AtlasSmokeSouthPacket implements AtlasSmokeRegional {
             tick=n;
         }
         if(trip.state()==LakeLaunch.State.STOPPED){
-            check(!back&&!up&&!resumed&&keys>=2&&posts==1&&arches==0&&
+            check(relay==null&&!back&&!up&&!resumed&&keys>=2&&posts==1&&arches==0&&
                     AtlasSmokeSouthWay.anchor(pose),"unrequested anchorage "+pose);
             if(!stopped){
                 stop=n;stopped=true;
@@ -130,7 +146,7 @@ final class AtlasSmokeSouthPacket implements AtlasSmokeRegional {
         }
         if(sailed>docked&&trip.docked()){
             check(n==SouthCourse.last(up)&&trip.visitor()==null&&trip.atVineyard()!=up&&
-                    posts==sailed&&arches==sailed&&(back||resumed)&&
+                    posts==sailed&&arches==sailed&&(back||resumed||relay!=null)&&
                     (up?bay(p.serverLevel()):SouthLanding.ready(p.serverLevel())),"missed landing "+n);
             docked=sailed;
             log("SOUTH_ARRIVE ship="+hull+" n="+docked+" up="+up+" tick="+n+" metres="+miles);
@@ -141,10 +157,15 @@ final class AtlasSmokeSouthPacket implements AtlasSmokeRegional {
         if(p.isRemoved()||now==Step.SAVE)return;
         var l=p.serverLevel();var book=VoyageBook.get(l);
         double stride=p.position().subtract(previous).horizontalDistance();
-        check(l.getGameRules().getBoolean(GameRules.RULE_DAYLIGHT)&&l.getGameTime()==l.getDayTime()&&
+        if(relay!=null){
+            relay.inTransit(p,0);
+            check(l.getGameTime()>=previousTime&&l.getGameTime()<=previousTime+1,"missed a South Bay tick");
+            previousTime=l.getGameTime();
+        }
+        check(l.getGameRules().getBoolean(GameRules.RULE_DAYLIGHT)&&l.getGameTime()+(relay==null?0:relay.elapsed())==l.getDayTime()&&
                 p.getUUID().equals(owner)&&p.gameMode.getGameModeForPlayer()==GameType.SURVIVAL&&
                 p.isAlive()&&!p.isInWaterOrBubble()&&!p.isInWall()&&!p.isPassenger()&&!p.getAbilities().mayfly&&
-                p.getInventory().isEmpty()&&!book.locked()&&book.contract(owner)==null&&book.coins(owner)==6&&
+                p.getInventory().isEmpty()&&!book.locked()&&book.contract(owner)==null&&book.coins(owner)==(relay==null?6:3)&&
                 stride<(sailed==docked?1.4:2.5)&&abs(previous.y-p.getY())<1.5,
                 "unexpected change in clock, footing or money "+previous+" -> "+p.position());
         if(sailed==docked)walked+=stride;
@@ -246,7 +267,7 @@ final class AtlasSmokeSouthPacket implements AtlasSmokeRegional {
                 boolean view=walk.face(mc,6580.5,67,2257.5);
                 if(snap(mc,photo,view&&ready(mc,boat,SailOrder.CAST)))order(boat,SailOrder.CAST,Step.LIGHTS);
             }
-            case LIGHTS->{if(mark(mc,photo,false))go(back?Step.BRIDGE:Step.HOLD);}
+            case LIGHTS->{if(mark(mc,photo,false))go(back||relay!=null?Step.BRIDGE:Step.HOLD);}
             case HOLD->{
                 var here=SouthCourse.at(false,tick);
                 var ahead=SouthCourse.at(false,min(SouthCourse.last(false),tick+125));
@@ -269,8 +290,10 @@ final class AtlasSmokeSouthPacket implements AtlasSmokeRegional {
             case LAND->{if(walk(mc,VINE_X,VINE_Z))go(Step.PIER);}
             case PIER->{
                 boolean view=walk.face(mc,5714,70,VINE_Z);
-                if(snap(mc,photo,view&&onPier&&age>=20&&boat!=null&&boat.mooring()&&!boat.aboard(p)))
+                if(snap(mc,photo,view&&onPier&&age>=20&&boat!=null&&boat.mooring()&&!boat.aboard(p))){
+                    if(relay!=null)return true;
                     go(back?Step.REBOARD:Step.PATH);
+                }
             }
             case PATH->{
                 if(point==1&&shot==shots.size()-2){
@@ -306,7 +329,19 @@ final class AtlasSmokeSouthPacket implements AtlasSmokeRegional {
         }
         return false;
     }
+    AtlasSmokeCanvasSpan.Handoff vineyard(ServerPlayer p){
+        var l=p.serverLevel();var t=LakeLaunch.savedSouth(l);
+        check(relay!=null&&step==Step.PIER&&onPier&&!stopped&&reload==null&&keys==1&&sailed==1&&docked==1&&
+                posts==1&&arches==1&&shot==THROUGH.size()&&t!=null&&t.atVineyard()&&!t.upstream()&&
+                t.tick()==SouthCourse.last(false)&&t.tick()<=l.getGameTime()-startedAt&&
+                p.position().distanceToSqr(VINE_X,66,VINE_Z)<.65&&SouthLanding.ready(l),"short trip to Vineyard");
+        var next=relay.ashore(p,0);
+        log("CANVAS_VINEYARD packet="+hull+" owner="+owner+" tick="+t.tick()+" elapsed="+next.elapsed()+
+                " game="+next.gameTime()+" silver=3 grams=4000 feet="+p.position());
+        return next;
+    }
     @Override public void verify(ServerPlayer p){
+        if(relay!=null){vineyard(p);return;}
         var l=p.serverLevel();var trip=LakeLaunch.south(l);
         int count=back?2:1;
         check(sailed==count&&docked==count&&posts==count&&arches==count&&keys==(back?2:3)&&

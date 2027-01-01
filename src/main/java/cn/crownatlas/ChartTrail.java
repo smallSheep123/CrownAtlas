@@ -7,7 +7,8 @@ import static java.lang.Math.*;
 /** Local road directions for an already confirmed capital pin. The pointer
  * follows bends, the sign names the next junction, and the pin never moves. */
 final class ChartTrail {
-    record Step(int goal,int next,int metres,int total,BlockPos pointer,boolean coach){
+    record Step(int goal,int next,int metres,int total,BlockPos pointer,boolean coach,PacketPier boat){
+        Step(int goal,int next,int metres,int total,BlockPos pointer,boolean coach){this(goal,next,metres,total,pointer,coach,null);}
         Step(int goal,int next,int metres,int total,BlockPos pointer){this(goal,next,metres,total,pointer,false);}
     }
     private record Visit(int stop,int distance){}
@@ -67,7 +68,10 @@ final class ChartTrail {
     Step delivery(MarchDelivery.Kind parcel,int x,int z){
         if(parcel==kind&&localX==x&&localZ==z)return local;
         kind=parcel;localX=x;localZ=z;
-        if(parcel==MarchDelivery.Kind.CANVAS)return local=landing(x,z);
+        if(parcel==MarchDelivery.Kind.CANVAS){
+            var transfer=CanvasWalk.at(x,z);
+            return local=transfer==null?landing(x,z):transfer;
+        }
         var desk=CoachMotion.station(parcel.destination,parcel.city);
         int dir=CoachMotion.direction(parcel.city,parcel.destination);
         var road=RegionalRoads.at(parcel.city,dir);

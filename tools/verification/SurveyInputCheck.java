@@ -97,6 +97,22 @@ public final class SurveyInputCheck {
         if(!AtlasSmokePreflight.naturalClock("regional_packet_call"))throw new AssertionError("packet clock");
         if(!AtlasSmokePreflight.naturalClock("regional_cape_beacon"))throw new AssertionError("beacon clock");
         reject(()->AtlasSmokeViews.parse(List.of("regional_cape_beacon 5513.5 84 15508.5 -90 0 morning HUD 0 32")),"spawn on gallery");
+        var canvas="regional_canvas_span 0.5 84 64.5 180 0 morning HUD 0 32";
+        if(!AtlasSmokePreflight.naturalClock("regional_canvas_span")||!AtlasSmokePreflight.survival("regional_canvas_span")||
+                AtlasSmokePreflight.reed("regional_canvas_span")||
+                !AtlasSmokeViews.read(p.resolve("regional_canvas_span.tsv").toString()).equals(AtlasSmokeViews.parse(List.of(canvas))))
+            throw new AssertionError("canvas must start in Greenfields");
+        reject(()->AtlasSmokeViews.parse(List.of(canvas,rye)),"shared canvas world");
+        reject(()->AtlasSmokeViews.parse(List.of(canvas.replace("0.5 84 64.5","2339.5 66 38.5"))),"skipped coaches");
+        reject(()->AtlasSmokeViews.parse(List.of(canvas.replace("0.5 84 64.5","2046.5 71 38.5"))),"skipped pickup walk");
+        var relay=canvas.replace("canvas_span","canvas_relay");
+        if(!AtlasSmokePreflight.naturalClock("regional_canvas_relay")||!AtlasSmokePreflight.survival("regional_canvas_relay")||
+                AtlasSmokePreflight.reed("regional_canvas_relay")||
+                !AtlasSmokeViews.read(p.resolve("regional_canvas_relay.tsv").toString()).equals(AtlasSmokeViews.parse(List.of(relay))))
+            throw new AssertionError("through order must start in Greenfields");
+        reject(()->AtlasSmokeViews.parse(List.of(relay,canvas)),"shared through journey");
+        reject(()->AtlasSmokeViews.parse(List.of(relay.replace("0.5 84 64.5","6553.5 66 2329.5"))),"skipped lake");
+        reject(()->AtlasSmokeViews.parse(List.of(relay.replace("0.5 84 64.5","5389.5 66 8528.5"))),"skipped river");
         for(var name:List.of("regional_span_out","regional_span_back")){
             if(!AtlasSmokePreflight.naturalClock(name))throw new AssertionError("lake calendar");
             reject(()->AtlasSmokeViews.parse(List.of(name+(name.endsWith("back")?

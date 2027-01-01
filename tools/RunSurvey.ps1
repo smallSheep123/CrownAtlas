@@ -582,7 +582,7 @@ function Assert-SurveyField {
         [double]$Matches[1] -le 31) {throw 'Field ownership, civilian status or casualties changed on reload'}
 }
 function Assert-SurveySpan {
-    param([string[]]$Section,[string[]]$Order,[bool]$Back)
+    param([string[]]$Section,[string[]]$Order,[bool]$Back,[switch]$Canvas,[switch]$Relay)
     if ($Back) {
         $direction='back';$up='true';$bay='false';$preset='southbay';$last=14159
         $landmarks='reeds','willow','fort';$marks=4621,6424,12873
@@ -595,6 +595,15 @@ function Assert-SurveySpan {
         $frames='pier,cast,fort,bunk1,wake1,login,willow,bunk2,wake2,reeds,bunk3,wake3,approach,land,transfer,board'
     }
     $expected=@($frames.Split(',') | ForEach-Object {"regional_span_$($direction)_$_"})
+    $view="regional_span_$direction";$purse=6
+    if ($Canvas) {
+        if ($Back) {throw 'A west-stand collection must travel to South Bay'}
+        $view=if($Relay){'regional_canvas_relay'}else{'regional_canvas_span'}
+        $purse=3;$preset='main'
+        $expected=@('regional_east_desk','regional_east_road','regional_east_reed','regional_east_change',
+            'regional_east_alley','regional_east_ticket','regional_east_coast','regional_east_harbour',
+            'regional_canvas_offer','regional_canvas_roll','regional_canvas_quay')+$expected
+    }
     $r=@($Section -cmatch '^\[ATLAS\] (SPAN_(WALK_OK|PIER|DISK|REJOIN|BERTH|LAND)|REGIONAL_SPAN_OK) ')
     $sights=@($Section -cmatch '^\[ATLAS\] SPAN_SIGHT ')
     $keys=@($Section -cmatch '^\[ATLAS\] SPAN_KEY ')
@@ -603,10 +612,10 @@ function Assert-SurveySpan {
     if (($Order -join ',') -cne ($expected -join ',') -or $r.Count -ne 8 -or
         $keys.Count -ne 10 -or $sights.Count -ne 3 -or $holds.Count -ne 3 -or $rests.Count -ne 3 -or
         @($Section -cmatch "^\[ATLAS\] PRESET confirmed=crownatlas:$preset ").Count -ne 1 -or
-        @($Section -cmatch "^\[ATLAS\] REGIONAL_SPAWN route=regional_span_$direction .* mode=SURVIVAL ").Count -ne 1 -or
+        @($Section -cmatch "^\[ATLAS\] REGIONAL_SPAWN route=$view .* mode=SURVIVAL ").Count -ne 1 -or
         $r[0] -cnotmatch "^\[ATLAS\] SPAN_WALK_OK bay=$up toSpan=true signs=$a metres=([\d.]+) feet=" -or
         [double]$Matches[1] -lt 70 -or $keys[0] -cne '[ATLAS] SPAN_KEY n=1 order=CAST tick=0' -or
-        $r[1] -cnotmatch "^\[ATLAS\] SPAN_PIER ship=([a-f0-9-]{36}) local=([a-f0-9-]{36}) owner=([a-f0-9-]{36}) back=$up silver=6$") {
+        $r[1] -cnotmatch "^\[ATLAS\] SPAN_PIER ship=([a-f0-9-]{36}) local=([a-f0-9-]{36}) owner=([a-f0-9-]{36}) back=$up silver=$purse$") {
         throw 'Missing pier, second hull, departure, photographs or inputs'
     }
     $hull=$Matches[1];$localHull=$Matches[2];$passenger=$Matches[3];$elapsed=0
@@ -625,7 +634,7 @@ function Assert-SurveySpan {
             $rests[$i] -cnotmatch "^\[ATLAS\] SPAN_WAKE n=$n from=$from to=$to elapsed=$elapsed warm=(\d+)$" -or
             [int]$Matches[1] -lt 49 -or [int]$Matches[1] -gt 650) {throw 'Unexpected rest or passage time'}
         if ($i -eq 0 -and ($r[2] -cne "[ATLAS] SPAN_DISK ship=$hull local=$localHull tick=$to elapsed=$elapsed v=1 leg=span" -or
-            @($Section -cmatch '^\[ATLAS\] LAKE_LOGIN world=AtlasQA-[a-f0-9-]{36} silver=6 feet=').Count -ne 1 -or
+            @($Section -cmatch "^\[ATLAS\] LAKE_LOGIN world=AtlasQA-[a-f0-9-]{36} silver=$purse feet=").Count -ne 1 -or
             $r[3] -cne "[ATLAS] SPAN_REJOIN ship=$hull owner=$passenger tick=$to elapsed=$elapsed")) {
             throw 'Changed vessel or clock across the save'
         }
@@ -637,8 +646,34 @@ function Assert-SurveySpan {
     if ($localHull -ceq $hull -or $connection -ceq $hull -or $connection -ceq $localHull -or
         $r[6] -cnotmatch "^\[ATLAS\] SPAN_WALK_OK bay=$bay toSpan=false signs=$b metres=([\d.]+) feet=" -or
         [double]$Matches[1] -lt 130 -or
-        $r[7] -cnotmatch "^\[ATLAS\] REGIONAL_SPAN_OK ship=$hull back=$up join=$connection rests=3 sights=3 keys=10 saved=true aboard=true silver=6 tick=$last physical=$physical elapsed=$elapsed feet=") {
+        $r[7] -cnotmatch "^\[ATLAS\] REGIONAL_SPAN_OK ship=$hull back=$up join=$connection rests=3 sights=3 keys=10 saved=true aboard=true silver=$purse tick=$last physical=$physical elapsed=$elapsed feet=") {
         throw 'Did not walk to a distinct local vessel and board it'
+    }
+    if ($Canvas) {
+        $route=@($Section -cmatch '^\[ATLAS\] (EAST_(TICKET|LAND|CHANGE|ALLEY)|REGIONAL_EAST_COACH_OK|CANVAS_(OFFER|TAKE|WALK|DISK)|REGIONAL_CANVAS_SPAN_OK|LAKE_LOGIN|SPAN_PIER|SPAN_DISK|REGIONAL_SPAN_OK) ')
+        if ($route.Count -ne 16 -or
+            $route[0] -cne '[ATLAS] EAST_TICKET from=0 to=3 price=1 purse=6' -or
+            $route[1] -cnotmatch '^\[ATLAS\] EAST_LAND town=3 silver=5 metres=[\d.]+ feet=' -or
+            $route[2] -cnotmatch '^\[ATLAS\] EAST_CHANGE from=3 to=158 silver=5 guide=true gap=' -or
+            $route[3] -cne '[ATLAS] EAST_ALLEY town=3 alley=true post=true selected=false silver=5' -or
+            $route[4] -cne '[ATLAS] EAST_TICKET from=3 to=158 price=2 purse=5' -or
+            $route[5] -cnotmatch '^\[ATLAS\] EAST_LAND town=158 silver=3 metres=[\d.]+ feet=' -or
+            $route[6] -cnotmatch '^\[ATLAS\] REGIONAL_EAST_COACH_OK rides=2 arrivals=2 silver=3 fares=1,2 guide=true alley=true fixture=false ghost=false reset=false ' -or
+            $route[7] -cne "[ATLAS] CANVAS_OFFER actor=coach/158/3 owner=$passenger destination=107 silver=3 pay=5" -or
+            $route[8] -cnotmatch "^\[ATLAS\] CANVAS_TAKE world=(AtlasQA-[a-f0-9-]{36}) owner=$passenger silver=3 grams=4000 pay=5 feet=") {
+            throw 'Missing one of the two coach rides or the sailcloth pickup'
+        }
+        $world=$Matches[1]
+        if ($route[9] -cnotmatch '^\[ATLAS\] CANVAS_WALK silver=3 grams=4000 metres=([\d.]+) feet=' -or
+            [double]$Matches[1] -lt 292 -or [double]$Matches[1] -ge 300 -or
+            $route[10] -cne $r[1] -or $route[11] -cne $r[2] -or
+            $route[12] -cne "[ATLAS] CANVAS_DISK world=$world owner=$passenger ship=$hull silver=3 grams=4000 pay=5" -or
+            $route[13] -cnotmatch "^\[ATLAS\] LAKE_LOGIN world=$world silver=3 feet=" -or
+            $route[14] -cne $r[7] -or
+            $route[15] -cnotmatch "^\[ATLAS\] REGIONAL_CANVAS_SPAN_OK world=$world owner=$passenger crossing=$hull packet=$connection tick=0 silver=3 grams=4000 pay=5 paid=false elapsed=$elapsed feet=") {
+            throw 'Missing street crossing, retained sailcloth, or South Bay handoff'
+        }
+        if($Relay){return [pscustomobject]@{Packet=$connection;Owner=$passenger;Hull=$hull;Elapsed=$elapsed}}
     }
 }
 function Assert-SurveyPacketCall {
@@ -675,15 +710,18 @@ function Assert-SurveyPacketCall {
     }
 }
 function Assert-SurveySpindleRest {
-    param([string[]]$Section,[string[]]$Order)
+    param([string[]]$Section,[string[]]$Order,[string]$Packet='')
+    $purse=6;$preset='vineyard';$view='regional_spindle_rest'
+    if($Packet){$purse=3;$preset='main';$view='regional_canvas_relay'}
     $frames='pier','cast','bed1','cancel','wait','wake1','arch1','bed2','wake2','arch2','quay','land'
     $expected=@($frames | ForEach-Object {"regional_spindle_rest_$_"})
     $r=@($Section -cmatch '^\[ATLAS\] (NAP_(PIER|KEY|HOLD|BED|CANCEL|WAKE|ARCH|BERTH)|REGIONAL_SPINDLE_REST_OK) ')
     if(($Order -join ',') -cne ($expected -join ',') -or $r.Count -ne 21 -or
-        @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:vineyard ').Count -ne 1 -or
-        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_spindle_rest .* mode=SURVIVAL ').Count -ne 1 -or
-        $r[0] -cnotmatch '^\[ATLAS\] NAP_PIER ship=([a-f0-9-]{36}) silver=6 feet=') {throw 'River rest needs a fresh passenger and every view'}
+        @($Section -cmatch "^\[ATLAS\] PRESET confirmed=crownatlas:$preset ").Count -ne 1 -or
+        @($Section -cmatch "^\[ATLAS\] REGIONAL_SPAWN route=$view .* mode=SURVIVAL ").Count -ne 1 -or
+        $r[0] -cnotmatch "^\[ATLAS\] NAP_PIER ship=([a-f0-9-]{36}) silver=$purse feet=") {throw 'River rest needs the correct passenger and every view'}
     $ship=$Matches[1]
+    if($Packet -and $ship -cne $Packet){throw 'Changed packet at Vineyard'}
     if($r[1] -cne '[ATLAS] NAP_KEY n=1 order=DOWNRIVER tick=0'){throw 'Wrong route'}
     $elapsed=0
     for($i=0;$i -le 1;$i++){
@@ -703,7 +741,7 @@ function Assert-SurveySpindleRest {
             [double]$Matches[2] -lt -7.7 -or [double]$Matches[2] -gt -5.6){throw 'Invalid river anchorage or passenger missed the bedroll'}
         if(!$i -and ($r[5] -cne "[ATLAS] NAP_KEY n=3 order=REST_EVENT tick=$hold" -or
             $r[6] -cne "[ATLAS] NAP_KEY n=4 order=WAKE tick=$hold" -or
-            $r[7] -cnotmatch "^\[ATLAS\] NAP_CANCEL tick=$hold held=([1-9]\d*) elapsed=0 silver=6$")){
+            $r[7] -cnotmatch "^\[ATLAS\] NAP_CANCEL tick=$hold held=([1-9]\d*) elapsed=0 silver=$purse$")){
             throw 'Cancelled preview consumed time, fare or moved the ship'
         }
         $skip=$to-$hold
@@ -718,9 +756,74 @@ function Assert-SurveySpindleRest {
     }
     $physical=16522-$elapsed
     if ($r[19] -cne "[ATLAS] NAP_BERTH ship=$ship tick=16522 physical=$physical elapsed=$elapsed v=5" -or
-        $r[20] -cnotmatch "^\[ATLAS\] REGIONAL_SPINDLE_REST_OK ship=$ship keys=9 cancelled=1 rests=2 arches=2 solo=true dry=true silver=6 tick=16522 physical=$physical elapsed=$elapsed clock=true feet="){
+        $r[20] -cnotmatch "^\[ATLAS\] REGIONAL_SPINDLE_REST_OK ship=$ship keys=9 cancelled=1 rests=2 arches=2 solo=true dry=true silver=$purse tick=16522 physical=$physical elapsed=$elapsed clock=true feet="){
         throw 'Lost ship, time or passenger on arrival'
     }
+    if($Packet){return $elapsed}
+}
+
+function Assert-SurveyCanvasFinish {
+    param([string[]]$Section,[string[]]$Order,[string]$Packet,[string]$Owner)
+    $expected=@('quay','deliver','paid','board','ride','arrive' | ForEach-Object {"regional_canvas_finish_$_"})
+    $rows=@($Section -cmatch '^\[ATLAS\] (CANVAS_FINISH_(START|DESK|PAID|TICKET|DISTANCE|RIDE_OK)|REGIONAL_CANVAS_FINISH_OK) ')
+    if(($Order -join ',') -cne ($expected -join ',') -or $rows.Count -ne 7 -or
+            $Packet -cnotmatch '^[0-9a-f-]{36}$' -or $Owner -cnotmatch '^[0-9a-f-]{36}$' -or $Packet -ceq $Owner -or
+            @($Section -cmatch '^\[ATLAS\] CANVAS_FIXTURE ').Count -ne 0 -or
+            $rows[0] -cnotmatch "^\[ATLAS\] CANVAS_FINISH_START packet=$Packet owner=$Owner crossing=([0-9a-f-]{36}) silver=3 grams=4000 revision=1 elapsed=(\d+) time=(\d+)$"){
+        throw 'Missing original packet, customer, unpaid canvas or final approach photos'
+    }
+    $hull=$Matches[1]
+    $elapsed=$Matches[2]
+    $start=[long]$Matches[3]
+    $fare='from=107 to=115 fare=4 silver=4 metres=2372'
+    if($hull -ceq $Packet -or $hull -ceq $Owner -or
+            $rows[1] -cnotmatch '^\[ATLAS\] CANVAS_FINISH_DESK metres=([\d.]+) signs=9 silver=3 grams=4000$' -or
+            [double]$Matches[1] -le 310 -or [double]$Matches[1] -ge 340 -or
+            $rows[2] -cne '[ATLAS] CANVAS_FINISH_PAID actor=coach/107/115 silver=8 grams=0 pay=5 revision=2' -or
+            $rows[3] -cne '[ATLAS] CANVAS_FINISH_TICKET from=107 to=115 fare=4 silver=8 metres=2372' -or
+            $rows[4] -cnotmatch "^\[ATLAS\] CANVAS_FINISH_DISTANCE $fare ticks=(\d+) peak=[\d.]+ feet=" -or
+            [int]$Matches[1] -lt 4744){
+        throw 'Expected real dock walk, one payment and one measured coach trip'
+    }
+    $ticks=[int]$Matches[1]
+    if($rows[5] -cne "[ATLAS] CANVAS_FINISH_RIDE_OK $fare active=false return=true ghost=false fixture=false ticks=$ticks" -or
+            $rows[6] -cnotmatch "^\[ATLAS\] REGIONAL_CANVAS_FINISH_OK packet=$Packet owner=$Owner crossing=$hull grams=0 silver=4 revision=2 elapsed=$elapsed time=(\d+) fixture=false$" -or
+            [long]$Matches[1] -lt $start+$ticks){
+        throw 'The final purse, passenger, vessels or unmodified post-voyage clock did not match'
+    }
+}
+
+function Assert-SurveyCanvasRelay {
+    param([string[]]$Section,[string[]]$Order)
+    if($Order.Count -ne 49 -or
+            ($Order[27..30] -join ',') -cne 'regional_south_deck,regional_south_lights,regional_south_arch,regional_south_land'){
+        throw 'Missing one of the linked departures or landings'
+    }
+    $trip=Assert-SurveySpan $Section $Order[0..26] $false -Canvas -Relay
+    $owner=$trip.Owner;$packet=$trip.Packet;$base=$trip.Elapsed;$hull=$trip.Hull
+    $sleep=Assert-SurveySpindleRest $Section $Order[31..42] $packet
+    $elapsed=$base+$sleep
+    $legs=@($Section -cmatch '^\[ATLAS\] (REGIONAL_CANVAS_SPAN_OK|SOUTH_(KEY|CAST|LIGHTS|ARCH|ARRIVE|OFF|HOLD|RESUME|LOGIN)|CANVAS_VINEYARD|NAP_PIER|NAP_BERTH|CANVAS_SPINDLE|CANVAS_FINISH_START) ')
+    if($legs.Count -ne 12 -or $legs[0] -cnotmatch '^\[ATLAS\] REGIONAL_CANVAS_SPAN_OK ' -or
+            $legs[1] -cne "[ATLAS] SOUTH_KEY n=1 order=CAST ship=$packet tick=0" -or
+            $legs[2] -cnotmatch "^\[ATLAS\] SOUTH_CAST ship=$packet n=1 up=false silver=3 feet=" -or
+            $legs[3] -cnotmatch '^\[ATLAS\] SOUTH_LIGHTS n=1 up=false tick=212 feet=' -or
+            $legs[4] -cnotmatch '^\[ATLAS\] SOUTH_ARCH n=1 up=false tick=(\d+) deck=(\d+) feet=' -or
+            [math]::Abs([int]$Matches[1]-4300) -gt 90 -or [int]$Matches[2] -lt 87 -or
+            $legs[5] -cnotmatch "^\[ATLAS\] SOUTH_ARRIVE ship=$packet n=1 up=false tick=4689 metres=1722\.31\d+$" -or
+            $legs[6] -cnotmatch "^\[ATLAS\] SOUTH_OFF ship=$packet feet=" -or
+            $legs[7] -cnotmatch "^\[ATLAS\] CANVAS_VINEYARD packet=$packet owner=$owner tick=4689 elapsed=$base game=(\d+) silver=3 grams=4000 feet=") {
+        throw 'Missing a real river stride, navigation marks, the first bridge or Vineyard transfer'
+    }
+    $vine=[long]$Matches[1]
+    if($legs[8] -cnotmatch "^\[ATLAS\] NAP_PIER ship=$packet " -or
+            $legs[9] -cnotmatch "^\[ATLAS\] NAP_BERTH ship=$packet " -or
+            $legs[10] -cnotmatch "^\[ATLAS\] CANVAS_SPINDLE packet=$packet owner=$owner tick=16522 elapsed=$elapsed game=(\d+) silver=3 grams=4000 feet=" -or
+            [long]$Matches[1] -lt $vine+16522-$sleep -or
+            $legs[11] -cne "[ATLAS] CANVAS_FINISH_START packet=$packet owner=$owner crossing=$hull silver=3 grams=4000 revision=1 elapsed=$elapsed time=$($Matches[1])"){
+        throw 'Spindle handoff changed the carried roll, ship, or time'
+    }
+    Assert-SurveyCanvasFinish $Section $Order[43..48] $packet $owner
 }
 
 function Assert-SurveySpindle {
@@ -1844,6 +1947,10 @@ function Assert-SurveyRegional {
         Assert-SurveyDelta $Section $order ($Name -ceq 'regional_delta_up')
     } elseif ($Name -ceq 'regional_span_out' -or $Name -ceq 'regional_span_back') {
         Assert-SurveySpan $Section $order ($Name -ceq 'regional_span_back')
+    } elseif ($Name -ceq 'regional_canvas_span') {
+        Assert-SurveySpan $Section $order $false -Canvas
+    } elseif ($Name -ceq 'regional_canvas_relay') {
+        Assert-SurveyCanvasRelay $Section $order
     } elseif ($Name -ceq 'regional_packet_call') {
         Assert-SurveyPacketCall $Section $order
     } elseif ($Name -ceq 'regional_spindle_rest') {
@@ -2623,7 +2730,7 @@ try {
     $regional+='regional_packet_call'
     $regional+='regional_abbey_bow'
     $regional+='regional_abbey_range'
-    $regional+='regional_span_out','regional_span_back'
+    $regional+='regional_span_out','regional_span_back','regional_canvas_span','regional_canvas_relay'
     $regional+='regional_warning','regional_tracks_report'
     if ($Then -and ($Then -in $regional -or $Route -in $regional)) {throw 'Use -NextWorld for independent regional journeys'}
     if ($Then -and ($Then -in $rye -or $Route -in $rye)) {throw 'Use -NextWorld for independent escort worlds'}

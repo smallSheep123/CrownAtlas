@@ -1,4 +1,7 @@
 {
+  "journey.crownatlas.march.white": "North Pier Guifan",
+  "journey.crownatlas.march.bay": "South Bay Slackwater",
+  "journey.crownatlas.march.route": "Head east past White Sail to the north arm for Guifan, transfer to Slackwater at South Bay, then hold %1$s + %2$s in Vineyard toward Spindle.",
   "journey.crownatlas.march.canvas": "Roll of Canvas",
   "journey.crownatlas.march.canvasHint": "Arrived at White Sail, ask the west-stop Reed Bay driver for a deposit-free freight order.",
   "journey.crownatlas.march.canvasOffer": "Carry %1$s to %2$s and hand it to the Wheatsheaf driver for %3$s silver, no deposit or time limit, takes one berth at 4 kg, returnable to the issuing driver, once per day on completion.",
