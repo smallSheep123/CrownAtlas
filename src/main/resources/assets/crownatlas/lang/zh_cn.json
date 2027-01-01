@@ -1,4 +1,8 @@
 {
+  "generator.crownatlas.wheat": "麦原联邦·麦束城",
+  "generator.crownatlas.wheat.info": "生于麦束城东门外，西望三阁前堡。门外车夫发往金谷庄，入城可达粮市。",
+  "generator.crownatlas.copper": "铜岭公国·铜铃城",
+  "generator.crownatlas.copper.info": "生于铜铃城南门外，北望驼铃风塔。门外车夫发往鸣砂岭，入城可达毛毡摊。",
   "entity.crownatlas.harbour_skiff": "湖港轻艇",
   "journey.crownatlas.skiff.harbour_empty": "走到低台尽头，空手右击灯下木桩借艇。",
   "journey.crownatlas.skiff.whiteport": "白帆港过双灯朝东北望岛堡，回低台潜行下船即还船",

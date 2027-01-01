@@ -311,7 +311,7 @@ public final class RegionalChartCheck {
             int d=CoachMotion.direction(post.from(),post.to());
             check(d>=0&&Math.cos(a)*Routes.DZ[d]-Math.sin(a)*Routes.DX[d]>.7,"post faces away from the road");
         }
-        check(seen.size()==12&&seen.size()==CoachMotion.services().size(),"one sign for each departure");
+        check(seen.size()==16&&seen.size()==CoachMotion.services().size(),"one sign for each departure");
     }
     private static void survey()throws IOException{
         var m=new SurveyMap(OWNER,WORLD);

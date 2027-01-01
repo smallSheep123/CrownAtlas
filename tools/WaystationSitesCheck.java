@@ -121,6 +121,10 @@ public final class WaystationSitesCheck {
         check(Waystation.fare(0,3)==1&&Waystation.fare(3,0)==1&&Waystation.fare(3,158)==2&&
                 Waystation.fare(158,3)==2&&Waystation.fare(0,158)==0,"east fare and no direct shortcut");
         station(2,1,Routes.S,-1,null);station(78,5,Routes.E,-1,null);
+        station(115,123,Routes.E,-1,null);station(123,115,Routes.W,-1,null);
+        station(135,136,Routes.S,-1,null);station(136,135,Routes.N,-1,null);
+        check(Waystation.fare(115,123)==3&&Waystation.fare(123,115)==3&&
+                Waystation.fare(135,136)==3&&Waystation.fare(136,135)==3,"two separate local returns");
         for(var t:Atlas.graph.towns){
             var seller=Waystation.Board.at(t.id(),-1);
             check(seller.here()==null&&seller.transfer()==null&&seller.advice()==null&&

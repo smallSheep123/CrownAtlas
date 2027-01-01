@@ -7,7 +7,8 @@ import net.minecraft.util.StringRepresentable;
 /** New-world starting points share terrain, route data and the entire simulation. */
 enum FirstStop implements StringRepresentable {
     MAIN("main",180), SALT("salt",-90), REDRIDGE("redridge",180),
-    FROST("frost",90), REED("reed",110);
+    FROST("frost",90), REED("reed",110),
+    WHEAT("wheat",90), COPPER("copper",180);
 
     static final Codec<FirstStop> CODEC=StringRepresentable.fromEnum(FirstStop::values);
     final String id;
@@ -23,6 +24,8 @@ enum FirstStop implements StringRepresentable {
             case REDRIDGE -> new BlockPos(-71,152,-1336);
             case FROST -> new BlockPos(-8846,66,-14275);
             case REED -> new BlockPos(746,70,42);
+            case WHEAT -> new BlockPos(7746,107,8782); // level road west towards the eastern gate
+            case COPPER -> new BlockPos(12047,82,10956); // north towards the southern gate
         };
     }
 }

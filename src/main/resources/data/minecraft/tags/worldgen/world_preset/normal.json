@@ -5,6 +5,8 @@
     "crownatlas:salt",
     "crownatlas:redridge",
     "crownatlas:frost",
-    "crownatlas:reed"
+    "crownatlas:reed",
+    "crownatlas:wheat",
+    "crownatlas:copper"
   ]
 }

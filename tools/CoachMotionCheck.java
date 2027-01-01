@@ -134,12 +134,12 @@ public final class CoachMotionCheck {
         require(hypot(gate.x()-1110.5,gate.z()-41.5)<1,"toll junction");
     }
     public static void main(String[] args){
-        require(CoachMotion.services().size()==12&&CoachMotion.services(0).size()==3&&
+        require(CoachMotion.services().size()==16&&CoachMotion.services(0).size()==3&&
                 CoachMotion.services(1).size()==2&&CoachMotion.services(5).size()==2&&
                 CoachMotion.services(3).size()==2&&CoachMotion.services(158).size()==1&&
                 CoachMotion.services(78).size()==1&&CoachMotion.services(-1).isEmpty(),"route directory");
         for(int[] pair:new int[][]{{0,1,Routes.N,606},{1,2,Routes.N,560},{0,5,Routes.W,644},{5,78,Routes.W,2009},
-                {0,3,Routes.E,521},{3,158,Routes.E,1100}}){
+                {0,3,Routes.E,521},{3,158,Routes.E,1100},{115,123,Routes.E,1573},{135,136,Routes.S,1658}}){
             int a=pair[0],b=pair[1],dir=pair[2];
             var road=RegionalRoads.at(a,dir);
             require(road!=null&&road.to()==b&&CoachMotion.direction(a,b)==dir&&
@@ -150,7 +150,12 @@ public final class CoachMotionCheck {
             inspect(a,b);inspect(b,a);
         }
         reed();
-        for(int[] pair:new int[][]{{0,0},{1,1},{0,2},{2,0},{-1,0},{2,3},{3,2},{0,78},{78,0},{0,158},{158,0},{5,6},{5,4},{77,78},{Integer.MAX_VALUE,0}})
+        for(int[] pair:new int[][]{{115,123},{123,115},{135,136},{136,135}}){
+            int from=pair[0],to=pair[1];
+            require(CoachMotion.services(from).size()==1&&RealmAtlas.of(from)==RealmAtlas.of(to),"local service only");
+            boarding(from,to);
+        }
+        for(int[] pair:new int[][]{{0,0},{1,1},{0,2},{2,0},{-1,0},{2,3},{3,2},{0,78},{78,0},{0,158},{158,0},{5,6},{5,4},{77,78},{115,135},{135,115},{0,115},{135,0},{Integer.MAX_VALUE,0}})
             require(CoachMotion.station(pair[0],pair[1])==null&&CoachMotion.metres(pair[0],pair[1])==0&&
                     CoachMotion.direction(pair[0],pair[1])==-1,"unsupported line");
         var a=new Routes.Point(0,0);

@@ -599,6 +599,21 @@ function Assert-SurveyRegional {
             @($Section -cmatch '^\[ATLAS\] PATROL_FIGHT ').Count -lt 1 -or
             @($Section -cmatch '^\[ATLAS\] PATROL_VERDICT ').Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] REGIONAL_RELIEF_OK ').Count -ne 1) {throw 'Missing roadside patrol or outcome'}
+    } elseif ($Name -in 'regional_wheat','regional_copper') {
+        $preset=$Name.Substring(9)
+        if ($preset -ceq 'wheat') {$town=115;$to=123;$metres=1573;$depth=26} else {$town=135;$to=136;$metres=1658;$depth=24}
+        $sequence=($Name+'_gate,'+$Name+'_board,'+$Name+'_ride,'+$Name+'_arrive')
+        $leg="from=$town to=$to fare=3"
+        if (($order -join ',') -cne $sequence -or
+            @($Section -cmatch "^\[ATLAS\] PRESET confirmed=crownatlas:$preset ").Count -ne 1 -or
+            @($Section -cmatch "^\[ATLAS\] REGIONAL_SPAWN route=$Name .* mode=SURVIVAL ").Count -ne 1 -or
+            @($Section -cmatch "^\[ATLAS\] MARCH_GATE preset=$preset town=$town dry=9 depth=$depth ").Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] MARCH_WALK metres=').Count -ne 1 -or
+            @($Section -cmatch "^\[ATLAS\] MARCH_TICKET $leg silver=6 metres=$metres( |$)").Count -ne 1 -or
+            @($Section -cmatch "^\[ATLAS\] MARCH_DISTANCE $leg silver=3 metres=$metres ticks=").Count -ne 1 -or
+            @($Section -cmatch "^\[ATLAS\] MARCH_RIDE_OK $leg silver=3 metres=$metres active=false return=true( |$)").Count -ne 1) {
+            throw "Missing fresh start, paid journey or return quote at $Name"
+        }
     } elseif ($Name -in 'regional_east_coach','regional_harbour_skiff') {
         $sequence='regional_east_desk,regional_east_road,regional_east_reed,regional_east_change,regional_east_alley,regional_east_ticket,regional_east_coast,regional_east_harbour'
         if ($Name -eq 'regional_harbour_skiff') {
@@ -1210,6 +1225,7 @@ try {
     $regional+='regional_front','regional_front_join','regional_front_food','regional_front_service'
     $regional+='regional_front_pass','regional_front_fare'
     $regional+='regional_harbour_skiff'
+    $regional+='regional_wheat','regional_copper'
     if ($Then -and ($Then -in $regional -or $Route -in $regional)) {throw 'Use -NextWorld for independent regional journeys'}
     if ($Then -and ($Then -in $rye -or $Route -in $rye)) {throw 'Use -NextWorld for independent escort worlds'}
     $jobs=@($Route)

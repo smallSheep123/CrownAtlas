@@ -32,7 +32,12 @@ final class CoachMotion {
                 // Board below the steep bank at the Old Bridge. The west
                 // gate at Reed Bay is the last dry stand before the marsh.
                 survey(0,Routes.E,3,Routes.CART,85,0),
-                survey(3,Routes.E,158,Routes.KING,46,20)
+                survey(3,Routes.E,158,Routes.KING,46,20),
+                // Two local returns. Neither court has a through coach.
+                survey(115,Routes.E,123,Routes.KING,24,16),
+                // Copper's south wall is 41 m inside the survey edge.
+                // Board on the dry apron 19 m beyond it, before the bridge.
+                survey(135,Routes.S,136,Routes.KING,-22,10)
         ).filter(Objects::nonNull).toList();
         static final List<Service> SERVICES=LINES.stream().flatMap(line->
                 Stream.of(line.service(line.road.from()),line.service(line.road.to()))).toList();

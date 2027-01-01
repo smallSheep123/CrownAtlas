@@ -23,7 +23,7 @@ public final class MapGenerator extends ChunkGenerator {
             Codec.BOOL.optionalFieldOf("quay_start",false).forGetter(g->g.start==FirstStop.SALT),
             Codec.BOOL.optionalFieldOf("redridge_start",false).forGetter(g->g.start==FirstStop.REDRIDGE),
             FirstStop.CODEC.optionalFieldOf("first_stop",FirstStop.MAIN).forGetter(g->
-                    g.start==FirstStop.FROST||g.start==FirstStop.REED?g.start:FirstStop.MAIN)
+                    g.start==FirstStop.SALT||g.start==FirstStop.REDRIDGE?FirstStop.MAIN:g.start)
     ).apply(instance,MapGenerator::new));
     final FirstStop start;
     public MapGenerator(BiomeSource source){this(source,false,false,FirstStop.MAIN);}

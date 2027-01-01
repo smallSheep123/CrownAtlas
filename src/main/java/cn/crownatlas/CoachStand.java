@@ -18,5 +18,9 @@ record CoachStand(int from,int to,int x,int y,int z,boolean turf) {
             new CoachStand(0,3,188,74,-4,true),
             new CoachStand(3,0,697,71,42,true),
             new CoachStand(3,158,950,69,34,false),
-            new CoachStand(158,3,2046,71,42,false));
+            new CoachStand(158,3,2046,71,42,false),
+            new CoachStand(115,123,7753,107,8778,false),
+            new CoachStand(123,115,9304,88,8930,false),
+            new CoachStand(135,136,12051,82,10951,false),
+            new CoachStand(136,135,12688,210,12461,false));
 }

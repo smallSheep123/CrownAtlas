@@ -123,9 +123,8 @@ public final class AtlasSmoke {
         ordinaryMap=plan.size()==1&&plan.get(0).name().equals("map_other");
         doorstep=quayStart?FirstStop.SALT:plan.size()!=1?null:switch(plan.get(0).name()){
             case "sailmaker_market","sailmaker_round" -> FirstStop.FROST;
-            case "sky_mail_street","regional_vault","regional_vault_guard","regional_vault_watch","regional_vault_reply" -> FirstStop.REED;
-            case "regional_front","regional_front_join","regional_front_service","regional_front_fare" -> FirstStop.REED;
-            default -> null;
+            case "sky_mail_street" -> FirstStop.REED;
+            default -> AtlasSmokeRyeRun.doorstep(plan.get(0).name());
         };
         presetKey=ResourceLocation.tryParse(ordinaryMap?"minecraft:normal":doorstep==null?"crownatlas:main":"crownatlas:"+doorstep.id);
         ryeStart=plan.size()==1&&AtlasSmokePreflight.fromMain(plan.get(0).name());
@@ -704,7 +703,7 @@ public final class AtlasSmoke {
                 // Check every frame at the actual pier before any survey walk,
                 // camera placement, or controller can rotate the player.
                 if(doorstep!=null&&mc.player!=null&&doorstep.feet().equals(mc.player.blockPosition())){
-                    check(Math.abs(mc.player.getYRot()-doorstep.yaw)<.5,
+                    check(Math.abs(net.minecraft.util.Mth.wrapDegrees(mc.player.getYRot()-doorstep.yaw))<.5,
                             "unexpected unsteered client yaw="+mc.player.getYRot()+" frame="+quayFrames);
                     quayFrames++;
                 }
