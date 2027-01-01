@@ -60,11 +60,22 @@ public final class AtlasSmokePatrolScout implements AtlasSmokeRegional {
     private int age,metres=40,signals;
     private boolean writing;
     private AtlasSmokeFreeMarchSave reload;
+    private final boolean toCourier;
 
     AtlasSmokePatrolScout(ServerPlayer p,Path save,String scratch,long seed){
+        this(p,save,scratch,seed,false);
+    }
+    AtlasSmokePatrolScout(ServerPlayer p,Path save,String scratch,long seed,boolean toCourier){
+        this.toCourier=toCourier;
         this.save=save;this.scratch=scratch;this.seed=seed;who=p.getUUID();
         level=p.serverLevel();start=new AtlasSmokePatrolOrder(p,save,scratch,seed);
         active=this;
+    }
+    UUID westRoad(){
+        if(!toCourier||step!=Step.HOME)return null;
+        check(view&&west&&roadside&&!stock&&!loaded&&(signals&23)==23,"skipped the western path");
+        active=null;
+        return run;
     }
     @Override public List<String> frames(){return FRAMES;}
     @SubscribeEvent public static void receive(ClientChatReceivedEvent.System e){
@@ -259,7 +270,10 @@ public final class AtlasSmokePatrolScout implements AtlasSmokeRegional {
             }
             case CROSS->{if(walk(mc,1059.5,82.5))go(Step.DESCEND);}
             case DESCEND->{if(walk(mc,1066.5,82.5))go(Step.TURN);}
-            case TURN->{if(walk(mc,1066.5,84.5))go(Step.CASK);}
+            case TURN->{if(walk(mc,1066.5,84.5)){
+                if(toCourier){west=view;go(Step.WEST);}
+                else go(Step.CASK);
+            }}
             case CASK->{if(walk(mc,1061.5,84.5)&&stock)open(mc,Step.OPEN);}
             case OPEN,EMPTY->{
                 if(!(mc.screen instanceof ContainerScreen screen)||age<10)break;

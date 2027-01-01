@@ -3950,6 +3950,8 @@ function Assert-SurveyRegional {
         Assert-SurveyPatrolOrder $Section $order
     } elseif ($Name -ceq 'regional_patrol_advance') {
         Assert-SurveyPatrolAdvance $Section $order
+    } elseif ($Name -ceq 'regional_patrol_exit') {
+        & (Join-Path $PSScriptRoot 'AssertPatrolExit.ps1') -Section $Section -Order $order
     } elseif ($Name -ceq 'regional_patrol_scout') {
         Assert-SurveyPatrolScout $Section $order
     } elseif ($Name -cin 'regional_patrol_supply','regional_patrol_rearm') {
@@ -5479,7 +5481,7 @@ try {
     $regional+='regional_sand_aid'
     $regional+='regional_patrol_order'
     $regional+='regional_patrol_advance'
-    $regional+='regional_patrol_scout'
+    $regional+='regional_patrol_scout','regional_patrol_exit'
     $regional+='regional_patrol_bow','regional_patrol_screen'
     $regional+='regional_patrol_supply','regional_patrol_rearm'
     $regional+='regional_sand_march','regional_sand_scope'

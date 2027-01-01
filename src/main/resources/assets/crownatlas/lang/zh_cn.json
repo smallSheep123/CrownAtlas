@@ -1,4 +1,9 @@
 {
+  "journey.crownatlas.front.patrol.exit.ask": "请先停止潜行，空手右击驿卒问话后再带他同行。",
+  "journey.crownatlas.front.patrol.exit.hint": "走烽台西坡往北折返，避开路匪，把伤了的驿卒接出来。",
+  "journey.crownatlas.front.patrol.exit.offer": "两位步卒兄弟都在，从西边压低身子潜行过来，空着手再按一下右键带我走。",
+  "journey.crownatlas.front.patrol.exit.unsafe": "贼寇太近，或是弟兄还没跟上来，咱们先缓缓。",
+  "journey.crownatlas.front.patrol.exit.moving": "伤号跟上了，往西回东站，脚下放慢些，别把他甩丢了。",
   "journey.crownatlas.west.relic.hint": "背包腾出一格，空手蹲下找弟兄问旧弓，再站直确认。",
   "journey.crownatlas.west.relic.offer": "缴来的%1$s旧弓射过%2$s箭，还剩%3$s耐久。十秒内站直空手右键同一个人领走。",
   "journey.crownatlas.west.relic.name": "缴获的%1$s旧弓",

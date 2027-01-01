@@ -39,6 +39,7 @@ final class ReedPatrol extends SavedData {
     static final int EXTRA=4;
     private State state=State.NONE;
     private Rescue rescue=Rescue.ABSENT;
+    private boolean west;
     private ReedOrder order;
     private boolean advancing;
     private CompoundTag damaged;
@@ -60,6 +61,7 @@ final class ReedPatrol extends SavedData {
     boolean advancing(){return advancing;}
     Rescue rescue(){return rescue;}
     boolean helping(){return rescue==Rescue.ESCORT;}
+    boolean west(){return west;}
     float hp(int i){return hp[i];}
     Vec3 feet(int i){return feet[i];}
     boolean bow(int slot){return slot==REAR&&shots>=0;}
@@ -118,7 +120,7 @@ final class ReedPatrol extends SavedData {
         if(!available(battle)||front==null||!front.mayPatrol(who,battle,banner,first,second)||
                 !local(a)||!local(b)||!FreeMarchTrail.apart(a,b))return false;
         owner=who;side=banner;batch=battle;run=identity(batch,owner,side);state=State.OUT;
-        rescue=Rescue.WAITING;feet[RUNNER]=null;order=null;advancing=false;shots=withBow?0:-1;supplied=0;
+        rescue=Rescue.WAITING;west=false;feet[RUNNER]=null;order=null;advancing=false;shots=withBow?0:-1;supplied=0;
         for(int i:SLOTS){
             hp[i]=RoadFighter.HEALTH;feet[i]=i==0?a:i==1?b:null;
             effort[i]=new RoadReserve(run,i).save();
@@ -173,6 +175,10 @@ final class ReedPatrol extends SavedData {
                 at.distanceToSqr(feet[RUNNER])>3.25*3.25)return false;
         rescue=Rescue.ESCORT;setDirty();return true;
     }
+    boolean extract(ReedExit.Offer visit,UUID who,UUID courier,int body,Vec3 pos,long now){
+        if(visit==null||!visit.matches(this,who,courier,body,pos,now))return false;
+        rescue=Rescue.ESCORT;west=true;setDirty();return true;
+    }
     boolean end(UUID id,boolean returned){return end(id,returned,false);}
     boolean end(UUID id,boolean returned,boolean escorted){
         if(!active()||!run.equals(id))return false;
@@ -194,6 +200,7 @@ final class ReedPatrol extends SavedData {
         if(rescue!=Rescue.ABSENT){
             var row=new CompoundTag();
             row.putString("state",rescue.name());
+            if(west)row.putBoolean("west",true);
             var pos=feet[RUNNER];
             if(pos!=null){row.putDouble("x",pos.x);row.putDouble("y",pos.y);row.putDouble("z",pos.z);}
             t.put("runner",row);
@@ -245,18 +252,20 @@ final class ReedPatrol extends SavedData {
             if(t.contains("runner")){
                 var row=t.getCompound("runner");
                 p.rescue=Rescue.valueOf(row.getString("state"));
+                p.west=row.getBoolean("west");
                 if(row.contains("x")){
                     p.feet[RUNNER]=new Vec3(row.getDouble("x"),row.getDouble("y"),row.getDouble("z"));
                     require(local(p.feet[RUNNER]));
                 }else require(p.rescue==Rescue.WAITING||p.rescue==Rescue.PASSED);
                 require(switch(p.rescue){
-                    case WAITING,SEEN -> p.active();
-                    case ESCORT -> p.active()&&p.hp[BANDIT]==0;
-                    case SAFE -> p.state==State.HOME&&p.hp[BANDIT]==0&&ReedPatrolMarch.arrived(p.feet[RUNNER]);
-                    case LOST -> !p.active()&&p.hp[BANDIT]==0;
-                    case PASSED -> !p.active();
+                    case WAITING,SEEN -> p.active()&&!p.west;
+                    case ESCORT -> p.active()&&(p.west||p.hp[BANDIT]==0);
+                    case SAFE -> p.state==State.HOME&&(p.west||p.hp[BANDIT]==0)&&ReedPatrolMarch.arrived(p.feet[RUNNER]);
+                    case LOST -> !p.active()&&(p.west||p.hp[BANDIT]==0);
+                    case PASSED -> !p.active()&&!p.west;
                     default -> false;
                 });
+                require(!p.west||p.feet[BANDIT]!=null);
             }
             if(t.contains("advance")){
                 require(!p.bow(REAR)&&p.hp[0]>4&&p.hp[REAR]>4&&ReedAdvance.destination(p.order)&&

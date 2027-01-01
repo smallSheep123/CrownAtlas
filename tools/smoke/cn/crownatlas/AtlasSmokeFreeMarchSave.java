@@ -183,6 +183,11 @@ final class AtlasSmokeFreeMarchSave {
         var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.DETAIL);
         trip.patrolScout=Objects.requireNonNull(route);return trip;
     }
+    private AtlasSmokePatrolExit patrolExit;
+    static AtlasSmokeFreeMarchSave exiting(Minecraft mc,Path save,String scratch,long seed,AtlasSmokePatrolExit route){
+        var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.DETAIL);
+        trip.patrolExit=Objects.requireNonNull(route);return trip;
+    }
     private AtlasSmokePatrolAdvance patrolAdvance;
     static AtlasSmokeFreeMarchSave advancing(Minecraft mc,Path save,String scratch,long seed,AtlasSmokePatrolAdvance route){
         var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.DETAIL);
@@ -620,6 +625,7 @@ final class AtlasSmokeFreeMarchSave {
                 var data=ReedFront.get(l).save(new CompoundTag());
                 if(patrolOrder!=null)patrolOrder.checkpoint(ReedFront.get(l),ReedPatrol.get(l));
                 if(patrolAdvance!=null)patrolAdvance.checkpoint(ReedFront.get(l),ReedPatrol.get(l));
+                if(patrolExit!=null)patrolExit.checkpoint(ReedFront.get(l),ReedPatrol.get(l));
                 if(patrolScout!=null)patrolScout.checkpoint(ReedFront.get(l),ReedPatrol.get(l));
                 if(patrolBow!=null)patrolBow.checkpoint(ReedFront.get(l),ReedPatrol.get(l));
                 if(fletch!=null)fletch.checkpoint(ReedFront.get(l),ReedPatrol.get(l));
@@ -915,6 +921,12 @@ final class AtlasSmokeFreeMarchSave {
                     patrolScout.checkpoint(f,r);
                     AtlasSmokePatrolScout.kit(player);
                     log("SCOUT_DISK world="+scratch+" batch="+f.batch()+" run="+r.run()+" waiting=2 raider=20 bread=2 arrows=4");
+                    return;
+                }
+                if(patrolExit!=null){
+                    patrolExit.checkpoint(f,r);
+                    check(player.getList("Inventory",Tag.TAG_COMPOUND).isEmpty(),"new kit from a rescue");
+                    log("EXIT_DISK world="+scratch+" batch="+f.batch()+" run="+r.run()+" west=true rescue=ESCORT raider=20");
                     return;
                 }
                 if(patrolAdvance!=null){

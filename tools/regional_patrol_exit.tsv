@@ -1,0 +1,3 @@
+# Prior service only. Take the existing foot patrol over Reed Bay's beacon hill.
+# Approach from the station, lead the courier out, save and resume on the road.
+regional_patrol_exit 746.5 70 42.5 110 0 morning HUD 0 32

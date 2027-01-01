@@ -1,4 +1,9 @@
 {
+  "journey.crownatlas.front.patrol.exit.ask": "Stop sneaking and right-click the injured courier with an empty hand to talk first.",
+  "journey.crownatlas.front.patrol.exit.hint": "Head back north down the beacon's west slope, dodge the bandits, and bring out the wounded courier.",
+  "journey.crownatlas.front.patrol.exit.offer": "Both footmen are here, so sneak in from the west empty-handed and right-click me again to lead me out.",
+  "journey.crownatlas.front.patrol.exit.unsafe": "Bandits are too close, or the lads haven't caught up yet, so hold fast for now.",
+  "journey.crownatlas.front.patrol.exit.moving": "The wounded man is with us, so head west to East Post and watch your pace so you don't lose him.",
   "journey.crownatlas.west.relic.hint": "Free one pack slot. Crouch and right-click a comrade empty-handed, then stand to confirm.",
   "journey.crownatlas.west.relic.offer": "Captured %1$s bow with %2$s shots loosed and %3$s durability left. Stand up and right-click the same soldier empty-handed within 10 seconds to take it.",
   "journey.crownatlas.west.relic.name": "Captured %1$s Old Bow",

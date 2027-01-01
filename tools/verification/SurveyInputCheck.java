@@ -118,6 +118,7 @@ public final class SurveyInputCheck {
                 "regional_patrol_order 746.5 70 42.5 110 0 morning HUD 0 32",
                 "regional_patrol_advance 746.5 70 42.5 110 0 morning HUD 0 32",
                 "regional_patrol_scout 746.5 70 42.5 110 0 morning HUD 0 32",
+                "regional_patrol_exit 746.5 70 42.5 110 0 morning HUD 0 32",
                 "regional_patrol_bow 746.5 70 42.5 110 0 morning HUD 0 32",
                 "regional_patrol_supply 746.5 70 42.5 110 0 morning HUD 0 32",
                 "regional_patrol_rearm 746.5 70 42.5 110 0 morning HUD 0 32",
@@ -183,6 +184,9 @@ public final class SurveyInputCheck {
         if(!AtlasSmokePreflight.naturalClock("regional_patrol_order")||!AtlasSmokePreflight.survival("regional_patrol_order"))
             throw new AssertionError("order must walk on a natural clock");
         reject(()->AtlasSmokeViews.parse(List.of("regional_patrol_scout 1059.5 100 81.5 110 0 morning HUD 0 32")),"scout at lookout");
+        reject(()->AtlasSmokeViews.parse(List.of("regional_patrol_exit 1018.2 76 41.35 110 0 morning HUD 0 32")),"skip the pass to reach the courier");
+        if(!AtlasSmokePreflight.naturalClock("regional_patrol_exit")||!AtlasSmokePreflight.reed("regional_patrol_exit"))
+            throw new AssertionError("courier exit needs a fresh natural Reed Bay clock");
         if(!AtlasSmokePreflight.naturalClock("regional_patrol_scout")||!AtlasSmokePreflight.reed("regional_patrol_scout"))
             throw new AssertionError("scout must start in Reed Bay on a natural clock");
         reject(()->AtlasSmokeViews.parse(List.of("regional_patrol_bow 1045.5 80 39.5 110 0 morning HUD 0 32")),"archer deployed");
