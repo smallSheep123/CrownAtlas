@@ -27,7 +27,7 @@ final class AtlasSmokePreflight {
     static final String WATER_GUIDE="regional_water_guide";
     static final String SPINDLE_DOWN="regional_spindle_down",SPINDLE_UP="regional_spindle_up";
     static final String DELTA_DOWN="regional_delta_down",DELTA_UP="regional_delta_up";
-    static final String BEACON="regional_cape_beacon",CAPE_WINGS="regional_cape_wings",CAPE_BOW="regional_cape_bow",CAPE_SHOOT="regional_cape_shoot";
+    static final String BEACON="regional_cape_beacon",CAPE_WINGS="regional_cape_wings",CAPE_BOW="regional_cape_bow",CAPE_SHOOT="regional_cape_shoot",CAPE_GUARD="regional_cape_guard";
     static final String ABBEY_BOW="regional_abbey_bow",ABBEY_RANGE="regional_abbey_range",STALK="regional_abbey_stalk",FLEECE="regional_abbey_fleece";
     static final String SAND_AID="regional_sand_aid";
     static final String SAND_WAGON="regional_sand_wagon";
@@ -40,14 +40,14 @@ final class AtlasSmokePreflight {
     static final String SOUTH_WINGS="regional_south_wings";
     static boolean south(String name){return SOUTH_PACKET.equals(name)||SOUTH_RETURN.equals(name)||SOUTH_WINGS.equals(name);}
     static final String SEED_RELAY="regional_seed_relay";
-    static boolean delta(String name){return DELTA_DOWN.equals(name)||DELTA_UP.equals(name)||BEACON.equals(name)||CAPE_BOW.equals(name)||CAPE_SHOOT.equals(name)||CAPE_WINGS.equals(name);}
+    static boolean delta(String name){return DELTA_DOWN.equals(name)||DELTA_UP.equals(name)||BEACON.equals(name)||CAPE_BOW.equals(name)||CAPE_GUARD.equals(name)||CAPE_SHOOT.equals(name)||CAPE_WINGS.equals(name);}
     static final String HOLD="regional_companion_hold",TRAIL="regional_companion_trail",WATCH="regional_companion_watch";
     static final String FEN="regional_fen_skiff",FEN_WATCH="regional_fen_watch",FEN_SIGNAL="regional_fen_signal";
     static boolean naturalClock(String name){return RALLY.equals(name)||RALLY_RELAY.equals(name)||FEN.equals(name)||FEN_WATCH.equals(name)||FEN_SIGNAL.equals(name)||CANVAS_RELAY.equals(name)||CANVAS_SPAN.equals(name)||CANVAS_TAKE.equals(name)||CANVAS_DROP.equals(name)||SPAN_OUT.equals(name)||SPAN_BACK.equals(name)||PASSING.equals(name)||PACKET_CALL.equals(name)||delta(name)||HOLD.equals(name)||TRAIL.equals(name)||WATCH.equals(name)||EARN_HOME.equals(name)||SEED_RELAY.equals(name)||south(name)||SPINDLE_DOWN.equals(name)||SPINDLE_UP.equals(name)||SPINDLE_REST.equals(name)||SPINDLE_COACH.equals(name)||WATER_GUIDE.equals(name)||SAND_FIELD.equals(name)||SAND_JOIN.equals(name)||SAND_HIRE.equals(name)||SAND_RESERVE.equals(name)||SAND_FLANK.equals(name)||SAND_NEWS.equals(name)||ABBEY_BOW.equals(name)||ABBEY_RANGE.equals(name)||STALK.equals(name)||FLEECE.equals(name)||SAND_WAGON.equals(name)||SAND_AID.equals(name);}
     private static final Set<String> REGIONAL=Set.of("regional_warning","regional_tracks_report","regional_tracks_east","regional_tracks","regional_saddle","regional_saddlebags","regional_land","regional_iron","regional_order","regional_estate","regional_works","regional_relief","regional_asking","regional_house","regional_house_display","regional_house_legacy",EARN_HOME,"regional_house_estate","regional_east_coach","regional_coach","regional_map","regional_block",
             PASSING,"regional_west","regional_load","regional_charter","regional_wild","regional_inn","regional_locker","regional_reeve","regional_skiff","regional_harbour_skiff","regional_skiff_island","regional_village","regional_bridge","regional_home","regional_grain",
             "regional_picket","regional_guide","regional_shops","regional_patrol","regional_march","regional_day","regional_hunt","regional_company",HOLD,TRAIL,WATCH,"regional_stride","regional_front_food","regional_front_pass",
-            "regional_wheat","regional_copper","regional_seed","regional_pad",SEED_RELAY,"regional_lake_trial","regional_lake_wings",SOUTH_PACKET,SOUTH_RETURN,SOUTH_WINGS,SAND_FIELD,SAND_JOIN,SAND_HIRE,SAND_RESERVE,SAND_FLANK,SAND_NEWS,ABBEY_BOW,ABBEY_RANGE,STALK,FLEECE,SAND_WAGON,SAND_AID,SPINDLE_DOWN,SPINDLE_UP,SPINDLE_REST,SPINDLE_COACH,CANVAS_TAKE,CANVAS_DROP,WATER_GUIDE,DELTA_DOWN,DELTA_UP,PACKET_CALL,SPAN_OUT,SPAN_BACK,CANVAS_SPAN,CANVAS_RELAY,BEACON,CAPE_WINGS,CAPE_BOW,CAPE_SHOOT,RALLY,RALLY_RELAY);
+            "regional_wheat","regional_copper","regional_seed","regional_pad",SEED_RELAY,"regional_lake_trial","regional_lake_wings",SOUTH_PACKET,SOUTH_RETURN,SOUTH_WINGS,SAND_FIELD,SAND_JOIN,SAND_HIRE,SAND_RESERVE,SAND_FLANK,SAND_NEWS,ABBEY_BOW,ABBEY_RANGE,STALK,FLEECE,SAND_WAGON,SAND_AID,SPINDLE_DOWN,SPINDLE_UP,SPINDLE_REST,SPINDLE_COACH,CANVAS_TAKE,CANVAS_DROP,WATER_GUIDE,DELTA_DOWN,DELTA_UP,PACKET_CALL,SPAN_OUT,SPAN_BACK,CANVAS_SPAN,CANVAS_RELAY,BEACON,CAPE_WINGS,CAPE_BOW,CAPE_SHOOT,CAPE_GUARD,RALLY,RALLY_RELAY);
     static boolean rye(String name){return RYE.contains(name);}
     static boolean vault(String name){return name.equals("regional_vault")||name.equals("regional_vault_guard")||name.equals("regional_vault_watch")||name.equals("regional_vault_reply");}
     static boolean reed(String name){return FEN.equals(name)||FEN_WATCH.equals(name)||FEN_SIGNAL.equals(name)||vault(name)||name.equals("regional_reed_locker")||name.equals("regional_front")||name.equals("regional_front_join")||
@@ -57,7 +57,7 @@ final class AtlasSmokePreflight {
     static boolean survival(String name){
         if(name.equals("regional_front_pass"))return true;
         return switch(name){
-            case DELTA_DOWN,DELTA_UP,SPINDLE_COACH,CANVAS_TAKE,CANVAS_DROP,PACKET_CALL,SPAN_OUT,SPAN_BACK,CANVAS_SPAN,CANVAS_RELAY,BEACON,CAPE_WINGS,CAPE_BOW,CAPE_SHOOT,RALLY,RALLY_RELAY->true;
+            case DELTA_DOWN,DELTA_UP,SPINDLE_COACH,CANVAS_TAKE,CANVAS_DROP,PACKET_CALL,SPAN_OUT,SPAN_BACK,CANVAS_SPAN,CANVAS_RELAY,BEACON,CAPE_WINGS,CAPE_BOW,CAPE_SHOOT,CAPE_GUARD,RALLY,RALLY_RELAY->true;
             case "regional_tracks","regional_tracks_east","regional_warning","regional_tracks_report"->true;
             case "regional_wheat","regional_copper","regional_seed","regional_pad",SEED_RELAY,"regional_lake_trial","regional_lake_wings",SOUTH_PACKET,SOUTH_RETURN,SOUTH_WINGS,SAND_FIELD,SAND_JOIN,SAND_HIRE,SAND_RESERVE,SAND_FLANK,SAND_NEWS,ABBEY_BOW,ABBEY_RANGE,STALK,FLEECE,SAND_WAGON,SAND_AID,SPINDLE_DOWN,SPINDLE_UP,SPINDLE_REST,WATER_GUIDE->true;
             case PASSING,FEN,FEN_WATCH,FEN_SIGNAL,"regional_reed_locker"->true;
@@ -99,7 +99,7 @@ final class AtlasSmokePreflight {
         else if(SAND_FIELD.equals(s)||SAND_JOIN.equals(s)||SAND_HIRE.equals(s)||SAND_RESERVE.equals(s)||SAND_FLANK.equals(s)||ABBEY_BOW.equals(s)||ABBEY_RANGE.equals(s)||STALK.equals(s)||FLEECE.equals(s)||SAND_WAGON.equals(s)||SAND_AID.equals(s))
             require(v.equals(new View(s,11721.5,71,8124.5,AtlasSmokeViews.Height.EXACT,0,0,1500,false,0,32)),s);
         else if(delta(s)){
-            boolean up=DELTA_UP.equals(s)||BEACON.equals(s)||CAPE_BOW.equals(s)||CAPE_SHOOT.equals(s)||CAPE_WINGS.equals(s);
+            boolean up=DELTA_UP.equals(s)||BEACON.equals(s)||CAPE_BOW.equals(s)||CAPE_GUARD.equals(s)||CAPE_SHOOT.equals(s)||CAPE_WINGS.equals(s);
             require(v.equals(new View(s,up?5569.5:5370.5,66,up?15514.5:8528.5,AtlasSmokeViews.Height.EXACT,-90,0,1500,false,0,32)),s);
         }
         else if(SPINDLE_DOWN.equals(s)||SPINDLE_UP.equals(s)||SPINDLE_REST.equals(s)||SPINDLE_COACH.equals(s)||RALLY.equals(s)||CANVAS_DROP.equals(s)||WATER_GUIDE.equals(s)||PACKET_CALL.equals(s)){

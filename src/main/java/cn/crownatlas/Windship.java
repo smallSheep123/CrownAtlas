@@ -156,6 +156,7 @@ public final class Windship extends Entity {
         setLakePose(pose,underway,false);
     }
     void presentLake(LakeLaunch trip){
+        setTargetBoard(CapeGuard.display(trip.guard(),trip.tick()));
         entityData.set(LINE,(byte)(trip.span()?3:trip.river()?2:1));
         var pose=trip.pose();
         int mode=trip.docked()?1:trip.sailing()?2:3;

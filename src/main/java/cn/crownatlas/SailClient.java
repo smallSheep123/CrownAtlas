@@ -428,6 +428,11 @@ public final class SailClient {
                     Component.translatable("journey.crownatlas.lake."+key,board);
             Component choice=lake==CAST&&(offersEscort(vessel)||downstream!=null)?Component.translatable(
                     "journey.crownatlas.lake."+(downstream!=null?downstream:cape(vessel)?"capeWings":vessel.river()?"riverWings":"wings"),crouch,board):null;
+            if((lake==CAST||lake==DRILL)&&cape(vessel)&&CapeGuard.requested(mc.player,vessel)){
+                var action=CapeGuard.msg("hint",crouch,board);
+                if(lake==DRILL)line=action;
+                else choice=action;
+            }
             if(lake==CAST&&vessel.span())line=Component.translatable("journey.crownatlas.span."+
                     (LakeSpanCourse.nearBay(vessel.getX(),vessel.getZ(),12)?"bayKey":"whiteKey"),board);
             if(lake==WAKE)line=SpindleRest.msg("wait",board);

@@ -122,13 +122,16 @@ final class LakeFerry {
         if(!steady(p,ship)){say(p,"shore");return;}
         if(occupied(VoyageBook.get(l),p)){say(p,"busy");return;}
         if(cast&&!landing(l,trip)){say(p,"blocked");return;}
+        boolean defend=convoy&&trip.atCape()&&CapeGuard.requested(p,ship);
+        if(defend&&!CapeGuard.ready(p))return;
         boolean underway=!cast?trip.resume(id):down?trip.startDownstream(id):
-                convoy&&trip.atCape()?trip.startCape(id):trip.start(id,convoy);
+                convoy&&trip.atCape()?trip.startCape(id,defend):trip.start(id,convoy);
         if(underway){
             trip.remember(id,p.getX(),p.getY(),p.getZ());
             v.blocked=0;
             ship.presentLake(trip);
             if(cast&&span)p.displayClientMessage(SailText.get(trip.upstream()?"span.leaveBay":"span.leaveWhite"),true);
+            else if(defend)p.sendSystemMessage(CapeGuard.msg("cast"));
             else if(cast&&trip.offshore())say(p,"capeCast");
             else if(cast&&trip.delta())say(p,trip.capeward()?
                     (trip.upstream()?"toFerry":"toCape"):(trip.upstream()?"backSpindle":"toFerry"));
@@ -230,7 +233,12 @@ final class LakeFerry {
             else{trip.pause(id);say(p,"blocked");}
             return;
         }
+        int cover=trip.guard();
         if(!trip.advance(id))return;
+        if(cover>=0){
+            if(!trip.docked())CapeGuard.advance(l,trip,p);
+            else if(cover==DeckArrow.BOTH)CapeGuard.landed(p);
+        }
         if(trip.span()){
             if(trip.docked())p.displayClientMessage(SailText.get(trip.atSpanBay()?"span.atBay":"span.atWhite"),true);
             else for(int i=0;i<LakeSpanCourse.MARKS;i++){

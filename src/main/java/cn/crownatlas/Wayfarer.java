@@ -128,6 +128,7 @@ public final class Wayfarer extends PathfinderMob {
         }
         foot.follow(sample);
         foot.guard(underHook(ship.alert()));
+        if(WingBowman.is(identity())&&!ship.lakeUnderWay()&&activityStart<tickCount)activityStart++;
         setPos(f.wx(foot.u(),foot.v()),ship.getY(),f.wz(foot.u(),foot.v()));
     }
     @Override protected void registerGoals(){
@@ -152,6 +153,9 @@ public final class Wayfarer extends PathfinderMob {
                 GreenReeve.ID.equals(id)||BridgeParty.is(id)||id.startsWith("deck/")||ShipGuest.street(id);
     }
     @Override public boolean isPushable(){return !keepsFooting()&&super.isPushable();}
+    // Vanilla canBeHitByProjectile also consults isPickable. The training
+    // flags must remain targetable even when a deck extra crosses the ray.
+    @Override public boolean isPickable(){return !WingBowman.is(identity())&&super.isPickable();}
     @Override public void push(net.minecraft.world.entity.Entity other){
         if(!keepsFooting())super.push(other);
     }
@@ -197,7 +201,7 @@ public final class Wayfarer extends PathfinderMob {
     public void setActivity(Activity value){
         if(value==activity()||speaker!=null&&value!=Activity.TALK)return;
         entityData.set(ACT,value.ordinal());
-        if(level().isClientSide)return;
+        if(level().isClientSide||WingBowman.is(identity()))return;
         var city=MarketLife.job(identity());
         var errand=FootTraffic.job(identity());
         var coast=SaltStreet.job(identity());
@@ -249,6 +253,7 @@ public final class Wayfarer extends PathfinderMob {
     }
     Component line(String field){
         String local=identity();
+        if(WingBowman.is(local))return Component.translatable("journey.crownatlas.cape_guard.archer");
         if(BridgeParty.is(local))return Waystation.msg("bridge.trader."+field);
         if(GreyHunter.ID.equals(local))return Waystation.msg("hunt."+(switch(field){
             case "title"->"job";case "greet"->"scout";default->field;
@@ -381,6 +386,7 @@ public final class Wayfarer extends PathfinderMob {
         setActivity(before);
     }
     @Override public boolean hurt(DamageSource damage,float amount){
+        if(WingBowman.is(identity()))return false;
         boolean hurt=super.hurt(damage,amount);
         if(hurt&&!level().isClientSide)endConversation();
         return hurt;
@@ -405,6 +411,13 @@ public final class Wayfarer extends PathfinderMob {
             }
             // The server sends independent head turns while the pair walks.
             if(BridgeParty.is(identity()))yBodyRot=getYRot();
+            return;
+        }
+        // An unload can remove the wing before the controller's clear().
+        // Never strand the extra at the last coordinates of a moving hull.
+        if(WingBowman.is(identity())){
+            if(!(level().getEntity(DeckFoot.vessel(entityData.get(FOOT))) instanceof Windship hull)||
+                    hull.isRemoved()||!hull.wing())discard();
             return;
         }
         if(BridgeParty.is(identity()))tendMule();
@@ -433,7 +446,7 @@ public final class Wayfarer extends PathfinderMob {
     @Override protected InteractionResult mobInteract(Player player,InteractionHand hand){
         if(hand!=InteractionHand.MAIN_HAND||player.isSpectator()||!isAlive()||isSleeping()||
                 identity().startsWith("deck/adrift/")||identity().startsWith("deck/raid/")||
-                identity().startsWith("deck/lighter/"))return InteractionResult.PASS;
+                identity().startsWith("deck/lighter/")||WingBowman.is(identity()))return InteractionResult.PASS;
         if(player instanceof ServerPlayer visitor){
             if(visitor.distanceToSqr(this)>25||!hasLineOfSight(visitor)||role()==Role.RAIDER||activity()==Activity.FIGHT)
                 return InteractionResult.PASS;

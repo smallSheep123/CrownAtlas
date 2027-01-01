@@ -42,7 +42,7 @@ final class CapeRange {
     private static Component msg(String key){
         return Component.translatable("journey.crownatlas.cape_range."+key);
     }
-    private static CompoundTag record(ServerPlayer p){
+    static CompoundTag record(ServerPlayer p){
         var root=p.getPersistentData();
         if(root.contains(Player.PERSISTED_NBT_TAG)&&!root.contains(Player.PERSISTED_NBT_TAG,Tag.TAG_COMPOUND))
             return null;
@@ -55,6 +55,9 @@ final class CapeRange {
     static void present(LakeLaunch t,ServerPlayer p,Windship hull,int lane){
         if(!t.offshore()||lane==0){
             hull.setTargetBoard(0);return;
+        }
+        if(t.guard()>=0){
+            hull.setTargetBoard(CapeGuard.board(t.guard(),lane,t.tick()));return;
         }
         int score=progress(p);
         boolean window=target(t);
@@ -129,11 +132,14 @@ final class CapeRange {
                 arrow.discard();
                 l.sendParticles(ParticleTypes.CRIT,contact.x,contact.y,contact.z,12,.22,.22,.22,.12);
                 if(validFlight(c.tick,f.previous,t.tick(),age,moving)){
+                    if(t.guard()>=0){CapeGuard.contact(t,p,wing,lane,c.tick);break;}
                     var book=record(p);
                     if(credit(book,c.who,lane)){
                         p.getPersistentData().put(Player.PERSISTED_NBT_TAG,book);
                         wing.setTargetBoard(2);
-                        p.sendSystemMessage(msg(marks(book,c.who)==BOTH?"double":"first"));
+                        boolean both=marks(book,c.who)==BOTH;
+                        p.sendSystemMessage(msg(both?"double":"first"));
+                        if(both)p.sendSystemMessage(CapeGuard.msg("invite"));
                     }
                 }else p.displayClientMessage(msg("stop"),true);
                 break;

@@ -92,6 +92,8 @@ public final class SurveyInputCheck {
                 "regional_fen_signal 746.5 70 42.5 110 0 morning HUD 0 32",
                 "regional_cape_beacon 5569.5 66 15514.5 -90 0 morning HUD 0 32",
                 "regional_cape_bow 5569.5 66 15514.5 -90 0 morning HUD 0 32",
+                "regional_cape_shoot 5569.5 66 15514.5 -90 0 morning HUD 0 32",
+                "regional_cape_guard 5569.5 66 15514.5 -90 0 morning HUD 0 32",
                 "regional_seed 7746.5 107 8782.5 90 0 morning HUD 0 32",
                 "regional_pad 12047.5 82 10956.5 180 0 morning HUD 0 32")){
             var name=journey.split(" ")[0];

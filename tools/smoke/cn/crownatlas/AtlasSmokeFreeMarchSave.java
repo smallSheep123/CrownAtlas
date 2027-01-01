@@ -89,6 +89,10 @@ final class AtlasSmokeFreeMarchSave {
         token=scratch+" "+owner+" "+UUID.randomUUID();
     }
 
+    private Path tripMarker(){
+        // The qualification leg of this same world owns .atlas-south.
+        return coverWear>0?save.resolve(".atlas-guard"):marker;
+    }
     private void identify(Minecraft mc,boolean marked)throws IOException{
         var home=mc.gameDirectory.toPath().toAbsolutePath().normalize();
         check(scratch.startsWith("AtlasQA-")&&scratch.equals("AtlasQA-"+UUID.fromString(scratch.substring(8)))
@@ -97,8 +101,9 @@ final class AtlasSmokeFreeMarchSave {
                 &&home.resolve("saves").equals(mc.getLevelSource().getBaseDir().toRealPath())
                 &&save.equals(home.resolve("saves").resolve(scratch))&&save.equals(save.toRealPath())
                 &&Files.isDirectory(save,LinkOption.NOFOLLOW_LINKS),"wrong march scratch location");
-        if(marked)check(Files.isRegularFile(marker,LinkOption.NOFOLLOW_LINKS)&&marker.equals(marker.toRealPath())
-                &&Files.size(marker)==token.length()&&Files.readString(marker).equals(token),"wrong trip marker");
+        var current=tripMarker();
+        if(marked)check(Files.isRegularFile(current,LinkOption.NOFOLLOW_LINKS)&&current.equals(current.toRealPath())
+                &&Files.size(current)==token.length()&&Files.readString(current).equals(token),"wrong trip marker");
     }
 
     private ServerPlayer host(MinecraftServer s,boolean back){
@@ -167,7 +172,13 @@ final class AtlasSmokeFreeMarchSave {
         a.offshore=true;
         return a;
     }
-    private int capeWear;
+    private int capeWear,coverWear;
+    static AtlasSmokeFreeMarchSave atGuard(Minecraft mc,Path save,String scratch,long seed,int used){
+        var a=atCapeWings(mc,save,scratch,seed);
+        check(used>=2&&used<12,"invalid practice bill");
+        a.coverWear=used;
+        return a;
+    }
     static AtlasSmokeFreeMarchSave atCapeRange(Minecraft mc,Path save,String scratch,long seed,int used){
         var a=atCapeWings(mc,save,scratch,seed);
         check(used>0&&used<12,"invalid first leg");
@@ -519,10 +530,12 @@ final class AtlasSmokeFreeMarchSave {
             }
             if(offshore){
                 if(capeWear!=0)AtlasSmokeCapeShoot.disk(player,owner,capeWear);
-                check(data.getInt("v")==7&&data.getInt("wings")==3&&data.equals(before.roster())&&
+                if(coverWear>0)AtlasSmokeCapeGuard.disk(player,owner,coverWear,trip);
+                int version=coverWear>0?8:7;
+                check(data.getInt("v")==version&&data.getInt("wings")==3&&data.equals(before.roster())&&
                         owner.equals(data.getCompound("deck").getUUID("who"))&&world.getLong("DayTime")==world.getLong("Time"),
                         "changed cape drill in flight");
-                log("SQUAD_FILE ship="+trip.ship()+" tick="+trip.tick()+" v=7 deck=true");
+                log("SQUAD_FILE ship="+trip.ship()+" tick="+trip.tick()+" v="+version+" deck=true");
             }else if(south&&wings){
                 check(data.getInt("v")==4&&data.getCompound("deck").equals(before.roster().getCompound("deck"))&&
                         owner.equals(data.getCompound("deck").getUUID("who")),"river convoy changed deck slot");
@@ -695,7 +708,7 @@ final class AtlasSmokeFreeMarchSave {
         if(feet==null)feet=p.position();
         if(!inspect(s,false))return false;
         check(p.position().distanceToSqr(feet)<.04,"moved while checking party");
-        Files.writeString(marker,token,StandardOpenOption.CREATE_NEW);
+        Files.writeString(tripMarker(),token,StandardOpenOption.CREATE_NEW);
         identify(mc,true);idle=0;step=Step.TITLE;
         mc.level.disconnect();mc.clearLevel();mc.setScreen(new TitleScreen());
         return false;

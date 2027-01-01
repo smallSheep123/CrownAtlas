@@ -23,6 +23,7 @@ final class LakeLaunch extends SavedData {
     private int tick;
     private final boolean river;
     private boolean convoy,upstream;
+    private int guard=-1;
     private RiverReach reach=RiverReach.BAY;
     private boolean originFar;
     private State state=State.BERTH;
@@ -179,9 +180,15 @@ final class LakeLaunch extends SavedData {
     }
     // The closed circuit must never be accepted by the ordinary river
     // escort or downstream ticket. Both begin at different quays.
-    boolean startCape(UUID who){
+    int guard(){return guard;}
+    boolean intercept(UUID who,int lane){
+        if(!sailing()||!offshore()||!owns(who)||guard<0||CapeGuard.board(guard,lane,tick)!=1)return false;
+        guard|=DeckArrow.bit(lane);setDirty();return true;
+    }
+    boolean startCape(UUID who){return startCape(who,false);}
+    boolean startCape(UUID who,boolean defend){
         if(!atCape()||!pose().equals(CapeConvoy.at(0))||!start(who))return false;
-        convoy=true;
+        convoy=true;guard=defend?0:-1;
         return true;
     }
     private boolean depart(UUID who,boolean withWings,boolean downstream){
@@ -235,7 +242,7 @@ final class LakeLaunch extends SavedData {
         if(++tick==length()){
             visitor=null;
             // Return to the exact departure state of the normal v6 packet.
-            if(offshore())tick=0;
+            if(offshore()){tick=0;guard=-1;}
             // The river escort waits clear of the landing. An ordinary return
             // ticket must remain readable by a solo-packet client.
             if(river)convoy=false;
@@ -274,7 +281,7 @@ final class LakeLaunch extends SavedData {
         if(locked()||state!=State.STOPPED||visitor!=null||hasFoot())return false;
         // A rejected landing reverses the timetable, not the home pier.
         if(longReach())upstream=originFar;
-        convoy=false;tick=0;state=State.BERTH;setDirty();return true;
+        convoy=false;guard=-1;tick=0;state=State.BERTH;setDirty();return true;
     }
 
     private static boolean deckHeight(double y){
@@ -320,7 +327,9 @@ final class LakeLaunch extends SavedData {
         // Never reinterpret a longer excursion as the old track. An older
         // client must keep the record untouched, even before the first light.
         if(offshore()){
-            tag.putInt("v",7);tag.putString("leg","cape-drill");tag.putInt("course",CapeConvoy.VERSION);
+            tag.putInt("v",guard>=0?8:7);
+            if(guard>=0)tag.putInt("guard",guard);
+            tag.putString("leg","cape-drill");tag.putInt("course",CapeConvoy.VERSION);
             tag.putString("origin","cape");
         }else if(longReach()){
             tag.putInt("v",span()?1:delta()?6:5);tag.putString("leg",reach.leg);tag.putInt("course",reach.version());
@@ -365,7 +374,7 @@ final class LakeLaunch extends SavedData {
                 l.upstream=tag.getBoolean("upstream");
                 l.originFar=l.reach.far.equals(tag.getString("origin"));
             }else if(river){
-                if(version==7){
+                if(version==7||version==8){
                     l.reach=RiverReach.CAPE;
                     l.convoy=l.originFar=true;
                 }else if(version==5||version==6){
@@ -379,6 +388,10 @@ final class LakeLaunch extends SavedData {
                 require(!l.convoy||l.offshore()==l.upstream);
             }else require(l.convoy?tag.getInt("course")==2:tag.getInt("v")==1&&tag.getInt("course")==LakeCourse.VERSION);
             l.tick=tag.getInt("tick");
+            if(version==8){
+                l.guard=tag.getInt("guard");
+                require(l.offshore()&&CapeGuard.valid(l.guard,l.tick));
+            }
             l.state=State.valueOf(tag.getString("state"));
             require(!river||!l.convoy||!l.docked());
             require(!l.longReach()||!l.docked()||l.originFar==l.upstream);

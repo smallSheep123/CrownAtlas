@@ -24,6 +24,7 @@ final class LakeWings {
     }
     private final UUID[] ids=new UUID[3];
     private UUID parent;
+    private final WingBowman[] bow={null,new WingBowman(),new WingBowman()};
 
     static UUID identity(UUID ship,int lane){
         if(ship==null||lane<0||lane>2)throw new IllegalArgumentException("escort");
@@ -39,6 +40,7 @@ final class LakeWings {
         return entity instanceof Windship s&&s.wingLane()==lane&&!s.isRemoved()?s:null;
     }
     void clear(ServerLevel level){
+        bow[1].clear();bow[2].clear();
         if(parent==null)return;
         for(int lane=0;lane<3;lane++){
             var ship=existing(level,lane);
@@ -60,6 +62,11 @@ final class LakeWings {
             var status=PassageClearance.physical(level,pose.frame());
             if(status!=CLEAR)return status;
             if(ship==null||LakeFerry.waterTraffic(level,pose.frame(),ship,p))return OBSTACLE;
+            if(lane>0&&trip.guard()>=0&&tick+1==CapeGuard.fires(lane)&&!CapeGuard.saved(trip.guard(),lane)){
+                var tip=bow[lane].muzzle();
+                if(tip==null||tip.distanceToSqr(CapeGuard.worldBolt(trip.pose().frame(),lane,0))>.0001)
+                    return OBSTACLE;
+            }
         }
         return CLEAR;
     }
@@ -72,8 +79,12 @@ final class LakeWings {
             var pose=wing(trip,trip.tick(),lane);
             var ship=existing(level,lane);
             var d=p.distanceToSqr(pose.x(),LakeCourse.DECK_Y,pose.z());
-            if(ship!=null&&d>118*118){ship.discard();continue;}
+            if(ship!=null&&d>118*118){
+                if(lane>0)bow[lane].clear();
+                ship.discard();continue;
+            }
             if(ship==null){
+                if(lane>0)bow[lane].clear();
                 if(d>98*98||level.getEntity(ids[lane])!=null||
                         !LakeFerry.open(level,pose)||LakeFerry.waterTraffic(level,pose.frame(),null,p))continue;
                 ship=new Windship(Voyages.SHIP.get(),level);
@@ -83,6 +94,10 @@ final class LakeWings {
                 level.addFreshEntity(ship);
             }else ship.presentWing(lane,pose,trip.sailing());
             CapeRange.present(trip,p,ship,lane);
+            if(lane>0){
+                if(trip.guard()<0)bow[lane].clear();
+                else bow[lane].pose(level,ship,lane,CapeGuard.phase(trip.guard(),lane,trip.tick()));
+            }
         }
     }
     void hold(ServerLevel level,LakeLaunch trip){

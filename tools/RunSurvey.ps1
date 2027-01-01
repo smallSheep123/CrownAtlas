@@ -1438,8 +1438,8 @@ function Assert-SurveyCapeBow {
     }
 }
 function Assert-SurveyCapeShoot {
-    param([string[]]$Section,[string[]]$Order)
-    Assert-SurveyCapeBow $Section $Order[0..5] 'regional_cape_shoot'
+    param([string[]]$Section,[string[]]$Order,[string]$Journey='regional_cape_shoot')
+    Assert-SurveyCapeBow $Section $Order[0..5] $Journey
     $frames=foreach($n in 'sail','west','one','still','back','east','both','clear','dock'){"regional_shoot_$n"}
     $events=@($Section -cmatch '^\[ATLAS\] (SHOOT_(TARGET|FILE|BACK)|REGIONAL_SHOOT_OK) ')
     $arrows=@($Section -cmatch '^\[ATLAS\] SHOOT_ARROW ')
@@ -1461,6 +1461,44 @@ function Assert-SurveyCapeShoot {
         [int]$Matches[1] -le $anchor -or [int]$Matches[1] -ge 912 -or
         $events[4] -cne "[ATLAS] REGIONAL_SHOOT_OK ship=$id arrows=$total left=$(12-$total) marks=3 moving=true reload=true dock=true silver=2"){
         throw 'Expected a moving eastern mark before disbanding and returning'
+    }
+}
+function Assert-SurveyCapeGuard {
+    param([string[]]$Section,[string[]]$Order)
+    Assert-SurveyCapeShoot $Section $Order[0..14] 'regional_cape_guard'
+    $names='ready,draw,air,back,west_hit,east_draw,east_hit,lost,again,west,left,east,right,won'
+    $frames=foreach($n in $names.Split(',')){"regional_guard_$n"}
+    $events=@($Section -cmatch '^\[ATLAS\] (GUARD_(BEGIN|DRAW|DISK|BACK|HIT|HOME|INTERCEPT)|REGIONAL_GUARD_OK) ')
+    $arrows=@($Section -cmatch '^\[ATLAS\] GUARD_ARROW ')
+    if($Order.Count -ne 29 -or ($Order[15..28] -join ',') -cne ($frames -join ',') -or
+            $events.Count -ne 12 -or $arrows.Count -lt 2 -or
+            $events[0] -cnotmatch '^\[ATLAS\] GUARD_BEGIN ship=([a-f0-9-]{36}) wear=(\d+)$'){
+        throw 'Expected a qualified sailor to depart twice'
+    }
+    $id=$Matches[1];$used=[int]$Matches[2]
+    if($used -lt 2 -or $used -ne @($Section -cmatch '^\[ATLAS\] SHOOT_ARROW ').Count -or
+            @($Section -cmatch "^\[ATLAS\] REGIONAL_SHOOT_OK ship=$id arrows=$used ").Count -ne 1 -or
+            $events[1] -cnotmatch '^\[ATLAS\] GUARD_DRAW lane=1 tick=640 actor=[a-f0-9-]{36}$' -or
+            $events[2] -cnotmatch "^\[ATLAS\] GUARD_DISK tick=(\d+) phase=(\d+) wear=$used shield=0$"){
+        throw 'Missing archer or frozen practice bolt'
+    }
+    $n=[int]$Matches[1];$phase=[int]$Matches[2]
+    if($n -ne 652+$phase -or $phase -lt 0 -or $phase -ge 12 -or
+            $events[3] -cne "[ATLAS] GUARD_BACK tick=$n phase=$phase ship=$id" -or
+            $events[4] -cne "[ATLAS] GUARD_HIT lane=1 tick=664 wear=$used" -or
+            $events[5] -cnotmatch '^\[ATLAS\] GUARD_DRAW lane=2 tick=815 actor=[a-f0-9-]{36}$' -or
+            $events[6] -cne "[ATLAS] GUARD_HIT lane=2 tick=839 wear=$used" -or
+            $events[7] -cne "[ATLAS] GUARD_HOME run=1 marks=0 shield=0 wear=$used" -or
+            $events[8] -cnotmatch '^\[ATLAS\] GUARD_INTERCEPT lane=1 tick=(\d+) wear=(\d+)$'){
+        throw 'Changed bolt clock, false prize or missing interception'
+    }
+    $west=[int]$Matches[1];$bill=[int]$Matches[2];$total=$used+$arrows.Count
+    if($west -lt 512 -or $west -ge 652 -or $bill -le $used -or $bill -ge $total -or $total -gt 12 -or
+            $events[9] -cnotmatch "^\[ATLAS\] GUARD_INTERCEPT lane=2 tick=(\d+) wear=$total$" -or
+            [int]$Matches[1] -lt 687 -or [int]$Matches[1] -ge 827 -or
+            $events[10] -cne "[ATLAS] GUARD_HOME run=2 marks=3 shield=1 wear=$total" -or
+            $events[11] -cne "[ATLAS] REGIONAL_GUARD_OK ship=$id runs=2 hits=2 saved=2 shield=1 silver=2 wear=$total left=$(12-$total) reload=true fixture=false"){
+        throw 'Missing second run or shield'
     }
 }
 function Assert-SurveyDelta {
@@ -2490,6 +2528,8 @@ function Assert-SurveyRegional {
         }
     } elseif ($Name -ceq 'regional_cape_shoot') {
         Assert-SurveyCapeShoot $Section $order
+    } elseif ($Name -ceq 'regional_cape_guard') {
+        Assert-SurveyCapeGuard $Section $order
     } elseif ($Name -ceq 'regional_cape_bow') {
         Assert-SurveyCapeBow $Section $order
     } elseif ($Name -ceq 'regional_cape_beacon') {
@@ -3334,7 +3374,7 @@ try {
     $regional+='regional_fen_skiff'
     $regional+='regional_fen_watch'
     $regional+='regional_fen_signal'
-    $regional+='regional_cape_beacon','regional_cape_wings','regional_cape_bow','regional_cape_shoot'
+    $regional+='regional_cape_beacon','regional_cape_wings','regional_cape_bow','regional_cape_shoot','regional_cape_guard'
     $regional+='regional_packet_call'
     $regional+='regional_abbey_bow'
     $regional+='regional_abbey_range'

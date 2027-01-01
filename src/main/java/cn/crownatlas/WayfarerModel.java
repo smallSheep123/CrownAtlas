@@ -312,6 +312,21 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
             }
         }
     }
+    private void bow(Wayfarer npc,float age,float breath){
+        var arms=WingBowman.arms(npc.activity(),npc.actingFor(age));
+        float lift=arms.raised(),pull=arms.pulled(),snap=arms.release(),pace=arms.stride();
+        // Right arm carries the actual bow. Draw the other hand towards
+        // the cheek, then let it fall away before lowering the bow arm.
+        body.yRot=-.08f-.23f*lift+.10f*snap;
+        head.zRot=.035f*pull;
+        rightArm.setRotation(-.46f-1.18f*lift+.09f*snap+.03f*breath*(1-lift),
+                -.22f+.12f*lift,.16f-.13f*lift);
+        leftArm.setRotation(-.27f-1.23f*lift-.22f*pull+.26f*snap,
+                .13f+.44f*lift+.45f*pull-.36f*snap,-.09f-.11f*lift-.29f*snap);
+        rightLeg.xRot=.06f+.09f*lift+.32f*pace;
+        leftLeg.xRot=-rightLeg.xRot;
+        hat.copyFrom(head);
+    }
     private void pose(Wayfarer npc,float stride,float speed,float age,float yaw,float pitch){
         // Reset manual offsets on the shared humanoid rig before vanilla
         // applies walking, riding, injury, swimming and attack transforms.
@@ -462,6 +477,10 @@ final class WayfarerModel extends HumanoidModel<Wayfarer> {
             return;
         }
         if(npc.isDeadOrDying()||npc.isSwimming())return;
+        if(WingBowman.is(npc.identity())){
+            bow(npc,age,breath);
+            return;
+        }
         if((passer!=null||coast!=null)&&(action==Wayfarer.Activity.WORK||action==Wayfarer.Activity.WALK))return;
         if(casting){
             if(raid&&BlacktideLayer.move(this,npc,age,breath))return;
