@@ -101,6 +101,9 @@ final class SandAid {
             p.inventoryMenu.broadcastChanges();
         }else FreightWire.sync(p);
         l.sendParticles(ParticleTypes.HAPPY_VILLAGER,body.getX(),body.getEyeY()+.25,body.getZ(),4,.19,.1,.19,0);
-        p.sendSystemMessage(msg("aid.done",display(result.before()),display(result.after())));
+        var done=msg("aid.done",display(result.before()),display(result.after())).copy();
+        if(SandFront.side(result.patient())==1)
+            done.append(" ").append(WestCampaign.msg("guide.name",WestGuide.number(result.patient())));
+        p.sendSystemMessage(done);
     }
 }

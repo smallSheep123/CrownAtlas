@@ -1051,12 +1051,13 @@ function Assert-SurveySandMarch {
         [double]$Matches[1] -le 103){throw 'Missing physical march, original battle time, or natural first contact'}
 }
 function Assert-SurveySandAid {
-    param([string[]]$Section,[string[]]$Order)
+    param([string[]]$Section,[string[]]$Order,[switch]$WestGuide)
+    $origin=if($WestGuide){'regional_west_guide'}else{'regional_sand_aid'}
     $frames=foreach($name in 'offer','line','cost','working','healed','spent','result','return'){"regional_sand_aid_$name"}
     $rows=@($Section -cmatch '^\[ATLAS\] (AID_(RANK|WOUND|TREATED|DISK)|SAND_LOGIN|REGIONAL_SAND_AID_OK) ')
     if (($Order -join ',') -cne ($frames -join ',') -or $rows.Count -ne 6 -or
         @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:sandford ').Count -ne 1 -or
-        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_sand_aid .* mode=SURVIVAL ').Count -ne 1 -or
+        @($Section -cmatch "^\[ATLAS\] REGIONAL_SPAWN route=$origin .* mode=SURVIVAL ").Count -ne 1 -or
         @($Section -cmatch '^\[ATLAS\] SAND_JOIN_KIT ').Count -gt 0 -or
         $rows[0] -cnotmatch ' AID_RANK batch=([a-f0-9-]{36}) ally=1 units=24 silver=6 armed=false at=(\d+)$'){
         throw 'Missing unarmed volunteer or live Sandford formation'
@@ -1077,6 +1078,51 @@ function Assert-SurveySandAid {
         $rows[5] -cnotmatch " REGIONAL_SAND_AID_OK batch=$batch slot=$slot winner=[012] silver=5 hands=empty attacks=0 neutral=true saved=true natural=true walked=([\d.]+)$" -or
         [double]$Matches[1] -le 150){
         throw 'Lost field dressing, funds or neutral status on reload'
+    }
+}
+function Assert-SurveyWestGuide {
+    param([string[]]$Section,[string[]]$Order)
+    $frames=foreach($name in 'driver','news','captain','offer','accepted','waiting','turn','pair','merge','home','again'){"regional_west_guide_$name"}
+    $r=@($Section -cmatch '^\[ATLAS\] (GUIDE_(WOUND|WAIT|NEWS|MARCH|ORDER|LINE|MERGE|CAMP|DISK)|REGIONAL_WEST_GUIDE_OK) ')
+    if ($r.Count -ne 10 -or $Order.Count -ne 19 -or ($Order[8..18] -join ',') -cne ($frames -join ',') -or
+        $r[0] -cnotmatch ' GUIDE_WOUND battle=([a-f0-9-]{36}) slot=(\d+) name=(\d+) uuid=([a-f0-9-]{36}) hp=([\d.]+) spent=(\d+) due=26400 silver=5$'){
+        throw 'Missing living beneficiary or guide photographs'
+    }
+    $source=$Matches[1];$slot=[int]$Matches[2];$number=[int]$Matches[3];$patient=$Matches[4];$life=$Matches[5]
+    $cut=[array]::IndexOf($Section,$r[0])
+    if ($cut -lt 6){throw 'No original trip before the north trail'}
+    Assert-SurveySandAid -Section ($Section[0..($cut-1)]) -Order ($Order[0..7]) -WestGuide
+    if ([double]$life -le 0 -or [double]$life -gt 20 -or $number -ne (3*[Math]::Floor($slot/6)+$slot%6+1) -or
+        @($Section -cmatch "^\[ATLAS\] REGIONAL_SAND_AID_OK batch=$source slot=$slot ").Count -ne 1 -or
+        $r[1] -cnotmatch ' GUIDE_WAIT world=(AtlasQA-[a-f0-9-]{36}) before=(\d+) after=25080 skip=(\d+) sun=(\d+) walked=([\d.]+) location=134$' -or
+        [long]$Matches[2] -ne [long]$Matches[4] -or [long]$Matches[2]+[long]$Matches[3] -ne 25080 -or [double]$Matches[5] -le 330){
+        throw 'A real casualty and one empty station wait are required'
+    }
+    $world=$Matches[1];$skip=$Matches[3]
+    if (@($Section -ceq "[ATLAS] AID_DISK world=$world batch=$source slot=$slot silver=5").Count -ne 1 -or
+        @($Section -cmatch "^\[ATLAS\] SAND_LOGIN world=$world silver=5 feet=").Count -ne 2 -or
+        $r[2] -cnotmatch " GUIDE_NEWS battle=$source name=$number coach=134-123 seconds=(\d+) silver=5$" -or
+        [int]$Matches[1] -le 60 -or [int]$Matches[1] -gt 75 -or
+        $r[3] -cnotmatch ' GUIDE_MARCH batch=([a-f0-9-]{36}) depart=26400 planned=PASS feet='){
+        throw 'The original driver, saved beneficiary or normal appointment was not observed'
+    }
+    $march=$Matches[1]
+    if ($march -ceq $source -or
+        $r[4] -cnotmatch " GUIDE_ORDER batch=$march quote=(\d+) confirmed=(\d+) officer=([a-f0-9-]{36}) planned=DETOUR$" -or
+        [long]$Matches[1] -lt 26400 -or [long]$Matches[2] -gt 26790 -or [long]$Matches[2]-[long]$Matches[1] -lt 8 -or
+        [long]$Matches[2]-[long]$Matches[1] -gt 200 -or $Matches[3] -ceq $patient -or
+        $r[5] -cnotmatch " GUIDE_LINE batch=$march march=11 waiting=1 copper=12 total=24 age=(\d+)$" -or
+        [int]$Matches[1] -gt 750 -or
+        $r[6] -cnotmatch " GUIDE_MERGE uuid=$patient after=([a-f0-9-]{36}) at=(\d+) feet=" -or
+        $Matches[1] -ceq $patient -or [long]$Matches[2] -le 27213 -or
+        $r[7] -cnotmatch " GUIDE_CAMP batch=$march uuid=$patient followed=([\d.]+) walked=([\d.]+) hp=([0-9.]+)$" -or
+        [double]$Matches[1] -le 106 -or [double]$Matches[2] -le 700 -or $Matches[3] -cne $life){
+        throw 'Wrong leader, invented recruit, route, movement or health'
+    }
+    if ($r[8] -cne "[ATLAS] GUIDE_DISK world=$world batch=$march uuid=$patient plan=DETOUR silver=5" -or
+        $r[9] -cnotmatch " REGIONAL_WEST_GUIDE_OK battle=$source batch=$march uuid=$patient slot=$slot name=$number officers=2 patientTalks=2 seen=24 reloads=2 silver=5 waitingOnly=$skip walked=([\d.]+)$" -or
+        [double]$Matches[1] -le 700){
+        throw 'Original patient and committed north route must survive the second reload'
     }
 }
 function Assert-SurveySandPact {
@@ -3657,6 +3703,8 @@ function Assert-SurveyRegional {
         Assert-SurveySandField $Section $order
     } elseif ($Name -ceq 'regional_west_trade') {
         Assert-SurveyWestTrade $Section $order
+    } elseif ($Name -ceq 'regional_west_guide') {
+        Assert-SurveyWestGuide $Section $order
     } elseif ($Name -ceq 'regional_west_join') {
         Assert-SurveyWestJoin $Section $order
     } elseif ($Name -ceq 'regional_west_battle') {
@@ -5240,6 +5288,7 @@ try {
     $regional+='regional_stress_48','regional_stress_96'
     $regional+='regional_west_join'
     $regional+='regional_west_trade'
+    $regional+='regional_west_guide'
     $regional+='regional_west_bypass'
     $regional+='regional_west_battle'
     $regional+='regional_lake_trial','regional_lake_wings','regional_south_packet','regional_south_return','regional_south_wings','regional_spindle_down','regional_spindle_up','regional_spindle_rest','regional_water_guide'

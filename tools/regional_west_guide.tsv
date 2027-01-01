@@ -1,0 +1,3 @@
+# Begin with the real Sandford aid route. Compress only the empty wait at station 134.
+# Reopen the same QA world twice. No kit, extra money or preselected patients.
+regional_west_guide 11721.5 71 8124.5 0 0 morning HUD 0 32

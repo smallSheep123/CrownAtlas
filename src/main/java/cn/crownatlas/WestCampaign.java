@@ -17,7 +17,8 @@ import static cn.crownatlas.WestRoute.Plan;
 
 /** Orders for the two companies on the Goldvale–Sandford road. An
  * off-screen march is one timestamp and one order, never chunk tickets.
- * The order is sealed at departure, even if news from the ford changes. */
+ * Only an accepted rendezvous can change the captain's route, and only
+ * while the two paths still coincide. New battle news cannot redirect it. */
 final class WestCampaign extends SavedData {
     static final String KEY="crownatlas_west_column";
     static final int FIRST=2400,PERIOD=12000,COUNT=24;
@@ -25,6 +26,12 @@ final class WestCampaign extends SavedData {
     enum Phase { IDLE,MARCH,REST,WAR }
     private WestClash clash;
     WestClash fight(){return clash;}
+    private WestGuide guide;
+    WestGuide guide(){return guide;}
+    boolean north(WestGuide.Offer offer,UUID who,int captain,long now){
+        if(guide==null||!guide.confirm(this,offer,who,captain,now))return false;
+        plan=Plan.DETOUR;setDirty();return true;
+    }
     private final UUID world;
     private long started=-1;
     private UUID batch,contact;
@@ -47,6 +54,7 @@ final class WestCampaign extends SavedData {
         var l=p.serverLevel();
         var c=get(l);if(c.locked())return;
         var now=l.getGameTime();
+        WestGuide.notice(p,c,now);
         long next=now<FIRST?FIRST:slot(now)+PERIOD;
         if(c.clash!=null&&c.phase!=Phase.IDLE){
             if(c.phase==Phase.MARCH)p.sendSystemMessage(msg("notice"));
@@ -112,7 +120,7 @@ final class WestCampaign extends SavedData {
         return next>=at&&next-at<=2100?Plan.DETOUR:Plan.PASS;
     }
     private void move(long at,Plan order){
-        started=at;batch=identity();contact=null;plan=order;
+        started=at;batch=identity();contact=null;plan=order;guide=null;
         clash=plan==Plan.BATTLE?new WestClash(batch,at):null;
         phase=Phase.MARCH;setDirty();
     }
@@ -139,19 +147,26 @@ final class WestCampaign extends SavedData {
             }
             if(phase!=Phase.IDLE||due<clash.ended()+CAMP)return;
         }
-        if(started<due)move(due,orders(f,due));
+        if(started<due){
+            move(due,orders(f,due));
+            // One ordinary departure only. Never redirect a standing
+            // detour or interfere with a dispatch to the battlefield.
+            if(plan==Plan.PASS&&f.dressing()!=null&&due==WestGuide.departure(f.tick()))
+                guide=WestGuide.survivor(f);
+        }
         long elapsed=now-started;
         if(phase==Phase.MARCH&&elapsed>=WestRoute.duration(plan)+80){phase=Phase.REST;setDirty();}
         if(phase==Phase.REST&&elapsed>=WestRoute.duration(plan)+80+CAMP){phase=Phase.IDLE;setDirty();}
     }
     @Override public CompoundTag save(CompoundTag tag){
         if(locked())return damaged.copy();
-        tag.putInt("v",clash==null?1:2);tag.putUUID("world",world);
+        tag.putInt("v",guide!=null?3:clash==null?1:2);tag.putUUID("world",world);
         if(started<0)return tag;
         tag.putLong("started",started);tag.putUUID("batch",batch);
         tag.putString("order",plan.name());tag.putString("phase",phase.name());
         if(contact!=null)tag.putUUID("met",contact);
         if(clash!=null)tag.put("clash",clash.save());
+        if(guide!=null)tag.put("guide",guide.save());
         return tag;
     }
     @Override public void save(java.io.File file){if(!locked())super.save(file);}
@@ -175,6 +190,7 @@ final class WestCampaign extends SavedData {
                     c.contact=tag.getUUID("met");
                     if(!valid(c.contact))throw new IllegalArgumentException();
                 }
+                if(tag.contains("guide"))c.guide=WestGuide.read(tag.getCompound("guide"),c);
             }
             if(!tag.equals(c.save(new CompoundTag())))throw new IllegalArgumentException();
             return c;

@@ -96,6 +96,7 @@ final class AtlasSmokeFreeMarchSave {
     }
 
     private Path tripMarker(){
+        if(guide!=null)return save.resolve(".atlas-west-guide");
         if(relief!=null&&reliefEnd)return save.resolve(".atlas-relief-truce");
         if(office!=null)return save.resolve(office.relief()?".atlas-birch-relief":".atlas-birch-office");
         // The qualification leg of this same world owns .atlas-south.
@@ -177,6 +178,12 @@ final class AtlasSmokeFreeMarchSave {
     static AtlasSmokeFreeMarchSave dressing(Minecraft mc,Path save,String scratch,long seed){
         var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.SAND);
         trip.aid=true;return trip;
+    }
+    private AtlasSmokeWestGuide guide;
+    static AtlasSmokeFreeMarchSave guide(Minecraft mc,Path save,String scratch,long seed,AtlasSmokeWestGuide route){
+        var trip=dressing(mc,save,scratch,seed);
+        trip.guide=Objects.requireNonNull(route);
+        return trip;
     }
     static AtlasSmokeFreeMarchSave trade(Minecraft mc,Path save,String scratch,long seed,AtlasSmokeFleece fleece){
         // The original hunt already owns this world's .atlas-abbey marker.
@@ -748,6 +755,11 @@ final class AtlasSmokeFreeMarchSave {
                 check(data.equals(before.roster())&&player.getList("Inventory",Tag.TAG_COMPOUND).isEmpty(),
                         "changed first aid record or gear on disk");
                 AtlasSmokeSandAid.account(VoyageBook.read(account),f,owner,world.getLong("Time"));
+                if(guide!=null){
+                    var west=NbtIo.readCompressed(save.resolve("data/"+WestCampaign.KEY+".dat").toFile()).getCompound("data");
+                    guide.disk(west,data,world.getLong("Time"));
+                    return;
+                }
                 log("AID_DISK world="+scratch+" batch="+f.batch()+" slot="+f.dressing().patient()+" silver="+before.silver());
                 return;
             }

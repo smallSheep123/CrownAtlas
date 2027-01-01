@@ -19,6 +19,7 @@ final class WestColumn implements LineCommand {
     private final long[] next=new long[COUNT];
     private int count,allowance,addedThisTick;
     private long spoken=-1;
+    private WestGuide.Offer asked;
     private UUID witness,batch;
     final WestOnsite battle;
     final WestBypass bypass;
@@ -33,8 +34,9 @@ final class WestColumn implements LineCommand {
     @Override public boolean marching(){return c.phase()!=Phase.WAR;}
     @Override public boolean hostile(RoadFighter f,Entity other){return battle.hostile(f,other);}
     @Override public void report(RoadFighter f){battle.report(f);}
+    private boolean patient(RoadFighter f){return c.guide()!=null&&f==men[WestGuide.TAIL];}
     boolean belongs(RoadFighter f){
-        return f!=null&&inCompany(f.sandIndex())&&f==men[f.sandIndex()]&&witness!=null&&witness.equals(f.owner())&&
+        return f!=null&&(patient(f)||inCompany(f.sandIndex())&&f==men[f.sandIndex()])&&witness!=null&&witness.equals(f.owner())&&
                 batch!=null&&batch.equals(c.batch());
     }
     @Override public void inspect(ServerPlayer p,RoadFighter f){
@@ -45,16 +47,39 @@ final class WestColumn implements LineCommand {
         spoken=now+8;
         int i=f.sandIndex();
         if(c.fight()!=null){battle.inspect(p,i,now);return;}
+        if(patient(f)){
+            p.sendSystemMessage(msg(c.guide().response(f.position(),now-c.started())));
+            return;
+        }
         if(captain(i)&&c.meet(p.getUUID())){
             int side=SandFront.side(i);
             if(c.phase()==Phase.REST){
                 p.sendSystemMessage(msg("camp",SandColors.name(side),Waystation.town(side==1?134:123)));
                 return;
             }
+            if(i==0&&c.guide()!=null&&guide(p,f,now))return;
             p.sendSystemMessage(msg(c.plan()==Plan.DETOUR&&side==1?"detour":"officer",
                     SandColors.name(side),COUNT/2,Waystation.town(side==1?134:123)));
             if(c.plan()==Plan.DETOUR&&side==1)p.sendSystemMessage(msg("hub"));
         }else p.sendSystemMessage(msg(c.phase()==Phase.REST?"campLine":"soldier"));
+    }
+    private boolean guide(ServerPlayer p,RoadFighter officer,long now){
+        var g=c.guide();var l=p.serverLevel();
+        var prior=asked;asked=null;
+        if(!g.helper.equals(p.getUUID())||!g.matches(SandFront.get(l))||!RoadCamp.single(l)||
+                l.getEntity(officer.getUUID())!=officer||p.isCreative()||p.isSleeping()||
+                p.containerMenu!=p.inventoryMenu)return false;
+        if(g.north()||officer.getX()<11425&&p.isShiftKeyDown()&&c.north(prior,p.getUUID(),officer.getId(),now)){
+            p.sendSystemMessage(msg("guide.taken",g.number()));return true;
+        }
+        var bid=g.offer(c,p.getUUID(),officer.getId(),now);
+        if(bid==null||officer.getX()>=11425)p.sendSystemMessage(msg("guide.past"));
+        else if(p.isShiftKeyDown())p.sendSystemMessage(msg("guide.first"));
+        else{
+            asked=bid;
+            p.sendSystemMessage(msg("guide.offer",g.number(),(bid.through()-now)/20));
+        }
+        return true;
     }
     static boolean captain(int i){return i==0||i==3;}
     static boolean standard(int i){return i==1||i==5;}
@@ -78,10 +103,21 @@ final class WestColumn implements LineCommand {
     private void clearLine(){
         if(witness==null&&batch==null)return;
         for(int i=0;i<COUNT;i++)drop(i);
-        battle.reset();witness=batch=null;spoken=-1;allowance=0;
+        battle.reset();witness=batch=null;spoken=-1;allowance=0;asked=null;
     }
     private boolean add(ServerLevel l,int i,Vec3 at){
         if(!l.isPositionEntityTicking(BlockPos.containing(at)))return false;
+        if(i==WestGuide.TAIL&&c.guide()!=null){
+            var g=c.guide();var ford=SandFront.get(l);
+            if(!g.helper.equals(witness)||!g.matches(ford))return false;
+            var man=RoadFighter.spawnSand(l,g.source,witness,g.patient,at,-90,
+                    ford.hp(g.patient),ford.effort(g.patient),g,ford.spent(g.patient));
+            if(man==null)return false;
+            if(g.patient%6==0)man.gear(1);
+            man.setCustomName(msg("guide.name",g.number()));man.setCustomNameVisible(true);
+            men[i]=man;count++;addedThisTick++;
+            return true;
+        }
         int side=SandFront.side(i);
         var w=c.fight();
         var f=RoadFighter.spawnSand(l,batch,witness,i,at,side==1?-90:90,
@@ -163,7 +199,7 @@ final class WestColumn implements LineCommand {
             allowance=room(nearby,count);
         }
         if(site){clash(l,p,now);return;}
-        int age=(int)Math.min(now-c.started(),WestRoute.duration(c.plan()));
+        int age=(int)Math.min(now-c.started(),WestRoute.duration(c.plan())+(c.guide()==null?0:WestGuide.LAG));
         int added=0;
         for(int i=0;i<COUNT;i++){
             var f=men[i];
@@ -178,9 +214,10 @@ final class WestColumn implements LineCommand {
                 }
                 continue;
             }
+            var guide=i==WestGuide.TAIL?c.guide():null;
             if(f==null){
                 if(next[i]>now||added>=ADD_LIMIT||allowance<=0)continue;
-                var aim=WestRoute.at(i,c.plan(),age);
+                var aim=guide==null?WestRoute.at(i,c.plan(),age):guide.at(age);
                 if(p.distanceToSqr(aim)>ENTER*ENTER){
                     next[i]=now+5;continue;
                 }
@@ -190,7 +227,13 @@ final class WestColumn implements LineCommand {
             if(c.plan()!=Plan.BATTLE&&age>=WestRoute.roadEnd(c.plan())&&f.position().distanceToSqr(
                     WestRoute.at(i,c.plan(),WestRoute.duration(c.plan())))<.4*.4){
                 f.holdSand(WestRoute.facing(i));
-            }else f.order(p,WestRoute.goal(i,c.plan(),age,f.position()),null,false);
+            }else if(guide==null)f.order(p,WestRoute.goal(i,c.plan(),age,f.position()),null,false);
+            else{
+                var prior=fighter(i-1);
+                var point=guide.goal(age,f.position(),prior==null?null:prior.position());
+                if(point==WestGuide.WAIT)f.holdSand(90);
+                else f.order(p,point,null,false);
+            }
         }
     }
     static boolean near(double x,double z){
