@@ -113,6 +113,13 @@ final class AtlasSmokeFreeMarchSave {
     }
     private UUID mount;
     private AtlasSmokeStalk stalk;
+    private AtlasSmokeFleece fleece;
+    static AtlasSmokeFreeMarchSave trade(Minecraft mc,Path save,String scratch,long seed,AtlasSmokeFleece fleece){
+        // The original hunt already owns this world's .atlas-abbey marker.
+        var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.SAND);
+        trip.fleece=Objects.requireNonNull(fleece);
+        return trip;
+    }
     static AtlasSmokeFreeMarchSave hunting(Minecraft mc,Path save,String scratch,long seed,AtlasSmokeStalk stalk){
         var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.ABBEY);
         trip.stalk=Objects.requireNonNull(stalk);
@@ -215,6 +222,13 @@ final class AtlasSmokeFreeMarchSave {
             var p=host(s,back);
             var l=p.serverLevel();
             var b=VoyageBook.get(l);
+            if(fleece!=null){
+                check(p.position().distanceToSqr(feet)<.04,"left the fletcher");
+                var receipt=fleece.inventory(p);
+                if(back)check(receipt.equals(before.roster()),"changed wool sale on login");
+                else before=new Snapshot(receipt,b.coins(owner),new CompoundTag(),List.of(),List.of());
+                return true;
+            }
             if(fen){
                 check(p.position().distanceToSqr(feet)<.04&&!b.locked()&&b.coins(owner)==6,"changed hut position or purse");
                 AtlasSmokeFenSkiff.supplies(p);
@@ -387,6 +401,11 @@ final class AtlasSmokeFreeMarchSave {
             }
             var data=NbtIo.readCompressed(save.resolve("data/crownatlas_sand_front.dat").toFile()).getCompound("data");
             var f=SandFront.read(data);
+            if(fleece!=null){
+                var coin=NbtIo.readCompressed(save.resolve("data/crownatlas_voyages_v1.dat").toFile()).getCompound("data");
+                fleece.disk(player,coin,f,world.getLong("Time"),before.roster());
+                return;
+            }
             if(hire){
                 var coin=NbtIo.readCompressed(save.resolve("data/crownatlas_voyages_v1.dat").toFile()).getCompound("data");
                 var inv=player.getList("Inventory",Tag.TAG_COMPOUND);

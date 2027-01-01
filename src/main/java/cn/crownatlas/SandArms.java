@@ -6,6 +6,8 @@ import java.util.WeakHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.LanternBlock;
 import static cn.crownatlas.EscortLedger.Act;
 import static cn.crownatlas.SandColors.msg;
@@ -17,8 +19,11 @@ final class SandArms {
     private SandArms(){}
     static final BlockPos FORGE=new BlockPos(11738,70,8206);
     static final BlockPos SHIELD=FORGE.east();
+    static final BlockPos WOOL=FORGE.west(),ARROWS=SHIELD.east();
     private static final Map<ServerPlayer,Sale> stock=new WeakHashMap<>();
     private static final Map<ServerPlayer,Receipt> pay=new WeakHashMap<>();
+    private static final Map<ServerPlayer,Ask> fleece=new WeakHashMap<>();
+    private record Ask(FleeceOrder.Offer offer,int slot,int count,long at){}
     private record Sale(Act item,long purse,long until){}
     private record Receipt(SandWages.Offer offer,long until){}
     static boolean shelter(BlockPos pos){
@@ -39,10 +44,11 @@ final class SandArms {
         p.set(11737,73,8205,LANTERN.defaultBlockState().setValue(LanternBlock.HANGING,true));
         p.set(11738,70,8206,SMITHING_TABLE);
         p.set(11739,70,8206,ANVIL);
-        p.set(11740,70,8206,SMOOTH_STONE);
+        p.set(11737,70,8206,BROWN_WOOL);
+        p.set(11740,70,8206,FLETCHING_TABLE);
     }
     static Act product(BlockPos pos){
-        return FORGE.equals(pos)?Act.WEAPON:SHIELD.equals(pos)?Act.SHIELD:null;
+        return FORGE.equals(pos)?Act.WEAPON:SHIELD.equals(pos)?Act.SHIELD:ARROWS.equals(pos)?Act.ARROWS:null;
     }
     static boolean open(ServerLevel l){
         return l.isPositionEntityTicking(FORGE)&&l.getBlockState(FORGE).is(SMITHING_TABLE)&&
@@ -50,16 +56,59 @@ final class SandArms {
     }
     static void cancelSale(ServerPlayer p){stock.remove(p);}
     static void cancelPay(ServerPlayer p){pay.remove(p);}
+    static void cancelAsk(ServerPlayer p){fleece.remove(p);}
+    static boolean supplied(ServerLevel l){
+        return open(l)&&l.getBlockState(WOOL).is(BROWN_WOOL)&&l.getBlockState(ARROWS).is(FLETCHING_TABLE);
+    }
+    static boolean counter(ServerLevel l,BlockPos pos){
+        return WOOL.equals(pos)||ARROWS.equals(pos)?supplied(l):open(l);
+    }
+    private static boolean plain(ItemStack item){
+        return item.is(Items.BROWN_WOOL)&&!item.hasTag()&&item.getCount()>0&&item.getCount()<=item.getMaxStackSize();
+    }
+    static void sell(ServerPlayer p,SandFront f,long now){
+        cancelSale(p);cancelPay(p);
+        var old=fleece.remove(p);
+        var b=VoyageBook.get(p.serverLevel());
+        if(ReedGateDesk.occupied(p,b)||p.containerMenu!=p.inventoryMenu||f.locked()){
+            p.sendSystemMessage(Waystation.msg("coach.busy"));return;
+        }
+        var who=p.getUUID();
+        var quote=b.fleece.quote(b,f,who,now);
+        if(quote==null){
+            p.sendSystemMessage(msg(f.batch()!=null&&b.fleece.filled(f)?"cloth.done":"cloth.peace"));return;
+        }
+        var pack=p.getInventory();
+        if(!p.isShiftKeyDown()){
+            for(int i=0;i<pack.items.size();i++){
+                var item=pack.items.get(i);
+                if(!plain(item))continue;
+                fleece.put(p,new Ask(quote,i,item.getCount(),now));
+                p.sendSystemMessage(msg("cloth.offer",quote.price()));return;
+            }
+            p.sendSystemMessage(msg("cloth.missing"));return;
+        }
+        if(old!=null&&now>=old.at&&now-old.at<=360){
+            var item=pack.items.get(old.slot);
+            if(plain(item)&&item.getCount()==old.count&&b.fleece.pay(b,f,who,now,old.offer)){
+                item.shrink(1);
+                pack.setChanged();
+                p.inventoryMenu.broadcastChanges();
+                p.sendSystemMessage(msg("cloth.sold",quote.price(),b.coins(who)));return;
+            }
+        }
+        p.sendSystemMessage(msg("cloth.again"));
+    }
     static void browse(ServerPlayer p,Act item,long now){
         var b=VoyageBook.get(p.serverLevel());
         var old=stock.remove(p);cancelPay(p);
-        if(item!=Act.WEAPON&&item!=Act.SHIELD||ReedGateDesk.occupied(p,b)||p.containerMenu!=p.inventoryMenu){
+        if(item!=Act.WEAPON&&item!=Act.SHIELD&&item!=Act.ARROWS||ReedGateDesk.occupied(p,b)||p.containerMenu!=p.inventoryMenu){
             p.sendSystemMessage(Waystation.msg("coach.busy"));return;
         }
         UUID who=p.getUUID();
         long cash=b.coins(who);
         if(!p.isShiftKeyDown()){
-            p.sendSystemMessage(msg(item==Act.WEAPON?"forge":"shield",item.price,cash));
+            p.sendSystemMessage(msg(item==Act.WEAPON?"forge":item==Act.SHIELD?"shield":"cloth.arrows",item.price,cash));
             if(cash<item.price)p.sendSystemMessage(msg("low"));
             else stock.put(p,new Sale(item,cash,now+360));
             return;

@@ -441,12 +441,12 @@ function Assert-SurveyRange {
     }
 }
 function Assert-SurveyStalk {
-    param([string[]]$Section,[string[]]$Order)
+    param([string[]]$Section,[string[]]$Order,[ValidateSet('regional_abbey_stalk','regional_abbey_fleece')][string]$Journey='regional_abbey_stalk')
     $frames=foreach($name in 'window','wind','ridge','inspect','bow','sign','flock','rush','trail','quiet','draw','wool','spared'){"regional_abbey_stalk_$name"}
     $rows=@($Section -cmatch '^\[ATLAS\] (ABBEY_(SPUR|SIGHT|RACK|LOGIN)|STALK_(FLOCK|ALERT|RUN|TRACK|QUIET|KILL|LOOT|DISK)|REGIONAL_STALK_OK) ')
     if (($Order -join ',') -cne ($frames -join ',') -or $rows.Count -ne 16 -or
         @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:sandford ').Count -ne 1 -or
-        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_abbey_stalk .* mode=SURVIVAL ').Count -ne 1 -or
+        @($Section -cmatch "^\[ATLAS\] REGIONAL_SPAWN route=$Journey .* mode=SURVIVAL ").Count -ne 1 -or
         $rows[0] -cnotmatch '^\[ATLAS\] ABBEY_SPUR marker=ruin feet=' -or
         $rows[1] -cnotmatch '^\[ATLAS\] ABBEY_SIGHT vane=1 hint=true feet=' -or
         $rows[2] -cnotmatch '^\[ATLAS\] ABBEY_SIGHT vane=2 feet=' -or
@@ -478,6 +478,45 @@ function Assert-SurveyStalk {
         $rows[14] -cnotmatch " ABBEY_LOGIN world=$world silver=6 feet=" -or
         $rows[15] -cnotmatch " REGIONAL_STALK_OK hunted=$hunted spared=$spared shots=$shots arrows=$arrows wool=1 meat=$meat silver=6 reload=true practice=0 neutral=true fixture=false walked="){
         throw 'Changed survivor, ammunition or goods after rejoining'
+    }
+}
+function Assert-SurveyFleece {
+    param([string[]]$Section,[string[]]$Order)
+    if ($Order.Count -ne 21) {throw 'Missing hunting or trading frames'}
+    Assert-SurveyStalk $Section ($Order[0..12]) 'regional_abbey_fleece'
+    $frames=foreach($name in 'shed','offer','sold','done','arrows','bought','reload','closed'){"regional_abbey_fleece_$name"}
+    $rows=@($Section -cmatch '^\[ATLAS\] (STALK_DISK|REGIONAL_STALK_OK|FLEECE_(SHED|TRADE|DISK)|SAND_LOGIN|REGIONAL_FLEECE_OK) ')
+    if (($Order[13..20] -join ',') -cne ($frames -join ',') -or $rows.Count -ne 13 -or
+        $rows[1] -cnotmatch ' REGIONAL_STALK_OK ' -or
+        $rows[0] -cnotmatch ' STALK_DISK world=(AtlasQA-[a-f0-9-]{36}) owner=([a-f0-9-]{36}) wool=1 meat=([12]) arrows=(\d+)$'){
+        throw 'Missing earlier hunt, sale or logout'
+    }
+    $world=$Matches[1];$owner=$Matches[2];$meat=$Matches[3];$before=[int]$Matches[4]
+    if ($rows[2] -cnotmatch ' FLEECE_SHED batch=([a-f0-9-]{36}) truce=true silver=6 wool=1 arrows=(\d+) feet='){
+        throw 'Missing wool at the open counter'
+    }
+    $batch=$Matches[1];$arrows=[int]$Matches[2];$after=$arrows+12
+    if ($arrows -lt $before -or $arrows -gt 11 -or
+        $rows[9] -cne "[ATLAS] FLEECE_DISK world=$world owner=$owner batch=$batch silver=7 wool=0 meat=$meat arrows=$after" -or
+        $rows[10] -cnotmatch " SAND_LOGIN world=$world silver=7 feet=" -or
+        $rows[12] -cnotmatch " REGIONAL_FLEECE_OK batch=$batch silver=7 wool=0 arrows=$after meat=$meat reloads=2 neutral=true fixture=false nodes=15 planned=([\d.]+) walked=([\d.]+)$" -or
+        [double]$Matches[2] -lt ([double]$Matches[1]-12) -or [double]$Matches[2] -le 310 -or [double]$Matches[2] -ge 510){
+        throw 'Wrong wool, arrows, purse or session at the second reload'
+    }
+    $steps=@(
+        "shift=false reply=cloth.offer silver=6 wool=1 arrows=$arrows"
+        "shift=true reply=cloth.sold silver=8 wool=0 arrows=$arrows"
+        "shift=false reply=cloth.done silver=8 wool=0 arrows=$arrows"
+        "shift=true reply=cloth.done silver=8 wool=0 arrows=$arrows"
+        "shift=false reply=cloth.arrows silver=8 wool=0 arrows=$arrows"
+        "shift=true reply=bought silver=7 wool=0 arrows=$after"
+        "shift=false reply=cloth.done silver=7 wool=0 arrows=$after"
+    )
+    foreach($n in 1..7){
+        $index=if($n -eq 7){11}else{$n+2}
+        if ($rows[$index] -cne "[ATLAS] FLEECE_TRADE n=$n $($steps[$n-1]) batch=$batch"){
+            throw "Wrong counter response or payout at interaction $n"
+        }
     }
 }
 function Assert-SurveyAbbey {
@@ -1469,6 +1508,8 @@ function Assert-SurveyRegional {
         Assert-SurveyRange $Section $order
     } elseif ($Name -ceq 'regional_abbey_stalk') {
         Assert-SurveyStalk $Section $order
+    } elseif ($Name -ceq 'regional_abbey_fleece') {
+        Assert-SurveyFleece $Section $order
     } elseif ($Name -ceq 'regional_sand_hire') {
         Assert-SurveySandJoin $Section $order -Paid
     } elseif ($Name -ceq 'regional_sand_reserve') {
@@ -2867,6 +2908,7 @@ try {
     $regional+='regional_abbey_bow'
     $regional+='regional_abbey_range'
     $regional+='regional_abbey_stalk'
+    $regional+='regional_abbey_fleece'
     $regional+='regional_span_out','regional_span_back','regional_canvas_span','regional_canvas_relay'
     $regional+='regional_warning','regional_tracks_report'
     if ($Then -and ($Then -in $regional -or $Route -in $regional)) {throw 'Use -NextWorld for independent regional journeys'}

@@ -111,7 +111,7 @@ final class SandColors {
         if(f.phase()==Phase.STANDOFF){
             if(real(l,1)&&real(l,2)){
                 p.sendSystemMessage(msg("call"));
-                if(SandArms.open(l))p.sendSystemMessage(msg("store"));
+                if(SandArms.open(l))p.sendSystemMessage(msg(SandArms.supplied(l)?"cloth.store":"store"));
             }
             p.sendSystemMessage(muster(f,now));
             if(sponsor)p.sendSystemMessage(msg("reserve.accepted"));
@@ -122,6 +122,8 @@ final class SandColors {
         else if(f.phase()==Phase.TRUCE&&f.remaining(l.getGameTime())>0){
             p.sendSystemMessage(result(f.owner()));
             SandArms.notice(p,f,l.getGameTime());
+            if(SandArms.supplied(l)&&!f.locked()&&!VoyageBook.get(l).fleece.filled(f))
+                p.sendSystemMessage(msg("cloth.order"));
         }
     }
     private static Component muster(SandFront f,long now){
@@ -135,9 +137,10 @@ final class SandColors {
                 p.isSleeping()||p.hasDisconnected()||p.isPassenger())return;
         int side=at(e.getPos());
         var product=SandArms.product(e.getPos());
+        boolean wool=SandArms.WOOL.equals(e.getPos());
         var l=p.serverLevel();
-        if((side==0&&product==null)||!local(l)||l.players().get(0)!=p||
-                (product!=null?!SandArms.open(l):!real(l,side))||
+        if((side==0&&product==null&&!wool)||!local(l)||l.players().get(0)!=p||
+                (side==0?!SandArms.counter(l,e.getPos()):!real(l,side))||
                 !ReedGateDesk.clear(p,p.getEyePosition(),e.getPos()))return;
         e.setCancellationResult(InteractionResult.SUCCESS);
         e.setCanceled(true);
@@ -145,10 +148,12 @@ final class SandColors {
         var f=SandFront.get(l);
         long now=l.getGameTime();
         boolean stone=side!=0&&e.getPos().equals(SandField.flag(side));
-        int target=product==null?stone?side+2:side:-product.ordinal()-1;
+        int target=wool?5:product==null?stone?side+2:side:-product.ordinal()-1;
         var last=taps.put(p,new Tap(target,p.isShiftKeyDown(),now));
         if(last!=null&&last.sneak==p.isShiftKeyDown()&&last.side==target&&now>=last.tick&&now-last.tick<5)return;
         var old=offers.remove(p);
+        if(wool){SandArms.sell(p,f,now);return;}
+        SandArms.cancelAsk(p);
         if(product!=null){SandArms.browse(p,product,now);return;}
         SandArms.cancelSale(p);
         if(f.locked()||f.batch()==null||f.remaining(now)<=0){p.sendSystemMessage(msg("invalid"));return;}
