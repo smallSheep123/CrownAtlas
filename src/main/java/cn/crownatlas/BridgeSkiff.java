@@ -22,9 +22,9 @@ final class BridgeSkiff extends Boat {
 
     BridgeSkiff(EntityType<? extends BridgeSkiff> type,Level level){super(type,level);}
 
-    boolean embark(ServerPlayer player,Dock dock){
-        var at=Vec3.atBottomCenterOf(dock.berth());
-        moveTo(at.x,at.y,at.z,dock==WEST?-63f:114f,0);
+    boolean embark(ServerPlayer player,BlockPos berth,float heading){
+        var at=Vec3.atBottomCenterOf(berth);
+        moveTo(at.x,at.y,at.z,heading,0);
         var level=player.serverLevel();
         var space=getBoundingBox().inflate(.15,.0,.15).expandTowards(0,1.5,0);
         if(!level.noCollision(this,space)||!level.getEntities(this,space,e->!e.isSpectator()).isEmpty()||
@@ -64,10 +64,14 @@ final class BridgeSkiff extends Boat {
         // Offer a dry step only when the hull is touching the actual boards.
         // Out on the river, Shift has the same consequences as on a private boat.
         if(level() instanceof ServerLevel level){
-            var dock=getZ()<0?WEST:EAST;
-            var lip=new BlockPos(dock.lip(),64,getBlockZ());
+            var lip=HarbourSlip.landing(getBlockX(),getBlockZ());
+            if(lip==null){
+                var dock=getZ()<0?WEST:EAST;
+                if(!dock.board(dock.lip(),getBlockZ()))return super.getDismountLocationForPassenger(passenger);
+                lip=new BlockPos(dock.lip(),64,getBlockZ());
+            }
             var feet=Vec3.atBottomCenterOf(lip).add(0,.5,0);
-            if(dock.board(lip.getX(),lip.getZ())&&position().distanceToSqr(feet)<2.9&&
+            if(position().distanceToSqr(feet)<2.9&&
                     level.getChunkSource().hasChunk(lip.getX()>>4,lip.getZ()>>4)&&
                     level.getBlockState(lip).is(DARK_OAK_SLAB)&&
                     level.noCollision(passenger,passenger.getDimensions(passenger.getPose()).makeBoundingBox(feet)))

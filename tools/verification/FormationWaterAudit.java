@@ -185,19 +185,96 @@ public final class FormationWaterAudit {
         for(int i=count;i>=minimum;i--)if(new Run(name,i,BEAM+GAP).trial(legs))return;
         throw new AssertionError("No clear line for "+name);
     }
+    private static List<Point> points(SkiffLines.Edge edge){
+        var nodes=new ArrayList<Point>();
+        var p=edge.pts();
+        for(int i=0;i<p.size();i+=2)nodes.add(new Point(p.get(i)+.5,p.get(i+1)+.5));
+        return nodes;
+    }
+    private static Point fairway(HarbourPlan h,int v){
+        return new Point(h.x(0,v)+.5,h.z(0,v)+.5);
+    }
+    // Confirm the joined route really crossed the road spans. These depths
+    // refer to the centre track only. Run checks the whole formation.
+    private static void crossings(Outflow.Channel river,List<Leg> path){
+        var missing=new ArrayList<>(RiverSpan.ordered().stream().filter(s->s.river==river).toList());
+        int count=missing.size(),depth=999,air=999;
+        for(var leg:path)for(double d=0;d<leg.length;d+=STEP){
+            var p=leg.at(d);
+            int x=(int)floor(p.x),z=(int)floor(p.z),value=LegacyFleetAudit.column(x,z);
+            if(value<0)throw new AssertionError("Blocked centre at "+p);
+            depth=min(depth,value&255);
+            if(value>=256){
+                air=min(air,(value>>8)-1);
+                missing.remove(Atlas.tile(x,z).crossing);
+            }
+        }
+        if(count<4||!missing.isEmpty()||air<RiverSpan.AIR||depth<4)
+            throw new AssertionError("Southern crossing changed, missed "+missing);
+        System.out.printf(Locale.ROOT,"SOUTH spans=%d centreDepth=%d centreAir=%d%n",count,depth,air);
+    }
+    // Join the actual lake and sea links through the south river without
+    // resetting heading at either end. Do not test a fleet inside a dock.
+    private static void south(){
+        var chart=SkiffLines.chart();
+        var river=Outflow.channels[1];
+        var stream=river(river.head,river.end,river::x,river::z);
+        var sea=points(chart.edge(22,28));
+        var end=sea.get(sea.size()-1);
+        double heading=sea.get(sea.size()-2).angle(end);
+        var offing=end.advance(heading,-96);
+        for(int port:new int[]{0,3}){
+            var h=HarbourPlan.ALL[port];
+            var slip=chart.edge(port,9+port);
+            var lake=chart.edge(9+port,19);
+            var berth=points(slip);
+            int depth=SkiffLines.checkedDepth(slip,lake);
+            System.out.printf(Locale.ROOT,"SKIFF %s launch=%s yaw=%.1f lakeDepth=%d%n",
+                h.town,berth.get(0),toDegrees(berth.get(0).angle(berth.get(1)))-90,depth);
+            var basin=points(lake);
+            if(!basin.get(0).equals(fairway(h,258))||!basin.get(basin.size()-1).equals(stream.get(0))
+                ||!stream.get(stream.size()-1).equals(sea.get(0)))throw new AssertionError("Disconnected chart");
+            // Stay on the harbour axis until past the lights. Leave space
+            // on the river side for the tangent arcs. A raw 24-block knot
+            // here makes the innermost ship reverse on both junctions.
+            var nodes=new ArrayList<Point>();
+            nodes.add(fairway(h,320));nodes.add(fairway(h,370));
+            nodes.addAll(basin.subList(1,basin.size()));
+            int approach=port==0?96:288; // the southern quay doubles back
+            for(var p:stream)if(p.z>=river.head+.5+approach&&p.z<=river.end+.5-192)nodes.add(p);
+            nodes.addAll(sea.subList(0,sea.size()-1));
+            nodes.add(offing);
+            var path=course(nodes);
+            if(!new Run(h.town+"-offing",4,BEAM+GAP).trial(path))throw new AssertionError(h.town);
+            crossings(river,path);
+            if(port==0){
+                // A short rowing trip to view the ruined keep. Stay afloat,
+                // turn back here, and retrace the path through both lights.
+                var keep=Atlas.graph.places.stream().filter(p->p.x()==2654&&p.z()==-176&&p.kind()==1)
+                    .findFirst().orElseThrow();
+                int x=h.x(0,258),z=h.z(0,258),u=keep.x()+2,v=keep.z()+95;
+                int open=SkiffLines.checkedLakeDepth(List.of(x,z,2500,38,u,v,2500,38,x,z));
+                System.out.printf(Locale.ROOT,"SKIFF turn=%d,%d outAndBackDepth=%d%n",u,v,open);
+                // One continuous three-ship track from before the white
+                // harbour lights all the way to the offshore turn.
+                nodes.set(0,fairway(h,268));nodes.set(nodes.size()-1,end);
+                check(h.town+"-through",nodes,3,3);
+                check(h.town+"-lights",List.of(fairway(h,268),fairway(h,370)),4,3);
+            }
+        }
+        check("amber-turn",List.of(offing,end),4,3);
+    }
     public static void main(String[] args){
         var deck=new PassageClearance.Footprint(ShipFrame.of(0,0,0));
         if(!deck.overlaps(BEAM/2-.01,0,0,0,true)||deck.overlaps(BEAM/2+.01,0,0,0,true)
             ||!deck.overlaps(0,12.49,0,0,false)||deck.overlaps(0,12.51,0,0,false))
             throw new AssertionError("Ship dimensions changed");
+        if(args.length==1&&args[0].equals("--south")){south();return;}
         for(var c:Outflow.channels)
             check(c.name,river(c.head,c.end,c::x,c::z),4,4);
         for(var e:SkiffLines.trunks()){
-            var pts=new ArrayList<Point>();
-            var p=e.pts();
-            for(int i=0;i<p.size();i+=2)pts.add(new Point(p.get(i)+.5,p.get(i+1)+.5));
             int n=e.a()<21?4:3;
-            check("link"+e.a()+"-"+e.b(),pts,n,n);
+            check("link"+e.a()+"-"+e.b(),points(e),n,n);
         }
         for(var pair:Tidewater.lanes){
             var a=Tidewater.cities[pair[0]];var b=Tidewater.cities[pair[1]];

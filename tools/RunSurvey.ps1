@@ -502,12 +502,15 @@ function Assert-SurveyRegional {
             @($Section -cmatch '^\[ATLAS\] PATROL_FIGHT ').Count -lt 1 -or
             @($Section -cmatch '^\[ATLAS\] PATROL_VERDICT ').Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] REGIONAL_RELIEF_OK ').Count -ne 1) {throw 'Missing roadside patrol or outcome'}
-    } elseif ($Name -eq 'regional_east_coach') {
+    } elseif ($Name -in 'regional_east_coach','regional_harbour_skiff') {
         $sequence='regional_east_desk,regional_east_road,regional_east_reed,regional_east_change,regional_east_alley,regional_east_ticket,regional_east_coast,regional_east_harbour'
+        if ($Name -eq 'regional_harbour_skiff') {
+            $sequence+=',regional_harbour_quay,regional_harbour_post,regional_harbour_out,regional_harbour_lights,regional_harbour_fort,regional_harbour_back,regional_harbour_home'
+        }
         $tickets=@($Section -cmatch '^\[ATLAS\] EAST_TICKET ')
         $arrivals=@($Section -cmatch '^\[ATLAS\] EAST_LAND ')
         if (($order -join ',') -cne $sequence -or
-            @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_east_coach .* mode=SURVIVAL ').Count -ne 1 -or
+            @($Section -cmatch "^\[ATLAS\] REGIONAL_SPAWN route=$Name .* mode=SURVIVAL ").Count -ne 1 -or
             $tickets.Count -ne 2 -or $arrivals.Count -ne 2 -or
             $tickets[0] -cnotmatch '^\[ATLAS\] EAST_TICKET from=0 to=3 price=1 purse=6( |$)' -or
             $arrivals[0] -cnotmatch '^\[ATLAS\] EAST_LAND town=3 silver=5( |$)' -or
@@ -518,6 +521,24 @@ function Assert-SurveyRegional {
         $left=5-$cost
         if ($arrivals[1] -cnotmatch "^\[ATLAS\] EAST_LAND town=158 silver=$left( |$)" -or
             @($Section -cmatch "^\[ATLAS\] REGIONAL_EAST_COACH_OK rides=2 arrivals=2 silver=$left fares=1,$cost guide=true alley=true fixture=false ghost=false( |$)").Count -ne 1) {throw 'Eastern ticket mismatch'}
+        if ($Name -eq 'regional_harbour_skiff') {
+            $board=@($Section -cmatch '^\[ATLAS\] HARBOUR_BOARD ')
+            $pass=@($Section -cmatch '^\[ATLAS\] HARBOUR_PASS ')
+            if (@($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:main ').Count -ne 1 -or
+                $board.Count -ne 1 -or $board[0] -cnotmatch "^\[ATLAS\] HARBOUR_BOARD post=.+ empty=true walked=[\d.]+ silver=$left at=.+ id=(\d+)$") {
+                throw 'Missing public start or actual harbour boarding'
+            }
+            $loan=$Matches[1]
+            if ($pass.Count -ne 2 -or
+                $pass[0] -cnotmatch '^\[ATLAS\] HARBOUR_PASS n=1 red=true green=true at=' -or
+                $pass[1] -cnotmatch '^\[ATLAS\] HARBOUR_PASS n=2 red=true green=true at=' -or
+                @($Section -cmatch '^\[ATLAS\] HARBOUR_ISLAND at=.+ metres=[\d.]+ strokes=\d+$').Count -ne 1 -or
+                @($Section -cmatch '^\[ATLAS\] HARBOUR_VIEW southGate=.+ yaw=.+ pitch=.+ at=').Count -ne 1 -or
+                @($Section -cmatch "^\[ATLAS\] HARBOUR_LAND dry=true at=.+ metres=[\d.]+ id=$loan$").Count -ne 1 -or
+                @($Section -cmatch "^\[ATLAS\] REGIONAL_HARBOUR_SKIFF_OK board=1 lights=2 fort=true dry=true returned=true notice=1 silver=$left empty=true ghost=false fixture=false walked=[\d.]+ metres=[\d.]+ strokes=\d+$").Count -ne 1) {
+                throw 'Missing two light passages, island view, unchanged fare or dry return of the same skiff'
+            }
+        }
     } elseif ($Name -eq 'regional_west') {
         if (($order -join ',') -cne 'regional_west_desk,regional_west_road,regional_west_stone,regional_west_transfer,regional_west_highland,regional_west_wharf' -or
             @($Section -cmatch '^\[ATLAS\] REGIONAL_WEST_OK rides=2 arrivals=2 silver=0 ').Count -ne 1 -or
@@ -1091,6 +1112,7 @@ try {
     $regional+='regional_vault','regional_vault_guard','regional_vault_watch','regional_vault_reply','regional_asking','regional_house','regional_house_legacy','regional_east_coach','regional_locker','regional_reeve','regional_skiff'
     $regional+='regional_front','regional_front_join','regional_front_food','regional_front_service'
     $regional+='regional_front_pass','regional_front_fare'
+    $regional+='regional_harbour_skiff'
     if ($Then -and ($Then -in $regional -or $Route -in $regional)) {throw 'Use -NextWorld for independent regional journeys'}
     if ($Then -and ($Then -in $rye -or $Route -in $rye)) {throw 'Use -NextWorld for independent escort worlds'}
     $jobs=@($Route)

@@ -36,11 +36,17 @@ final class SkiffLines {
     void river(int id,List<Integer> line){link(18+id,21+id,RIVER,id,line);}
     void channel(int port,List<Integer> line){link(9+port,20+port,HAVEN,-1,line);}
     void lane(int left,int right,int id,List<Integer> line){link(20+left,20+right,SEA_LANE,id,line);}
-    static List<Edge> trunks(){
+    static SkiffLines chart(){
         var map=new SkiffLines();
         PassageBook.waters(map);
         map.fill();
-        return map.edges.stream().filter(e->e.kind==OFFSHORE||e.kind==LAKE&&e.a>=18).toList();
+        return map;
+    }
+    Edge edge(int a,int b){
+        return edges.stream().filter(e->e.a==a&&e.b==b).findFirst().orElseThrow();
+    }
+    static List<Edge> trunks(){
+        return chart().edges.stream().filter(e->e.kind==OFFSHORE||e.kind==LAKE&&e.a>=18).toList();
     }
 
     private void fill(){
@@ -108,24 +114,34 @@ final class SkiffLines {
             if(!clear)throw new IllegalStateException("Unsafe rowing position "+a+" "+b);
         }
     }
-    private void checkRoutes(){
-        for(var e:edges){
-            var p=e.pts;
-            for(int j=2;j<p.size();j+=2){
-                int x=p.get(j-2),z=p.get(j-1),dx=p.get(j)-x,dz=p.get(j+1)-z;
-                int steps=max(abs(dx),abs(dz));
-                for(int k=0;k<=steps;k++){
-                    double t=steps==0?0:k/(double)steps;
-                    verify(x+(int)round(dx*t),z+(int)round(dz*t),e.kind==SLIP&&j==2?1:2);
-                }
+    static int checkedDepth(Edge... route){
+        var survey=new SkiffLines();
+        for(var e:route)survey.checkLine(e.pts,e.kind==SLIP);
+        return survey.minimumDepth;
+    }
+    static int checkedLakeDepth(List<Integer> track){
+        var survey=new SkiffLines();
+        survey.checkLine(track,false);
+        return survey.minimumDepth;
+    }
+    private void checkLine(List<Integer> p,boolean slip){
+        for(int j=2;j<p.size();j+=2){
+            int x=p.get(j-2),z=p.get(j-1),dx=p.get(j)-x,dz=p.get(j+1)-z;
+            int steps=max(abs(dx),abs(dz));
+            for(int k=0;k<=steps;k++){
+                double t=steps==0?0:k/(double)steps;
+                verify(x+(int)round(dx*t),z+(int)round(dz*t),slip&&j==2?1:2);
             }
         }
+    }
+    private void checkRoutes(){
+        for(var e:edges)checkLine(e.pts,e.kind==SLIP);
         if(bridges==0)throw new AssertionError("No bridge checked");
         System.out.printf(Locale.ROOT,"ROWING %d stops, %d links, %d samples, %d columns, depth >= %d, headroom >= %d%n",
                 points.length,edges.size(),samples,checks,minimumDepth,minimumAir);
     }
     public static void main(String[] args){
-        var map=new SkiffLines();PassageBook.waters(map);map.fill();map.checkRoutes();
+        var map=chart();map.checkRoutes();
         LakeAudit.verify(map.edges);
     }
 }

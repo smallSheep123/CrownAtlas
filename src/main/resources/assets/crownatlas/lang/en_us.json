@@ -1,4 +1,8 @@
 {
+  "entity.crownatlas.harbour_skiff": "Harbour Skiff",
+  "journey.crownatlas.skiff.harbour_empty": "Stand at the low dock end and right-click the lamp post empty-handed.",
+  "journey.crownatlas.skiff.whiteport": "Pass twin lights NE to fort, crouch at low dock to return",
+  "journey.crownatlas.skiff.southbay": "North past light, NW to river mouth, crouch to return",
   "journey.crownatlas.coach.gateFare": "1s off Reed Bay to White Sail fare for active garrison regulars.",
   "journey.crownatlas.front.file": "Service File",
   "journey.crownatlas.front.civilian": "Civilian",
