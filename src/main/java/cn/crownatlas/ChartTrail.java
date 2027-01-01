@@ -73,6 +73,10 @@ final class ChartTrail {
             return local=transfer==null?landing(x,z):transfer;
         }
         var desk=CoachMotion.station(parcel.destination,parcel.city);
+        if(parcel==MarchDelivery.Kind.SEED){
+            var exit=RallyRoad.seed(x,z);
+            if(exit!=null)return local=exit;
+        }
         int dir=CoachMotion.direction(parcel.city,parcel.destination);
         var road=RegionalRoads.at(parcel.city,dir);
         return local=road==null||desk==null?null:locate(x,z,List.of(road),desk);

@@ -287,6 +287,8 @@ final class Waystation {
                         if(parcel!=null&&parcel.action()==MarchDelivery.Action.TAKE)tell(r,"march.canvasHint");
                         else tell(r,"coach.arrived",coachName(a.to));
                         if(a.to==107)tell(r,"coach.spindleWalk");
+                        if(a.from==107&&a.to==115)tell(r,"rally.west");
+                        if(a.from==123&&a.to==134)tell(r,"rally.ford");
                         var advice=Board.at(a.to,a.from).advice();
                         if(advice!=null)r.displayClientMessage(advice,false);
                     }

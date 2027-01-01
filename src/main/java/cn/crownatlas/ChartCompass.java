@@ -55,9 +55,12 @@ final class ChartCompass {
         var pin=guide!=null?CoachGuide.location(guide):asked!=null?asked.pos():trail!=null?trail.pointer():source.pin();
         boolean marked=guide!=null||asked!=null||trail!=null||pin!=null&&source.canPin(pin.getX(),pin.getZ());
         var pos=marked?p.getPosition(partialTick):null;
-        double dx=marked?pin.getX()+.5-pos.x:0,dz=marked?pin.getZ()+.5-pos.z:0;
+        // The caption measures the destination. Only the needle follows the street.
+        var bend=RallyRoad.turn(guide,asked,p.getBlockX(),p.getBlockZ());
+        var aim=bend==null?pin:bend;
+        double dx=marked?aim.getX()+.5-pos.x:0,dz=marked?aim.getZ()+.5-pos.z:0;
         double distance=marked?hypot(dx,dz):0;
-        int metres=(int)round(distance);
+        int metres=(int)round(bend==null?distance:hypot(pin.getX()+.5-pos.x,pin.getZ()+.5-pos.z));
         int room=x-21-(sailing?(row==7?width/2:274):width/2);
         Component label=guide!=null?Waystation.msg("coach.stopNumber",metres):
                 asked!=null?caption(mc.font,asked,asked.metres(pos),room):

@@ -123,5 +123,10 @@ final class MarchWire {
         if(a.quote.action()==Action.TAKE&&ticket.kind()==Kind.CANVAS)
             p.displayClientMessage(msg("route",Component.keybind("key.sneak"),
                     Component.keybind("journey.crownatlas.openChart")),false);
+        if(ticket.kind()==Kind.SEED){
+            if(a.quote.action()==Action.TAKE)p.displayClientMessage(Waystation.msg("rally.east"),false);
+            if(a.quote.action()==Action.DELIVER)
+                p.displayClientMessage(Waystation.msg("rally.gold",Waystation.fare(123,134)),false);
+        }
     }
 }

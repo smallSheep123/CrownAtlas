@@ -101,6 +101,13 @@ final class AtlasSmokeMarchRide implements AtlasSmokeRegional {
     private Step step=Step.FIND;
     private final AtlasSmokeTrailWalk walk=new AtlasSmokeTrailWalk(false);
     private int age,actor;
+    // On long journeys Sandford can already be under truce. Let the test
+    // supply the actual reverse tariff sampled by the server at this stop.
+    private java.util.function.IntSupplier returnFare;
+    void sandReturn(java.util.function.IntSupplier quote){
+        check(to==134&&Waystation.sandLine(to,from),"not a Sandford return");
+        returnFare=quote;
+    }
     private void next(){age=0;step=Step.values()[step.ordinal()+1];}
     private boolean talk(Minecraft mc,int a,int b){
         var w=approach(mc,walk,Waystation.id(a,b));
@@ -123,11 +130,12 @@ final class AtlasSmokeMarchRide implements AtlasSmokeRegional {
     }
     private void desk(WaystationClient.Desk ui,int a,int b,int cash){
         var o=ui.offer;
+        int expected=a==to&&returnFare!=null?returnFare.getAsInt():fare;
         check(o.actor()==actor&&o.npc().equals(ui.actor.getUUID())&&ui.actor.identity().equals(Waystation.id(a,b))&&
-                o.from()==a&&o.to()==b&&o.cash()==cash&&o.fare()==fare&&!o.owned()&&!o.busy()&&
+                o.from()==a&&o.to()==b&&o.cash()==cash&&o.fare()==expected&&!o.owned()&&!o.busy()&&
                 ui.board.here()!=null&&ui.board.here().dir()==CoachMotion.direction(a,b),"wrong offer "+o);
         var ride=ui.ride();
-        check(ride!=null&&ride.active==(cash>=fare)&&ride.visible&&ride.getX()>=0&&ride.getY()>=0&&
+        check(ride!=null&&ride.active==(cash>=expected)&&ride.visible&&ride.getX()>=0&&ride.getY()>=0&&
                 ride.getX()+ride.getWidth()<=ui.width&&ride.getY()+ride.getHeight()<=ui.height&&
                 (!ride.active||ui.getChildAt(ride.getX()+ride.getWidth()/2,ride.getY()+ride.getHeight()/2).orElse(null)==ride),
                 "covered ticket button");

@@ -746,7 +746,7 @@ function Assert-SurveyField {
         [double]$Matches[1] -le 31) {throw 'Field ownership, civilian status or casualties changed on reload'}
 }
 function Assert-SurveySpan {
-    param([string[]]$Section,[string[]]$Order,[bool]$Back,[switch]$Canvas,[switch]$Relay)
+    param([string[]]$Section,[string[]]$Order,[bool]$Back,[switch]$Canvas,[switch]$Relay,[switch]$Rally)
     if ($Back) {
         $direction='back';$up='true';$bay='false';$preset='southbay';$last=14159
         $landmarks='reeds','willow','fort';$marks=4621,6424,12873
@@ -762,7 +762,7 @@ function Assert-SurveySpan {
     $view="regional_span_$direction";$purse=6
     if ($Canvas) {
         if ($Back) {throw 'A west-stand collection must travel to South Bay'}
-        $view=if($Relay){'regional_canvas_relay'}else{'regional_canvas_span'}
+        $view=if($Rally){'regional_rally_relay'}elseif($Relay){'regional_canvas_relay'}else{'regional_canvas_span'}
         $purse=3;$preset='main'
         $expected=@('regional_east_desk','regional_east_road','regional_east_reed','regional_east_change',
             'regional_east_alley','regional_east_ticket','regional_east_coast','regional_east_harbour',
@@ -874,9 +874,10 @@ function Assert-SurveyPacketCall {
     }
 }
 function Assert-SurveySpindleRest {
-    param([string[]]$Section,[string[]]$Order,[string]$Packet='')
+    param([string[]]$Section,[string[]]$Order,[string]$Packet='',[switch]$Rally)
     $purse=6;$preset='vineyard';$view='regional_spindle_rest'
     if($Packet){$purse=3;$preset='main';$view='regional_canvas_relay'}
+    if($Rally){$view='regional_rally_relay'}
     $frames='pier','cast','bed1','cancel','wait','wake1','arch1','bed2','wake2','arch2','quay','land'
     $expected=@($frames | ForEach-Object {"regional_spindle_rest_$_"})
     $r=@($Section -cmatch '^\[ATLAS\] (NAP_(PIER|KEY|HOLD|BED|CANCEL|WAKE|ARCH|BERTH)|REGIONAL_SPINDLE_REST_OK) ')
@@ -958,14 +959,14 @@ function Assert-SurveyCanvasFinish {
 }
 
 function Assert-SurveyCanvasRelay {
-    param([string[]]$Section,[string[]]$Order)
+    param([string[]]$Section,[string[]]$Order,[switch]$Rally)
     if($Order.Count -ne 49 -or
             ($Order[27..30] -join ',') -cne 'regional_south_deck,regional_south_lights,regional_south_arch,regional_south_land'){
         throw 'Missing one of the linked departures or landings'
     }
-    $trip=Assert-SurveySpan $Section $Order[0..26] $false -Canvas -Relay
+    $trip=Assert-SurveySpan $Section $Order[0..26] $false -Canvas -Relay -Rally:$Rally
     $owner=$trip.Owner;$packet=$trip.Packet;$base=$trip.Elapsed;$hull=$trip.Hull
-    $sleep=Assert-SurveySpindleRest $Section $Order[31..42] $packet
+    $sleep=Assert-SurveySpindleRest $Section $Order[31..42] $packet -Rally:$Rally
     $elapsed=$base+$sleep
     $legs=@($Section -cmatch '^\[ATLAS\] (REGIONAL_CANVAS_SPAN_OK|SOUTH_(KEY|CAST|LIGHTS|ARCH|ARRIVE|OFF|HOLD|RESUME|LOGIN)|CANVAS_VINEYARD|NAP_PIER|NAP_BERTH|CANVAS_SPINDLE|CANVAS_FINISH_START) ')
     if($legs.Count -ne 12 -or $legs[0] -cnotmatch '^\[ATLAS\] REGIONAL_CANVAS_SPAN_OK ' -or
@@ -1277,14 +1278,15 @@ function Assert-SurveyDelta {
     }
 }
 function Assert-SurveyCanvas {
-    param([string]$Name,[string[]]$Section,[string[]]$Order)
+    param([string]$Name,[string[]]$Section,[string[]]$Order,[switch]$Rally)
     $drop=$Name -ceq 'regional_canvas_drop'
+    $view=if($Rally){'regional_rally'}else{$Name}
     $frames=if($drop){'quay','deliver','duplicate','board','ride','arrive'}else{
         'desk','road','reed','change','alley','ticket','coast','harbour','take','return','again','pack'
     }
     $expected=@($frames | ForEach-Object {"$($Name)_$_"})
     if (($Order -join ',') -cne ($expected -join ',') -or
-        @($Section -cmatch "^\[ATLAS\] REGIONAL_SPAWN route=$Name .* mode=SURVIVAL ").Count -ne 1){
+        @($Section -cmatch "^\[ATLAS\] REGIONAL_SPAWN route=$view .* mode=SURVIVAL ").Count -ne 1){
         throw 'Missing canvas handoff frames or original survival spawn'
     }
     $rows=@($Section -cmatch '^\[ATLAS\] (EAST_TICKET|EAST_LAND|REGIONAL_EAST_COACH_OK|SPINDLE_WALK_OK|CANVAS_(FIXTURE|CHANGE|WALK|PAID|TICKET|DISTANCE|RIDE_OK)|REGIONAL_CANVAS_OK) ')
@@ -1318,6 +1320,57 @@ function Assert-SurveyCanvas {
     if($rows[7] -cne "[ATLAS] CANVAS_RIDE_OK $fare active=false return=true ghost=false fixture=false ticks=$ticks" -or
             $rows[8] -cne '[ATLAS] REGIONAL_CANVAS_OK drop=true fixture=true silver=4 grams=0 actions=1 crossing=false'){
         throw 'Missing completed paid ride or incorrect balance after handover'
+    }
+}
+function Assert-SurveyRally {
+    param([string]$Name,[string[]]$Section,[string[]]$Order)
+    $full=$Name -ceq 'regional_rally_relay'
+    $through=$full.ToString().ToLowerInvariant()
+    $start=if($full){49}else{6}
+    $frames='west','ask','take','east','seed_board','seed_ride','seed_arrive','deliver','change',
+        'ford_board','ford_ride','ford_arrive','news','south','watch'
+    $expected=@($frames | ForEach-Object {"regional_rally_$_"})
+    $r=@($Section -cmatch '^\[ATLAS\] (RALLY_(START|CHOICE|TAKE|PAID|NEWS|SOUTH|(SEED|FORD)_(TICKET|DISTANCE|RIDE_OK))|REGIONAL_RALLY_OK) ')
+    if($Order.Count -ne $start+15 -or ($Order[$start..($start+14)] -join ',') -cne ($expected -join ',') -or
+        $r.Count -ne 13 -or $r[0] -cnotmatch "^\[ATLAS\] RALLY_START through=$through owner=([a-f0-9-]{36}) revision=2 silver=4 elapsed=(\d+) tick=(\d+)$"){
+        throw 'Missing the original four-silver passenger or an onward stage'
+    }
+    $passenger=$Matches[1];$elapsed=[long]$Matches[2];$at=[long]$Matches[3]
+    if($full){
+        Assert-SurveyCanvasRelay $Section $Order[0..48] -Rally
+        if($elapsed -le 0 -or @($Section -cmatch "^\[ATLAS\] REGIONAL_CANVAS_FINISH_OK .* owner=$passenger .* elapsed=$elapsed time=$at fixture=false$").Count -ne 1){
+            throw 'Crew, clock or customer changed between the canvas and seed routes'
+        }
+    }else{
+        Assert-SurveyCanvas 'regional_canvas_drop' $Section $Order[0..5] -Rally
+        if($elapsed -ne 0){throw 'An isolated drop must not have a real lake passage'}
+    }
+    if($r[1] -cne '[ATLAS] RALLY_CHOICE at=115 silver=4 onward=6 short=2 pay=7 kg=6 east=true market=true' -or
+       $r[2] -cnotmatch '^\[ATLAS\] RALLY_TAKE silver=4 grams=6000 day=(\d+)$' -or [long]$Matches[1] -le $at+$elapsed -or
+       $r[6] -cne '[ATLAS] RALLY_PAID at=123 silver=8 grams=0 revision=4 duplicate=false'){
+        throw 'Incorrect market directions, weight, price or custody'
+    }
+    $travel=0
+    foreach($i in 3,7){
+        if($i -eq 3){
+            $tag='RALLY_SEED';$leg='from=115 to=123 fare=3';$before=4;$after=1;$dist=1573;$back='false'
+        }else{
+            $tag='RALLY_FORD';$leg='from=123 to=134 fare=3';$before=8;$after=5;$dist=2370;$back='true'
+        }
+        $result="$leg silver=$after metres=$dist"
+        if($r[$i] -cne "[ATLAS] $($tag)_TICKET $leg silver=$before metres=$dist" -or
+           $r[$i+1] -cnotmatch "^\[ATLAS\] $($tag)_DISTANCE $result ticks=(\d+) peak=[\d.]+ feet=" -or
+           [int]$Matches[1] -lt 2*$dist){throw "Missing actual journey $leg"}
+        $ticks=[int]$Matches[1];$travel+=$ticks
+        if($r[$i+2] -cne "[ATLAS] $($tag)_RIDE_OK $result active=false return=$back ghost=false fixture=false ticks=$ticks"){
+            throw "Unexpected return fare or passenger $leg"
+        }
+    }
+    if($r[10] -cnotmatch '^\[ATLAS\] RALLY_NEWS silver=5 west=[23] south=[34] key=journey\.crownatlas\.sand\.news\.(march|muster|battle|wheat|copper|draw)$' -or
+       $r[11] -cnotmatch '^\[ATLAS\] RALLY_SOUTH to=135 silver=5 fare=[34] canRide=true bought=false$' -or
+       $r[12] -cnotmatch "^\[ATLAS\] REGIONAL_RALLY_OK through=$through owner=$passenger silver=5 grams=0 revision=4 flags=2 civilian=true walked=([\d.]+) elapsed=$elapsed ticks=(\d+) time=(\d+)$" -or
+       [double]$Matches[1] -le 940 -or [long]$Matches[2] -le $travel -or [long]$Matches[3] -ne $at+[long]$Matches[2]){
+        throw 'Incorrect news, onward terms, civilian status, walk or clock'
     }
 }
 function Assert-SurveyRegional {
@@ -2055,6 +2108,8 @@ function Assert-SurveyRegional {
         }
     } elseif ($Name -in 'regional_canvas_take','regional_canvas_drop') {
         Assert-SurveyCanvas $Name $Section $order
+    } elseif ($Name -in 'regional_rally','regional_rally_relay') {
+        Assert-SurveyRally $Name $Section $order
     } elseif ($Name -ceq 'regional_spindle_coach') {
         $frames='quay','fork','board','ride','arrive','desk','guide'
         $expected=@($frames | ForEach-Object {"regional_spindle_coach_$_"})
@@ -2926,6 +2981,7 @@ try {
     $regional+='regional_lake_trial','regional_lake_wings','regional_south_packet','regional_south_return','regional_south_wings','regional_spindle_down','regional_spindle_up','regional_spindle_rest','regional_water_guide'
     $regional+='regional_spindle_coach'
     $regional+='regional_canvas_take','regional_canvas_drop'
+    $regional+='regional_rally','regional_rally_relay'
     $regional+='regional_delta_down','regional_delta_up'
     $regional+='regional_fen_skiff'
     $regional+='regional_cape_beacon'

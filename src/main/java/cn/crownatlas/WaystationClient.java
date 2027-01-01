@@ -122,6 +122,7 @@ public final class WaystationClient {
         final Offer offer;
         final Board board;
         final Component transfer,onward;
+        final Component budget,grain;
         private Button ticket,chart,places,parcel,news;
         Button parcelButton(){return parcel;}
         Button newsButton(){return news;}
@@ -229,8 +230,19 @@ public final class WaystationClient {
             super(board.here()==null?msg("roads.where",town(offer.from())):
                     offer.from()==107?coachName(107):
                     town(offer.from()).copy().append("   ").append(gate(board.here())));
-            this.actor=actor;this.offer=offer;this.board=board;this.transfer=board.advice();
-            onward=board.onward();
+            this.actor=actor;this.offer=offer;this.board=board;
+            // The other gate can cost less by the time we get there.
+            // Only our own ticket quotes an immediately payable fare.
+            var next=board.advice();var total=board.onward();
+            if(offer.from()==115&&offer.to()==107){
+                int via=RallyRoad.fare();
+                var seed=MarchDelivery.Kind.SEED;
+                budget=offer.cash()<via?msg("rally.budget",via,via-offer.cash()):
+                        msg("coach.via",via,town(123),town(134));
+                grain=msg("rally.grain",seed.pay,seed.grams/1000);
+            }else budget=grain=null;
+            transfer=budget!=null?budget:next;
+            onward=grain!=null?grain:total;
         }
         Button ride(){return ticket;}
         Button map(){return chart;}
@@ -298,6 +310,7 @@ public final class WaystationClient {
                 parcel.setTooltip(Tooltip.create(parcelOffer.note()));
             }else if(options.length>0){
                 places=addRenderableWidget(new TravellerClient.Reply(extra,y,unit-3,msg("find.ask"),b->browse(true)));
+                if(grain!=null)places.setTooltip(Tooltip.create(budget.copy().append("\n").append(grain)));
             }
             addRenderableWidget(new TravellerClient.Reply(left+w-6-unit,y,unit-3,EscortWire.msg("close"),b->onClose()));
         }

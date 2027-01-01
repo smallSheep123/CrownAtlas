@@ -127,6 +127,15 @@ public final class SurveyInputCheck {
         reject(()->AtlasSmokeViews.parse(List.of(relay,canvas)),"shared through journey");
         reject(()->AtlasSmokeViews.parse(List.of(relay.replace("0.5 84 64.5","6553.5 66 2329.5"))),"skipped lake");
         reject(()->AtlasSmokeViews.parse(List.of(relay.replace("0.5 84 64.5","5389.5 66 8528.5"))),"skipped river");
+        for(var name:List.of("regional_rally","regional_rally_relay")){
+            var start=name.endsWith("relay")?" 0.5 84 64.5 180":" 5370.5 66 8528.5 -90";
+            var row=name+start+" 0 morning HUD 0 32";
+            if(!AtlasSmokePreflight.naturalClock(name)||!AtlasSmokePreflight.survival(name)||
+                    !AtlasSmokeViews.read(p.resolve(name+".tsv").toString()).equals(AtlasSmokeViews.parse(List.of(row))))
+                throw new AssertionError("rally origin "+name);
+            reject(()->AtlasSmokeViews.parse(List.of(row.replace(start," 7746.5 107 8782.5 90"))),"skipped canvas delivery");
+            reject(()->AtlasSmokeViews.parse(List.of(row,canvas)),"shared rally world");
+        }
         for(var name:List.of("regional_span_out","regional_span_back")){
             if(!AtlasSmokePreflight.naturalClock(name))throw new AssertionError("lake calendar");
             reject(()->AtlasSmokeViews.parse(List.of(name+(name.endsWith("back")?
