@@ -32,7 +32,7 @@ import static cn.crownatlas.conflict.Conflict.Phase.TRUCE;
  * via the same spur on foot. No supplied goods, clock calls or combat aid. */
 @Mod.EventBusSubscriber(modid="crownatlas",value=Dist.CLIENT)
 public final class AtlasSmokeFleece implements AtlasSmokeRegional {
-    private enum Step { HUNT, HANDOFF, WALK, SHED, OFFER, SELL, DONE, RETRY, RIGHT, PRICE, BUY, SAVE, PACK, LEFT, CLOSED, FINISH }
+    private enum Step { HUNT, HANDOFF, WALK, SHED, OFFER, SELL, DONE, RETRY, RIGHT, PRICE, BUY, SAVE, PACK, LEFT, CLOSED, FINISH, WAGON }
     private static final String TEXT="journey.crownatlas.sand.";
     private static final BlockPos WOOL=SandArms.FORGE.west(),TABLE=SandArms.FORGE.east(2);
     private static final int[][] ROUTE={
@@ -45,6 +45,7 @@ public final class AtlasSmokeFleece implements AtlasSmokeRegional {
     private final long seed;
     private final UUID owner;
     private final List<String> frames;
+    private final AtlasSmokeSandWagon wagon;
     private final AtlasSmokeTrailWalk walk=new AtlasSmokeTrailWalk(false);
     private AtlasSmokeAbbey first;
     private AtlasSmokeStalk hunt;
@@ -62,17 +63,24 @@ public final class AtlasSmokeFleece implements AtlasSmokeRegional {
     private boolean writing;
 
     AtlasSmokeFleece(ServerPlayer p,Path save,String scratch,long seed){
+        this(p,save,scratch,seed,null);
+    }
+    AtlasSmokeFleece(ServerPlayer p,Path save,String scratch,long seed,AtlasSmokeSandWagon wagon){
         this.save=save;this.scratch=scratch;this.seed=seed;owner=p.getUUID();
+        this.wagon=wagon;
         hunt=new AtlasSmokeStalk(p,save,scratch,seed);
         first=new AtlasSmokeAbbey(p,save,scratch,seed,hunt);
-        frames=Stream.concat(first.frames().stream(),Stream.of("shed","offer","sold","done","arrows","bought","reload","closed")
-                .map(n->"regional_abbey_fleece_"+n)).toList();
+        var camp=Stream.of("shed","offer","sold","done","arrows","bought","reload","closed")
+                .map(n->"regional_abbey_fleece_"+n);
+        frames=Stream.concat(first.frames().stream(),wagon==null?camp:Stream.concat(camp.limit(2),wagon.frames())).toList();
         active=new WeakReference<>(this);
     }
     @Override public List<String> frames(){return frames;}
     @SubscribeEvent public static void message(ClientChatReceivedEvent.System e){
         var a=active.get();
-        if(a==null||a.clicked<0||!(e.getMessage().getContents() instanceof TranslatableContents t))return;
+        if(a==null||!(e.getMessage().getContents() instanceof TranslatableContents t))return;
+        if(a.wagon!=null&&(a.clicked>=0||a.step==Step.WAGON))a.wagon.message(t);
+        if(a.clicked<0)return;
         String key=t.getKey();
         if(key.startsWith(TEXT+"cloth.")||key.equals(TEXT+"bought"))a.reply=key.substring(TEXT.length());
     }
@@ -112,6 +120,17 @@ public final class AtlasSmokeFleece implements AtlasSmokeRegional {
         }
         var l=p.serverLevel();var b=VoyageBook.get(l);var f=SandFront.get(l);var bag=p.getInventory();
         long t=l.getGameTime();
+        if(step==Step.WAGON){
+            if(wagon.saving())return;
+            neutral(b,f);
+            check(owner.equals(p.getUUID())&&batch.equals(f.batch())&&t>=now&&
+                    bag.countItem(Items.MUTTON)==goods.meat()&&bow(bag.getItem(0))&&bag.countItem(Items.BOW)==1&&
+                    bag.countItem(Items.ARROW)==arrows&&owner.equals(AbbeyClaim.get(l).owner())&&
+                    BowLesson.progress(p.getPersistentData(),owner)==0,"lost original hunt");
+            now=t;
+            wagon.sample(p,b,f);
+            return;
+        }
         check(owner.equals(p.getUUID())&&p.gameMode.getGameModeForPlayer()==GameType.SURVIVAL&&p.isAlive()&&
                 !p.getAbilities().mayfly&&!p.isInWaterOrBubble()&&!p.isInWall()&&!p.isPassenger()&&
                 l.getGameRules().getBoolean(GameRules.RULE_DAYLIGHT)&&l.getDayTime()==t&&t>=now&&
@@ -152,16 +171,17 @@ public final class AtlasSmokeFleece implements AtlasSmokeRegional {
     private CompoundTag receipt(CompoundTag raw,VoyageBook b,SandFront f,long t){
         neutral(b,f);
         var r=FleeceOrder.Receipt.read(raw.getCompound("sandFleece"));
-        check(raw.getInt("version")==22&&r.silver()==2&&owner.equals(r.owner())&&batch.equals(r.batch())&&
+        check(raw.getInt("version")==22&&r.silver()==(wagon==null?2:wagon.price())&&owner.equals(r.owner())&&batch.equals(r.batch())&&
                 f.world().equals(r.field())&&batch.equals(f.batch())&&r.opened()==f.opened()&&r.ceased()==f.tick()&&
-                r.paid()<=t&&f.phase()==TRUCE&&f.remaining(t)>0&&b.coins(owner)==7&&
+                r.paid()<=t&&f.phase()==TRUCE&&f.remaining(t)>0&&b.coins(owner)==(wagon==null?7:wagon.cash())&&
                 b.fleece.filled(f)&&b.fleece.quote(b,f,owner,t)==null,"invalid truce receipt");
         return r.write();
     }
     CompoundTag inventory(ServerPlayer p){
         var l=p.serverLevel();var b=VoyageBook.get(l);var bag=p.getInventory();
-        check(sold&&bought&&at(p,TABLE)&&!p.isShiftKeyDown()&&bow(bag.getItem(0))&&bag.countItem(Items.BOW)==1&&
-                bag.countItem(Items.MUTTON)==goods.meat()&&bag.countItem(Items.ARROW)==arrows+12&&
+        check((wagon==null?sold&&bought&&at(p,TABLE):wagon.delivered(p))&&
+                !p.isShiftKeyDown()&&bow(bag.getItem(0))&&bag.countItem(Items.BOW)==1&&
+                bag.countItem(Items.MUTTON)==goods.meat()&&bag.countItem(Items.ARROW)==arrows+(wagon==null?12:0)&&
                 bag.countItem(Items.BROWN_WOOL)==0&&owner.equals(AbbeyClaim.get(l).owner())&&
                 BowLesson.progress(p.getPersistentData(),owner)==0,"wrong fletcher pack");
         return receipt(b.save(new CompoundTag()),b,SandFront.get(l),l.getGameTime());
@@ -175,10 +195,11 @@ public final class AtlasSmokeFleece implements AtlasSmokeRegional {
             else if(bow(item))bows++;
             else throw new IllegalStateException("foreign item after sale "+item);
         }
-        check(player.getInt("SelectedItemSlot")==8&&ammo==arrows+12&&meat==goods.meat()&&bows==1&&
+        check(player.getInt("SelectedItemSlot")==8&&ammo==arrows+(wagon==null?12:0)&&meat==goods.meat()&&bows==1&&
                 BowLesson.progress(player.getCompound("ForgeData"),owner)==0&&
                 receipt(coin,VoyageBook.read(coin),f,t).equals(expected),"changed sale, inventory or receipt on disk");
-        log("FLEECE_DISK world="+scratch+" owner="+owner+" batch="+batch+" silver=7 wool=0 meat="+meat+" arrows="+ammo);
+        log((wagon==null?"FLEECE":"WAGON")+"_DISK world="+scratch+" owner="+owner+" batch="+batch+
+                " silver="+(wagon==null?7:wagon.cash())+" wool=0 meat="+meat+" arrows="+ammo);
     }
 
     private void next(Step s){clicked=-1;reply=null;age=0;step=s;}
@@ -220,11 +241,12 @@ public final class AtlasSmokeFleece implements AtlasSmokeRegional {
                 " wool="+(sold?0:1)+" arrows="+ammo+" batch="+batch);
         mc.options.keyShift.setDown(false);
         next(switch(step){
-            case OFFER->Step.SELL;case SELL->Step.DONE;case DONE->Step.RETRY;case RETRY->Step.RIGHT;
+            case OFFER->wagon==null?Step.SELL:Step.WAGON;case SELL->Step.DONE;case DONE->Step.RETRY;case RETRY->Step.RIGHT;
             case PRICE->Step.BUY;case BUY->Step.SAVE;case CLOSED->Step.FINISH;
             default->throw new IllegalStateException("not at a counter");});
     }
     @Override public boolean drive(Minecraft mc,BiPredicate<Minecraft,String> capture){
+        if(step==Step.WAGON)return wagon.drive(mc,capture,()->AtlasSmokeFreeMarchSave.trade(mc,save,scratch,seed,this));
         if(step==Step.HUNT){
             if(first.drive(mc,capture))next(Step.HANDOFF);
             return false;
@@ -277,6 +299,14 @@ public final class AtlasSmokeFleece implements AtlasSmokeRegional {
         return false;
     }
     @Override public void verify(ServerPlayer p){
+        if(wagon!=null){
+            check(step==Step.WAGON&&clicks==1&&!sold&&!bought&&node==ROUTE.length&&walked>=planned-18&&
+                    walked>304&&walked<504,"incomplete walk to the shed");
+            inventory(p);
+            wagon.verify(p,batch);
+            active.clear();
+            return;
+        }
         var l=p.serverLevel();var b=VoyageBook.get(l);
         check(step==Step.FINISH&&clicks==7&&reload.done()&&sold&&bought&&at(p,WOOL)&&!p.isShiftKeyDown()&&
                 node==ROUTE.length&&walked>=planned-12&&walked>310&&walked<510&&p.getInventory().countItem(Items.ARROW)==arrows+12&&

@@ -63,7 +63,7 @@ final class SandArms {
     static boolean counter(ServerLevel l,BlockPos pos){
         return WOOL.equals(pos)||ARROWS.equals(pos)?supplied(l):open(l);
     }
-    private static boolean plain(ItemStack item){
+    static boolean plain(ItemStack item){
         return item.is(Items.BROWN_WOOL)&&!item.hasTag()&&item.getCount()>0&&item.getCount()<=item.getMaxStackSize();
     }
     static void sell(ServerPlayer p,SandFront f,long now){
@@ -80,6 +80,7 @@ final class SandArms {
         }
         var pack=p.getInventory();
         if(!p.isShiftKeyDown()){
+            SandWagon.notice(p,f,now);
             for(int i=0;i<pack.items.size();i++){
                 var item=pack.items.get(i);
                 if(!plain(item))continue;

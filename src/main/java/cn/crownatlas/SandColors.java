@@ -127,8 +127,10 @@ final class SandColors {
         else if(f.phase()==Phase.TRUCE&&f.remaining(l.getGameTime())>0){
             p.sendSystemMessage(result(f.owner()));
             SandArms.notice(p,f,l.getGameTime());
-            if(SandArms.supplied(l)&&!f.locked()&&!VoyageBook.get(l).fleece.filled(f))
+            if(SandArms.supplied(l)&&!f.locked()&&!VoyageBook.get(l).fleece.filled(f)){
                 p.sendSystemMessage(msg("cloth.order"));
+                SandWagon.notice(p,f,l.getGameTime());
+            }
         }
     }
     private static Component muster(SandFront f,long now){

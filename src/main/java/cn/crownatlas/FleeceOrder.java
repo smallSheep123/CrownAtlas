@@ -5,8 +5,8 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import static cn.crownatlas.conflict.Conflict.Phase.TRUCE;
 
-/** A single request for the camp, exhausted by the first sale after
- * a particular battle. The army's receipt is saved with the purse. */
+/** One requisition per battle, whether filled at the camp or by a
+ * coachman on the losing side. One receipt is saved with the purse. */
 final class FleeceOrder {
     static final int PRICE=2;
     private static final String KEY="sandFleece",PREVIOUS="beforeSandFleece";
@@ -49,6 +49,24 @@ final class FleeceOrder {
      * ordinary fleece still occupies the quoted inventory slot. */
     boolean pay(VoyageBook b,SandFront f,UUID who,long now,Offer seen){
         if(seen==null||!seen.equals(quote(b,f,who,now)))return false;
+        return credit(b,f,who,now,seen);
+    }
+    // Only the driver facing Sandford at each destination buys. A draw
+    // divides demand between the two posts, never the number of orders.
+    record Bid(int post,Offer offer){}
+    Bid station(VoyageBook b,SandFront f,UUID who,long now,int from,int to){
+        if(to!=134||from!=123&&from!=135)return null;
+        var offer=quote(b,f,who,now);
+        if(offer==null||f.owner()==(from==123?1:2))return null;
+        int price=(from==123?6:7)+(f.owner()==0?0:1);
+        if(offer.silver()>Long.MAX_VALUE-price)return null;
+        return new Bid(from,new Offer(who,offer.batch(),offer.silver(),price));
+    }
+    boolean deliver(VoyageBook b,SandFront f,UUID who,long now,int from,int to,Bid seen){
+        if(seen==null||!seen.equals(station(b,f,who,now,from,to)))return false;
+        return credit(b,f,who,now,seen.offer);
+    }
+    private boolean credit(VoyageBook b,SandFront f,UUID who,long now,Offer seen){
         var receipt=new Receipt(who,f.world(),f.batch(),f.opened(),f.tick(),now,seen.price);
         b.credit(who,seen.price);
         last=receipt;

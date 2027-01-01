@@ -19,9 +19,9 @@ import static java.lang.Math.*;
 final class Waystation {
     private Waystation(){}
     record Offer(long token,int actor,UUID npc,int session,int from,int to,long cash,int fare,boolean owned,boolean busy,
-                 MarchWire.Offer parcel){
+                 MarchWire.Offer parcel,int wool){
         Offer(long token,int actor,UUID npc,int session,int from,int to,long cash,int fare,boolean owned,boolean busy){
-            this(token,actor,npc,session,from,to,cash,fare,owned,busy,null);
+            this(token,actor,npc,session,from,to,cash,fare,owned,busy,null,0);
         }
         boolean gateFare(){
             return gateLine(from,to)&&fare>0&&fare==Waystation.fare(from,to)-1;
@@ -73,9 +73,9 @@ final class Waystation {
             };
         }
     }
-    private enum Request { MAP,RIDE,NEWS }
+    private enum Request { MAP,RIDE,NEWS,SELL_WOOL }
     private record Choice(long token,Request request){}
-    private record Pending(Offer offer,long expires){}
+    private record Pending(Offer offer,long expires,SandWagon.Pick wool){}
     private record Post(int from,int to,double x,double y,double z,float yaw){
         String key(){return id(from,to);}
         boolean local(Wayfarer actor){
@@ -210,8 +210,10 @@ final class Waystation {
             b.writeVarInt(m.from);b.writeVarInt(m.to);b.writeVarLong(m.cash);b.writeVarInt(m.fare);
             b.writeBoolean(m.owned);b.writeBoolean(m.busy);
             b.writeNullable(m.parcel,MarchWire.Offer::write);
+            b.writeVarInt(m.wool);
         },b->new Offer(b.readLong(),b.readVarInt(),b.readUUID(),b.readVarInt(),b.readVarInt(),b.readVarInt(),
-                b.readVarLong(),b.readVarInt(),b.readBoolean(),b.readBoolean(),b.readNullable(MarchWire.Offer::read)),(m,source)->{
+                b.readVarLong(),b.readVarInt(),b.readBoolean(),b.readBoolean(),b.readNullable(MarchWire.Offer::read),
+                b.readVarInt()),(m,source)->{
             var ctx=source.get();ctx.enqueueWork(()->WaystationClient.open(m));ctx.setPacketHandled(true);
         },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         wire.registerMessage(16,Choice.class,(m,b)->{b.writeLong(m.token);b.writeEnum(m.request);},
@@ -223,6 +225,7 @@ final class Waystation {
     }
     static void choose(Offer offer,boolean ride){wire.sendToServer(new Choice(offer.token,ride?Request.RIDE:Request.MAP));}
     static void ask(Offer offer){wire.sendToServer(new Choice(offer.token,Request.NEWS));}
+    static void sellWool(Offer offer){wire.sendToServer(new Choice(offer.token,Request.SELL_WOOL));}
     static void release(ServerPlayer p){pending.remove(p);MarchWire.release(p);}
     static boolean driver(ServerPlayer p,Wayfarer actor){
         var post=Stops.catalog.get(actor.identity());
@@ -244,10 +247,11 @@ final class Waystation {
         if(!valid(p,actor,post)){actor.endConversation();return;}
         var l=p.serverLevel();var book=VoyageBook.get(l);
         if(book.locked()){actor.endConversation();EscortWire.tell(p,"broken");return;}
+        var wool=SandWagon.pick(p,book,post.from,post.to);
         var offer=new Offer(ThreadLocalRandom.current().nextLong(1,Long.MAX_VALUE),actor.getId(),actor.getUUID(),
                 actor.conversation(),post.from,post.to,book.coins(p.getUUID()),quote(p,post.from,post.to),
-                book.charts(p.getUUID()).bought(post.from),busy(book,p),MarchWire.view(p,actor));
-        pending.put(p,new Pending(offer,l.getGameTime()+880));
+                book.charts(p.getUUID()).bought(post.from),busy(book,p),MarchWire.view(p,actor),wool==null?0:wool.price());
+        pending.put(p,new Pending(offer,l.getGameTime()+880,wool));
         wire.send(PacketDistributor.PLAYER.with(()->p),offer);
     }
     private static void tell(ServerPlayer p,String key,Object... args){p.displayClientMessage(msg(key,args),false);}
@@ -264,7 +268,13 @@ final class Waystation {
                     !valid(p,w,Stops.catalog.get(id(a.from,a.to)))){tell(p,"coach.invalid");return;}
             if(choice.request==Request.NEWS){
                 if(!SandDispatch.serves(a.from,a.to)){tell(p,"coach.invalid");return;}
-                SandDispatch.answer(p);return;
+                SandDispatch.answer(p);
+                if(a.from==134&&RoadCamp.single(l))SandWagon.notice(p,SandFront.get(l),l.getGameTime());
+                return;
+            }
+            if(choice.request==Request.SELL_WOOL){
+                if(!SandWagon.deliver(p,book,a.from,a.to,q.wool))tell(p,"sand.wagon.stale");
+                return;
             }
             if(choice.request==Request.MAP){
                 if(a.owned||book.charts(who).bought(a.from)){tell(p,"roads.owned");return;}

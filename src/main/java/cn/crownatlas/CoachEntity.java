@@ -147,6 +147,14 @@ final class CoachEntity extends Entity {
         }
         var floor=CoachRoadbed.check(level,pose,getY(),getY()+entityData.get(LIFT),rider);
         if(floor==null){pause(200);return;}
+        var delta=floor.centre().subtract(position());
+        if(delta.horizontalDistance()>CoachMotion.STRIDE+.001){
+            end(CoachTravel.End.BLOCKED);return;
+        }
+        // Vanilla resolves vertical motion first. Descending needs the
+        // horizontal leg first so the rear wheel clears the previous step.
+        var turn=CoachTurn.plan(getBoundingBox(),delta,box->level.noCollision(this,box));
+        if(turn==CoachTurn.Order.BLOCKED){pause(200);return;}
         if(stalled>0){
             // The original, full attempted step is clear again. Pull away
             // from rest on the next tick, without jumping at cruising speed.
@@ -154,13 +162,17 @@ final class CoachEntity extends Entity {
             entityData.set(WAIT,false);
             return;
         }
-        var delta=floor.centre().subtract(position());
-        if(delta.horizontalDistance()>CoachMotion.STRIDE+.001){
-            end(CoachTravel.End.BLOCKED);return;
-        }
-        // Vanilla resolves vertical motion first. Descending needs the
-        // horizontal leg first so the rear wheel clears the previous step.
-        if(delta.y<0){
+        if(turn!=CoachTurn.Order.NORMAL){
+            if(delta.y>0)move(MoverType.SELF,new Vec3(0,delta.y,0));
+            if(turn==CoachTurn.Order.X_FIRST){
+                move(MoverType.SELF,new Vec3(delta.x,0,0));
+                move(MoverType.SELF,new Vec3(0,0,delta.z));
+            }else{
+                move(MoverType.SELF,new Vec3(0,0,delta.z));
+                move(MoverType.SELF,new Vec3(delta.x,0,0));
+            }
+            if(delta.y<0)move(MoverType.SELF,new Vec3(0,delta.y,0));
+        }else if(delta.y<0){
             move(MoverType.SELF,new Vec3(delta.x,0,delta.z));
             move(MoverType.SELF,new Vec3(0,delta.y,0));
         }else move(MoverType.SELF,delta);

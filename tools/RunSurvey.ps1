@@ -464,7 +464,7 @@ function Assert-SurveyRange {
     }
 }
 function Assert-SurveyStalk {
-    param([string[]]$Section,[string[]]$Order,[ValidateSet('regional_abbey_stalk','regional_abbey_fleece')][string]$Journey='regional_abbey_stalk')
+    param([string[]]$Section,[string[]]$Order,[ValidateSet('regional_abbey_stalk','regional_abbey_fleece','regional_sand_wagon')][string]$Journey='regional_abbey_stalk')
     $frames=foreach($name in 'window','wind','ridge','inspect','bow','sign','flock','rush','trail','quiet','draw','wool','spared'){"regional_abbey_stalk_$name"}
     $rows=@($Section -cmatch '^\[ATLAS\] (ABBEY_(SPUR|SIGHT|RACK|LOGIN)|STALK_(FLOCK|ALERT|RUN|TRACK|QUIET|KILL|LOOT|DISK)|REGIONAL_STALK_OK) ')
     if (($Order -join ',') -cne ($frames -join ',') -or $rows.Count -ne 16 -or
@@ -540,6 +540,48 @@ function Assert-SurveyFleece {
         if ($rows[$index] -cne "[ATLAS] FLEECE_TRADE n=$n $($steps[$n-1]) batch=$batch"){
             throw "Wrong counter response or payout at interaction $n"
         }
+    }
+}
+function Assert-SurveySandWagon {
+    param([string[]]$Section,[string[]]$Order)
+    if ($Order.Count -ne 21) {throw 'Missing Sandford wool journey frames'}
+    Assert-SurveyStalk $Section ($Order[0..12]) 'regional_sand_wagon'
+    $frames='regional_abbey_fleece_shed','regional_abbey_fleece_offer'
+    $frames+=foreach($name in 'board','ride','arrive','buyer','paid','closed'){"regional_sand_wagon_$name"}
+    $rows=@($Section -cmatch '^\[ATLAS\] (STALK_DISK|REGIONAL_STALK_OK|FLEECE_(SHED|TRADE)|WAGON_(CHOICE|TICKET|DISTANCE|RIDE_OK|HANDOVER|DISK)|SAND_LOGIN|REGIONAL_SAND_WAGON_OK) ')
+    if (($Order[13..20] -join ',') -cne ($frames -join ',') -or $rows.Count -ne 12 -or
+        $rows[1] -cnotmatch ' REGIONAL_STALK_OK ' -or
+        $rows[0] -cnotmatch ' STALK_DISK world=(AtlasQA-[a-f0-9-]{36}) owner=([a-f0-9-]{36}) wool=1 meat=([12]) arrows=(\d+)$'){
+        throw 'Missing first hunt or camp offer'
+    }
+    $world=$Matches[1];$owner=$Matches[2];$meat=$Matches[3];$before=[int]$Matches[4]
+    if ($rows[2] -cnotmatch ' FLEECE_SHED batch=([a-f0-9-]{36}) truce=true silver=6 wool=1 arrows=(\d+) feet='){
+        throw 'No camp buyer in this truce'
+    }
+    $batch=$Matches[1];$arrows=[int]$Matches[2]
+    if ($arrows -lt $before -or $arrows -gt 11 -or
+        $rows[3] -cne "[ATLAS] FLEECE_TRADE n=1 shift=false reply=cloth.offer silver=6 wool=1 arrows=$arrows batch=$batch" -or
+        $rows[4] -cnotmatch " WAGON_CHOICE batch=$batch winner=([012]) to=(123|135) fare=([34]) price=([678]) camp=2 seconds=([1-9]\d*) silver=6 wool=1$"){
+        throw 'Camp took the wool or failed to name a buyer'
+    }
+    $winner=[int]$Matches[1];$to=[int]$Matches[2];$fare=[int]$Matches[3];$price=[int]$Matches[4];$seconds=[int]$Matches[5]
+    if ($to -eq 135) {$metres=2641;$back='false'} else {$metres=2370;$back='true'}
+    $after=6-$fare;$balance=$after+$price
+    $ticket="from=134 to=$to fare=$fare"
+    $paid="$ticket silver=$after metres=$metres"
+    if (($winner -eq 1) -ne ($to -eq 135) -or ($to -eq 135) -ne ($fare -eq 4) -or $seconds -gt 2400 -or
+        $balance -ne (10-[int]($winner -eq 0)) -or
+        $rows[5] -cne "[ATLAS] WAGON_TICKET $ticket silver=6 metres=$metres" -or
+        $rows[6] -cnotmatch " WAGON_DISTANCE $paid ticks=(\d+) peak=" -or [int]$Matches[1] -lt (2*$metres-1) -or
+        $rows[7] -cne "[ATLAS] WAGON_RIDE_OK $paid active=false return=$back ghost=false fixture=false ticks=$($Matches[1])"){
+        throw 'Wrong branch, price or passenger travel'
+    }
+    if ($rows[8] -cne "[ATLAS] WAGON_HANDOVER to=$to received=$price silver=$balance wool=0" -or
+        $rows[9] -cne "[ATLAS] WAGON_DISK world=$world owner=$owner batch=$batch silver=$balance wool=0 meat=$meat arrows=$arrows" -or
+        $rows[10] -cnotmatch " SAND_LOGIN world=$world silver=$balance feet=" -or
+        $rows[11] -cnotmatch " REGIONAL_SAND_WAGON_OK batch=$batch winner=$winner to=$to silver=$balance wool=0 camp=false post=false reloads=2 neutral=true fixture=false walked=([\d.]+)$" -or
+        [double]$Matches[1] -le 100 -or [double]$Matches[1] -ge 385){
+        throw 'Missing delivery, lost earnings or order still open on second login'
     }
 }
 function Assert-SurveyAbbey {
@@ -1735,6 +1777,8 @@ function Assert-SurveyRegional {
         Assert-SurveyStalk $Section $order
     } elseif ($Name -ceq 'regional_abbey_fleece') {
         Assert-SurveyFleece $Section $order
+    } elseif ($Name -ceq 'regional_sand_wagon') {
+        Assert-SurveySandWagon $Section $order
     } elseif ($Name -ceq 'regional_sand_hire') {
         Assert-SurveySandJoin $Section $order -Paid
     } elseif ($Name -ceq 'regional_sand_reserve') {
@@ -3151,6 +3195,7 @@ try {
     $regional+='regional_abbey_range'
     $regional+='regional_abbey_stalk'
     $regional+='regional_abbey_fleece'
+    $regional+='regional_sand_wagon'
     $regional+='regional_span_out','regional_span_back','regional_canvas_span','regional_canvas_relay'
     $regional+='regional_warning','regional_tracks_report'
     if ($Then -and ($Then -in $regional -or $Route -in $regional)) {throw 'Use -NextWorld for independent regional journeys'}
