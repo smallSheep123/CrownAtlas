@@ -3187,6 +3187,38 @@ function Write-SurveyIronComparison {
     Write-Output $kit[0]
     $Lines -cmatch '^\[ATLAS\] DUEL_RESULT ' | ForEach-Object {Write-Output $_}
 }
+
+function Assert-SurveyBounty {
+    param($Section,$Order)
+    $photos='regional_bounty_offer,regional_bounty_taken,regional_picket_armed,regional_picket_watch,regional_picket_fight,regional_bounty_clear,regional_bounty_ready,regional_bounty_paid,regional_bounty_again'
+    $rows=@($Section -cmatch '^\[ATLAS\] (BOUNTY_|SOLO_(WATCH |DOWN left=0 |TACTICS )|FREE_MARCH_(DISK|LOGIN) |REGIONAL_BOUNTY_OK )')
+    if (($Order -join ',') -cne $photos -or $rows.Count -ne 10 -or
+        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_bounty .* mode=SURVIVAL ').Count -ne 1 -or
+        $rows[0] -cne '[ATLAS] BOUNTY_DECLINE state=OPEN silver=6 signed=false' -or
+        $rows[1] -cnotmatch ' BOUNTY_SIGN reeve=([a-f0-9-]{36}) clock=natural silver=6$') {
+        throw 'Expected an unsigned first visit and a fresh voluntary east post commission'
+    }
+    $reeve=$Matches[1]
+    if ($rows[2] -cnotmatch ' SOLO_WATCH beforeFork=true ' -or $rows[3] -cnotmatch ' SOLO_DOWN left=0 ' -or
+        $rows[4] -cnotmatch ' SOLO_TACTICS .* playerHits=(\d+) ' -or [int]$Matches[1] -lt 3) {
+        throw 'The three live posts or personal hits are missing'
+    }
+    $hits=$Matches[1]
+    if ($rows[5] -cnotmatch " BOUNTY_CLEAR hits=$hits silver=0 left=0 salvage=false strike=([a-f0-9-]{36})$") {
+        throw 'Expected a cleared post, no loot and no automatic payment'
+    }
+    $strike=$Matches[1]
+    if ($rows[6] -cne "[ATLAS] BOUNTY_PAID reeve=$reeve silver=3 strike=$strike" -or
+        $rows[7] -cnotmatch ' FREE_MARCH_DISK world=(AtlasQA-[a-f0-9-]{36}) silver=3 sentries=0 feet=') {
+        throw 'Wrong paymaster, strike or saved purse'
+    }
+    $world=$Matches[1]
+    if ($rows[8] -cnotmatch " FREE_MARCH_LOGIN world=$world silver=3 feet=" -or
+        $rows[9] -cnotmatch " REGIONAL_BOUNTY_OK fixture=false visits=3 enemies=3 hits=$hits silver=6/2/0/3 rejoin=true repeat=false walked=([\d.]+)$" -or
+        [double]$Matches[1] -le 420) {
+        throw 'Post-payment reload or return to the same reeve was not verified'
+    }
+}
 function Assert-SurveyBrace {
     param($Section,$Order)
     $ready=@($Section -cmatch '^\[ATLAS\] BRACE_READY ')
@@ -4348,6 +4380,8 @@ function Assert-SurveyRegional {
             $events[7] -cnotmatch "^\[ATLAS\] REGIONAL_BEACON_OK flights=4 chart=116 clicks=2 rejoin=true remoteFog=true silver=6 items=0 ship=$ship walked=") {
             throw 'Lost the western chart, original packet or return walk'
         }
+    } elseif ($Name -ceq 'regional_bounty') {
+        Assert-SurveyBounty $Section $order
     } elseif ($Name -ceq 'regional_brace') {
         Assert-SurveyBrace $Section $order
     } elseif ($Name -cin 'regional_duel','regional_duel_evade','regional_duel_shield','regional_duel_probe','regional_duel_rush') {
@@ -5181,6 +5215,7 @@ try {
     $regional+='regional_quarry'
     $regional+='regional_reed_appeal','regional_reed_mark'
     $regional+='regional_road_quiet','regional_brace'
+    $regional+='regional_bounty'
     $regional+='regional_duel','regional_duel_evade','regional_duel_shield','regional_duel_probe','regional_duel_rush'
     # Three fresh worlds, with the normal seed. The fourth strict guard
     # probe is opt-in so older builds can still run the comparison.

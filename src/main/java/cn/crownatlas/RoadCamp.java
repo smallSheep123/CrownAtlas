@@ -20,6 +20,21 @@ final class RoadCamp extends SavedData {
     private CompoundTag damaged;
     private UUID bypass;
     private RoadSpoils find;
+    private GreenBounty.Band band=new GreenBounty.Band(UUID.randomUUID(),0);
+    private boolean commissioned;
+    private UUID strike;
+    private int woundSlot;
+    private float remaining;
+    UUID strike(){return strike;}
+    UUID witness(int slot){
+        woundSlot=slot;remaining=hp(slot);
+        strike=UUID.randomUUID();setDirty();
+        return strike;
+    }
+    GreenBounty.Band band(){return band;}
+    void rememberBand(){commissioned=true;setDirty();}
+    static long reliefAfter(long now){return Math.min(Math.max(0,now),Long.MAX_VALUE-PEACE)+PEACE;}
+    boolean clearedAt(long tick){return count()==0&&tick>=band.raised()&&relief==reliefAfter(tick);}
     PatrolBook patrol=new PatrolBook();
 
     static RoadCamp get(ServerLevel level){
@@ -59,7 +74,7 @@ final class RoadCamp extends SavedData {
         life[index]=h;spent=n;
         if(count()==0){
             bypass=null;
-            relief=Math.min(Math.max(0,now),Long.MAX_VALUE-PEACE)+PEACE;
+            relief=reliefAfter(now);
         }
         setDirty();
     }
@@ -67,6 +82,7 @@ final class RoadCamp extends SavedData {
     // refill a single survivor or replace one dead member of a living gang.
     boolean returnIfAway(long now,boolean away,boolean active){
         if(count()!=0||!away||active||now<relief||relief==Long.MAX_VALUE)return false;
+        band=new GreenBounty.Band(band.site(),now);strike=null;
         java.util.Arrays.fill(life,FULL);
         relief=0;spent=0;find=null;setDirty();
         return true;
@@ -103,7 +119,14 @@ final class RoadCamp extends SavedData {
     @Override public CompoundTag save(CompoundTag out){
         if(damaged!=null)return damaged.copy();
         var guard=patrol.save();
-        out.putInt("format",guard==null?1:2);
+        // Uncommissioned worlds retain the original version and payload.
+        out.putInt("format",commissioned?3:guard==null?1:2);
+        if(commissioned){
+            out.putUUID("site",band.site());out.putLong("raised",band.raised());
+        }else{out.remove("site");out.remove("raised");}
+        if(strike!=null){
+            out.putUUID("strike",strike);out.putInt("woundSlot",woundSlot);out.putFloat("remaining",remaining);
+        }else{out.remove("strike");out.remove("woundSlot");out.remove("remaining");}
         if(guard!=null)out.put("watch",guard);
         else out.remove("watch");
         for(int i=0;i<life.length;i++)out.putFloat("guard"+i,life[i]);
@@ -116,6 +139,12 @@ final class RoadCamp extends SavedData {
     }
     static RoadCamp read(CompoundTag in){
         var data=new RoadCamp();
+        if(in.getInt("format")==3){
+            try{
+                data.band=new GreenBounty.Band(in.getUUID("site"),in.getLong("raised"));
+                data.commissioned=true;
+            }catch(RuntimeException invalid){data.damaged=in.copy();return data;}
+        }
         if(in.contains("watch")){
             try{data.patrol=PatrolBook.read(in.getCompound("watch"));}
             catch(RuntimeException invalid){data.damaged=in.copy();return data;}
@@ -126,13 +155,19 @@ final class RoadCamp extends SavedData {
             float h=data.life[i]=in.getFloat("guard"+i);
             if(!Float.isFinite(h)||h<0||h>FULL)valid=false;
         }
+        if(data.commissioned&&in.hasUUID("strike")){
+            data.strike=in.getUUID("strike");
+            int slot=data.woundSlot=in.getInt("woundSlot");
+            float h=data.remaining=in.getFloat("remaining");
+            if(!Freight.carrier(data.strike)||slot<GUARDS||slot>=MULE||!(h<FULL&&h>=data.hp(slot)))valid=false;
+        }
         data.spent=in.getInt("spent");data.relief=in.getLong("relief");
         if(in.hasUUID("scout")&&in.hasUUID("cleared")){
             if(data.count()!=0)valid=false;
             data.find=new RoadSpoils(in.getUUID("scout"),in.getUUID("cleared"),data.relief);
         }
         if(!valid||data.spent<0||data.spent>QUIVER||data.spent>0&&data.hp(BOWMAN)==0||
-                (data.count()==0?data.relief<PEACE||data.bypass!=null:data.relief!=0)||
+                (data.count()==0?data.relief<reliefAfter(data.band.raised())||data.bypass!=null:data.relief!=0)||
                 !data.save(new CompoundTag()).equals(in))
             data.damaged=in.copy();
         return data;

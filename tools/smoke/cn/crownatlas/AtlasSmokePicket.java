@@ -264,6 +264,15 @@ public final class AtlasSmokePicket implements AtlasSmokeRegional {
         mc.options.keyUse.setDown(on);guard=on;
     }
     boolean atLookout(){return step==10&&watched;}
+    // A bounty ends at clearance. Stop before the separate salvage menu and its replay test.
+    boolean beforeSalvage(){return step==13;}
+    int finishBounty(ServerPlayer p){
+        tactics(p);endWatch();
+        check(beforeSalvage()&&remaining==0&&watched&&fightPhoto&&paid==2&&purse==6&&kit(p)&&
+                p.getMainHandItem().is(Items.IRON_SWORD)&&p.getMainHandItem().getDamageValue()>0&&
+                hits>=3&&landed>=3&&!claimed&&!replayed&&recovery!=null,"missing personal picket fight");
+        return landed;
+    }
     void endWatch(){if(active==this)active=null;probe.finish();}
     boolean seen(RoadFighter f){return f.isAlive()&&f.raider()&&f.getUUID().equals(sentries.get(f.getId()));}
     private void fight(Minecraft mc,BiPredicate<Minecraft,String> photo){

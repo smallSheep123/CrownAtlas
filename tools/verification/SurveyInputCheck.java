@@ -71,7 +71,7 @@ public final class SurveyInputCheck {
             reject(()->AtlasSmokeViews.parse(List.of(office.replace("64.5","-783.5"))),"skipped forge walk");
             reject(()->AtlasSmokeViews.parse(List.of(office,rye)),"shared appointment");
         }
-        for(var name:List.of("regional_land","regional_iron","regional_coach_horse","regional_order","regional_estate","regional_asking","regional_road_quiet","regional_brace","regional_duel","regional_duel_evade","regional_duel_shield","regional_duel_probe","regional_duel_rush","regional_home_shop","regional_house","regional_house_display","regional_house_legacy","regional_east_coach","regional_canvas_take","regional_locker","regional_reeve","regional_skiff","regional_harbour_skiff","regional_skiff_island","regional_lake_trial")){
+        for(var name:List.of("regional_land","regional_iron","regional_coach_horse","regional_order","regional_estate","regional_asking","regional_road_quiet","regional_brace","regional_bounty","regional_duel","regional_duel_evade","regional_duel_shield","regional_duel_probe","regional_duel_rush","regional_home_shop","regional_house","regional_house_display","regional_house_legacy","regional_east_coach","regional_canvas_take","regional_locker","regional_reeve","regional_skiff","regional_harbour_skiff","regional_skiff_island","regional_lake_trial")){
             var journey=rye.replace("rye_safe",name);
             if(!AtlasSmokePreflight.survival(name)||
                     !AtlasSmokeViews.read(p.resolve(name+".tsv").toString()).equals(AtlasSmokeViews.parse(List.of(journey))))
@@ -79,6 +79,9 @@ public final class SurveyInputCheck {
             reject(()->AtlasSmokeViews.parse(List.of(journey,rye)),"shared earnings");
             reject(()->AtlasSmokeViews.parse(List.of(journey.replace("64.5","-115.5"))),"skipped first job");
         }
+        if(!AtlasSmokePreflight.naturalClock("regional_bounty")||AtlasSmokePreflight.reed("regional_bounty"))
+            throw new AssertionError("bounty requires a real Greenfields morning");
+        reject(()->AtlasSmokeViews.parse(List.of("regional_bounty 96.5 85 2.5 180 0 morning HUD 0 32")),"skip the reeve");
         for(var journey:List.of("regional_wheat 7746.5 107 8782.5 90 0 morning HUD 0 32",
                 "regional_capital_locker 7746.5 107 8782.5 90 0 morning HUD 0 32",
                 "regional_copper_locker 12047.5 82 10956.5 180 0 morning HUD 0 32",

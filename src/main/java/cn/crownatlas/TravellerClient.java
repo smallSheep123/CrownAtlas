@@ -62,6 +62,9 @@ public final class TravellerClient {
         if(screen instanceof Conversation ui)ui.locker.receive(view);
         else if(screen instanceof WaystationClient.Desk desk)desk.locker.receive(view);
     }
+    static void bounty(GreenBountyDesk.Page page){
+        if(Minecraft.getInstance().screen instanceof Conversation ui)ui.receiveBounty(page);
+    }
     static void grain(GrainDesk.Page page){
         if(Minecraft.getInstance().screen instanceof Conversation ui)ui.receiveOrder(page);
     }
@@ -123,6 +126,12 @@ public final class TravellerClient {
         private ReeveReport news;
         private int leaf;
         private Button grain,ledger,back,work,sign,claim,post,deliver;
+        private Button bounty,accept,pay;
+        private GreenBountyDesk.Page commission;
+        Button reeveBounty(){return bounty;}
+        Button reeveAccept(){return accept;}
+        Button reevePay(){return pay;}
+        GreenBounty.Status reeveBountyStatus(){return commission==null?null:commission.status();}
         private GrainDesk.Page order;
         private int orderRequest,orderWait;
         private boolean confirmQuit;
@@ -138,17 +147,32 @@ public final class TravellerClient {
         int reevePage(){return leaf;}
         private void leaf(int page){
             leaf=page;
-            confirmQuit=false;order=null;orderWait=0;
+            confirmQuit=false;order=null;commission=null;orderWait=0;
             asked=switch(page){
                 case 1->"reeve.question";
                 case 2->"reeve.browse";
                 case 3->"reeve.work";
                 case 4->"front.post.show";
+                case 5->"bounty.ask";
                 default->null;
             };
             scroll=0;
-            if(page==3&&news.today()>0)requestOrder(null);
+            if(page==5&&news.today()>0)requestBounty(GreenBountyDesk.Act.ASK);
+            else if(page==3&&news.today()>0)requestOrder(null);
             else rebuildWidgets();
+        }
+        private void requestBounty(GreenBountyDesk.Act act){
+            if(orderWait>0)return;
+            GreenBountyDesk.ask(actor,session,++orderRequest,commission,act);
+            orderWait=100;
+            commission=null;scroll=0;
+            rebuildWidgets();
+        }
+        private void receiveBounty(GreenBountyDesk.Page page){
+            if(leaf!=5||news==null||orderWait==0||page.request()!=orderRequest||page.session()!=session||
+                    page.actor()!=actor.getId()||!actor.getUUID().equals(page.id()))return;
+            orderWait=0;commission=page;scroll=0;
+            rebuildWidgets();
         }
         private void requestOrder(GrainOrders.Act action){
             if(orderWait>0)return;
@@ -194,6 +218,7 @@ public final class TravellerClient {
         }
         private void reeveOptions(int a,int bottom,int available){
             grain=ledger=back=work=sign=claim=post=deliver=null;
+            bounty=accept=pay=null;
             int step=smallPack?19:21;
             optionTop=bottom;
             if(leaf==0){
@@ -201,14 +226,32 @@ public final class TravellerClient {
                 grain=addRenderableWidget(new Reply(a,optionTop,available,text("reeve.question"),b->leaf(1)));
                 ledger=addRenderableWidget(new Reply(a,optionTop+step,available,text("reeve.browse"),b->leaf(2)));
                 work=addRenderableWidget(new Reply(a,bottom-step,available,text("reeve.work"),b->leaf(3)));
+                var server=minecraft.getSingleplayerServer();
+                boolean local=server!=null&&!server.isPublished()&&news.today()>0&&minecraft.player!=null&&
+                        !minecraft.player.isPassenger()&&minecraft.gameMode!=null&&
+                        minecraft.gameMode.getPlayerMode()==net.minecraft.world.level.GameType.SURVIVAL;
+                int columns=1+(local?1:0)+(news.mail()!=null?1:0);
+                int cell=(available+4)/columns,x=a;
+                if(local){
+                    bounty=addRenderableWidget(new Reply(x,bottom,cell-4,text("bounty.ask"),b->leaf(5)));
+                    x+=cell;
+                }
                 if(news.mail()!=null){
-                    int half=(available-4)/2;
-                    post=addRenderableWidget(new Reply(a,bottom,half,text("front.post.show"),b->leaf(4)));
-                    choice("stop",null,a+half+4,bottom,half);
-                }else choice("stop",null,a,bottom,available);
+                    post=addRenderableWidget(new Reply(x,bottom,cell-4,text("front.post.show"),b->leaf(4)));
+                    x+=cell;
+                }
+                choice("stop",null,x,bottom,a+available-x);
                 return;
             }
-            if(leaf==4&&news.mail()!=null){
+            if(leaf==5&&commission!=null&&commission.token()!=0){
+                optionTop-=step;
+                if(commission.status()==GreenBounty.Status.OPEN)
+                    accept=addRenderableWidget(new Reply(a,optionTop,available,text("bounty.accept"),
+                            b->requestBounty(GreenBountyDesk.Act.TAKE)));
+                if(commission.status()==GreenBounty.Status.READY)
+                    pay=addRenderableWidget(new Reply(a,optionTop,available,text("bounty.collect"),
+                            b->requestBounty(GreenBountyDesk.Act.COLLECT)));
+            }else if(leaf==4&&news.mail()!=null){
                 optionTop-=step;
                 deliver=addRenderableWidget(new Reply(a,optionTop,available,text("front.post.give"),b->{
                     b.active=false;
@@ -556,6 +599,8 @@ public final class TravellerClient {
                 return switch(leaf){
                     case 1->news.road().copy().append("\n").append(Waystation.msg("reeve.price",news.today(),news.tomorrow()));
                     case 2->text("reeve.talk");
+                    case 5->commission==null?text("order.reading"):
+                            Waystation.msg("bounty."+commission.status().name().toLowerCase(java.util.Locale.ROOT),GreenBounty.PAY);
                     case 4->ReedGateDesk.summary(news.mail().report()).copy().append("\n")
                             .append(ReedGateDesk.msg("post.offer",news.mail().report().pay()));
                     default->terms();

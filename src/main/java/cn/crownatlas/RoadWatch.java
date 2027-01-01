@@ -261,14 +261,24 @@ final class RoadWatch {
         }
         engaged=null;
     }
-    void report(RoadFighter f){report(f,false);}
-    void report(RoadFighter f,boolean guardBlow){
+    void report(RoadFighter f){reportBlow(f,false,null,0);}
+    // Only hurt() supplies a positive 'before' for a verified player or
+    // ally. A passive report, a reloaded roster or a missing body cannot.
+    void reportBlow(RoadFighter f,boolean guardBlow,ServerPlayer attacker,float before){
         if(camp==null||!f.raider())return;
         if(!posted(f)&&!f.run().equals(engaged))return;
         long now=f.level().getGameTime();
         boolean clearing=posted(f)&&engaged==null&&camp.count()==1&&camp.hp(f.slot())>0&&f.isDeadOrDying();
-        boolean playerBlow=!guardBlow&&f.getHealth()<camp.hp(f.slot());
+        float previous=camp.hp(f.slot());
+        boolean playerBlow=!guardBlow&&f.getHealth()<previous;
         camp.report(f.slot(),f.getHealth(),f.arrowsSpent(),now);
+        if(before==previous&&before>f.getHealth()&&(attacker!=null||clearing)&&posted(f)&&engaged==null&&
+                f.run().equals(run)&&f.level() instanceof ServerLevel l&&RoadCamp.single(l)){
+            var player=l.players().get(0);
+            if((attacker==null||attacker==player)&&player.isAlive()&&!player.isSpectator()&&
+                    RoadResale.trading(player)&&player.getUUID().equals(f.owner())&&player.getUUID().equals(owner))
+                GreenBounty.witness(VoyageBook.get(l),camp,owner,f.slot(),previous,f.getHealth(),attacker!=null,now);
+        }
         if(clearing&&!guardBlow&&camp.count()==0&&f.level() instanceof ServerLevel level&&RoadCamp.single(level)){
             var p=level.players().get(0);
             if(p.isAlive()&&!p.isSpectator()&&RoadResale.trading(p)&&p.getUUID().equals(f.owner())&&
