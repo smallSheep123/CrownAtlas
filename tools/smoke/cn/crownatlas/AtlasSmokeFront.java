@@ -38,10 +38,12 @@ public final class AtlasSmokeFront implements AtlasSmokeRegional {
     private enum Step { GRANARY,MARTIN,PRICE,PAID,CROSS,RIDE,TRANSFER,
         STREET,CENTRE,EAST,ROAD,FLAG,APPROACH,MUSTER,
         ARCH,RED,OFFER,CONFIRM,JOINED,LEFT,BAY,SWITCH,RETURN,AGAIN,ACCEPT,BACK,
-        DONATED,EXIT,FORK,WEST,SAVE,AWAY,REVIEW,
+        DONATED,EXIT,FORK,WEST,SAVE,AWAY,REVIEW,FARE,
         LINE,WAIT,HIT,RETIRE,WATCH,RESULT,DONE }
     private final boolean join;
     private final Delivery delivery;
+    private final AtlasSmokeFrontService service;
+    private volatile AtlasSmokeEastCoach fareCoach;
     private final UUID player;
     private ServerLevel level;
     private final float health;
@@ -56,7 +58,7 @@ public final class AtlasSmokeFront implements AtlasSmokeRegional {
     private int visible;
     private final RoadFighter[] soldiers=new RoadFighter[6];
     private final float[] lost=new float[6];
-    private volatile int red,bay,volunteer,changes,holder,announced,notice;
+    private volatile int red,bay,volunteer,changes,holder,announced,notice,awards;
     // Only entity IDs cross to the client. Server entities stay on the server thread.
     private final int[] actors=new int[6];
     private volatile boolean muster;
@@ -67,11 +69,15 @@ public final class AtlasSmokeFront implements AtlasSmokeRegional {
     private record Blow(RoadFighter victim,float before,float amount,int side,long tick){}
     private final ArrayList<Blow> hits=new ArrayList<>();
 
-    AtlasSmokeFront(ServerPlayer p,boolean join){this(p,join,null,null,0);}
-    AtlasSmokeFront(ServerPlayer p,Path save,String scratch,long seed){this(p,false,save,scratch,seed);}
-    private AtlasSmokeFront(ServerPlayer p,boolean join,Path save,String scratch,long seed){
+    AtlasSmokeFront(ServerPlayer p,boolean join){this(p,join,null,null,0,false);}
+    AtlasSmokeFront(ServerPlayer p,Path save,String scratch,long seed){this(p,false,save,scratch,seed,false);}
+    static AtlasSmokeFront service(ServerPlayer p,Path save,String scratch,long seed,boolean stay){
+        return new AtlasSmokeFront(p,true,save,scratch,seed,stay);
+    }
+    private AtlasSmokeFront(ServerPlayer p,boolean join,Path save,String scratch,long seed,boolean stay){
         this.join=join;level=p.serverLevel();player=p.getUUID();last=p.position();health=p.getHealth();
-        delivery=save==null?null:new Delivery(save,scratch,seed);
+        delivery=save==null||join?null:new Delivery(save,scratch,seed);
+        service=save!=null&&join?new AtlasSmokeFrontService(save,scratch,seed,stay):null;
         if(delivery!=null)step=Step.GRANARY;
         check((delivery==null?FirstStop.REED:FirstStop.MAIN).feet().equals(p.blockPosition())&&RoadCamp.single(level)&&
                 ReedFront.get(level).phase()==Phase.PEACE&&level.getDayTime()==1500&&health==20&&east!=null,
@@ -88,16 +94,31 @@ public final class AtlasSmokeFront implements AtlasSmokeRegional {
             var order=new ArrayList<>(List.of("regional_front_price","regional_front_paid"));
             order.addAll(AtlasSmokeEastCoach.transferFrames());
             order.addAll(List.of("regional_front_flag","regional_front_muster","regional_front_food",
-                    "regional_front_pledge","regional_front_given","regional_front_away","regional_front_returned"));
+                    "regional_front_pledge",delivery.pass?"regional_front_cancelled":"regional_front_given","regional_front_away"));
+            if(delivery.pass)order.add("regional_front_announced");
+            order.add("regional_front_returned");
             return order;
         }
         var names=new ArrayList<>(List.of("flag","muster"));
-        if(join)names.addAll(List.of("offer","confirm","joined","left","refused","return","strike"));
+        if(service!=null)names.addAll(List.of("file","decline","enlisted","confirm","joined","strike"));
+        else if(join)names.addAll(List.of("offer","confirm","joined","left","refused","return","strike"));
         names.addAll(List.of("clash","result"));
-        return names.stream().map(s->"regional_front_"+s).toList();
+        if(service!=null){
+            names.addAll(List.of("merit","promoted","reopened"));
+            if(!service.stay)names.add("retired");
+        }
+        var frames=new ArrayList<>(names.stream().map(s->"regional_front_"+s).toList());
+        if(service!=null&&service.stay)frames.addAll(AtlasSmokeEastCoach.gateFrames());
+        return frames;
     }
 
-    /** Only this route has a personal provision ledger. The original two
+    static AtlasSmokeFront passing(ServerPlayer p,Path save,String scratch,long seed){
+        var route=new AtlasSmokeFront(p,save,scratch,seed);
+        route.delivery.pass=true;
+        return route;
+    }
+
+    /** Only the two provision journeys have a personal ledger. The original two
      * worlds must still have no entry at all, not even an empty company. */
     private final class Delivery {
         final Path save;
@@ -108,6 +129,10 @@ public final class AtlasSmokeFront implements AtlasSmokeRegional {
         volatile AtlasSmokeEastCoach coach;
         volatile AtlasSmokeFreeMarchSave reload;
         volatile boolean transferred,given,away,rejoined;
+        boolean pass;
+        volatile boolean cancelled;
+        boolean decided(){return pass?cancelled:given;}
+        int winner(){return pass?2:1;}
         int distant;
         Delivery(Path save,String scratch,long seed){this.save=save;this.scratch=scratch;this.seed=seed;}
 
@@ -116,11 +141,11 @@ public final class AtlasSmokeFront implements AtlasSmokeRegional {
             if(r==null)return false;
             if(!r.done()||p.isRemoved())return true;
             if(!rejoined){
-                check(given&&away&&level!=p.serverLevel()&&RoadCamp.single(p.serverLevel())&&
+                check(decided()&&away&&level!=p.serverLevel()&&RoadCamp.single(p.serverLevel())&&
                         p.position().distanceToSqr(last)<.04&&p.serverLevel().getSeed()==seed,"wrong provision reload");
                 level=p.serverLevel();
                 var f=ReedFront.get(level);
-                check(batch.equals(f.batch())&&f.phase()==Phase.STANDOFF&&f.supplied()==1&&
+                check(batch.equals(f.batch())&&f.phase()==Phase.STANDOFF&&f.supplied()==(pass?0:1)&&
                         !ReedGate.active(level),"lost provisioned standoff");
                 rejoined=true;
                 log("FRONT_REJOIN batch="+batch+" tick="+level.getGameTime());
@@ -144,7 +169,7 @@ public final class AtlasSmokeFront implements AtlasSmokeRegional {
                 log("FRONT_BUY seller="+farmer+" cost=2 silver=4 food=3");
             }
             if(!given&&front.supplied()!=0){
-                check(step==Step.DONATED&&front.phase()==Phase.STANDOFF&&front.supplied()==1&&
+                check(!pass&&step==Step.DONATED&&front.phase()==Phase.STANDOFF&&front.supplied()==1&&
                         front.allegiance(player)==0&&batch.equals(front.batch())&&ReedGate.active(level)&&
                         b.pledge.side(batch)==1&&c.food==0&&c.revision==2&&b.coins(player)==3,"unexpected delivery");
                 given=true;
@@ -152,6 +177,12 @@ public final class AtlasSmokeFront implements AtlasSmokeRegional {
             }
             check(c.food==(given?0:3)&&c.revision==(given?2:1)&&b.escorts.revision==c.revision&&
                     b.pledge.side(batch)==(given?1:0)&&front.supplied()==(given?1:0),"duplicate or lost supplies");
+            if(pass&&step==Step.DONATED&&!cancelled){
+                check(!given&&front.phase()==Phase.STANDOFF&&front.allegiance(player)==0&&ReedGate.active(level)&&
+                        batch.equals(front.batch())&&b.coins(player)==3,"unrequested levy");
+                cancelled=true;
+                log("FRONT_KEPT batch="+batch+" side=0 food=3 silver=3 revision=1 allegiance=0");
+            }
             if(transferred)return false;
             coach.sample(p);
             if(step==Step.TRANSFER){
@@ -163,7 +194,7 @@ public final class AtlasSmokeFront implements AtlasSmokeRegional {
         }
         void remote(ServerPlayer p,ReedFront f){
             if(!away){
-                check(given&&f.phase()==Phase.STANDOFF&&p.distanceToSqr(Vec3.atBottomCenterOf(gate.north(5)))>60*60,
+                check(decided()&&f.phase()==Phase.STANDOFF&&p.distanceToSqr(Vec3.atBottomCenterOf(gate.north(5)))>60*60,
                         "lost gate while still nearby");
                 for(int slot:SLOTS)soldiers[slot]=null;
                 away=true;
@@ -195,7 +226,7 @@ public final class AtlasSmokeFront implements AtlasSmokeRegional {
             }
         }
         void supply(Minecraft mc,ReedGateClient ui,BiPredicate<Minecraft,String> shot){
-            check(ui.allegiance()==0&&ui.owner()==1,"courier enlisted or unexpected gate owner");
+            check(ui.allegiance()==0&&ui.owner()==(step==Step.REVIEW?winner():1),"courier enlisted or unexpected gate owner");
             switch(step){
                 case OFFER,CONFIRM->{
                     check(!given&&!ui.truce()&&ui.food()==3&&ui.supplied()==0,"early food deduction");
@@ -204,16 +235,28 @@ public final class AtlasSmokeFront implements AtlasSmokeRegional {
                         move(Step.CONFIRM);press(ui,ui.supplyButton());
                     }else{
                         if(!photo(mc,shot,"pledge",true))return;
-                        move(Step.DONATED);press(ui,ui.confirmButton());
+                        if(pass){
+                            check(ui.confirmButton()!=null&&ui.confirmButton().active,"no decision to cancel");
+                            press(ui,ui.backButton());
+                            check(mc.screen==ui&&ui.confirmButton()==null,"refusal did not return to gate post");
+                            move(Step.DONATED);
+                        }else{move(Step.DONATED);press(ui,ui.confirmButton());}
                     }
                 }
                 case DONATED->{
+                    if(pass){
+                        if(!cancelled||ui.supplyButton()!=null&&!ui.supplyButton().active)return;
+                        check(ui.food()==3&&ui.supplied()==0&&ui.supplyButton()!=null&&ui.supplyButton().active&&
+                                !ui.truce(),"refusal consumed the offer or inventory");
+                        if(photo(mc,shot,"cancelled",true)){ui.onClose();move(Step.EXIT);}
+                        return;
+                    }
                     if(!given||ui.supplied()!=1)return;
                     check(ui.food()==0&&ui.supplyButton()==null&&!ui.truce(),"second issue or wrong stock");
                     if(photo(mc,shot,"given",true)){ui.onClose();move(Step.EXIT);}
                 }
                 case REVIEW->{
-                    check(ui.truce()&&ui.owner()==holder&&ui.food()==0&&ui.supplied()==1&&
+                    check(ui.truce()&&ui.owner()==holder&&ui.food()==(pass?3:0)&&ui.supplied()==(pass?0:1)&&
                             ui.joinButton()==null&&ui.supplyButton()==null&&ui.withdrawButton()==null,
                             "wrong truce on return");
                     if(photo(mc,shot,"returned",true)){ui.onClose();move(Step.DONE);}
@@ -224,8 +267,9 @@ public final class AtlasSmokeFront implements AtlasSmokeRegional {
     }
     @SubscribeEvent public static void message(ClientChatReceivedEvent.System e){
         var run=active;
-        if(run==null||!(e.getMessage().getContents() instanceof TranslatableContents msg)||
-                !msg.getKey().equals("journey.crownatlas.front.result"))return;
+        if(run==null||!(e.getMessage().getContents() instanceof TranslatableContents msg))return;
+        if(msg.getKey().equals("journey.crownatlas.front.won")){run.awards++;return;}
+        if(!msg.getKey().equals("journey.crownatlas.front.result"))return;
         run.notice++;
         if(msg.getArgs().length==1&&msg.getArgs()[0] instanceof Component who){
             for(int side=1;side<=2;side++)if(who.getString().equals(ReedGateDesk.name(side).getString()))
@@ -248,7 +292,7 @@ public final class AtlasSmokeFront implements AtlasSmokeRegional {
             float loss=Math.min(hit.amount,hit.before-f.getHealth());
             if(loss<=0)continue;
             check(soldiers[f.slot()]==f&&hit.side>0&&hit.side!=f.gateSide()&&
-                    (hit.side!=3||join&&changes==3&&f.gateSide()==2),"wrong combatant "+hit);
+                    (hit.side!=3||join&&changes==(service==null?3:1)&&f.gateSide()==2),"wrong combatant "+hit);
             if(hit.side==1)red++;else if(hit.side==2)bay++;else volunteer++;
             lost[f.slot()]+=loss;
             log("FRONT_BLOW tick="+hit.tick+" side="+hit.side+" target="+f.gateSide()+" slot="+f.slot()+
@@ -308,6 +352,12 @@ public final class AtlasSmokeFront implements AtlasSmokeRegional {
         int a=f.allegiance(player);
         check(f.sideOf(player)==Math.max(0,a),"active side disagrees with allegiance");
         if(!join||f.phase()==Phase.TRUCE){check(a==0,"unexpected allegiance "+a);return;}
+        if(service!=null){
+            if(a==changes)return;
+            check(f.phase()==Phase.STANDOFF&&changes==0&&a==1&&service.requested(),"unrequested service allegiance");
+            log("FRONT_CHOICE n="+(++changes)+" side="+a);
+            return;
+        }
         int previous=switch(changes){case 0->0;case 1,3->1;default->-1;};
         if(a==previous)return;
         check(f.phase()==Phase.STANDOFF&&switch(changes){
@@ -320,6 +370,14 @@ public final class AtlasSmokeFront implements AtlasSmokeRegional {
     }
     @Override public void sample(ServerPlayer p){
         if(delivery!=null&&delivery.loading(p))return;
+        if(service!=null){
+            if(service.loading(p))return;
+            if(service.returned()){
+                check(level!=p.serverLevel()&&RoadCamp.single(p.serverLevel())&&p.position().distanceToSqr(last)<.04,
+                        "unexpected soldier reload");
+                level=p.serverLevel();
+            }
+        }
         var b=VoyageBook.get(level);
         var front=ReedFront.get(level);
         var state=front.phase();
@@ -333,10 +391,24 @@ public final class AtlasSmokeFront implements AtlasSmokeRegional {
             check(state==Phase.PEACE,"battle started before the eastern stand");
             last=p.position();return;
         }
-        check(!p.isPassenger()&&stride<1.3&&(delivery==null?
-                front.supplied()==0&&b.coins(player)==6&&b.escorts.live(player)==null:b.coins(player)==3),
-                "unexpected transport, supplies or silver");
-        last=p.position();walked+=stride;
+        if(step==Step.FARE){
+            check(service!=null&&service.stay&&state==Phase.TRUCE&&front.owner()==1&&front.supplied()==0&&
+                    b.escorts.live(player)==null,"invalid gate pass");
+            if(fareCoach==null){
+                check(stride<1.3&&walked>560&&Waystation.quote(3,158,front,player,now)==1,
+                        "wrong entitlement or skipped the walk back");
+                walked+=stride;
+                log("FRONT_FARE batch="+batch+" from=3 to=158 base=2 quote=1 rank=REGULAR silver="+b.coins(player));
+                fareCoach=AtlasSmokeEastCoach.withRank(p);
+            }
+            fareCoach.sample(p);
+        }else{
+            check(!p.isPassenger()&&stride<1.3&&(delivery==null?
+                    front.supplied()==0&&b.coins(player)==6&&b.escorts.live(player)==null:b.coins(player)==3),
+                    "unexpected transport, supplies or silver");
+            walked+=stride;
+        }
+        last=p.position();
         if(state==Phase.PEACE){check(batch==null,"battle reset");return;}
         if(batch==null){
             check(state==Phase.STANDOFF&&front.owner()==1&&front.batch()!=null&&ReedGate.intact(level)&&
@@ -345,14 +417,15 @@ public final class AtlasSmokeFront implements AtlasSmokeRegional {
         }
         check(batch.equals(front.batch()),"different battle");
         allegiance(front);countBlows();
+        if(service!=null)service.sample(player,front,volunteer);
         if(state==Phase.WAR&&phase!=Phase.WAR){
             check(phase==Phase.STANDOFF&&now-opened==ReedFront.MUSTER&&muster&&visible>5&&
-                    (!join||changes==3&&step==Step.WAIT),"skipped muster or absent visitor "+step);
+                    (!join||changes==(service==null?3:1)&&step==Step.WAIT),"skipped muster or absent visitor "+step);
             declared=now;
             log("FRONT_START batch="+batch+" wait="+(now-opened)+" joined="+join);
         }
         if(state!=Phase.TRUCE){
-            if(delivery!=null&&delivery.given&&!ReedGate.active(level))delivery.remote(p,front);
+            if(delivery!=null&&delivery.decided()&&!ReedGate.active(level))delivery.remote(p,front);
             else{
                 check(delivery==null||!delivery.away,"left distant simulation early");
                 roster(p,front);
@@ -362,9 +435,9 @@ public final class AtlasSmokeFront implements AtlasSmokeRegional {
             check(phase==Phase.WAR&&now-declared<=ReedFront.BATTLE&&!ReedGate.active(level),"invalid battle clock");
             holder=front.owner();
             if(delivery==null)check(red>0&&bay>0,"incomplete local fight red="+red+" bay="+bay);
-            else check(delivery.distant==ReedFront.BATTLE&&holder==1&&red==0&&bay==0&&volunteer==0&&
-                    front.hp(0)==0&&front.hp(1)==15.5f&&front.hp(3)==0&&front.hp(5)==15.5f,
-                    "unexpected provisioned distant battle");
+            else check(delivery.distant==ReedFront.BATTLE&&holder==delivery.winner()&&red==0&&bay==0&&volunteer==0&&
+                    front.hp(0)==0&&front.hp(1)==(delivery.pass?2f:15.5f)&&front.hp(3)==0&&
+                    front.hp(5)==(delivery.pass?18.5f:15.5f),"unexpected distant battle");
             var t=front.save(new CompoundTag());
             var back=ReedFront.read(t);
             check((holder==1||holder==2)&&!back.locked()&&back.owner()==holder&&batch.equals(back.batch())&&
@@ -390,6 +463,14 @@ public final class AtlasSmokeFront implements AtlasSmokeRegional {
         return !writing;
     }
     private void flag(Minecraft mc,BiPredicate<Minecraft,String> shot){
+        if(delivery!=null&&delivery.cancelled){
+            boolean aim=walk.face(mc,1109.5,gate.getY()+3.5,75.5);
+            if(photo(mc,shot,"announced",aim&&age>12&&notice==1&&announced==2)){
+                log("FRONT_NOTICE batch="+batch+" owner="+announced+" feet="+mc.player.position());
+                move(Step.APPROACH);
+            }
+            return;
+        }
         var top=mc.level.getBlockState(cloth);var low=mc.level.getBlockState(cloth.below());
         check(top.is(Blocks.BLACK_WOOL)&&low.is(Blocks.YELLOW_WOOL)||top.is(Blocks.YELLOW_WOOL)&&low.is(Blocks.BLACK_WOOL),
                 "missing checkered toll banner "+cloth+" "+top+" "+low);
@@ -411,6 +492,15 @@ public final class AtlasSmokeFront implements AtlasSmokeRegional {
         if(age<9||!(mc.screen instanceof ReedGateClient ui))return;
         check(ui.side()==(step==Step.SWITCH?2:1),"wrong banner panel");
         if(delivery!=null){delivery.supply(mc,ui,shot);return;}
+        if(service!=null){
+            switch(service.visit(mc,ui,shot,changes)){
+                case LINE->move(Step.LINE);
+                case SAVE->move(Step.SAVE);
+                case DONE->move(service.stay?Step.EXIT:Step.DONE);
+                case WAIT->{}
+            }
+            return;
+        }
         switch(step){
             case OFFER,AGAIN->{
                 check(ui.allegiance()==(step==Step.OFFER?0:-1),"already enlisted");
@@ -464,8 +554,58 @@ public final class AtlasSmokeFront implements AtlasSmokeRegional {
         }
         return true;
     }
+    private boolean struck,clashed;
+    private int cooldown;
+    // Remain at the arch with the Red Ridge guards. Only a visible enemy
+    // actually under the crosshair can be struck, at normal fist cooldown.
+    private void defend(Minecraft mc,BiPredicate<Minecraft,String> shot){
+        var p=mc.player;
+        if(phase==Phase.STANDOFF){
+            if(mc.level.getEntity(actors[3]) instanceof RoadFighter f)
+                walk.face(mc,f.getX(),f.getY()+1.2,f.getZ());
+            return;
+        }
+        if(!struck&&volunteer>0){struck=photo(mc,shot,"strike",true);return;}
+        if(!clashed&&struck&&red+bay>0){clashed=photo(mc,shot,"clash",phase==Phase.WAR);return;}
+        if(phase==Phase.TRUCE){
+            check(struck&&clashed,"missed the player's battle");
+            boolean face=walk.face(mc,1109.5,gate.getY()+1.5,75.5);
+            if(photo(mc,shot,"result",face&&announced==1))move(Step.ARCH);
+            return;
+        }
+        if(p.getHealth()<=11&&struck){
+            if(!go(mc,1109.5,88.5)&&mc.options.keyUp.isDown())mc.options.keySprint.setDown(true);
+            return;
+        }
+        RoadFighter foe=null;
+        for(int slot:SLOTS)if(mc.level.getEntity(actors[slot]) instanceof RoadFighter f&&f.isAlive()&&
+                f.gateSide()==2&&f.visibleEnemy()&&p.hasLineOfSight(f)&&
+                (foe==null||p.distanceToSqr(f)<p.distanceToSqr(foe)))foe=f;
+        if(foe==null||struck&&!ReedGate.occupies(p.position())&&p.distanceToSqr(foe)>9){
+            go(mc,1109.5,75.5);return;
+        }
+        double d=p.distanceToSqr(foe);
+        if(d>9){
+            if(!struck||ReedGate.occupies(foe.position()))walk.go(mc,foe.getX(),foe.getZ(),2.6);
+            else walk.face(mc,foe.getX(),foe.getY()+1.2,foe.getZ());
+            return;
+        }
+        boolean facing=walk.face(mc,foe.getX(),foe.getY()+1.2,foe.getZ());
+        if(facing&&d<2.38*2.38&&p.getZ()<78&&p.getZ()>72)mc.options.keyDown.setDown(true);
+        if(!facing||age<cooldown||foe.hurtTime>0||p.getAttackStrengthScale(.5f)<.97||
+                !(mc.hitResult instanceof EntityHitResult hit)||hit.getEntity()!=foe)return;
+        swings++;cooldown=age+10;
+        mc.gameMode.attack(p,foe);p.swing(InteractionHand.MAIN_HAND);
+    }
     @Override public boolean drive(Minecraft mc,BiPredicate<Minecraft,String> shot){
         walk.stop(mc);mc.options.keyJump.setDown(false);mc.options.keySprint.setDown(false);
+        if(service!=null){
+            mc.options.keyDown.setDown(false);
+            if(step==Step.SAVE){
+                if(service.rejoin(mc))move(Step.ARCH);
+                return false;
+            }
+        }
         if(step==Step.SAVE){
             if(delivery.reload==null){
                 check(++age<180,"courier failed to leave the gate before saving");
@@ -478,6 +618,10 @@ public final class AtlasSmokeFront implements AtlasSmokeRegional {
             return false;
         }
         if(mc.level==null||mc.player==null||mc.getOverlay()!=null)return false;
+        if(step==Step.FARE){
+            check(++age<4500,"regular did not reach White Sail");
+            return fareCoach!=null&&fareCoach.drive(mc,shot);
+        }
         if(step==Step.RIDE){
             if(delivery.coach.drive(mc,shot))move(Step.TRANSFER);
             return false;
@@ -485,7 +629,7 @@ public final class AtlasSmokeFront implements AtlasSmokeRegional {
         if(++age%500==0)log("FRONT_WAIT step="+step+" phase="+phase+" age="+age+" at="+mc.player.position()+
                 " banner="+changes+" blows="+red+"/"+bay+" menu="+mc.screen+" hit="+mc.hitResult);
         int limit=switch(step){
-            case WAIT->ReedFront.MUSTER+300;
+            case WAIT->ReedFront.MUSTER+300+(service==null?0:ReedFront.BATTLE);
             case AWAY->ReedFront.MUSTER+ReedFront.BATTLE+300;
             default->1600;
         };
@@ -504,18 +648,22 @@ public final class AtlasSmokeFront implements AtlasSmokeRegional {
                     move(delivery!=null&&delivery.given?Step.APPROACH:Step.FLAG);
             }
             case FLAG->flag(mc,shot);
-            case APPROACH->{if(go(mc,1109.5,65.5))move(delivery!=null&&delivery.given?Step.ARCH:Step.MUSTER);}
+            case APPROACH->{if(go(mc,1109.5,65.5))move(delivery!=null&&delivery.decided()?Step.ARCH:Step.MUSTER);}
             case MUSTER->{
                 boolean face=walk.face(mc,1109.5,y+2.4,75.5);
                 if(photo(mc,shot,"muster",face&&age>13&&formed(mc)))move(join||delivery!=null?Step.ARCH:Step.WAIT);
             }
             case ARCH->{if(go(mc,1109.5,76.5))move(Step.RED);}
-            case RED->touch(mc,1,delivery!=null&&delivery.given?Step.REVIEW:Step.OFFER);
+            case RED->touch(mc,1,delivery!=null&&delivery.decided()?Step.REVIEW:Step.OFFER);
             case EXIT->{if(go(mc,1109.5,65.5))move(Step.FORK);}
             case FORK->{var at=east.at(3,160);if(go(mc,at.x(),at.z()))move(Step.WEST);}
             case WEST->{
                 var at=east.at(3,metres-20);
-                if(go(mc,at.x(),at.z())&&(metres-=20)==40)move(Step.SAVE);
+                if(go(mc,at.x(),at.z())){
+                    metres-=20;
+                    if(delivery!=null&&metres==40)move(Step.SAVE);
+                    else if(service!=null&&service.stay&&metres==0)move(Step.FARE);
+                }
             }
             case AWAY->{
                 boolean aimed=walk.face(mc,1109.5,y+4,75.5);
@@ -526,7 +674,8 @@ public final class AtlasSmokeFront implements AtlasSmokeRegional {
             case LINE->{if(go(mc,1108.1,72.95))move(Step.WAIT);}
             case WAIT,HIT->{
                 check(mc.screen==null,"waiting in a gate panel");
-                if(join)engage(mc,shot);
+                if(service!=null)defend(mc,shot);
+                else if(join)engage(mc,shot);
                 else if(phase==Phase.WAR)move(Step.WATCH);
             }
             case RETIRE->{
@@ -551,21 +700,36 @@ public final class AtlasSmokeFront implements AtlasSmokeRegional {
             var f=ReedFront.get(p.serverLevel());
             var c=b.escorts.live(player);
             check(step==Step.DONE&&delivery.transferred&&delivery.rejoined&&delivery.reload.done()&&
-                    delivery.given&&delivery.distant==ReedFront.BATTLE&&phase==Phase.TRUCE&&holder==1&&
-                    f.owner()==holder&&batch.equals(f.batch())&&f.supplied()==1&&b.pledge.side(batch)==1&&
-                    c!=null&&c.revision==2&&c.food==0&&b.coins(player)==3&&f.allegiance(player)==0&&
+                    delivery.decided()&&delivery.distant==ReedFront.BATTLE&&phase==Phase.TRUCE&&holder==delivery.winner()&&
+                    f.owner()==holder&&batch.equals(f.batch())&&f.supplied()==(delivery.pass?0:1)&&b.pledge.side(batch)==f.supplied()&&
+                    c!=null&&c.revision==(delivery.pass?1:2)&&c.food==(delivery.pass?3:0)&&b.coins(player)==3&&f.allegiance(player)==0&&
                     changes==0&&swings==0&&clicks==2&&visible>10&&walked>470&&p.isAlive()&&p.onGround()&&
                     p.getInventory().isEmpty()&&p.getHealth()==health,"unverified provision journey");
-            log("REGIONAL_FRONT_FOOD_OK fixture=false silver=3 food=0 posts=2 joined=false owner=1 saved=true "+
+            if(delivery.pass){
+                check(!delivery.given&&notice==1&&announced==holder,"missing unassisted gate result");
+                log("REGIONAL_FRONT_PASS_OK fixture=false silver=3 food=3 posts=2 joined=false owner=2 announced=2 saved=true "+
+                        "remote="+delivery.distant+" hp="+p.getHealth()+" walked="+walked+" batch="+batch);
+            }else log("REGIONAL_FRONT_FOOD_OK fixture=false silver=3 food=0 posts=2 joined=false owner=1 saved=true "+
                     "remote="+delivery.distant+" hp="+p.getHealth()+" walked="+walked+" batch="+batch);
             return;
         }
-        check(step==Step.DONE&&walked>382&&phase==Phase.TRUCE&&visible>10&&holder==announced&&notice==1&&
+        if(service!=null){
+            service.verify();
+            // Relog and returning to the fork by coach each report the holder.
+            // Neither grants the award a second time.
+            check(awards==1&&notice==(service.stay?3:2),"award or post repeated "+awards+"/"+notice);
+            if(service.stay){
+                check(step==Step.FARE&&fareCoach!=null&&walked>560,"missed east coach");
+                fareCoach.verify(p);
+            }
+            log("FRONT_SERVICE_OK batch="+batch+" announced="+notice+" awards="+awards+" retired="+!service.stay+" merit=1");
+        }
+        check(step==(fareCoach==null?Step.DONE:Step.FARE)&&walked>382&&phase==Phase.TRUCE&&visible>10&&holder==announced&&(service!=null||notice==1)&&
                 holder==ReedFront.get(level).owner()&&p.isAlive()&&p.onGround()&&p.getInventory().isEmpty()&&
-                (join?changes==3&&volunteer>0&&swings>=volunteer&&clicks==3:
+                (join?changes==(service==null?3:1)&&volunteer>0&&swings>=volunteer&&clicks==3:
                     changes==0&&volunteer==0&&swings==0&&clicks==0&&p.getHealth()==health),"unverified toll verdict");
         log("REGIONAL_FRONT_OK join="+join+" fixture=false redHits="+red+" bayHits="+bay+" ownHits="+volunteer+
-                " posts="+clicks+" changes="+changes+" owner="+holder+" announced="+announced+" silver=6 hp="+
+                " posts="+clicks+" changes="+changes+" owner="+holder+" announced="+announced+" silver="+VoyageBook.get(level).coins(player)+" hp="+
                 p.getHealth()+" walked="+walked+" seen="+visible);
     }
 }

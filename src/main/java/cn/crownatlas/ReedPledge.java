@@ -25,7 +25,7 @@ final class ReedPledge {
         if(book==null||book.locked()||book.pledge!=this||front==null||front.locked()||
                 !Freight.carrier(player)||!Freight.carrier(battle)||banner<1||banner>2||side(battle)!=0||
                 !battle.equals(front.batch())||front.phase()!=Phase.STANDOFF||front.supplied()!=0||
-                front.allegiance(player)!=0||!book.account(player)||book.contract(player)!=null||
+                !front.mayBack(player,banner)||front.allegiance(player)!=0||!book.account(player)||book.contract(player)!=null||
                 player.equals(book.packWork.helper()))return false;
         var c=book.escorts.live(player);
         if(c==null||c.active()||c.revision!=seen||c.food<BAGS||!EscortCapacity.optional(book.escorts,c))return false;

@@ -29,7 +29,7 @@ import net.minecraftforge.network.simple.SimpleChannel;
  * the area, and no money, food amount or faction id comes from the client. */
 final class ReedGateDesk {
     private ReedGateDesk(){}
-    private static final String VERSION="1";
+    private static final String VERSION="2";
     private static final Map<ServerPlayer,Pending> open=new WeakHashMap<>();
     private static final Map<ServerPlayer,Sight> seen=new WeakHashMap<>();
     private static SimpleChannel wire;
@@ -37,10 +37,11 @@ final class ReedGateDesk {
     private record Sight(UUID batch,Phase phase,boolean atFork,boolean atYard){}
     private record Pending(Page page,BlockPos post,long foodRevision,long until){}
     private record Choice(long token,Action action){}
-    enum Action {BACK,REFRESH,JOIN,LEAVE,SUPPLY}
+    enum Action {BACK,REFRESH,JOIN,LEAVE,SUPPLY,ENLIST,RETIRE,PROMOTE}
     enum Notice {NONE,STALE,BUSY,NOFOOD}
     record Page(long token,long previous,UUID batch,Phase phase,int side,int owner,int attacker,
-                int red,int bay,int allegiance,int supplied,int food,int ticks,boolean active,Notice notice){
+                int red,int bay,int allegiance,int supplied,int food,int ticks,boolean active,Notice notice,
+                ReedFront.Service service){
         void write(FriendlyByteBuf b){
             b.writeLong(token).writeLong(previous);
             b.writeUUID(batch).writeEnum(phase);
@@ -48,17 +49,24 @@ final class ReedGateDesk {
                     .writeByte(allegiance).writeByte(supplied).writeByte(food);
             b.writeVarInt(ticks).writeBoolean(active);
             b.writeEnum(notice);
+            b.writeByte(service.banner());
+            b.writeEnum(service.rank());
+            b.writeVarInt(service.merit());
+            b.writeBoolean(service.pending()).writeBoolean(service.won()).writeBoolean(service.mayBack())
+                    .writeBoolean(service.mayEnlist()).writeBoolean(service.mayRetire()).writeBoolean(service.mayPromote());
         }
         static Page read(FriendlyByteBuf b){
             return new Page(b.readLong(),b.readLong(),b.readUUID(),b.readEnum(Phase.class),
                     b.readByte(),b.readByte(),b.readByte(),b.readByte(),b.readByte(),b.readByte(),
-                    b.readByte(),b.readByte(),b.readVarInt(),b.readBoolean(),b.readEnum(Notice.class));
+                    b.readByte(),b.readByte(),b.readVarInt(),b.readBoolean(),b.readEnum(Notice.class),
+                    new ReedFront.Service(b.readByte(),b.readEnum(ReedService.Rank.class),b.readVarInt(),
+                            b.readBoolean(),b.readBoolean(),b.readBoolean(),b.readBoolean(),b.readBoolean(),b.readBoolean()));
         }
         boolean joinable(){
-            return active&&(phase==Phase.STANDOFF||phase==Phase.WAR)&&
+            return active&&service.mayBack()&&(phase==Phase.STANDOFF||phase==Phase.WAR)&&
                     (allegiance==0||allegiance==-side);
         }
-        boolean maySupply(){return active&&phase==Phase.STANDOFF&&allegiance==0&&supplied==0;}
+        boolean maySupply(){return active&&service.mayBack()&&phase==Phase.STANDOFF&&allegiance==0&&supplied==0;}
     }
     static Component msg(String shortKey,Object... args){return Waystation.msg("front."+shortKey,args);}
     static Component name(int side){return Waystation.msg(side==1?RealmAtlas.RED.key:RealmAtlas.BAY.key);}
@@ -125,7 +133,8 @@ final class ReedGateDesk {
         int bay=(f.hp(3)>0?1:0)+(f.hp(5)>0?1:0);
         var page=new Page(++serial,previous,f.batch(),f.phase(),side,f.owner(),f.attacker(),red,bay,
                 f.allegiance(p.getUUID()),f.supplied(),c.food,(int)f.remaining(now),
-                !busy&&ReedGate.active(l),busy&&notice==Notice.NONE?Notice.BUSY:notice);
+                !busy&&(ReedGate.active(l)||f.phase()==Phase.TRUCE),busy&&notice==Notice.NONE?Notice.BUSY:notice,
+                f.service(p.getUUID(),side));
         open.put(p,new Pending(page,pos,c.revision,now+200));
         wire.send(PacketDistributor.PLAYER.with(()->p),page);
     }
@@ -141,11 +150,15 @@ final class ReedGateDesk {
         Notice result=Notice.NONE;
         if(choice.action!=Action.REFRESH){
             if(l.getGameTime()>=prior.until||!old.batch.equals(f.batch())||old.phase!=f.phase()||
-                    old.allegiance!=f.allegiance(id)||!ReedGate.active(l))result=Notice.STALE;
+                    old.allegiance!=f.allegiance(id)||!old.service.equals(f.service(id,old.side))||
+                    !old.active||(!ReedGate.active(l)&&f.phase()!=Phase.TRUCE))result=Notice.STALE;
             else if(occupied(p,b))result=Notice.BUSY;
             else result=switch(choice.action){
                 case JOIN->old.joinable()&&f.join(id,old.side)?Notice.NONE:Notice.STALE;
                 case LEAVE->old.allegiance>0&&f.withdraw(id)?Notice.NONE:Notice.STALE;
+                case ENLIST->old.service.mayEnlist()&&f.enlist(id,old.side)?Notice.NONE:Notice.STALE;
+                case RETIRE->old.service.mayRetire()&&f.retire(id,old.side)?Notice.NONE:Notice.STALE;
+                case PROMOTE->old.service.mayPromote()&&f.promote(id,old.side)?Notice.NONE:Notice.STALE;
                 case SUPPLY->old.food<ReedPledge.BAGS?Notice.NOFOOD:old.maySupply()&&
                         b.pledge.send(b,f,id,old.batch,old.side,prior.foodRevision)?Notice.NONE:Notice.STALE;
                 default->Notice.STALE;
@@ -173,6 +186,8 @@ final class ReedGateDesk {
                 // traveller still needs the result when reaching the fork.
                 if(!at&&!fork&&(old==null||old.phase!=Phase.WAR))return;
                 p.displayClientMessage(msg("result",name(f.owner())),false);
+                if(old!=null&&old.phase==Phase.WAR&&f.service(p.getUUID(),f.owner()).won())
+                    p.displayClientMessage(msg("won"),false);
             }
         }else if(f.phase()==Phase.WAR&&old!=null&&old.phase==Phase.STANDOFF&&at)
             p.displayClientMessage(msg("start"),false);

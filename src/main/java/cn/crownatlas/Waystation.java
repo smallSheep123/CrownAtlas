@@ -1,11 +1,13 @@
 package cn.crownatlas;
 
+import cn.crownatlas.conflict.Conflict.Phase;
 import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.network.NetworkDirection;
 import net.minecraftforge.network.PacketDistributor;
@@ -16,7 +18,12 @@ import static java.lang.Math.*;
  * not the station, destination, quoted purse, fare, position or travel time. */
 final class Waystation {
     private Waystation(){}
-    record Offer(long token,int actor,UUID npc,int session,int from,int to,long cash,int fare,boolean owned,boolean busy){}
+    record Offer(long token,int actor,UUID npc,int session,int from,int to,long cash,int fare,boolean owned,boolean busy){
+        boolean gateFare(){
+            return gateLine(from,to)&&fare>0&&fare==Waystation.fare(from,to)-1;
+        }
+        boolean matchesFare(int current){return to>=0&&fare>0&&fare==current;}
+    }
     /** A coachman serves a directed departure. A map seller has no home
      * gate. Sort just the desk's rows, keeping the shared guide identities. */
     record Board(CoachMotion.Service here,List<CoachMotion.Service> rows){
@@ -61,6 +68,22 @@ final class Waystation {
     static Component msg(String key,Object... args){return Component.translatable("journey.crownatlas."+key,args);}
     static Component town(int id){return Component.translatable("chart.crownatlas.site."+id);}
     static int fare(int from,int to){return (CoachMotion.metres(from,to)+599)/600;}
+    static boolean gateLine(int from,int to){return from==3&&to==158||from==158&&to==3;}
+    // Always begin with the public fare. A ticket cannot compound a previous
+    // concession, and a stale truce on the last server tick grants nothing.
+    static int quote(int from,int to,ReedFront front,UUID who,long now){
+        int base=fare(from,to);
+        if(!gateLine(from,to)||base<=1||front==null||front.locked()||!Freight.carrier(who)||
+                front.phase()!=Phase.TRUCE||front.remaining(now)==0)return base;
+        var service=front.service(who,front.owner());
+        return service.rank()==ReedService.Rank.REGULAR&&service.banner()==front.owner()?base-1:base;
+    }
+    private static int quote(ServerPlayer p,int from,int to){
+        var level=p.serverLevel();
+        if(!gateLine(from,to)||level.dimension()!=Level.OVERWORLD||!RoadCamp.single(level)||
+                level.players().get(0)!=p)return fare(from,to);
+        return quote(from,to,ReedFront.get(level),p.getUUID(),level.getGameTime());
+    }
     static String id(int from,int to){return to<0?"roads/"+from:"coach/"+from+"/"+to;}
     static boolean is(String id){return id.startsWith("roads/")||id.startsWith("coach/");}
     static Component label(String id){return msg(id.startsWith("coach/")?"coach.driver":"roads.seller");}
@@ -180,7 +203,7 @@ final class Waystation {
         var l=p.serverLevel();var book=VoyageBook.get(l);
         if(book.locked()){actor.endConversation();EscortWire.tell(p,"broken");return;}
         var offer=new Offer(ThreadLocalRandom.current().nextLong(1,Long.MAX_VALUE),actor.getId(),actor.getUUID(),
-                actor.conversation(),post.from,post.to,book.coins(p.getUUID()),fare(post.from,post.to),
+                actor.conversation(),post.from,post.to,book.coins(p.getUUID()),quote(p,post.from,post.to),
                 book.charts(p.getUUID()).bought(post.from),busy(book,p));
         pending.put(p,new Pending(offer,l.getGameTime()+880));
         wire.send(PacketDistributor.PLAYER.with(()->p),offer);
@@ -204,10 +227,13 @@ final class Waystation {
                 SurveyWalk.updateSheets(p);FreightWire.sync(p);
                 tell(p,"roads.stamp",Component.keybind("chart.crownatlas.key"));return;
             }
-            if(a.to<0||a.fare<1||a.fare!=fare(a.from,a.to)){tell(p,"coach.next");return;}
+            if(a.to<0||a.fare<1){tell(p,"coach.next");return;}
+            if(!a.matchesFare(quote(p,a.from,a.to))){tell(p,"coach.invalid");return;}
             if(a.busy||busy(book,p)){tell(p,"coach.busy");return;}
             if(a.cash<a.fare){tell(p,"coach.funds");return;}
             if(!p.onGround()||p.isPassenger()||p.isShiftKeyDown()){tell(p,"coach.onFoot");return;}
+            // From here on the captured ticket is the entire charge and
+            // refund, even if another banner takes the gate on the road.
             var vehicle=CoachTravel.board(p,a.from,a.to,(r,end)->{
                 switch(end){
                     case ARRIVED->{

@@ -268,7 +268,10 @@ public final class RoadFighter extends PathfinderMob {
         if(hurt||isDeadOrDying()){
             if(!raider()&&isDeadOrDying())applyService(0);
             if(watchmen!=null)watchmen.report(this);
-            if(gate!=null)gate.report(this);
+            if(gate!=null){
+                if(hurt&&attacker instanceof ServerPlayer player)gate.hit(this,player,before);
+                gate.report(this);
+            }
             if(post!=null&&attacker instanceof RoadFighter guard&&guard.patrolling())post.report(this,true);
             else reportPost();
             if(party!=null)party.hurt(this);

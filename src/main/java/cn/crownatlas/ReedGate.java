@@ -82,6 +82,10 @@ final class ReedGate {
     float incoming(RoadFighter f,float amount){
         return belongs(f)?front.incoming(f.slot(),amount):amount;
     }
+    void hit(RoadFighter f,ServerPlayer player,float before){
+        if(ready&&belongs(f)&&witness.equals(player.getUUID()))
+            front.witness(witness,batch,f.slot(),before,f.getHealth());
+    }
     /** Called synchronously by RoadFighter.hurt, before any unload or a
      * second hit this tick. Missing bodies and abandoned chunks do not die. */
     void report(RoadFighter f){

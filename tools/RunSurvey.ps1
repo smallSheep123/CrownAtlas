@@ -169,13 +169,15 @@ function Assert-SurveyRegional {
                 throw "Unexpected vault interaction $($uses[$i])"
             }
         }
-    } elseif ($Name -eq 'regional_front_food') {
+    } elseif ($Name -in 'regional_front_food','regional_front_pass') {
         $sequence='regional_front_price,regional_front_paid,regional_east_desk,regional_east_road,regional_east_reed,regional_east_change,regional_east_alley,regional_front_flag,regional_front_muster,regional_front_food,regional_front_pledge,regional_front_given,regional_front_away,regional_front_returned'
+        $pass=$Name -ceq 'regional_front_pass'
+        if ($pass) {$sequence=$sequence.Replace('regional_front_given,regional_front_away','regional_front_cancelled,regional_front_away,regional_front_announced')}
         $tickets=@($Section -cmatch '^\[ATLAS\] EAST_TICKET ')
         $arrivals=@($Section -cmatch '^\[ATLAS\] EAST_LAND ')
         if (($order -join ',') -cne $sequence -or
             @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:main ').Count -ne 1 -or
-            @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_front_food .* mode=SURVIVAL ').Count -ne 1 -or
+            @($Section -cmatch "^\[ATLAS\] REGIONAL_SPAWN route=$Name .* mode=SURVIVAL ").Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] FRONT_BUY seller=[a-f0-9-]{36} cost=2 silver=4 food=3$').Count -ne 1 -or
             $tickets.Count -ne 1 -or $arrivals.Count -ne 1 -or
             $tickets[0] -cne '[ATLAS] EAST_TICKET from=0 to=3 price=1 purse=4' -or
@@ -199,22 +201,41 @@ function Assert-SurveyRegional {
             throw 'Missing courier save'
         }
         $saved=$Matches[1]
-        if (@($Section -ceq "[ATLAS] FRONT_GIVEN batch=$battle side=1 food=0 silver=3 revision=2 allegiance=0").Count -ne 1 -or
-            @($Section -cmatch "^\[ATLAS\] FREE_MARCH_LOGIN world=$saved silver=3 ").Count -ne 1 -or
+        if (@($Section -cmatch "^\[ATLAS\] FREE_MARCH_LOGIN world=$saved silver=3 ").Count -ne 1 -or
             @($Section -cmatch "^\[ATLAS\] FRONT_REJOIN batch=$battle tick=\d+$").Count -ne 1 -or
-            @($Section -ceq "[ATLAS] FRONT_START batch=$battle wait=3000 joined=false").Count -ne 1 -or
+            @($Section -ceq "[ATLAS] FRONT_START batch=$battle wait=3000 joined=false").Count -ne 1) {
+            throw 'Missing same-world reload or distant battle'
+        }
+        if ($pass) {
+            if (@($Section -ceq "[ATLAS] FRONT_KEPT batch=$battle side=0 food=3 silver=3 revision=1 allegiance=0").Count -ne 1 -or
+                @($Section -cmatch '^\[ATLAS\] FRONT_GIVEN ').Count -ne 0 -or
+                @($Section -ceq "[ATLAS] FRONT_END batch=$battle ticks=1100 owner=2 held=0 health=0.0,2.0,0.0,18.5").Count -ne 1 -or
+                @($Section -cmatch "^\[ATLAS\] FRONT_NOTICE batch=$battle owner=2 feet=").Count -ne 1 -or
+                @($Section -cmatch "^\[ATLAS\] REGIONAL_FRONT_PASS_OK fixture=false silver=3 food=3 posts=2 joined=false owner=2 announced=2 saved=true remote=1100 hp=20\.0 walked=[\d.]+ batch=$battle$").Count -ne 1) {
+                throw 'Missing refusal, preserved provisions or remote change of control'
+            }
+        } elseif (@($Section -ceq "[ATLAS] FRONT_GIVEN batch=$battle side=1 food=0 silver=3 revision=2 allegiance=0").Count -ne 1 -or
             @($Section -ceq "[ATLAS] FRONT_END batch=$battle ticks=1100 owner=1 held=0 health=0.0,15.5,0.0,15.5").Count -ne 1 -or
             @($Section -cmatch "^\[ATLAS\] REGIONAL_FRONT_FOOD_OK fixture=false silver=3 food=0 posts=2 joined=false owner=1 saved=true remote=1100 hp=20\.0 walked=[\d.]+ batch=$battle$").Count -ne 1) {
             throw 'Missing provision receipt, same-world reload or remote truce'
         }
-    } elseif ($Name -in 'regional_front','regional_front_join') {
-        $joining=$Name -ceq 'regional_front_join'
+    } elseif ($Name -in 'regional_front','regional_front_join','regional_front_service','regional_front_fare') {
+        $fareRide=$Name -ceq 'regional_front_fare'
+        $service=$fareRide -or $Name -ceq 'regional_front_service'
+        $joining=$service -or $Name -ceq 'regional_front_join'
         $mode=if ($joining) {'true'} else {'false'}
         $frames='flag','muster'
-        if ($joining) {$frames+='offer','confirm','joined','left','refused','return','strike'}
+        if ($service) {$frames+='file','decline','enlisted','confirm','joined','strike'}
+        elseif ($joining) {$frames+='offer','confirm','joined','left','refused','return','strike'}
         $frames+='clash','result'
+        if ($service) {
+            $frames+='merit','promoted','reopened'
+            if (!$fareRide) {$frames+='retired'}
+        }
+        $sequence='regional_front_'+($frames -join ',regional_front_')
+        if ($fareRide) {$sequence+=',regional_east_ticket,regional_east_coast,regional_east_harbour'}
         $muster=@($Section -cmatch '^\[ATLAS\] FRONT_MUSTER ')
-        if (($order -join ',') -cne ('regional_front_'+($frames -join ',regional_front_')) -or
+        if (($order -join ',') -cne $sequence -or
             @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:reed ').Count -ne 1 -or
             @($Section -cmatch "^\[ATLAS\] REGIONAL_SPAWN route=$Name .* mode=SURVIVAL ").Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] FRONT_TURN banner=').Count -ne 1 -or
@@ -237,7 +258,40 @@ function Assert-SurveyRegional {
         if (!$red -or !$bay -or $red+$bay+$own -ne @($Section -cmatch '^\[ATLAS\] FRONT_BLOW ').Count) {
             throw 'Missing two-way melee damage or unrelated combatant'
         }
-        if ($joining) {
+        if ($service) {
+            $records=@($Section -cmatch '^\[ATLAS\] SERVICE_')
+            $recordCount=if ($fareRide) {7} else {8}
+            if (!$own -or $winner -ne '1' -or $posts.Count -ne 3 -or $choices.Count -ne 1 -or
+                $choices[0] -cne '[ATLAS] FRONT_CHOICE n=1 side=1' -or
+                $posts[0] -cnotmatch ' n=1 side=1 at=' -or $posts[1] -cnotmatch ' n=2 side=1 at=' -or
+                $posts[2] -cnotmatch ' n=3 side=1 at=' -or $records.Count -ne $recordCount -or
+                $records[0] -cne '[ATLAS] SERVICE_DECLINE rank=CIVILIAN side=0 merit=0' -or
+                $records[1] -cne '[ATLAS] SERVICE_RANK rank=RECRUIT side=0 merit=0' -or
+                $records[2] -cne "[ATLAS] SERVICE_PENDING batch=$battle rank=RECRUIT side=1 merit=0" -or
+                $records[3] -cne "[ATLAS] SERVICE_AWARD batch=$battle owner=1 rank=RECRUIT merit=1" -or
+                $records[4] -cne '[ATLAS] SERVICE_RANK rank=REGULAR side=0 merit=1' -or
+                $records[5] -cnotmatch "^\[ATLAS\] SERVICE_DISK world=(AtlasQA-[a-f0-9-]{36}) batch=$battle rank=REGULAR merit=1$") {
+                throw 'Missing voluntary enlistment, earned victory or promotion on disk'
+            }
+            $saved=$Matches[1]
+            if ($records[6] -cnotmatch "^\[ATLAS\] SERVICE_LOGIN world=$saved silver=6 feet=") {
+                throw 'Wrong service world or purse after rejoining'
+            }
+            if ($fareRide) {
+                $receipts=@($Section -cmatch '^\[ATLAS\] (FRONT_FARE|EAST_TICKET|EAST_LAND|FRONT_SEAT|FRONT_SERVICE_OK) ')
+                if ($receipts.Count -ne 5 -or
+                    $receipts[0] -cne "[ATLAS] FRONT_FARE batch=$battle from=3 to=158 base=2 quote=1 rank=REGULAR silver=6" -or
+                    $receipts[1] -cne '[ATLAS] EAST_TICKET from=3 to=158 price=1 purse=6' -or
+                    $receipts[2] -cnotmatch '^\[ATLAS\] EAST_LAND town=158 silver=5 metres=[\d.]+ feet=' -or
+                    $receipts[3] -cnotmatch '^\[ATLAS\] FRONT_SEAT rides=1 arrivals=1 silver=5 fare=1 ghost=false driven=[\d.]+ maxStride=[\d.]+ seated=\d+$' -or
+                    $receipts[4] -cne "[ATLAS] FRONT_SERVICE_OK batch=$battle announced=3 awards=1 retired=false merit=1") {
+                    throw 'Missing regular fare, real trip, return to gate or single charge'
+                }
+            } elseif ($records[7] -cne '[ATLAS] SERVICE_RANK rank=RETIRED side=0 merit=1' -or
+                @($Section -ceq "[ATLAS] FRONT_SERVICE_OK batch=$battle announced=2 awards=1 retired=true merit=1").Count -ne 1) {
+                throw 'Wrong service world, purse or merit on retirement'
+            }
+        } elseif ($joining) {
             if (!$own -or $posts.Count -ne 3 -or $choices.Count -ne 3 -or
                 $posts[0] -cnotmatch ' n=1 side=1 at=' -or $posts[1] -cnotmatch ' n=2 side=2 at=' -or
                 $posts[2] -cnotmatch ' n=3 side=1 at=' -or $choices[0] -cnotmatch ' n=1 side=1$' -or
@@ -246,7 +300,8 @@ function Assert-SurveyRegional {
             }
         } elseif ($own -or $posts.Count -or $choices.Count) {throw 'Observer interfered in battle'}
         $hp=if ($joining) {'[\d.]+'} else {'20\.0'}
-        if (@($Section -cmatch "^\[ATLAS\] REGIONAL_FRONT_OK join=$mode fixture=false redHits=$red bayHits=$bay ownHits=$own posts=$($posts.Count) changes=$($choices.Count) owner=$winner announced=$winner silver=6 hp=$hp walked=[\d.]+ seen=\d+$").Count -ne 1) {
+        $silver=if ($fareRide) {5} else {6}
+        if (@($Section -cmatch "^\[ATLAS\] REGIONAL_FRONT_OK join=$mode fixture=false redHits=$red bayHits=$bay ownHits=$own posts=$($posts.Count) changes=$($choices.Count) owner=$winner announced=$winner silver=$silver hp=$hp walked=[\d.]+ seen=\d+$").Count -ne 1) {
             throw 'Unverified result, resources or observer health'
         }
     } elseif ($Name -eq 'regional_coach') {
@@ -1034,7 +1089,8 @@ try {
     $regional='regional_map','regional_coach','regional_block','regional_west','regional_load','regional_charter','regional_wild','regional_inn','regional_village','regional_picket','regional_guide','regional_shops','regional_day','regional_patrol','regional_march','regional_hunt','regional_company','regional_stride'
     $regional+='regional_saddle','regional_saddlebags','regional_land','regional_iron','regional_order','regional_estate','regional_works','regional_relief','regional_bridge','regional_home','regional_grain'
     $regional+='regional_vault','regional_vault_guard','regional_vault_watch','regional_vault_reply','regional_asking','regional_house','regional_house_legacy','regional_east_coach','regional_locker','regional_reeve','regional_skiff'
-    $regional+='regional_front','regional_front_join','regional_front_food'
+    $regional+='regional_front','regional_front_join','regional_front_food','regional_front_service'
+    $regional+='regional_front_pass','regional_front_fare'
     if ($Then -and ($Then -in $regional -or $Route -in $regional)) {throw 'Use -NextWorld for independent regional journeys'}
     if ($Then -and ($Then -in $rye -or $Route -in $rye)) {throw 'Use -NextWorld for independent escort worlds'}
     $jobs=@($Route)

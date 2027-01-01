@@ -33,6 +33,9 @@ final class ReedFront extends SavedData {
     final ReedGate scene=new ReedGate(this);
     // Negative = stood down. A volunteer may return to the same banner only.
     private final Map<UUID,Integer> volunteers=new TreeMap<>();
+    // The roster and the resolved battle share one SavedData write. Do not
+    // create an entry for a spectator, a donor or a temporary volunteer.
+    private final Map<UUID,ReedService> rolls=new TreeMap<>();
     private UUID world,batch;
     private Conflict conflict;
     private long opened;
@@ -67,6 +70,45 @@ final class ReedFront extends SavedData {
         return Math.max(0,end-Math.max(now,anchor));
     }
     int allegiance(UUID who){return who==null?0:volunteers.getOrDefault(who,0);}
+    record Service(int banner,ReedService.Rank rank,int merit,boolean pending,boolean won,
+                   boolean mayBack,boolean mayEnlist,boolean mayRetire,boolean mayPromote){}
+    boolean mayBack(UUID who,int banner){
+        if(locked()||batch==null||!Freight.carrier(who)||banner<1||banner>2)return false;
+        var s=rolls.get(who);
+        return s==null||s.mayBack(batch,banner);
+    }
+    Service service(UUID who,int side){
+        var s=rolls.get(who);
+        boolean support=mayBack(who,side);
+        boolean serving=s!=null&&s.serving();
+        boolean register=support&&!serving&&phase()!=Phase.WAR&&
+                (allegiance(who)==0||Math.abs(allegiance(who))==side);
+        return new Service(s==null?0:s.banner(),s==null?ReedService.Rank.CIVILIAN:s.rank(),
+                s==null?0:s.merit(),s!=null&&s.pending()!=null,s!=null&&s.won(batch),
+                support,register,support&&serving&&phase()==Phase.TRUCE,
+                support&&serving&&phase()!=Phase.WAR&&s.canPromote());
+    }
+    boolean enlist(UUID who,int side){
+        if(!service(who,side).mayEnlist())return false;
+        var s=rolls.get(who);
+        if(s==null)s=ReedService.civilian(who);
+        if(!s.enlist(batch,side,allegiance(who),phase()==Phase.WAR))return false;
+        rolls.put(who,s);setDirty();return true;
+    }
+    boolean retire(UUID who,int side){
+        if(!service(who,side).mayRetire()||!rolls.get(who).retire(batch,side,phase()==Phase.TRUCE))return false;
+        setDirty();return true;
+    }
+    boolean promote(UUID who,int side){
+        if(!service(who,side).mayPromote()||!rolls.get(who).promote(side))return false;
+        setDirty();return true;
+    }
+    boolean witness(UUID who,UUID id,int slot,float before,float after){
+        var s=rolls.get(who);
+        if(locked()||s==null||phase()!=Phase.WAR||!batch.equals(id)||!opposing(id,slot,who)||
+                !s.witness(who,id,sideOf(who),side(slot),before,after))return false;
+        setDirty();return true;
+    }
     int sideOf(UUID who){return Math.max(0,allegiance(who));}
     int supplied(){return supplied;}
     /** A paid, server-side pledge can be presented again after a reload. It
@@ -103,7 +145,7 @@ final class ReedFront extends SavedData {
         if(hp<=0){feet[slot]=null;reserve[slot]=null;}
     }
     boolean join(UUID who,int side){
-        if(locked()||!Freight.carrier(who)||side<1||side>2||
+        if(!mayBack(who,side)||
                 phase()!=Phase.STANDOFF&&phase()!=Phase.WAR)return false;
         int old=volunteers.getOrDefault(who,0);
         if(old!=0&&old!=-side)return false;
@@ -112,7 +154,10 @@ final class ReedFront extends SavedData {
     boolean withdraw(UUID who){
         int side=sideOf(who);
         if(locked()||side==0)return false;
-        volunteers.put(who,-side);setDirty();return true;
+        volunteers.put(who,-side);
+        var s=rolls.get(who);
+        if(s!=null)s.withdraw(batch);
+        setDirty();return true;
     }
     boolean wound(UUID id,int slot,float health){
         return id!=null&&id.equals(batch)&&wound(slot,health);
@@ -162,6 +207,7 @@ final class ReedFront extends SavedData {
         else if(a!=b)owner=a>b?1:2;
         // No survivors or a tie leaves the original owner in place.
         transition(at,new Conflict.Clash(2-left,2-right,true));
+        for(var s:rolls.values())s.settle(batch,owner);
         volunteers.clear();
     }
     /** holder is the sole side inside the checkpoint, or 0 for neither / contested.
@@ -213,7 +259,7 @@ final class ReedFront extends SavedData {
 
     @Override public CompoundTag save(CompoundTag t){
         if(locked())return damaged.copy();
-        t.putInt("v",1);t.putString("phase",phase().name());
+        t.putInt("v",rolls.isEmpty()?1:2);t.putString("phase",phase().name());
         if(conflict==null)return t;
         t.putUUID("world",world);t.putUUID("batch",batch);
         t.putLong("opened",opened);t.putLong("tick",conflict.tick());
@@ -235,6 +281,11 @@ final class ReedFront extends SavedData {
             var row=new CompoundTag();row.putUUID("player",player);row.putInt("side",side);roll.add(row);
         });
         t.put("volunteers",roll);
+        if(!rolls.isEmpty()){
+            var people=new ListTag();
+            for(var s:rolls.values())people.add(s.save());
+            t.put("service",people);
+        }
         return t;
     }
     private static void require(boolean valid){
@@ -285,6 +336,16 @@ final class ReedFront extends SavedData {
             require(row.hasUUID("player"));
             var who=row.getUUID("player");int side=row.getInt("side");
             require(Freight.carrier(who)&&side>=-2&&side<=2&&side!=0&&volunteers.putIfAbsent(who,side)==null);
+        }
+        for(Tag item:t.getList("service",Tag.TAG_COMPOUND)){
+            var row=(CompoundTag)item;
+            require(row.hasUUID("player"));
+            var who=row.getUUID("player");
+            var s=ReedService.read(who,row);
+            require(s.banner()!=0&&rolls.putIfAbsent(who,s)==null);
+            require(allegiance(who)==0||s.mayBack(batch,Math.abs(allegiance(who))));
+            require(s.pending()==null||phase==Phase.WAR&&batch.equals(s.pending())&&sideOf(who)==s.banner());
+            require(s.validFor(batch,phase==Phase.TRUCE,owner));
         }
     }
     static ReedFront read(CompoundTag t){

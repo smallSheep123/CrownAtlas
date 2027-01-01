@@ -76,7 +76,10 @@ final class AtlasSmokeRyeRun {
             case "regional_works" -> new AtlasSmokeWorks(p,save,scratch,seed);
             case "regional_relief" -> new AtlasSmokePatrol(p);
             case "regional_front","regional_front_join" -> new AtlasSmokeFront(p,route.equals("regional_front_join"));
+            case "regional_front_pass" -> AtlasSmokeFront.passing(p,save,scratch,seed);
             case "regional_front_food" -> new AtlasSmokeFront(p,save,scratch,seed);
+            case "regional_front_service","regional_front_fare" ->
+                    AtlasSmokeFront.service(p,save,scratch,seed,route.equals("regional_front_fare"));
             case "regional_coach" -> new AtlasSmokeCoach(p);
             case "regional_vault" -> new AtlasSmokeReedVault(p,save,scratch,seed);
             case "regional_vault_guard" -> new AtlasSmokeReedVault(p,save,scratch,seed,true,false);

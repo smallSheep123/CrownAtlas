@@ -27,11 +27,11 @@ import static cn.crownatlas.EscortLedger.*;
 /** Reopen only the marked solo QA world. No editing of the ledger or
  * player data. Compare the HOME roster and the camp before and after login. */
 final class AtlasSmokeFreeMarchSave {
-    enum Stop { HOME, OUTSIDE, GREY_POST, GRAIN }
+    enum Stop { HOME, OUTSIDE, GREY_POST, GRAIN, SERVICE }
     private enum Step { STILL, TITLE, LOGIN, DONE }
     private final Path save,marker;
     private final String scratch,token;
-    private final boolean outside,grain;
+    private final boolean outside,grain,service;
     private final String label;
     private final long seed;
     private final UUID owner;
@@ -51,16 +51,17 @@ final class AtlasSmokeFreeMarchSave {
         this.save=save;this.scratch=scratch;this.seed=seed;
         this.outside=stop==Stop.OUTSIDE;
         grain=stop==Stop.GRAIN;
+        service=stop==Stop.SERVICE;
         // At the live post, save as soon as we have stopped. Keep both
         // independent client/server position checks before disconnecting.
         stillTicks=stop==Stop.GREY_POST?2:8;
-        label=grain?"GRAIN_":stop==Stop.GREY_POST?"HUNT_POST_":outside?"FREE_MARCH_OUTSIDE_":"FREE_MARCH_";
+        label=service?"SERVICE_":grain?"GRAIN_":stop==Stop.GREY_POST?"HUNT_POST_":outside?"FREE_MARCH_OUTSIDE_":"FREE_MARCH_";
         var s=mc.getSingleplayerServer();
         check(Boolean.getBoolean("atlas.smoke")&&s!=null&&mc.player!=null&&mc.isLocalServer()
                 &&mc.getCurrentServer()==null&&mc.player.isAlive(),"not a local QA trip");
         owner=mc.player.getUUID();
         old=s.getRunningThread();
-        marker=save.resolve(grain?".atlas-grain":stop==Stop.GREY_POST?".atlas-hunt-post":outside?".atlas-march-outside":".atlas-march-home");
+        marker=save.resolve(service?".atlas-service":grain?".atlas-grain":stop==Stop.GREY_POST?".atlas-hunt-post":outside?".atlas-march-outside":".atlas-march-home");
         token=scratch+" "+owner+" "+UUID.randomUUID();
     }
 
@@ -80,7 +81,7 @@ final class AtlasSmokeFreeMarchSave {
         var p=s.getPlayerList().getPlayer(owner);
         check(p!=null&&p.isAlive()&&s.isSingleplayerOwner(p.getGameProfile())&&s.getPlayerCount()==1
                 &&p.serverLevel()==s.overworld()&&s.overworld().getChunkSource().getGenerator() instanceof MapGenerator g
-                &&g.start==FirstStop.MAIN&&s.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize().equals(save)
+                &&g.start==(service?FirstStop.REED:FirstStop.MAIN)&&s.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize().equals(save)
                 &&s.getWorldData().getLevelName().equals(scratch)&&s.overworld().getSeed()==seed
                 &&(s.getRunningThread()!=old)==back&&p.onGround()&&!p.isPassenger()&&!p.getAbilities().flying,"wrong march host");
         return p;
@@ -124,6 +125,16 @@ final class AtlasSmokeFreeMarchSave {
             var p=host(s,back);
             var l=p.serverLevel();
             var b=VoyageBook.get(l);
+            if(service){
+                check(p.position().distanceToSqr(feet)<.04&&p.getInventory().isEmpty()&&!b.locked()&&b.coins(owner)==6&&
+                        b.escorts.live(owner)==null,"unexpected soldier, escort or purse");
+                // Survivors can still be leaving the arch when the player exits.
+                // Only the front ledger persists. Do not treat the guards as a party.
+                var data=ReedFront.get(l).save(new CompoundTag());
+                if(back)check(data.equals(before.roster()),"soldier or battle changed on login");
+                else before=new Snapshot(data,b.coins(owner),new CompoundTag(),List.of(),List.of());
+                return true;
+            }
             var held=l.getEntitiesOfClass(LivingEntity.class,p.getBoundingBox().inflate(42),
                     a->a instanceof RoadMule||a instanceof RoadFighter f&&!f.raider());
             var free=b.march.free;
@@ -163,6 +174,16 @@ final class AtlasSmokeFreeMarchSave {
                 &&owner.equals(player.getUUID("UUID"))&&at.size()==3&&player.getFloat("Health")>0
                 &&feet.distanceToSqr(at.getDouble(0),at.getDouble(1),at.getDouble(2))<.04,"wrong saved host");
         feet=new Vec3(at.getDouble(0),at.getDouble(1),at.getDouble(2));
+        if(service){
+            var data=NbtIo.readCompressed(save.resolve("data/crownatlas_reed_front.dat").toFile()).getCompound("data");
+            var f=ReedFront.read(data);
+            var record=f.service(owner,1);
+            check(data.equals(before.roster())&&!f.locked()&&f.owner()==1&&f.allegiance(owner)==0&&
+                    record.rank()==ReedService.Rank.REGULAR&&record.merit()==1&&record.won()&&!record.pending(),
+                    "missing promotion or duplicate merit in saved front");
+            log("SERVICE_DISK world="+scratch+" batch="+f.batch()+" rank=REGULAR merit=1");
+            return;
+        }
         var raw=NbtIo.readCompressed(save.resolve("data/crownatlas_voyages_v1.dat").toFile()).getCompound("data");
         var file=save.resolve("data/crownatlas_green_picket.dat");
         var camp=Files.notExists(file)?new RoadCamp():RoadCamp.read(

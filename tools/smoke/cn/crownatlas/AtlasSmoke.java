@@ -124,7 +124,7 @@ public final class AtlasSmoke {
         doorstep=quayStart?FirstStop.SALT:plan.size()!=1?null:switch(plan.get(0).name()){
             case "sailmaker_market","sailmaker_round" -> FirstStop.FROST;
             case "sky_mail_street","regional_vault","regional_vault_guard","regional_vault_watch","regional_vault_reply" -> FirstStop.REED;
-            case "regional_front","regional_front_join" -> FirstStop.REED;
+            case "regional_front","regional_front_join","regional_front_service","regional_front_fare" -> FirstStop.REED;
             default -> null;
         };
         presetKey=ResourceLocation.tryParse(ordinaryMap?"minecraft:normal":doorstep==null?"crownatlas:main":"crownatlas:"+doorstep.id);

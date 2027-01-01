@@ -50,8 +50,9 @@ public final class WaystationClient {
         Component guidance;
         if(desk!=null&&desk.transfer!=null)guidance=desk.transfer;
         else if(id==0&&desk!=null&&desk.offer.to()>0){
-            int via=desk.offer.to(),end=via==5?78:via==3?158:2;
-            guidance=msg("coach.via",fare(0,via)+fare(via,end),town(via),town(end));
+            int via=desk.offer.to(),end=via==5?78:2;
+            // The second driver quotes the gate crossing on arrival.
+            guidance=via==3?msg("coach.eastChange"):msg("coach.via",fare(0,via)+fare(via,end),town(via),town(end));
         }else if(id==0)guidance=msg("roads.first");
         else if(id==1)guidance=msg("roads.transfer");
         else if(id==3)guidance=msg("coach.eastChange");
@@ -87,7 +88,8 @@ public final class WaystationClient {
         if(desk!=null){
             y+=step*lines.size();
             if(y+10<=bottom){
-                var tip=!lines.isEmpty()?msg("coach.locate"):ChartClient.roads().bought(id)?msg("roads.pick"):msg("roads.learn");
+                var tip=desk.offer.gateFare()?msg("coach.gateFare"):!lines.isEmpty()?msg("coach.locate"):
+                        ChartClient.roads().bought(id)?msg("roads.pick"):msg("roads.learn");
                 line(g,f,tip,x,y+1,width,INK);
             }
             return;
@@ -198,8 +200,10 @@ public final class WaystationClient {
         private static Component stopName(CoachMotion.Service route,boolean here){
             var label=gate(route).copy().append("   ");
             int gap=CoachGuide.distance(route);
-            return label.append(here||gap<7?msg("roads.stand",town(route.to())):
-                    msg("coach.setRow",town(route.to()),fare(route.from(),route.to()),gap));
+            if(here||gap<7)return label.append(msg("roads.stand",town(route.to())));
+            if(gateLine(route.from(),route.to()))return label.append(msg("coach.routeTo",town(route.to())))
+                    .append("   ").append(msg("coach.stopNumber",gap));
+            return label.append(msg("coach.setRow",town(route.to()),fare(route.from(),route.to()),gap));
         }
         Desk(Wayfarer actor,Offer offer){
             this(actor,offer,Board.at(offer.from(),offer.to()));
@@ -248,7 +252,8 @@ public final class WaystationClient {
                 var label=msg("coach.board",town(offer.to()),offer.fare());
                 ticket=addRenderableWidget(new TravellerClient.Reply(left+8+unit,y,unit-3,label,b->buy(true)));
                 ticket.active=!offer.busy()&&offer.cash()>=offer.fare();
-                ticket.setTooltip(Tooltip.create(msg(offer.busy()?"coach.busy":offer.cash()<offer.fare()?"coach.funds":"coach.terms")));
+                var terms=msg(offer.busy()?"coach.busy":offer.cash()<offer.fare()?"coach.funds":"coach.terms");
+                ticket.setTooltip(Tooltip.create(offer.gateFare()?msg("coach.gateFare").copy().append("\n").append(terms):terms));
             }else if(options.length>0){
                 places=addRenderableWidget(new TravellerClient.Reply(left+8+unit,y,unit-3,msg("find.ask"),b->browse(true)));
             }
