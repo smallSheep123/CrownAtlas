@@ -31,7 +31,7 @@ final class HouseholdLife extends SavedData {
     static final String KEY = "crownatlas_households";
     private static final int VERSION = 1;
     private final List<Shift> shifts = List.of(new Shift(0), new Shift(1),
-            new Shift(0, Use.BAKE), new Shift(1, Use.FORGE));
+            new Shift(0, Use.BAKE), new Shift(1, Use.FORGE), new Shift(3));
     private CompoundTag unsupported;
 
     static void register() {
@@ -73,6 +73,22 @@ final class HouseholdLife extends SavedData {
     private static boolean active(ServerLevel level) {
         return level.dimension() == Level.OVERWORLD
                 && level.getChunkSource().getGenerator() instanceof MapGenerator;
+    }
+
+    // Only a currently admitted keeper on their own ground floor can
+    // handle bags. A copied identity or a traveller from another inn cannot.
+    static boolean atInn(ServerLevel level, Wayfarer keeper) {
+        if (!active(level) || keeper.level() != level || keeper.role() != Wayfarer.Role.COURIER
+                || !keeper.getUUID().equals(Wayfarer.stableId(level, keeper.identity()))) return false;
+        var data = level.getDataStorage().get(HouseholdLife::load, KEY);
+        if (data == null || data.unsupported != null) return false;
+        for (var shift : data.shifts) {
+            if (shift.body == null || shift.body.get() != keeper) continue;
+            var plan = shift.plan;
+            return plan.lot.use() == Use.LODGE && plan.id.equals(keeper.identity())
+                    && plan.inside(keeper.getX(), keeper.getY(), keeper.getZ());
+        }
+        return false;
     }
 
     private static void tick(TickEvent.LevelTickEvent event) {

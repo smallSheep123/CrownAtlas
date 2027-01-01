@@ -238,7 +238,8 @@ public final class Wayfarer extends PathfinderMob {
     String portJob(){return role()==Role.NETTER?"netshop":"quayload";}
     static String resident(String id){
         return switch(id){
-            case "household/green/1"->"household.green";
+            case InnLocker.ACTOR->"household.green";
+            case InnLocker.REED_ACTOR->"household.reed";
             case GreenReeve.ID->"reeve";
             case "household/birch/3"->"household.birch";
             case "household/green/bake"->"household.baker";
@@ -255,7 +256,7 @@ public final class Wayfarer extends PathfinderMob {
         if(Waystation.is(local))return Waystation.label(local);
         String resident=resident(local);
         if(resident!=null){
-            if(field.equals("title")&&role()==Role.COURIER)
+            if(field.equals("title")&&role()==Role.COURIER&&!InnLocker.REED_ACTOR.equals(local))
                 return Component.translatable("journey.crownatlas.household.messenger.title");
             return Component.translatable("journey.crownatlas."+resident+"."+field);
         }

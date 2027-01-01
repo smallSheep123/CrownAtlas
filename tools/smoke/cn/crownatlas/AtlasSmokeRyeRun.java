@@ -108,7 +108,8 @@ final class AtlasSmokeRyeRun {
             case "regional_charter" -> new AtlasSmokeCharter(p);
             case "regional_wild" -> new AtlasSmokeWild(p);
             case "regional_inn" -> new AtlasSmokeInn(p);
-            case "regional_locker" -> new AtlasSmokeLocker(p,save,scratch,seed);
+            case "regional_locker","regional_reed_locker" -> new AtlasSmokeLocker(p,save,scratch,seed,
+                    route.equals("regional_reed_locker"));
             case "regional_reeve" -> new AtlasSmokeReeve(p);
             case "regional_village" -> new AtlasSmokeVillage(p,save,scratch);
             case "regional_bridge" -> new AtlasSmokeBridgeTrip(p);

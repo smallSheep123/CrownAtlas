@@ -9,7 +9,7 @@ import net.minecraft.world.phys.Vec3;
 final class PostDirections {
     enum Place {
         STABLE(3,79,-115),POST(133,84,-3),SMITH(-109,114,-783),ALLEY(739,70,96),HOME(-13,83,47),
-        GRAIN(4,83,45),INN(-23,82,17),SEED,PAD;
+        GRAIN(4,83,45),INN(-23,82,17),SEED,PAD,REEDINN(818,69,29);
         private final BlockPos pos;
         private final String key;
         Place(){pos=null;key=name().toLowerCase(Locale.ROOT);}

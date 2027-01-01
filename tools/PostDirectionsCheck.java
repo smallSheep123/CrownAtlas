@@ -45,7 +45,7 @@ public final class PostDirectionsCheck {
         }
     }
     public static void main(String... args){
-        check(PostDirections.Place.values().length==9,"destinations are a closed list");
+        check(PostDirections.Place.values().length==10,"destinations are a closed list");
         for(var k:MarchDelivery.Kind.values()){
             var seller=CounterFolk.member(k.stall);
             var stand=CounterRoute.at(seller).stops()[seller.counter()];
@@ -57,6 +57,9 @@ public final class PostDirectionsCheck {
         destination(POST,"post",133,84,-3);
         destination(SMITH,"smith",-109,114,-783);
         destination(ALLEY,"alley",739,70,96);
+        destination(REEDINN,"reedinn",818,69,29);
+        var inn=new HouseholdPlan(3);
+        check(REEDINN.pos().equals(new BlockPos(inn.lot.doorX(),inn.floor,inn.lot.doorZ())),"real Reed front door");
         destination(HOME,"home",-13,83,47);
         var guide=new PostDirections();
         var green=new Vec3(.5,83,45.5);
@@ -66,6 +69,6 @@ public final class PostDirectionsCheck {
         guide.clear();
         check(guide.current()==null&&guide.tick(green,false)==null,"manual pin or coach stand");
         edge();
-        System.out.println("POST_DIRECTIONS_OK checks="+checks+" destinations=9 angles="+angles);
+        System.out.println("POST_DIRECTIONS_OK checks="+checks+" destinations=10 angles="+angles);
     }
 }

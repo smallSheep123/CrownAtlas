@@ -262,7 +262,7 @@ public final class TravellerClient {
             rebuildWidgets();
         }
         void innClick(int slot,boolean single){
-            if(!InnLocker.ACTOR.equals(actor.identity())||slot< -2||slot>=45)return;
+            if(InnLocker.site(actor.identity())==null||slot< -2||slot>=45)return;
             if(slot==-2){
                 InnWire.send(actor,session,++request,innPage,-2,false);
                 waitInn=0;innPage=null;rebuildWidgets();
@@ -344,6 +344,7 @@ public final class TravellerClient {
             // as time advances. Use the same clock as the street lamps.
             var city=MarketLife.job(actor.identity());
             if(city!=null)saying=MarketLife.opening(city,actor);
+            if(InnLocker.REED_ACTOR.equals(actor.identity())&&!InnLocker.open(actor))saying="night";
             if(CounterFolk.member(actor.identity())!=null){
                 String localWeather=weather();
                 if(localWeather!=null)saying=localWeather;
@@ -374,6 +375,11 @@ public final class TravellerClient {
             }
             if(askedPrices>0&&--askedPrices==0||counter!=null&&counter.tick())reflow=true;
             if(askedWorks>0&&--askedWorks==0)reflow=true;
+            if(InnLocker.REED_ACTOR.equals(actor.identity())&&innPage==null&&!innWaiting()&&
+                    (inn!=null)!=InnLocker.open(actor)){
+                if(asked==null)saying=InnLocker.open(actor)?"greet":"night";
+                reflow=true;
+            }
             if(reflow){
                 reflow=false;
                 rebuildWidgets();
@@ -402,7 +408,7 @@ public final class TravellerClient {
             int column=w-portrait-26;
             int extra=note==null?0:font.wordWrapHeight(note,column)+35;
             boolean smith=HouseholdPlan.SMITH.equals(actor.identity());
-            boolean host=InnLocker.ACTOR.equals(actor.identity());
+            boolean host=InnLocker.open(actor);
             h=Math.min(news!=null?204:154+extra+(FreightWire.port(actor)==0&&!smith&&!host?0:22),height-(smallPack?8:16));
             x=(width-w)/2;
             y=height-h-Math.max(smallPack?4:8,(height-h)/7);

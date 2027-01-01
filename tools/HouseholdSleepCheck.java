@@ -114,6 +114,8 @@ public final class HouseholdSleepCheck {
         house(1, Use.LODGE, Direction.EAST, new BlockPos(-62,118,-784),
                 new int[][]{{-76,113,-783},{-73,113,-783},{-73,113,-780},{-67,118,-780},
                         {-67,118,-785},{-62,118,-785}});
+        house(3, Use.LODGE, Direction.NORTH, new BlockPos(819,74,11),
+                new int[][]{{820,69,25},{820,69,22},{823,69,22},{823,74,16},{818,74,16},{818,74,11}});
         check(HouseholdPlan.daytime(12499) && !HouseholdPlan.daytime(12500)
                 && !HouseholdPlan.daytime(22999) && HouseholdPlan.daytime(23000)
                 && HouseholdPlan.daytime(24000), "wrong sleep window");

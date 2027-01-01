@@ -18,9 +18,25 @@ import net.minecraftforge.registries.ForgeRegistries;
 final class InnLocker {
     private InnLocker(){}
     static final String ACTOR="household/green/1";
+    static final String REED_ACTOR="household/reed/2";
     static final int SLOTS=9;
     private static final String KEY="crownatlas:inn_locker/green";
     private static final int VERSION=1;
+
+    // Keep the first inn's v1 tag exactly in place. No fallback or migration
+    // between towns, including when one inn's tag is missing or unreadable.
+    enum Site {
+        GREEN(KEY),REED("crownatlas:inn_locker/reed");
+        private final String key;
+        Site(String key){this.key=key;}
+    }
+    static Site site(String actor){
+        return ACTOR.equals(actor)?Site.GREEN:REED_ACTOR.equals(actor)?Site.REED:null;
+    }
+    static boolean open(Wayfarer keeper){
+        var site=site(keeper.identity());
+        return site==Site.GREEN||site==Site.REED&&HouseholdPlan.daytime(keeper.level().getDayTime());
+    }
 
     /** First release accepts vanilla objects, including marked gear. A
      * portable inventory needs its own weight and ownership rules first. */
@@ -69,13 +85,14 @@ final class InnLocker {
         return data.equals(encode(owner,box))?box:null;
     }
 
-    static List<ItemStack> read(ServerPlayer p){
+    static List<ItemStack> read(ServerPlayer p,Site site){
+        if(site==null)return null;
         var root=p.getPersistentData();
         String base=Player.PERSISTED_NBT_TAG;
         if(root.contains(base)&&!root.contains(base,Tag.TAG_COMPOUND))return null;
         var saved=root.getCompound(base);
-        if(saved.contains(KEY)&&!saved.contains(KEY,Tag.TAG_COMPOUND))return null;
-        return decode(p.getUUID(),saved.contains(KEY)?saved.getCompound(KEY):null);
+        if(saved.contains(site.key)&&!saved.contains(site.key,Tag.TAG_COMPOUND))return null;
+        return decode(p.getUUID(),saved.contains(site.key)?saved.getCompound(site.key):null);
     }
 
     /** Stage replacements only. The pack list still references live stacks. */
@@ -103,11 +120,13 @@ final class InnLocker {
 
     // The caller authenticates the live conversation and one-use offer.
     // Use the real inventory indexes, never armour, off hand or carried slot.
-    static String move(ServerPlayer p,boolean deposit,int slot,boolean single){
+    static String move(ServerPlayer p,Wayfarer keeper,boolean deposit,int slot,boolean single){
         if(!p.serverLevel().getServer().isSameThread()||!p.isAlive()||p.isRemoved()||p.hasDisconnected()||
                 p.isCreative()||p.isSpectator()||p.containerMenu!=p.inventoryMenu||
                 !p.inventoryMenu.getCarried().isEmpty()||slot<0||slot>=(deposit?36:SLOTS))return "invalid";
-        var box=read(p);
+        var site=site(keeper.identity());
+        if(site==null||!keeper.speakingTo(p)||!HouseholdLife.atInn(p.serverLevel(),keeper))return "invalid";
+        var box=read(p,site);
         if(box==null)return "locked";
         var inventory=p.getInventory();
         var pack=new ArrayList<>(inventory.items.subList(0,36));
@@ -123,7 +142,7 @@ final class InnLocker {
 
         var root=p.getPersistentData();
         var saved=root.getCompound(Player.PERSISTED_NBT_TAG);
-        saved.put(KEY,data);
+        saved.put(site.key,data);
         root.put(Player.PERSISTED_NBT_TAG,saved);
         for(int i=0;i<pack.size();i++)if(pack.get(i)!=inventory.items.get(i))inventory.setItem(i,pack.get(i));
         inventory.setChanged();

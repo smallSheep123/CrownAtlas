@@ -126,7 +126,7 @@ public final class WaystationClient {
             return switch(offer.from()){
                 case 0->new Place[]{Place.STABLE,Place.POST,Place.SMITH,Place.ALLEY,Place.HOME};
                 case 1->new Place[]{Place.SMITH,Place.STABLE};
-                case 3->new Place[]{Place.ALLEY,Place.POST};
+                case 3->new Place[]{Place.ALLEY,Place.POST,Place.REEDINN};
                 default->new Place[0];
             };
         }
@@ -157,7 +157,7 @@ public final class WaystationClient {
                     case ALLEY->Items.LANTERN;
                     case HOME->Items.OAK_DOOR;
                     case GRAIN->Items.BREAD;
-                    case INN->Items.CHEST;
+                    case INN,REEDINN->Items.CHEST;
                 });
                 note=msg("find."+place.key()+"Note");
                 setTooltip(Tooltip.create(msg("find."+place.key()+"Way")));

@@ -72,19 +72,24 @@ final class InnWire {
         if(c.slot<BACK||c.slot>=36+InnLocker.SLOTS||!p.isAlive()||p.isSpectator()||p.isRemoved()||
                 !(p.serverLevel().getChunkSource().getGenerator() instanceof MapGenerator)||
                 !(p.level().getEntity(c.actor) instanceof Wayfarer w)||!w.getUUID().equals(c.npc)||
-                !InnLocker.ACTOR.equals(w.identity())||!w.isAlive()||w.isSleeping()||
+                !w.isAlive()||w.isSleeping()||
                 !w.speakingTo(p)||w.conversation()!=c.session||p.distanceToSqr(w)>36||!w.hasLineOfSight(p))return;
+        var site=InnLocker.site(w.identity());
+        if(site==null||!HouseholdLife.atInn(p.serverLevel(),w))return;
         var previous=w.innOffer;
         if(c.slot==BACK){w.innOffer=null;return;}
+        // Let an already open transaction finish if dusk falls mid-conversation.
+        if(c.slot==OPEN&&!InnLocker.open(w))return;
         String status="";
         if(c.slot!=OPEN){
-            if(previous==null||previous.token()!=c.token||previous.session()!=c.session)return;
+            if(previous==null||previous.token()!=c.token||previous.session()!=c.session||
+                    previous.actor()!=c.actor||!previous.npc().equals(c.npc))return;
             w.innOffer=null;
-            if(!same(p.getInventory().items,previous.pack())||!same(InnLocker.read(p),previous.slots()))
+            if(!same(p.getInventory().items,previous.pack())||!same(InnLocker.read(p,site),previous.slots()))
                 status="stale";
-            else status=InnLocker.move(p,c.slot<36,c.slot<36?c.slot:c.slot-36,c.single);
+            else status=InnLocker.move(p,w,c.slot<36,c.slot<36?c.slot:c.slot-36,c.single);
         }
-        var box=InnLocker.read(p);
+        var box=InnLocker.read(p,site);
         if(box==null){status="locked";box=Collections.nCopies(InnLocker.SLOTS,ItemStack.EMPTY);}
         var bag=new ArrayList<ItemStack>(36);
         for(int i=0;i<36;i++)bag.add(p.getInventory().getItem(i).copy());

@@ -25,8 +25,9 @@ final class HouseholdPlan {
     HouseholdPlan(int town) { this(town, Use.LODGE); }
 
     HouseholdPlan(int town, Use use) {
-        if (town == 0 && use == Use.LODGE) id = "household/green/1";
+        if (town == 0 && use == Use.LODGE) id = InnLocker.ACTOR;
         else if (town == 1 && use == Use.LODGE) id = "household/birch/3";
+        else if (town == 3 && use == Use.LODGE) id = InnLocker.REED_ACTOR;
         else if (town == 0 && use == Use.BAKE) id = BAKER;
         else if (town == 1 && use == Use.FORGE) id = SMITH;
         else throw new IllegalArgumentException("no indoor shift");

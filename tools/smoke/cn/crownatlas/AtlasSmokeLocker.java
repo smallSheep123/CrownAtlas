@@ -10,6 +10,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.Tag;
@@ -19,6 +20,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.DirectoryLock;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
@@ -33,15 +35,23 @@ import static cn.crownatlas.AtlasSmokeHunt.press;
 final class AtlasSmokeLocker implements AtlasSmokeRegional {
     private static final List<String> SHOTS=List.of("regional_locker_greet","regional_locker_heavy","regional_locker_stored",
             "regional_locker_directions","regional_locker_rejoin","regional_locker_full","regional_locker_returned");
-    private enum Step { STREET,DOOR,ENTER,TALK,GREET,HEAVY,STORED,ASK,DIRECTIONS,LEAVE,SAVE,TITLE,LOGIN,
+    private static final String GREEN="crownatlas:inn_locker/green",REED="crownatlas:inn_locker/reed";
+    private static final String MAP="regional_reed_locker_map";
+    private enum Step { CROSSING,SELLER,PLACES,INN_MAP,TURN,STREET,DOOR,ENTER,TALK,GREET,HEAVY,STORED,ASK,DIRECTIONS,LEAVE,SAVE,TITLE,LOGIN,
         BACK,HELLO,OPEN,REFUSED,SPACE,TAKEN,FINISH,DONE }
     private final AtlasSmokeTrailWalk walk=new AtlasSmokeTrailWalk(false);
-    private final UUID owner,henry;
+    private final UUID owner,keeper;
     private final Path save,marker;
     private final long seed;
     private final String scratch,token;
     private final Thread original;
-    private final ItemStack armour;
+    private final ItemStack gear;
+    private final boolean reed;
+    private final InnLocker.Site site;
+    private final int ingots,lightGrams,fullGrams;
+    private final List<String> shots;
+    private CompoundTag legacy;
+    private boolean guided;
     private volatile Step step=Step.STREET;
     private volatile Vec3 saved;
     private volatile boolean equipped,light,restored,refilled,released;
@@ -52,21 +62,30 @@ final class AtlasSmokeLocker implements AtlasSmokeRegional {
     private Vec3 last;
     private double distance;
 
-    AtlasSmokeLocker(ServerPlayer p,Path save,String scratch,long seed){
+    AtlasSmokeLocker(ServerPlayer p,Path save,String scratch,long seed,boolean reed){
+        this.reed=reed;
+        site=reed?InnLocker.Site.REED:InnLocker.Site.GREEN;
+        ingots=reed?34:32;
+        lightGrams=ingots*1000;
+        fullGrams=reed?35600:41000;
+        shots=reed?SHOTS.stream().map(s->s.replace("regional_locker_","regional_reed_locker_")).toList():SHOTS;
+        if(reed)step=Step.CROSSING;
         this.save=save;this.scratch=scratch;this.seed=seed;owner=p.getUUID();
         original=p.serverLevel().getServer().getRunningThread();
-        henry=Wayfarer.stableId(p.serverLevel(),"household/green/1");
-        marker=save.resolve(".atlas-green-locker");
+        keeper=Wayfarer.stableId(p.serverLevel(),reed?"household/reed/2":"household/green/1");
+        marker=save.resolve(reed?".atlas-reed-locker":".atlas-green-locker");
         token=scratch+" "+owner+" "+UUID.randomUUID();
         last=p.position();
         host(p,false);
-        check(FirstStop.MAIN.feet().equals(p.blockPosition())&&p.getInventory().isEmpty()&&
-                InnLocker.read(p).stream().allMatch(ItemStack::isEmpty),"wrong inn traveller");
-        armour=new ItemStack(Items.IRON_CHESTPLATE);
-        armour.setDamageValue(17);
-        armour.setHoverName(Component.literal("Greenfields 17"));
+        check((reed?FirstStop.REED:FirstStop.MAIN).feet().equals(p.blockPosition())&&p.getInventory().isEmpty()&&
+                InnLocker.read(p,site).stream().allMatch(ItemStack::isEmpty),"wrong inn traveller");
+        gear=new ItemStack(reed?Items.IRON_SWORD:Items.IRON_CHESTPLATE);
+        gear.setDamageValue(17);
+        gear.setHoverName(Component.literal(reed?"Reed Bay 17":"Greenfields 17"));
     }
-    @Override public List<String> frames(){return SHOTS;}
+    @Override public List<String> frames(){
+        return reed?java.util.stream.Stream.concat(java.util.stream.Stream.of(MAP),shots.stream()).toList():shots;
+    }
     private void host(ServerPlayer p,boolean back){
         var level=p.serverLevel();var s=level.getServer();
         check(Boolean.getBoolean("atlas.smoke")&&s.isSameThread()&&(s.getRunningThread()!=original)==back&&
@@ -78,23 +97,49 @@ final class AtlasSmokeLocker implements AtlasSmokeRegional {
                 owner.equals(p.getUUID())&&p.gameMode.getGameModeForPlayer()==GameType.SURVIVAL&&
                 p.containerMenu==p.inventoryMenu&&p.inventoryMenu.getCarried().isEmpty(),"wrong inn host");
     }
+    // Independently construct the exact pre-Reed v1 record, including a marked
+    // item in slot 0. Never seed or repair either key in an existing save.
+    private CompoundTag v1(ItemStack only){
+        var slots=new CompoundTag();
+        slots.put("0",only.save(new CompoundTag()));
+        var data=new CompoundTag();
+        data.putInt("v",1);data.putUUID("owner",owner);data.put("slots",slots);
+        return data;
+    }
+    private void seedGreen(ServerPlayer p){
+        var root=p.getPersistentData();
+        var saved=root.getCompound(Player.PERSISTED_NBT_TAG);
+        check(!saved.contains(GREEN)&&!saved.contains(REED)&&(!root.contains(Player.PERSISTED_NBT_TAG)||root.contains(Player.PERSISTED_NBT_TAG,Tag.TAG_COMPOUND))
+                &&InnLocker.read(p,InnLocker.Site.GREEN).stream().allMatch(ItemStack::isEmpty),"existing inn record");
+        var coat=new ItemStack(Items.IRON_CHESTPLATE);
+        coat.setDamageValue(23);coat.setHoverName(Component.literal("Greenfields 23"));
+        legacy=v1(coat);
+        saved.put(GREEN,legacy.copy());
+        root.put(Player.PERSISTED_NBT_TAG,saved);
+        check(ItemStack.matches(InnLocker.read(p,InnLocker.Site.GREEN).get(0),coat),"legacy coat unreadable");
+    }
+    private void unchangedGreen(ServerPlayer p){
+        check(legacy.equals(p.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG).get(GREEN))&&
+                p.getInventory().countItem(Items.IRON_CHESTPLATE)==0,"other town's locker changed or paid out");
+    }
     private void fixture(ServerPlayer p,boolean back){
         host(p,back);
         var bag=p.getInventory();
         if(!back){
             check(bag.isEmpty(),"non-empty fixture inventory");
-            bag.setItem(9,armour.copy());
-            bag.setItem(10,new ItemStack(Items.IRON_INGOT,32));
-            log("LOCKER_FIXTURE localQA=true grams=41000 damage=17 ingots=32");
+            if(reed)seedGreen(p);
+            bag.setItem(9,gear.copy());
+            bag.setItem(10,new ItemStack(Items.IRON_INGOT,ingots));
+            log("LOCKER_FIXTURE localQA=true grams="+fullGrams+" damage=17 ingots="+ingots+(reed?" green=1":""));
         }else{
             check(!refilled&&saved.distanceToSqr(p.position())<.04&&inventory.equals(bag.save(new ListTag()))&&
-                    ItemStack.matches(armour,InnLocker.read(p).get(0))&&bag.getItem(10).is(Items.IRON_INGOT),
+                    ItemStack.matches(gear,InnLocker.read(p,site).get(0))&&bag.getItem(10).is(Items.IRON_INGOT),
                     "changed inventory or locker on login");
             for(int i=0;i<36;i++)if(i!=10){
                 check(bag.getItem(i).isEmpty(),"unexpected pack slot before full test");
                 bag.setItem(i,new ItemStack(Items.COBBLESTONE,64));
             }
-            log("LOCKER_LOGIN grams=32000 stored=1 fillers=35 feet="+p.position());
+            log("LOCKER_LOGIN grams="+lightGrams+" stored=1 fillers=35 feet="+p.position());
         }
         bag.setChanged();p.inventoryMenu.broadcastChanges();
         if(back)refilled=true;else equipped=true;
@@ -108,21 +153,22 @@ final class AtlasSmokeLocker implements AtlasSmokeRegional {
         distance+=delta.horizontalDistance();last=p.position();
         if(!equipped)fixture(p,false);
         if(step==Step.BACK&&!refilled)fixture(p,true);
-        var box=InnLocker.read(p);var bag=p.getInventory();
-        check(box!=null&&box.size()==9&&bag.countItem(Items.IRON_INGOT)==32,"invalid inn inventory");
-        boolean stored=ItemStack.matches(armour,box.get(0));
-        check(bag.countItem(Items.IRON_CHESTPLATE)+(stored?1:0)==1&&
-                box.stream().filter(i->i.is(Items.IRON_CHESTPLATE)).count()==(stored?1:0)&&
-                (stored||bag.items.stream().anyMatch(i->ItemStack.matches(armour,i))),"lost or duplicated armour");
+        if(reed)unchangedGreen(p);
+        var box=InnLocker.read(p,site);var bag=p.getInventory();
+        check(box!=null&&box.size()==9&&bag.countItem(Items.IRON_INGOT)==ingots,"invalid inn inventory");
+        boolean stored=ItemStack.matches(gear,box.get(0));
+        check(bag.countItem(gear.getItem())+(stored?1:0)==1&&
+                box.stream().filter(i->i.is(gear.getItem())).count()==(stored?1:0)&&
+                (stored||bag.items.stream().anyMatch(i->ItemStack.matches(gear,i))),"lost or duplicated gear");
         if(refilled)check(bag.countItem(Items.COBBLESTONE)+box.stream().filter(i->i.is(Items.COBBLESTONE))
                 .mapToInt(ItemStack::getCount).sum()==35*64,"changed count on retry");
         var b=VoyageBook.get(p.serverLevel());
         var load=RoadLoad.read(p,b);
-        check(!b.locked()&&b.coins(owner)==6&&load.grams()==(stored?32000:41000),"unexpected cost or weight");
+        check(!b.locked()&&b.coins(owner)==6&&load.grams()==(stored?lightGrams:fullGrams),"unexpected cost or weight");
         var mod=p.getAttribute(Attributes.MOVEMENT_SPEED).getModifier(RoadLoad.ID);
         if(stored&&mod==null)light=true;
-        if(refilled&&!stored&&mod!=null&&Math.abs(mod.getAmount()+.06)<.00001)restored=true;
-        if(p.serverLevel().getEntity(henry) instanceof Wayfarer w){
+        if(refilled&&!stored&&mod!=null&&Math.abs(mod.getAmount()+(reed?.01:.06))<.00001)restored=true;
+        if(p.serverLevel().getEntity(keeper) instanceof Wayfarer w){
             if(w.speakingTo(p)){
                 if(!speaking){sessions++;speaking=true;released=false;}
                 check(w.activity()==Wayfarer.Activity.TALK&&w.hasLineOfSight(p)&&w.distanceToSqr(p)<=25,
@@ -176,7 +222,11 @@ final class AtlasSmokeLocker implements AtlasSmokeRegional {
                     owner.equals(player.getUUID("UUID"))&&player.getFloat("Health")>0&&pos.size()==3&&
                     saved.distanceToSqr(pos.getDouble(0),pos.getDouble(1),pos.getDouble(2))<.04&&
                     inventory.equals(player.getList("Inventory",Tag.TAG_COMPOUND)),"wrong locker disk state");
-            log("LOCKER_DISK world="+scratch+" packArmour=0 feet="+saved);
+            if(reed){
+                var stored=player.getCompound("ForgeData").getCompound(Player.PERSISTED_NBT_TAG);
+                check(legacy.equals(stored.get(GREEN))&&v1(gear).equals(stored.get(REED)),"wrong inn tags on disk");
+                log("LOCKER_DISK world="+scratch+" packSword=0 green=1 reed=1 feet="+saved);
+            }else log("LOCKER_DISK world="+scratch+" packArmour=0 feet="+saved);
             next();mc.createWorldOpenFlows().loadLevel(mc.screen,scratch);
         }else{
             if(!accepted&&s==null&&mc.getCurrentServer()==null&&mc.screen instanceof ConfirmScreen prompt&&
@@ -191,17 +241,34 @@ final class AtlasSmokeLocker implements AtlasSmokeRegional {
                     !mc.player.onGround()||mc.player.tickCount<15)return;
             identify(mc,true);
             check(s.getRunningThread()!=original&&mc.isLocalServer()&&owner.equals(mc.player.getUUID())&&
-                    saved.distanceToSqr(mc.player.position())<.04&&mc.player.getInventory().countItem(Items.IRON_CHESTPLATE)==0,"changed locker client");
+                    saved.distanceToSqr(mc.player.position())<.04&&mc.player.getInventory().countItem(gear.getItem())==0,"changed locker client");
             next();
         }
     }
 
     private void next(){age=0;step=Step.values()[step.ordinal()+1];}
+    private void seller(Minecraft mc){
+        for(var e:mc.level.entitiesForRendering())if(e instanceof Wayfarer w&&Waystation.id(3,-1).equals(w.identity())){
+            if(mc.player.position().subtract(w.position()).horizontalDistance()>2.7){
+                walk.go(mc,w.getX(),w.getZ(),2.32);return;
+            }
+            if(!mc.player.onGround()||!walk.face(mc,w.getX(),w.getY()+1.24,w.getZ())||
+                    !(mc.hitResult instanceof EntityHitResult hit)||hit.getEntity()!=w)return;
+            check(mc.gameMode.interact(mc.player,w,InteractionHand.MAIN_HAND).consumesAction(),"no Reed desk");
+            next();return;
+        }
+    }
+    private boolean inside(Minecraft mc){
+        return walk.go(mc,reed?818.5:-19.75,reed?15.6:19.5,.32)&&mc.player.onGround();
+    }
+    private boolean outside(Minecraft mc){
+        return walk.go(mc,reed?818.5:-5.45,reed?31.5:19.5,.29)&&mc.player.onGround();
+    }
     private void approach(Minecraft mc){
-        for(var e:mc.level.entitiesForRendering())if(e instanceof Wayfarer w&&henry.equals(w.getUUID())){
+        for(var e:mc.level.entitiesForRendering())if(e instanceof Wayfarer w&&keeper.equals(w.getUUID())){
             if(!walk.face(mc,w.getX(),w.getY()+1.28,w.getZ())||!mc.player.hasLineOfSight(w)||w.distanceToSqr(mc.player)>8||
                     !(mc.hitResult instanceof EntityHitResult hit)||hit.getEntity()!=w)return;
-            check(mc.gameMode.interact(mc.player,w,InteractionHand.MAIN_HAND).consumesAction(),"refused Henry");
+            check(mc.gameMode.interact(mc.player,w,InteractionHand.MAIN_HAND).consumesAction(),"refused innkeeper");
             next();return;
         }
     }
@@ -224,26 +291,58 @@ final class AtlasSmokeLocker implements AtlasSmokeRegional {
                 " visits="+sessions+" reply="+(v==null?"-":v.status()));
         if(ui!=null&&(ui.innWaiting()||age<8))return false;
         switch(step){
-            case STREET->{if(equipped&&walk.go(mc,.5,19.5,.31))next();}
-            case DOOR->{if(walk.go(mc,-5.45,19.5,.29))next();}
-            case ENTER->{if(walk.go(mc,-19.75,19.5,.32)&&mc.player.onGround())next();}
+            case CROSSING->{if(equipped&&walk.go(mc,800.5,42.5,.31)&&mc.player.onGround())next();}
+            case SELLER->seller(mc);
+            case PLACES->{
+                if(!(mc.screen instanceof WaystationClient.Desk desk))break;
+                check(desk.offer.from()==3&&desk.offer.to()==-1&&desk.offer.cash()==6&&ChartClient.asking()==null,
+                        "wrong map seller or previous bearing");
+                press(desk,desk.places());next();
+            }
+            case INN_MAP->{
+                if(!(mc.screen instanceof WaystationClient.Desk desk))break;
+                var inn=desk.place(PostDirections.Place.REEDINN);
+                check(inn!=null&&inn.visible&&inn.active&&desk.place(PostDirections.Place.ALLEY)!=null&&
+                        desk.place(PostDirections.Place.POST)!=null,"no Reed inn or existing directions");
+                if(!capture.test(mc,MAP))break;
+                press(desk,inn);
+                check(ChartClient.asking()==PostDirections.Place.REEDINN,"missing inn bearing");
+                next();
+            }
+            case TURN->{if(walk.go(mc,800.5,38.5,.31)&&mc.player.onGround())next();}
+            case STREET->{
+                if(!equipped||!walk.go(mc,reed?818.5:.5,reed?38.5:19.5,.31))break;
+                if(reed)check(ChartClient.asking()==PostDirections.Place.REEDINN,"lost inn bearing before turn");
+                next();
+            }
+            case DOOR->{
+                if(!outside(mc))break;
+                if(reed){
+                    if(ChartClient.asking()!=null)break;
+                    check(PostDirections.Place.REEDINN.metres(mc.player.position())<4,"wrong inn entrance");
+                    guided=true;
+                    log("REED_LOCKER_GUIDE town=3 door=818,69,29 arrived=true feet="+mc.player.position());
+                }
+                next();
+            }
+            case ENTER->{if(inside(mc))next();}
             case TALK,HELLO->approach(mc);
             case GREET,OPEN->{
                 if(ui==null)break;
                 check(v==null&&ui.innButton()!=null,"no conversation before inn counter");
-                if(step==Step.OPEN||capture.test(mc,SHOTS.get(0))){press(ui,ui.innButton());next();}
+                if(step==Step.OPEN||capture.test(mc,shots.get(0))){press(ui,ui.innButton());next();}
             }
             case HEAVY->{
                 if(v==null)break;
                 check(v.slots().size()==9&&v.slots().stream().allMatch(ItemStack::isEmpty)&&
-                        v.grams()==41000&&ItemStack.matches(v.pack().get(9),armour),"wrong initial chestplate");
-                if(capture.test(mc,SHOTS.get(1))){click(ui,9);next();}
+                        v.grams()==fullGrams&&ItemStack.matches(v.pack().get(9),gear),"wrong initial gear");
+                if(capture.test(mc,shots.get(1))){click(ui,9);next();}
             }
             case STORED->{
                 if(v==null||!light)break;
-                check(v.grams()==32000&&v.pack().get(9).isEmpty()&&ItemStack.matches(v.slots().get(0),armour),
+                check(v.grams()==lightGrams&&v.pack().get(9).isEmpty()&&ItemStack.matches(v.slots().get(0),gear),
                         "wrong deposit or weight");
-                if(capture.test(mc,SHOTS.get(2))){click(ui,-2);next();}
+                if(capture.test(mc,shots.get(2))){click(ui,-2);next();}
             }
             case ASK->{
                 if(ui==null||v!=null)break;
@@ -252,23 +351,23 @@ final class AtlasSmokeLocker implements AtlasSmokeRegional {
             }
             case DIRECTIONS->{
                 if(ui==null)break;
-                check(ui.spoken().equals(Component.translatable("journey.crownatlas.household.green.talk"))&&
+                check(ui.spoken().equals(Component.translatable(reed?"journey.crownatlas.household.reed.talk":"journey.crownatlas.household.green.talk"))&&
                         sessions==1&&!released,"wrong answer after storage "+ui.spoken());
-                if(capture.test(mc,SHOTS.get(3))){ui.onClose();next();}
+                if(capture.test(mc,shots.get(3))){ui.onClose();next();}
             }
-            case LEAVE->{if(released&&walk.go(mc,-5.45,19.5,.3)&&mc.player.onGround())next();}
-            case BACK->{if(refilled&&walk.go(mc,-19.75,19.5,.32)&&mc.player.onGround())next();}
+            case LEAVE->{if(released&&outside(mc))next();}
+            case BACK->{if(refilled&&inside(mc))next();}
             case REFUSED->{
                 if(v==null)break;
-                check(v.grams()==32000&&ItemStack.matches(v.slots().get(0),armour)&&
+                check(v.grams()==lightGrams&&ItemStack.matches(v.slots().get(0),gear)&&
                         v.pack().size()==36&&v.pack().stream().noneMatch(ItemStack::isEmpty),"wrong full pack");
-                if(capture.test(mc,SHOTS.get(4))){click(ui,36);next();}
+                if(capture.test(mc,shots.get(4))){click(ui,36);next();}
             }
             case SPACE->{
                 if(v==null)break;
-                check("full".equals(v.status())&&v.grams()==32000&&ItemStack.matches(v.slots().get(0),armour)
+                check("full".equals(v.status())&&v.grams()==lightGrams&&ItemStack.matches(v.slots().get(0),gear)
                         &&v.pack().get(9).is(Items.COBBLESTONE),"failed refusal "+v.status());
-                if(capture.test(mc,SHOTS.get(5))){click(ui,9);next();}
+                if(capture.test(mc,shots.get(5))){click(ui,9);next();}
             }
             case TAKEN->{
                 if(v==null)break;
@@ -277,9 +376,9 @@ final class AtlasSmokeLocker implements AtlasSmokeRegional {
             }
             case FINISH->{
                 if(v==null||!restored)break;
-                check(v.grams()==41000&&v.slots().get(0).isEmpty()&&ItemStack.matches(v.pack().get(9),armour),
-                        "missing chestplate after retry");
-                if(capture.test(mc,SHOTS.get(6))){click(ui,-2);ui.onClose();next();}
+                check(v.grams()==fullGrams&&v.slots().get(0).isEmpty()&&ItemStack.matches(v.pack().get(9),gear),
+                        "missing gear after retry");
+                if(capture.test(mc,shots.get(6))){click(ui,-2);ui.onClose();next();}
             }
             case DONE->{return mc.screen==null&&released&&age>=15;}
             default->throw new IllegalStateException("unknown inn step "+step);
@@ -288,9 +387,13 @@ final class AtlasSmokeLocker implements AtlasSmokeRegional {
     }
     @Override public void verify(ServerPlayer p){
         host(p,true);
-        check(step==Step.DONE&&restored&&light&&refilled&&sessions==2&&released&&distance>87&&
-                p.getInventory().countItem(Items.IRON_CHESTPLATE)==1&&ItemStack.matches(p.getInventory().getItem(9),armour)
-                &&InnLocker.read(p).stream().noneMatch(i->i.is(Items.IRON_CHESTPLATE)),"incomplete inn proof");
-        log("REGIONAL_LOCKER_OK grams=41000/32000/41000 directions=true rejoin=true full=true armour=1 silver=6 walked="+distance);
+        check(step==Step.DONE&&restored&&light&&refilled&&sessions==2&&released&&distance>(reed?120:87)&&
+                p.getInventory().countItem(gear.getItem())==1&&ItemStack.matches(p.getInventory().getItem(9),gear)
+                &&InnLocker.read(p,site).stream().noneMatch(i->i.is(gear.getItem())),"incomplete inn proof");
+        if(reed){
+            unchangedGreen(p);
+            check(guided&&InnLocker.read(p,InnLocker.Site.GREEN).get(0).is(Items.IRON_CHESTPLATE),"wrong town after pickup");
+            log("REGIONAL_REED_LOCKER_OK grams=35600/34000/35600 directions=true rejoin=true full=true sword=1 green=1 silver=6 walked="+distance);
+        }else log("REGIONAL_LOCKER_OK grams=41000/32000/41000 directions=true rejoin=true full=true armour=1 silver=6 walked="+distance);
     }
 }

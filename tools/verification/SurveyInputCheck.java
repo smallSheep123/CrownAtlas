@@ -73,6 +73,12 @@ public final class SurveyInputCheck {
             reject(()->AtlasSmokeViews.parse(List.of(rye.replace("rye_safe",name))),"wrong preset "+name);
             reject(()->AtlasSmokeViews.parse(List.of(journey,rye)),"shared save "+name);
         }
+        var reedInn="regional_reed_locker 746.5 70 42.5 110 0 morning HUD 0 32";
+        if(!AtlasSmokePreflight.survival("regional_reed_locker")||!AtlasSmokePreflight.reed("regional_reed_locker")||
+                !AtlasSmokeViews.read(p.resolve("regional_reed_locker.tsv").toString()).equals(AtlasSmokeViews.parse(List.of(reedInn))))
+            throw new AssertionError("wrong Reed locker start");
+        reject(()->AtlasSmokeViews.parse(List.of(reedInn,rye)),"shared locker world");
+        reject(()->AtlasSmokeViews.parse(List.of(reedInn.replace("746.5","818.5"))),"started in the inn");
         var coach=rye.replace("rye_safe","regional_coach");
         var maps=rye.replace("rye_safe","regional_map");
         var day=rye.replace("rye_safe","regional_day");

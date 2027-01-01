@@ -85,7 +85,7 @@ public final class HouseholdCheck {
                 double x = pos.x() + (next.x() - pos.x()) * step / 32;
                 double z = pos.z() + (next.z() - pos.z()) * step / 32;
                 check(plan.inside(x, y, z), "walk stays in aisle");
-                double side = use == Use.BAKE ? x - (plan.lot.x() + .5) : z - (plan.lot.z() + .5);
+                double side = use == Use.BAKE || town == 3 ? x - (plan.lot.x() + .5) : z - (plan.lot.z() + .5);
                 check(Math.abs(side) >= 2, "door and runner clear");
             }
             slot.putInt("goal", n);
@@ -153,7 +153,7 @@ public final class HouseholdCheck {
     private static void migration() throws Exception {
         var root = new HouseholdLife().save(new CompoundTag());
         check(root.getAllKeys().equals(Set.of("version", "household/green/1", "household/birch/3",
-                "household/green/bake", "household/birch/forge")), "four shifts, no spare bodies");
+                "household/green/bake", "household/birch/forge", "household/reed/2")), "five shifts, no spare bodies");
         var green = root.getCompound("household/green/1");
         green.putDouble("x", -19.25);
         green.putDouble("z", 17.5);
@@ -161,6 +161,8 @@ public final class HouseholdCheck {
         green.putInt("remaining", 0);
         root.getCompound("household/birch/3").putLong("awayUntil", 24001);
         var old = root.copy();
+        old.remove(InnLocker.REED_ACTOR);
+        check(cycle(cycle(old)).equals(root), "add Reed shift to four-shift v1 without resetting the others");
         old.remove(HouseholdPlan.BAKER);
         old.remove(HouseholdPlan.SMITH);
         check(old.getAllKeys().size() == 3 && old.getInt("version") == 1, "two-inn v1 fixture");
@@ -192,6 +194,7 @@ public final class HouseholdCheck {
     public static void main(String[] args) throws Exception {
         route(0, Use.LODGE, 82, new int[][]{{-22,17,104},{-13,17,0},{-13,15,68},{-13,17,0},{-11,17,48},{-13,17,0}});
         route(1, Use.LODGE, 113, new int[][]{{-65,-783,104},{-76,-783,0},{-76,-781,68},{-76,-783,0},{-78,-783,48},{-76,-783,0}});
+        route(3, Use.LODGE, 69, new int[][]{{820,14,104},{820,25,0},{822,25,68},{820,25,0},{820,27,48},{820,25,0}});
         route(0, Use.BAKE, 82, new int[][]{{14,-22,88},{14,-20,72},{14,-18,64},{14,-15,52}});
         route(1, Use.FORGE, 114, new int[][]{{-108,-780,84},{-110,-780,0},{-110,-782,0},
                 {-106,-782,104},{-110,-782,0},{-110,-780,0}});
@@ -200,13 +203,18 @@ public final class HouseholdCheck {
         for (long t : new long[]{-1001, 12500, 12501, 22999, 36500})
             check(!HouseholdPlan.daytime(t), "rest " + t);
         var ids = new HashSet<>(List.of(EscortMarch.FARM, EscortMarch.INN, GreenWay.GREEN, GreenWay.REED));
-        for (int town = 0; town < 2; town++) check(ids.add(new HouseholdPlan(town).id), "exclusive identity");
+        for (int town : new int[]{0,1,3}) check(ids.add(new HouseholdPlan(town).id), "exclusive identity");
+        check(InnLocker.site(new HouseholdPlan(0).id)==InnLocker.Site.GREEN &&
+                InnLocker.site(new HouseholdPlan(3).id)==InnLocker.Site.REED, "keeper at each respective counter");
+        for (String stranger : List.of(new HouseholdPlan(1).id, "household/reed/1", "household/reed/20",
+                HouseholdPlan.BAKER, HouseholdPlan.SMITH, "roads/3", ""))
+            check(InnLocker.site(stranger)==null, "unrelated identity offered storage");
         for (String id : List.of(HouseholdPlan.BAKER, HouseholdPlan.SMITH)) {
             check(ids.add(id) && MarketLife.job(id) == null && CounterFolk.member(id) == null,
                     "exclusive workshop identity");
         }
         leaveCounter();
         migration();
-        System.out.println("HOUSEHOLD_OK checks=" + checks + " inns=2 workshops=2 reload=compressed live=false");
+        System.out.println("HOUSEHOLD_OK checks=" + checks + " inns=3 workshops=2 reload=compressed live=false");
     }
 }

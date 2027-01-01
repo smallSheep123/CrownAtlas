@@ -96,7 +96,7 @@ final class InnPanel {
             if(hover==i)focus=item;
             cell(g,f,item,i,!pending&&hover==i);
         }
-        label(g,f,text("title"),LEFT,8,112,GOLD);
+        label(g,f,text(host!=null&&InnLocker.REED_ACTOR.equals(host.identity())?"reedTitle":"title"),LEFT,8,112,GOLD);
         right(g,f,text("free",free),8,65,free==0?WARN:GOOD);
         label(g,f,text("pack"),LEFT,48,47,INK);
         var load=new RoadLoad.View(view.grams());
