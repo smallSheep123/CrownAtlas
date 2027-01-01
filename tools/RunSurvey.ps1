@@ -1625,6 +1625,27 @@ function Assert-SurveyCompanionHold {
     }
 }
 
+function Assert-SurveyBayBow {
+    param([string[]]$Section,[string[]]$Order,[string]$Journey='regional_bay_bow')
+    $frames=foreach($n in 'stall','arrows','offer','paid','pier','deck'){"regional_bay_bow_$n"}
+    $events=@($Section -cmatch '^\[ATLAS\] (BAY_KIT_(STALL|TOUCH)|REGIONAL_BAY_BOW_OK) ')
+    if (($Order -join ',') -cne ($frames -join ',') -or $events.Count -ne 6 -or
+        @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:southbay ').Count -ne 1 -or
+        @($Section -cmatch "^\[ATLAS\] REGIONAL_SPAWN route=$Journey .* mode=SURVIVAL ").Count -ne 1 -or
+        $events[0] -cnotmatch '^\[ATLAS\] BAY_KIT_STALL ship=([a-f0-9-]{36}) silver=6 protected=true$'){
+        throw 'Missing South Bay start, original packet, or stall'
+    }
+    $ship=$Matches[1]
+    if ($events[1] -cne '[ATLAS] BAY_KIT_TOUCH n=1 shift=false reply=arrows silver=6 bows=0 arrows=0' -or
+        $events[2] -cne '[ATLAS] BAY_KIT_TOUCH n=2 shift=true reply=first silver=6 bows=0 arrows=0' -or
+        $events[3] -cne '[ATLAS] BAY_KIT_TOUCH n=3 shift=false reply=bow silver=6 bows=0 arrows=0' -or
+        $events[4] -cne '[ATLAS] BAY_KIT_TOUCH n=4 shift=true reply=paid silver=2 bows=1 arrows=12' -or
+        $events[5] -cnotmatch "^\[ATLAS\] REGIONAL_BAY_BOW_OK ship=$ship silver=2 bow=1 arrows=12 grams=1800 aboard=true fore=true tick=0 fixture=false walked=([\d.]+)$" -or
+        [double]$Matches[1] -le 21 -or [double]$Matches[1] -ge 30){
+        throw 'Wrong counter, duplicate purchase, incorrect pack or interrupted boarding'
+    }
+    return $ship
+}
 function Assert-SurveyCapeBow {
     param([string[]]$Section,[string[]]$Order,[string]$Journey='regional_cape_bow')
     $frames=foreach($n in 'stall','arrows','offer','paid','pier','deck'){"regional_cape_bow_$n"}
@@ -2892,6 +2913,8 @@ function Assert-SurveyRegional {
         Assert-SurveyCapeShoot $Section $order
     } elseif ($Name -ceq 'regional_cape_guard') {
         Assert-SurveyCapeGuard $Section $order
+    } elseif ($Name -ceq 'regional_bay_bow') {
+        $null=Assert-SurveyBayBow $Section $order
     } elseif ($Name -ceq 'regional_cape_bow') {
         Assert-SurveyCapeBow $Section $order
     } elseif ($Name -ceq 'regional_cape_beacon') {
@@ -3743,6 +3766,7 @@ try {
     $regional+='regional_patrol_order'
     $regional+='regional_sand_march','regional_sand_scope'
     $regional+='regional_lake_trial','regional_lake_wings','regional_south_packet','regional_south_return','regional_south_wings','regional_spindle_down','regional_spindle_up','regional_spindle_rest','regional_water_guide'
+    $regional+='regional_bay_bow'
     $regional+='regional_spindle_coach'
     $regional+='regional_canvas_take','regional_canvas_drop'
     $regional+='regional_rally','regional_rally_relay'

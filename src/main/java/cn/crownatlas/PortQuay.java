@@ -69,6 +69,7 @@ final class PortQuay {
         }
         if(b.near(-28,207,4,7)){
             crate(b,-30,66,201);crate(b,-30,66,206);
+            if(b.variant==3&&b.owns(-29,201))BayKit.paint(b.p);
             b.box(-30,66,212,-28,66,213,STRIPPED_OAK_LOG);
         }
     }

@@ -47,6 +47,7 @@ public final class CrownAtlas {
         Quarry.register();
         Bivouac.register();
         CapeKit.register();
+        BayKit.register();
         HouseOffer.register();
         RugStall.register();
         HouseInterior.register();

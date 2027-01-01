@@ -41,7 +41,8 @@ final class AtlasSmokePreflight {
     static final String SAND_JOIN="regional_sand_join";
     static final String SAND_FIELD="regional_sand_field";
     static final String SOUTH_WINGS="regional_south_wings";
-    static boolean south(String name){return SOUTH_PACKET.equals(name)||SOUTH_RETURN.equals(name)||SOUTH_WINGS.equals(name);}
+    static final String BAY_BOW="regional_bay_bow";
+    static boolean south(String name){return SOUTH_PACKET.equals(name)||SOUTH_RETURN.equals(name)||SOUTH_WINGS.equals(name)||BAY_BOW.equals(name);}
     static final String SEED_RELAY="regional_seed_relay";
     static boolean delta(String name){return DELTA_DOWN.equals(name)||DELTA_UP.equals(name)||BEACON.equals(name)||CAPE_BOW.equals(name)||CAPE_GUARD.equals(name)||CAPE_SHOOT.equals(name)||CAPE_WINGS.equals(name);}
     static final String HOLD="regional_companion_hold",TRAIL="regional_companion_trail",WATCH="regional_companion_watch";
@@ -57,7 +58,7 @@ final class AtlasSmokePreflight {
             CAPITAL_LOCKER,COPPER_LOCKER,
             PASSING,"regional_west","regional_load","regional_charter","regional_wild","regional_inn","regional_locker","regional_reeve","regional_skiff","regional_harbour_skiff","regional_skiff_island","regional_village","regional_bridge","regional_home","regional_grain",
             "regional_picket","regional_guide","regional_shops","regional_patrol","regional_march","regional_day","regional_hunt","regional_company",HOLD,TRAIL,WATCH,"regional_stride","regional_front_food","regional_front_pass",
-            "regional_wheat","regional_copper","regional_seed","regional_pad",QUARRY,CAMP_NIGHT,HOME_SHOP,ROAD_QUIET,SEED_RELAY,"regional_lake_trial","regional_lake_wings",SOUTH_PACKET,SOUTH_RETURN,SOUTH_WINGS,SAND_FIELD,SAND_JOIN,SAND_HIRE,SAND_RESERVE,SAND_FLANK,SAND_NEWS,SAND_INTEL,ABBEY_BOW,ABBEY_RANGE,STALK,FLEECE,SAND_WAGON,SAND_SUPPLY,SAND_AID,SAND_MARCH,SAND_SCOPE,SPINDLE_DOWN,SPINDLE_UP,SPINDLE_REST,SPINDLE_COACH,CANVAS_TAKE,CANVAS_DROP,WATER_GUIDE,DELTA_DOWN,DELTA_UP,PACKET_CALL,SPAN_OUT,SPAN_BACK,CANVAS_SPAN,CANVAS_RELAY,BEACON,CAPE_WINGS,CAPE_BOW,CAPE_SHOOT,CAPE_GUARD,RALLY,RALLY_RELAY);
+            "regional_wheat","regional_copper","regional_seed","regional_pad",QUARRY,CAMP_NIGHT,HOME_SHOP,ROAD_QUIET,SEED_RELAY,"regional_lake_trial","regional_lake_wings",SOUTH_PACKET,SOUTH_RETURN,SOUTH_WINGS,BAY_BOW,SAND_FIELD,SAND_JOIN,SAND_HIRE,SAND_RESERVE,SAND_FLANK,SAND_NEWS,SAND_INTEL,ABBEY_BOW,ABBEY_RANGE,STALK,FLEECE,SAND_WAGON,SAND_SUPPLY,SAND_AID,SAND_MARCH,SAND_SCOPE,SPINDLE_DOWN,SPINDLE_UP,SPINDLE_REST,SPINDLE_COACH,CANVAS_TAKE,CANVAS_DROP,WATER_GUIDE,DELTA_DOWN,DELTA_UP,PACKET_CALL,SPAN_OUT,SPAN_BACK,CANVAS_SPAN,CANVAS_RELAY,BEACON,CAPE_WINGS,CAPE_BOW,CAPE_SHOOT,CAPE_GUARD,RALLY,RALLY_RELAY);
     static boolean rye(String name){return RYE.contains(name);}
     static boolean vault(String name){return name.equals("regional_vault")||name.equals("regional_vault_guard")||name.equals("regional_vault_watch")||name.equals("regional_vault_reply");}
     static boolean reed(String name){return PATROL_ORDER.equals(name)||FEN.equals(name)||FEN_WATCH.equals(name)||FEN_SIGNAL.equals(name)||vault(name)||name.equals("regional_reed_locker")||name.equals("regional_front")||name.equals("regional_front_join")||
@@ -69,7 +70,7 @@ final class AtlasSmokePreflight {
         return switch(name){
             case DELTA_DOWN,DELTA_UP,SPINDLE_COACH,CANVAS_TAKE,CANVAS_DROP,PACKET_CALL,SPAN_OUT,SPAN_BACK,CANVAS_SPAN,CANVAS_RELAY,BEACON,CAPE_WINGS,CAPE_BOW,CAPE_SHOOT,CAPE_GUARD,RALLY,RALLY_RELAY->true;
             case "regional_tracks","regional_tracks_east","regional_warning","regional_tracks_report"->true;
-            case "regional_wheat","regional_copper","regional_seed","regional_pad",QUARRY,CAMP_NIGHT,HOME_SHOP,ROAD_QUIET,SEED_RELAY,"regional_lake_trial","regional_lake_wings",SOUTH_PACKET,SOUTH_RETURN,SOUTH_WINGS,SAND_FIELD,SAND_JOIN,SAND_HIRE,SAND_RESERVE,SAND_FLANK,SAND_NEWS,SAND_INTEL,ABBEY_BOW,ABBEY_RANGE,STALK,FLEECE,SAND_WAGON,SAND_SUPPLY,SAND_AID,SAND_MARCH,SAND_SCOPE,SPINDLE_DOWN,SPINDLE_UP,SPINDLE_REST,WATER_GUIDE->true;
+            case "regional_wheat","regional_copper","regional_seed","regional_pad",QUARRY,CAMP_NIGHT,HOME_SHOP,ROAD_QUIET,SEED_RELAY,"regional_lake_trial","regional_lake_wings",SOUTH_PACKET,SOUTH_RETURN,SOUTH_WINGS,BAY_BOW,SAND_FIELD,SAND_JOIN,SAND_HIRE,SAND_RESERVE,SAND_FLANK,SAND_NEWS,SAND_INTEL,ABBEY_BOW,ABBEY_RANGE,STALK,FLEECE,SAND_WAGON,SAND_SUPPLY,SAND_AID,SAND_MARCH,SAND_SCOPE,SPINDLE_DOWN,SPINDLE_UP,SPINDLE_REST,WATER_GUIDE->true;
             case PASSING,FEN,FEN_WATCH,FEN_SIGNAL,"regional_reed_locker",CAPITAL_LOCKER,COPPER_LOCKER->true;
             case "regional_saddle","regional_saddlebags","regional_land","regional_iron","regional_order","regional_estate","regional_works","regional_relief","regional_asking","regional_house","regional_house_display","regional_house_legacy",EARN_HOME,"regional_house_estate","regional_east_coach","rye_free","rye_mail","rye_loot","rye_use","regional_charter","regional_picket","regional_village","regional_bridge","regional_home","regional_grain",
                     "regional_patrol","regional_march","regional_day","regional_hunt","regional_company",HOLD,TRAIL,WATCH,"regional_stride"->true;

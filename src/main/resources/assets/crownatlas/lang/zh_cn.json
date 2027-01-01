@@ -45,6 +45,8 @@
   "journey.crownatlas.cape_kit.hint": "上船前可去左边绿白棚买弓箭，空手点左货位买整套，点右货位补箭。",
   "journey.crownatlas.cape_kit.bow": "弓和12支箭要 %s 银，你现有 %s 银，潜行再点一下确认购买。",
   "journey.crownatlas.cape_kit.arrows": "12支箭要 %s 银，你现有 %s 银，潜行再点一下确认购买。",
+  "journey.crownatlas.bay_kit.hint": "平潮号登船处对面设有弓箭摊。空手点击制箭台可选购弓与箭，点击箭靶仅补充箭矢。",
+  "journey.crownatlas.bay_kit.old": "旧码头在平潮号登船处对面并排摆着两只木箱。空手点击左箱上层选购弓与箭，点击右箱上层仅补充箭矢。",
   "journey.crownatlas.cape_range.start": "四船海上演习开始了。主船航行时，带弓的乘客射中左右两艘护船上的红靶就算过关。",
   "journey.crownatlas.cape_range.now": "护船并排跟上了，快瞄准两边的红靶。",
   "journey.crownatlas.cape_range.first": "中了一面，另一面靶子在对面船上。",

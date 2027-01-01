@@ -25,7 +25,7 @@ final class CapeKit {
     private CapeKit(){}
     static final BlockPos BOW=new BlockPos(CAPE_X-4,Y,CAPE_Z-5),ARROWS=BOW.north(2),SIGN=BOW.north().above();
     private static final Map<ServerPlayer,Visit> visits=new WeakHashMap<>();
-    private static Component msg(String name,Object...args){
+    static Component msg(String name,Object...args){
         return Component.translatable("journey.crownatlas.cape_kit."+name,args);
     }
     static void register(){
@@ -80,7 +80,7 @@ final class CapeKit {
             return prior==current&&now>=opened&&now-opened<=360&&balance==cash?Answer.BUY:Answer.FIRST;
         }
     }
-    private static boolean local(ServerPlayer p){
+    static boolean local(ServerPlayer p){
         var l=p.serverLevel();
         return l.dimension()==Level.OVERWORLD&&l.getChunkSource().getGenerator() instanceof MapGenerator&&
                 p.isAlive()&&!p.isPassenger()&&!p.isSleeping()&&!p.isSpectator()&&!p.isCreative()&&!p.hasDisconnected();
@@ -100,10 +100,15 @@ final class CapeKit {
         if(act==null||!(e.getEntity() instanceof ServerPlayer p)||!local(p)||e.getLevel()!=p.serverLevel()||
                 !p.onGround()||!p.serverLevel().isPositionEntityTicking(at)||!intact(p.serverLevel())||
                 !ReedGateDesk.clear(p,p.getEyePosition(),at))return;
+        counter(e,p,act,visits);
+    }
+    // Each landing keeps separate, short-lived quotes. A receipt issued at
+    // the Cape must never confirm a South Bay purchase, or vice versa.
+    static void counter(PlayerInteractEvent.RightClickBlock e,ServerPlayer p,Act act,Map<ServerPlayer,Visit> orders){
         e.setCanceled(true);e.setCancellationResult(InteractionResult.SUCCESS);
         if(e.getHand()!=InteractionHand.MAIN_HAND||!p.getMainHandItem().isEmpty())return;
         var l=p.serverLevel();var b=VoyageBook.get(l);
-        var visit=visits.computeIfAbsent(p,k->new Visit());
+        var visit=orders.computeIfAbsent(p,k->new Visit());
         if(ReedGateDesk.occupied(p,b)||p.containerMenu!=p.inventoryMenu){
             visit.quoted=null;p.sendSystemMessage(Waystation.msg("coach.busy"));return;
         }
