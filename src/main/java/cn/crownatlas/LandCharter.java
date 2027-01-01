@@ -93,7 +93,7 @@ final class LandCharter {
         return enabled(p.serverLevel())?p:null;
     }
     static boolean protectedAt(BlockPos pos){
-        return LandCharterSites.at(pos.getX(),pos.getY(),pos.getZ())!=LandCharterSites.Site.OPEN;
+        return SandColors.flagBlocks(pos)||LandCharterSites.at(pos.getX(),pos.getY(),pos.getZ())!=LandCharterSites.Site.OPEN;
     }
     private static boolean protectedAt(ServerPlayer player,BlockPos pos){
         return protectedAt(pos)||FerryCharter.protects(player.serverLevel(),pos,java.util.List.of());

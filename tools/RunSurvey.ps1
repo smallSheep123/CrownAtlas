@@ -299,6 +299,85 @@ function Assert-SurveySeedRelay {
         throw 'Missing north gate directions, unavailable return fare or walk to the felt counter'
     }
 }
+function Assert-SurveySandField {
+    param([string[]]$Section,[string[]]$Order)
+    $frames='regional_sand_ranks,regional_sand_wheat,regional_sand_copper,regional_sand_volley,regional_sand_clash,regional_sand_retire,regional_sand_return'
+    $r=@($Section -cmatch '^\[ATLAS\] (SAND_(OPEN|FLAG|START|HIT|END|LEAVE|DISK|LOGIN)|REGIONAL_SAND_FIELD_OK) ')
+    if (($Order -join ',') -cne $frames -or $r.Count -lt 14 -or
+        @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:sandford ').Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_sand_field .* mode=SURVIVAL ').Count -ne 1 -or
+        $r[0] -cnotmatch '^\[ATLAS\] SAND_OPEN batch=([a-f0-9-]{36}) at=(\d+) units=24 groups=4 bows=8$') {throw 'Missing Sandford assembly'}
+    $batch=$Matches[1]
+    $battle=[long]$Matches[2]+1400
+    $flags='1 side=1 shift=false stance=0','2 side=1 shift=true stance=1','3 side=1 shift=false stance=1','4 side=1 shift=true stance=-1','5 side=2 shift=false stance=-1'
+    for($n=1;$n -le 5;$n++){
+        if($r[$n] -cne ("[ATLAS] SAND_FLAG n="+$flags[$n-1])){throw 'Sandford flag did not confirm or withdraw'}
+    }
+    if($r[6] -cne "[ATLAS] SAND_START batch=$batch at=$battle formed=24 neutral=true"){throw 'Shortened assembly or player still enlisted'}
+    $clock=$battle
+    $sides=0
+    $blows=$r.Count-12
+    for($n=1;$n -le $blows;$n++){
+        if($r[$n+6] -cnotmatch "^\[ATLAS\] SAND_HIT batch=$batch n=$n at=(\d+) from=(\d+) to=(\d+) loss=([\d.E+-]+) hp=([\d.E+-]+)$" -or
+            [long]$Matches[1] -lt $clock -or [int]$Matches[2] -ge 24 -or [int]$Matches[3] -ge 24 -or
+            [double]$Matches[4] -le 0 -or [double]$Matches[5] -lt 0 -or
+            (([int]$Matches[2]%6 -lt 3) -eq ([int]$Matches[3]%6 -lt 3))) {throw 'Invalid or friendly strike at Sandford'}
+        $clock=[long]$Matches[1]
+        if([int]$Matches[2]%6 -lt 3){$sides=$sides -bor 1}else{$sides=$sides -bor 2}
+    }
+    if($sides -ne 3 -or $r[-5] -cnotmatch "^\[ATLAS\] SAND_END batch=$batch ticks=(\d+) owner=([12]) wheat=(\d+) copper=(\d+) blows=$blows shots=(\d+) deaths=(\d+)$" -or
+        [int]$Matches[1] -gt 1500 -or $clock -gt $battle+[int]$Matches[1] -or [int]$Matches[5] -lt 2 -or
+        [int]$Matches[6] -lt 1 -or [int]$Matches[3] -gt 12 -or [int]$Matches[4] -gt 12 -or
+        [int]$Matches[3]+[int]$Matches[4]+[int]$Matches[6] -ne 24) {throw 'Unaccounted soldiers or shots'}
+    $owner=[int]$Matches[2]
+    $result="batch=$batch owner=$owner wheat=$($Matches[3]) copper=$($Matches[4])"
+    if($r[-4] -cnotmatch '^\[ATLAS\] SAND_LEAVE moved=([1-9]\d*) ticks=(\d+)$' -or [int]$Matches[2] -lt 120 -or
+        $r[-3] -cnotmatch "^\[ATLAS\] SAND_DISK world=(AtlasQA-[a-f0-9-]{36}) $result$" -or
+        $r[-2] -cnotmatch "^\[ATLAS\] SAND_LOGIN world=$($Matches[1]) silver=6 feet=" -or
+        $r[-1] -cnotmatch "^\[ATLAS\] REGIONAL_SAND_FIELD_OK $result fare123=$($owner+1) fare135=$(5-$owner) neutral=true silver=6 hp=20 saved=true natural=true walked=([\d.]+)$" -or
+        [double]$Matches[1] -le 103) {throw 'Sandford withdrawal, reload or one-way fare mismatch'}
+}
+
+function Assert-SurveySandJoin {
+    param([string[]]$Section,[string[]]$Order)
+    $frames='regional_sand_join_offer,regional_sand_join_rank,regional_sand_join_flank,regional_sand_join_strike,regional_sand_join_result'
+    $r=@($Section -cmatch '^\[ATLAS\] (SAND_JOIN_(KIT|FLAG|RANK|FRIEND|HIT|RETREAT|END)|REGIONAL_SAND_JOIN_OK) ')
+    if (($Order -join ',') -cne $frames -or $r.Count -lt 9 -or
+        @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:sandford ').Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_sand_join .* mode=SURVIVAL ').Count -ne 1 -or
+        $r[0] -cne '[ATLAS] SAND_JOIN_KIT qa=true iron_sword=1 remaining=30 slot=1 armour=0 other=0 silver=6' -or
+        $r[1] -cnotmatch '^\[ATLAS\] SAND_JOIN_FLAG shift=false stance=0 batch=([a-f0-9-]{36})$') {throw 'Missing Sandford volunteer or undeclared test kit'}
+    $batch=$Matches[1]
+    if ($r[2] -cne "[ATLAS] SAND_JOIN_FLAG shift=true stance=1 batch=$batch" -or
+        $r[3] -cnotmatch "^\[ATLAS\] SAND_JOIN_RANK batch=$batch side=1 friends=12 foes=12 at=(\d+)$") {throw 'Wrong flag or formation'}
+    $clock=[long]$Matches[1]
+    $friends=0
+    $hits=0
+    foreach($line in $r[4..($r.Count-4)]){
+        if ($line -cmatch '^\[ATLAS\] SAND_JOIN_FRIEND slot=(\d+) hp=([\d.]+) hostile=false$' -and
+            [int]$Matches[1] -lt 24 -and [int]$Matches[1]%6 -lt 3 -and [double]$Matches[2] -gt 0 -and !$hits){
+            $friends++
+        } elseif ($line -cmatch '^\[ATLAS\] SAND_JOIN_HIT at=(\d+) slot=(\d+) direct=(true|false) before=([\d.]+) loss=([\d.]+) hp=([\d.]+) confirmed=(\d+)$' -and
+            $friends -and [long]$Matches[1] -ge $clock -and [int]$Matches[2] -lt 24 -and [int]$Matches[2]%6 -ge 3 -and
+            [double]$Matches[5] -gt 0 -and [double]$Matches[4] -gt [double]$Matches[6] -and [int]$Matches[7] -eq $hits+[int]($Matches[3] -ceq 'true')){
+            $clock=[long]$Matches[1]
+            $hits=[int]$Matches[7]
+        } else {throw "Sandford incorrect damage log $line"}
+    }
+    if (!$hits -or $r[-3] -cnotmatch '^\[ATLAS\] SAND_JOIN_RETREAT at=(\d+) feet=.+ hp=([\d.]+) alive=\d+/\d+$' -or
+        [long]$Matches[1] -lt $clock -or [double]$Matches[2] -le 0 -or
+        $r[-2] -cnotmatch "^\[ATLAS\] SAND_JOIN_END owner=([012]) wheat=(\d+) copper=(\d+) hits=$hits clashes=(\d+) received=\d+ low=([\d.]+)$" -or
+        [int]$Matches[2] -gt 12 -or [int]$Matches[3] -gt 12 -or [int]$Matches[4] -lt 1 -or
+        [double]$Matches[5] -le 0) {throw 'Volunteer did not retreat safely or battle incomplete'}
+    $owner=[int]$Matches[1]
+    $f123=3-[int]($owner -eq 1)
+    $f135=4-[int]($owner -eq 2)
+    $end="wheat=$($Matches[2]) copper=$($Matches[3]) owner=$owner fare123=$f123 fare135=$f135 silver=6 civilian=true"
+    if ($r[-1] -cnotmatch "^\[ATLAS\] REGIONAL_SAND_JOIN_OK batch=$batch side=1 hits=$hits wear=(\d+) friendlyDamage=0 $end hp=([\d.]+) low=([\d.]+) natural=true walked=([\d.]+)$" -or
+        [int]$Matches[1] -lt 1 -or [int]$Matches[1] -gt 30 -or [double]$Matches[2] -le 0 -or
+        [double]$Matches[3] -le 0 -or [double]$Matches[4] -le 150){throw 'Volunteer award, health or weapon wear incorrect'}
+}
+
 function Assert-SurveyField {
     param([string[]]$Section,[string[]]$Order)
     $frames='regional_front_flag,regional_field_watch,regional_field_enter,regional_field_ranks,regional_field_clash,regional_field_retire,regional_field_return,regional_field_post'
@@ -683,6 +762,10 @@ function Assert-SurveyRegional {
         }
     } elseif ($Name -ceq 'regional_front_muster') {
         Assert-SurveyMuster $Section $order
+    } elseif ($Name -ceq 'regional_sand_join') {
+        Assert-SurveySandJoin $Section $order
+    } elseif ($Name -ceq 'regional_sand_field') {
+        Assert-SurveySandField $Section $order
     } elseif ($Name -ceq 'regional_front_field') {
         Assert-SurveyField $Section $order
     } elseif ($Name -in 'regional_front','regional_front_join','regional_front_service','regional_front_fare','regional_front_bows','regional_front_captain','regional_front_pay','regional_front_post') {
@@ -1929,7 +2012,7 @@ try {
     $regional+='regional_front_pass','regional_front_fare'
     $regional+='regional_harbour_skiff','regional_skiff_island'
     $regional+='regional_wheat','regional_copper','regional_seed','regional_pad','regional_seed_relay'
-    $regional+='regional_front_bows','regional_front_muster','regional_front_captain','regional_front_field'
+    $regional+='regional_front_bows','regional_front_muster','regional_front_captain','regional_front_field','regional_sand_field','regional_sand_join'
     $regional+='regional_lake_trial','regional_lake_wings','regional_south_packet','regional_south_return','regional_south_wings'
     $regional+='regional_warning','regional_tracks_report'
     if ($Then -and ($Then -in $regional -or $Route -in $regional)) {throw 'Use -NextWorld for independent regional journeys'}

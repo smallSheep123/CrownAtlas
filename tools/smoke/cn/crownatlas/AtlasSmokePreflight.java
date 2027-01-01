@@ -16,14 +16,16 @@ final class AtlasSmokePreflight {
     private static final Set<String> RYE=Set.of("rye_rearm","rye_safe","rye_battle","rye_flee","rye_loss","rye_free","rye_slain","rye_bow","rye_guard","rye_lane","rye_mail","rye_loot","rye_use");
     static final String EARN_HOME="regional_house_earned";
     static final String SOUTH_PACKET="regional_south_packet",SOUTH_RETURN="regional_south_return";
+    static final String SAND_JOIN="regional_sand_join";
+    static final String SAND_FIELD="regional_sand_field";
     static final String SOUTH_WINGS="regional_south_wings";
     static boolean south(String name){return SOUTH_PACKET.equals(name)||SOUTH_RETURN.equals(name)||SOUTH_WINGS.equals(name);}
     static final String SEED_RELAY="regional_seed_relay";
-    static boolean naturalClock(String name){return EARN_HOME.equals(name)||SEED_RELAY.equals(name)||south(name);}
+    static boolean naturalClock(String name){return EARN_HOME.equals(name)||SEED_RELAY.equals(name)||south(name)||SAND_FIELD.equals(name)||SAND_JOIN.equals(name);}
     private static final Set<String> REGIONAL=Set.of("regional_warning","regional_tracks_report","regional_tracks_east","regional_tracks","regional_saddle","regional_saddlebags","regional_land","regional_iron","regional_order","regional_estate","regional_works","regional_relief","regional_asking","regional_house","regional_house_display","regional_house_legacy",EARN_HOME,"regional_house_estate","regional_east_coach","regional_coach","regional_map","regional_block",
             "regional_west","regional_load","regional_charter","regional_wild","regional_inn","regional_locker","regional_reeve","regional_skiff","regional_harbour_skiff","regional_skiff_island","regional_village","regional_bridge","regional_home","regional_grain",
             "regional_picket","regional_guide","regional_shops","regional_patrol","regional_march","regional_day","regional_hunt","regional_company","regional_stride","regional_front_food","regional_front_pass",
-            "regional_wheat","regional_copper","regional_seed","regional_pad",SEED_RELAY,"regional_lake_trial","regional_lake_wings",SOUTH_PACKET,SOUTH_RETURN,SOUTH_WINGS);
+            "regional_wheat","regional_copper","regional_seed","regional_pad",SEED_RELAY,"regional_lake_trial","regional_lake_wings",SOUTH_PACKET,SOUTH_RETURN,SOUTH_WINGS,SAND_FIELD,SAND_JOIN);
     static boolean rye(String name){return RYE.contains(name);}
     static boolean vault(String name){return name.equals("regional_vault")||name.equals("regional_vault_guard")||name.equals("regional_vault_watch")||name.equals("regional_vault_reply");}
     static boolean reed(String name){return vault(name)||name.equals("regional_reed_locker")||name.equals("regional_front")||name.equals("regional_front_join")||
@@ -34,7 +36,7 @@ final class AtlasSmokePreflight {
         if(name.equals("regional_front_pass"))return true;
         return switch(name){
             case "regional_tracks","regional_tracks_east","regional_warning","regional_tracks_report"->true;
-            case "regional_wheat","regional_copper","regional_seed","regional_pad",SEED_RELAY,"regional_lake_trial","regional_lake_wings",SOUTH_PACKET,SOUTH_RETURN,SOUTH_WINGS->true;
+            case "regional_wheat","regional_copper","regional_seed","regional_pad",SEED_RELAY,"regional_lake_trial","regional_lake_wings",SOUTH_PACKET,SOUTH_RETURN,SOUTH_WINGS,SAND_FIELD,SAND_JOIN->true;
             case "regional_reed_locker"->true;
             case "regional_saddle","regional_saddlebags","regional_land","regional_iron","regional_order","regional_estate","regional_works","regional_relief","regional_asking","regional_house","regional_house_display","regional_house_legacy",EARN_HOME,"regional_house_estate","regional_east_coach","rye_free","rye_mail","rye_loot","rye_use","regional_charter","regional_picket","regional_village","regional_bridge","regional_home","regional_grain",
                     "regional_patrol","regional_march","regional_day","regional_hunt","regional_company","regional_stride"->true;
@@ -71,6 +73,8 @@ final class AtlasSmokePreflight {
         String s=v.name();
         if(reed(s))
             require(v.equals(new View(s,746.5,70,42.5,AtlasSmokeViews.Height.EXACT,110,0,1500,false,0,32)),s);
+        else if(SAND_FIELD.equals(s)||SAND_JOIN.equals(s))
+            require(v.equals(new View(s,11721.5,71,8124.5,AtlasSmokeViews.Height.EXACT,0,0,1500,false,0,32)),s);
         else if(south(s))
             require(v.equals(new View(s,6553.5,66,2329.5,AtlasSmokeViews.Height.EXACT,180,0,1500,false,0,32)),s);
         else if(s.equals("regional_wheat")||s.equals("regional_seed")||s.equals(SEED_RELAY))

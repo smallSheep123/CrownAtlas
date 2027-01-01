@@ -8,7 +8,8 @@ import net.minecraft.util.StringRepresentable;
 enum FirstStop implements StringRepresentable {
     MAIN("main",180), SALT("salt",-90), REDRIDGE("redridge",180),
     FROST("frost",90), REED("reed",110),
-    WHEAT("wheat",90), COPPER("copper",180), SOUTHBAY("southbay",180);
+    WHEAT("wheat",90), COPPER("copper",180), SOUTHBAY("southbay",180),
+    SANDFORD("sandford",0);
 
     static final Codec<FirstStop> CODEC=StringRepresentable.fromEnum(FirstStop::values);
     final String id;
@@ -27,6 +28,7 @@ enum FirstStop implements StringRepresentable {
             case WHEAT -> new BlockPos(7746,107,8782); // level road west towards the eastern gate
             case COPPER -> new BlockPos(12047,82,10956); // north towards the southern gate
             case SOUTHBAY -> new BlockPos(6553,66,2329); // west loading pier, facing the packet berth
+            case SANDFORD -> new BlockPos(11721,71,8124); // due south, towards the two standards
         };
     }
 }

@@ -27,11 +27,11 @@ import static cn.crownatlas.EscortLedger.*;
 /** Reopen only the marked solo QA world. No editing of the ledger or
  * player data. Compare the HOME roster and the camp before and after login. */
 final class AtlasSmokeFreeMarchSave {
-    enum Stop { HOME, OUTSIDE, GREY_POST, GRAIN, SERVICE, BOWS, LAKE, ISLAND, MUSTER, WINGS, CAPTAIN, TRACKS, WARNING, RELAY, FIELD, SOUTH, PAY, POST, SOUTH_WINGS }
+    enum Stop { HOME, OUTSIDE, GREY_POST, GRAIN, SERVICE, BOWS, LAKE, ISLAND, MUSTER, WINGS, CAPTAIN, TRACKS, WARNING, RELAY, FIELD, SOUTH, PAY, POST, SOUTH_WINGS, SAND }
     private enum Step { STILL, TITLE, LOGIN, DONE }
     private final Path save,marker;
     private final String scratch,token;
-    private final boolean outside,grain,service,bows,lake,island,muster,wings,captain,tracks,relay,field,south,pay,post;
+    private final boolean outside,grain,service,bows,lake,island,muster,wings,captain,tracks,relay,field,south,pay,post,sand;
     private CompoundTag warning;
     private final String label;
     private final long seed;
@@ -64,17 +64,18 @@ final class AtlasSmokeFreeMarchSave {
         field=stop==Stop.FIELD;
         pay=stop==Stop.PAY;
         post=stop==Stop.POST;
+        sand=stop==Stop.SAND;
         service=stop==Stop.SERVICE||bows||muster||captain||field||pay||post;
         // At the live post, save as soon as we have stopped. Keep both
         // independent client/server position checks before disconnecting.
         stillTicks=stop==Stop.GREY_POST?2:8;
-        label=post?"POST_":south?"SOUTH_":stop==Stop.WARNING?"WARNING_":tracks?"TRACKS_":field?"FIELD_":captain?"CAPTAIN_":muster?"MUSTER_":island?"ISLE_":relay?"RELAY_":lake?"LAKE_":bows?"BOW_":service?"SERVICE_":grain?"GRAIN_":stop==Stop.GREY_POST?"HUNT_POST_":outside?"FREE_MARCH_OUTSIDE_":"FREE_MARCH_";
+        label=sand?"SAND_":post?"POST_":south?"SOUTH_":stop==Stop.WARNING?"WARNING_":tracks?"TRACKS_":field?"FIELD_":captain?"CAPTAIN_":muster?"MUSTER_":island?"ISLE_":relay?"RELAY_":lake?"LAKE_":bows?"BOW_":service?"SERVICE_":grain?"GRAIN_":stop==Stop.GREY_POST?"HUNT_POST_":outside?"FREE_MARCH_OUTSIDE_":"FREE_MARCH_";
         var s=mc.getSingleplayerServer();
         check(Boolean.getBoolean("atlas.smoke")&&s!=null&&mc.player!=null&&mc.isLocalServer()
                 &&mc.getCurrentServer()==null&&mc.player.isAlive(),"not a local QA trip");
         owner=mc.player.getUUID();
         old=s.getRunningThread();
-        marker=save.resolve(south?".atlas-south":stop==Stop.WARNING?".atlas-warning":tracks?".atlas-tracks":field?".atlas-field":captain?".atlas-captain":muster?".atlas-muster":island?".atlas-island":relay?".atlas-relay":lake?".atlas-lake":bows?".atlas-bows":service?".atlas-service":grain?".atlas-grain":stop==Stop.GREY_POST?".atlas-hunt-post":outside?".atlas-march-outside":".atlas-march-home");
+        marker=save.resolve(sand?".atlas-sand":south?".atlas-south":stop==Stop.WARNING?".atlas-warning":tracks?".atlas-tracks":field?".atlas-field":captain?".atlas-captain":muster?".atlas-muster":island?".atlas-island":relay?".atlas-relay":lake?".atlas-lake":bows?".atlas-bows":service?".atlas-service":grain?".atlas-grain":stop==Stop.GREY_POST?".atlas-hunt-post":outside?".atlas-march-outside":".atlas-march-home");
         token=scratch+" "+owner+" "+UUID.randomUUID();
     }
 
@@ -94,7 +95,7 @@ final class AtlasSmokeFreeMarchSave {
         var p=s.getPlayerList().getPlayer(owner);
         check(p!=null&&p.isAlive()&&s.isSingleplayerOwner(p.getGameProfile())&&s.getPlayerCount()==1
                 &&p.serverLevel()==s.overworld()&&s.overworld().getChunkSource().getGenerator() instanceof MapGenerator g
-                &&g.start==(south?FirstStop.SOUTHBAY:relay?FirstStop.WHEAT:service?FirstStop.REED:FirstStop.MAIN)&&s.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize().equals(save)
+                &&g.start==(sand?FirstStop.SANDFORD:south?FirstStop.SOUTHBAY:relay?FirstStop.WHEAT:service?FirstStop.REED:FirstStop.MAIN)&&s.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize().equals(save)
                 &&s.getWorldData().getLevelName().equals(scratch)&&s.overworld().getSeed()==seed
                 &&(s.getRunningThread()!=old)==back&&p.onGround()&&!p.isPassenger()&&!p.getAbilities().flying,"wrong march host");
         return p;
@@ -155,6 +156,17 @@ final class AtlasSmokeFreeMarchSave {
             var p=host(s,back);
             var l=p.serverLevel();
             var b=VoyageBook.get(l);
+            if(sand){
+                var f=SandFront.get(l);
+                check(p.position().distanceToSqr(feet)<.04&&p.getHealth()==20&&p.getInventory().isEmpty()&&
+                        !b.locked()&&b.coins(owner)==6&&b.escorts.live(owner)==null&&!f.locked()&&!f.scene.active()&&
+                        f.phase()==cn.crownatlas.conflict.Conflict.Phase.TRUCE&&f.allegiance(owner)==0&&f.owner()!=0,
+                        "unexpected truce, witness or purse");
+                var data=f.save(new CompoundTag());
+                if(back)check(data.equals(before.roster()),"changed Sandford battle on login");
+                else before=new Snapshot(data,b.coins(owner),new CompoundTag(),List.of(),List.of());
+                return true;
+            }
             if(relay){
                 var stop=CoachMotion.station(134,123);
                 check(p.position().distanceToSqr(feet)<.04&&p.getInventory().isEmpty()&&
@@ -238,6 +250,15 @@ final class AtlasSmokeFreeMarchSave {
                 &&owner.equals(player.getUUID("UUID"))&&at.size()==3&&player.getFloat("Health")>0
                 &&feet.distanceToSqr(at.getDouble(0),at.getDouble(1),at.getDouble(2))<.04,"wrong saved host");
         feet=new Vec3(at.getDouble(0),at.getDouble(1),at.getDouble(2));
+        if(sand){
+            var data=NbtIo.readCompressed(save.resolve("data/crownatlas_sand_front.dat").toFile()).getCompound("data");
+            var f=SandFront.read(data);
+            check(data.equals(before.roster())&&!f.locked()&&f.phase()==cn.crownatlas.conflict.Conflict.Phase.TRUCE&&
+                    f.owner()!=0&&f.allegiance(owner)==0,"changed Sandford battle on disk");
+            log("SAND_DISK world="+scratch+" batch="+f.batch()+" owner="+f.owner()+
+                    " wheat="+f.alive(1)+" copper="+f.alive(2));
+            return;
+        }
         if(tracks){
             // An untouched purse need not create a voyage file. Check the host's own receipt on disk.
             AtlasSmokeTracks.disk(player,owner);

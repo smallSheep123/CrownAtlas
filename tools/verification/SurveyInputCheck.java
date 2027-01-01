@@ -64,6 +64,8 @@ public final class SurveyInputCheck {
         }
         for(var journey:List.of("regional_wheat 7746.5 107 8782.5 90 0 morning HUD 0 32",
                 "regional_copper 12047.5 82 10956.5 180 0 morning HUD 0 32",
+                "regional_sand_field 11721.5 71 8124.5 0 0 morning HUD 0 32",
+                "regional_sand_join 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_seed 7746.5 107 8782.5 90 0 morning HUD 0 32",
                 "regional_pad 12047.5 82 10956.5 180 0 morning HUD 0 32")){
             var name=journey.split(" ")[0];
@@ -73,6 +75,8 @@ public final class SurveyInputCheck {
             reject(()->AtlasSmokeViews.parse(List.of(rye.replace("rye_safe",name))),"wrong preset "+name);
             reject(()->AtlasSmokeViews.parse(List.of(journey,rye)),"shared save "+name);
         }
+        if(!AtlasSmokePreflight.naturalClock("regional_sand_field")||AtlasSmokePreflight.reed("regional_sand_field"))
+            throw new AssertionError("wrong Sandford clock or area");
         var reedInn="regional_reed_locker 746.5 70 42.5 110 0 morning HUD 0 32";
         if(!AtlasSmokePreflight.survival("regional_reed_locker")||!AtlasSmokePreflight.reed("regional_reed_locker")||
                 !AtlasSmokeViews.read(p.resolve("regional_reed_locker.tsv").toString()).equals(AtlasSmokeViews.parse(List.of(reedInn))))

@@ -53,6 +53,10 @@ public final class RoadFighter extends PathfinderMob {
     private static final String SERVICE_NAME="crownatlas.guard_service";
     private UUID run,owner;
     private ReedGate gate;
+    private SandBattle field;
+    private int sandIndex=-1;
+    int sandIndex(){return sandIndex;}
+    private boolean formed(){return gate!=null||field!=null;}
     private final RoadFooting feet;
     private final GuardLane lane=new GuardLane();
     private final RoadRiposte riposte=new RoadRiposte();
@@ -90,6 +94,7 @@ public final class RoadFighter extends PathfinderMob {
         if(woodland!=null)woodland.report(this);
         if(reed!=null)reed.report(this);
         if(gate!=null)gate.report(this);
+        if(field!=null)field.report(this);
     }
     private LastSight sight;
     RoadReserve effort(){return melee.effort;}
@@ -153,20 +158,32 @@ public final class RoadFighter extends PathfinderMob {
                                      float hp,RoadReserve last,ReedGate scene,int spent){
         if(run==null||slot<0||slot>=(scene==null?EscortLedger.MULE:ReedField.LIMIT)||
                 raider!=(scene==null?slot>=3:ReedFront.formationSide(slot)==2))return null;
+        return stage(level,run,owner,slot,feet,yaw,hp,last,scene,null,-1,spent);
+    }
+    static RoadFighter spawnSand(ServerLevel level,UUID batch,UUID owner,int index,Vec3 feet,float yaw,float hp,
+                                 RoadReserve last,SandBattle scene,int spent){
+        if(scene==null||batch==null||index<0||index>=SandFront.LIMIT)return null;
+        return stage(level,SandFront.group(batch,index),owner,index%6,feet,yaw,hp,last,null,scene,index,spent);
+    }
+    private static RoadFighter stage(ServerLevel level,UUID run,UUID owner,int slot,Vec3 feet,float yaw,
+                                     float hp,RoadReserve last,ReedGate scene,SandBattle field,int index,int spent){
         var body=new RoadFighter(RoadCompany.FIGHTER.get(),level);
         body.run=run;body.owner=owner;
         body.entityData.set(SLOT,slot);
         if(scene!=null){
             body.gate=scene;
             body.entityData.set(BANNER,(byte)ReedFront.formationSide(slot));
+        }else if(field!=null){
+            body.field=field;body.sandIndex=index;
+            body.entityData.set(BANNER,(byte)(2+SandFront.side(index)));
         }
-        var effort=scene==null?(last==null?new RoadReserve(run,slot):RoadReserve.restore(run,slot,last.save())):
+        var effort=!body.formed()?(last==null?new RoadReserve(run,slot):RoadReserve.restore(run,slot,last.save())):
                 (last==null?RoadReserve.gate(run,slot):RoadReserve.restoreGate(run,slot,last.save()));
         body.melee=new RoadMelee(slot,effort);
         body.gear(0);
-        if(scene==null?slot==RoadArcher.SLOT:ReedFront.bowSlot(slot)){
+        if(field!=null?SandFront.bow(index):scene==null?slot==RoadArcher.SLOT:ReedFront.bowSlot(slot)){
             body.archer=new RoadArcher(body);
-            if(scene!=null)body.resumeQuiver(spent);
+            if(body.formed())body.resumeQuiver(spent);
         }
         return RoadCompany.add(level,body,id(level,run,slot),owner,feet,yaw,hp);
     }
@@ -182,8 +199,18 @@ public final class RoadFighter extends PathfinderMob {
         int side=gateSide();
         if(side!=0)entityData.set(BANNER,(byte)(enemy?-side:side));
     }
-    void standDownBow(){if(gate!=null&&archer!=null)archer.detach();}
-    boolean gateHostile(Entity other){return gate!=null&&gate.hostile(this,other);}
+    void standDownBow(){if(formed()&&archer!=null)archer.detach();}
+    // A formed file waiting for the signal has no duel or arrow to update.
+    void holdSand(float yaw){
+        if(field==null)return;
+        last=level().getGameTime();
+        feet.halt();
+        setYRot(Mth.approachDegrees(getYRot(),yaw,24));
+        setYHeadRot(getYRot());
+    }
+    boolean gateHostile(Entity other){
+        return field!=null?field.hostile(this,other):gate!=null&&gate.hostile(this,other);
+    }
     boolean retreating(){return entityData.get(STANCE)==WITHDRAW;}
     Pose pose(){return retreating()?Pose.OPEN:POSES[entityData.get(STANCE)];}
     int gear(){return getMainHandItem().is(Items.IRON_SWORD)?1:0;}
@@ -193,7 +220,7 @@ public final class RoadFighter extends PathfinderMob {
     // Trips belong to the individual on the roster. This temporary body only
     // mirrors the additive attack modifier, separate from all equipment UUIDs.
     void equip(EscortLedger.Company company){
-        if(level().isClientSide||gate!=null||raider()||!isAlive()||!company.owner.equals(owner))return;
+        if(level().isClientSide||formed()||raider()||!isAlive()||!company.owner.equals(owner))return;
         int i=slot();
         gear(company.kit(i)?1:0);
         applyService(company.serviceBonus(i));
@@ -244,7 +271,7 @@ public final class RoadFighter extends PathfinderMob {
     @SubscribeEvent(priority=EventPriority.LOWEST)
     public static void mainTarget(AttackEntityEvent event){
         if(event.getTarget() instanceof RoadFighter f&&event.getEntity() instanceof ServerPlayer p&&
-                (f.raider()||f.gate!=null)&&RoadCompany.hostile(f,p)){
+                (f.raider()||f.formed())&&RoadCompany.hostile(f,p)){
             f.directBy=p.getUUID();
             f.directAt=f.level().getGameTime();
         }
@@ -260,7 +287,7 @@ public final class RoadFighter extends PathfinderMob {
                 !RoadCompany.hostile(this,attacker))return false;
         long now=level().getGameTime();
         var who=attacker.getUUID();
-        boolean primary=melee!=null&&(raider()||gate!=null)&&!retreating()&&attacker instanceof ServerPlayer&&
+        boolean primary=melee!=null&&(raider()||formed())&&!retreating()&&attacker instanceof ServerPlayer&&
                 directAt==now&&who.equals(directBy)&&source.getDirectEntity()==attacker&&
                 source.is(DamageTypes.PLAYER_ATTACK);
         boolean direct=primary&&distanceToSqr(attacker)<=3.65*3.65&&
@@ -280,7 +307,7 @@ public final class RoadFighter extends PathfinderMob {
         }
         boolean pressed=direct&&hurt&&isAlive()&&getHealth()<before;
         if(pressed)riposte.hit(now,who,held);
-        if(hurt&&archer!=null)archer.struck(pressed||gate!=null&&attacker instanceof RoadFighter&&
+        if(hurt&&archer!=null)archer.struck(pressed||formed()&&attacker instanceof RoadFighter&&
                 source.getDirectEntity()==attacker&&isAlive()&&getHealth()<before);
         if(hurt||isDeadOrDying()){
             if(!raider()&&isDeadOrDying())applyService(0);
@@ -361,7 +388,7 @@ public final class RoadFighter extends PathfinderMob {
     // a shield response, or clear a lane by walking through another body.
     private void makeRoom(ServerLevel level,ServerPlayer player,LivingEntity enemy,
                           long now,float yaw,RoadMelee.Act act){
-        if(gate!=null||raider()||patrolling()||act.locked()||act.swing()||!onGround()||isInWaterOrBubble()||
+        if(formed()||raider()||patrolling()||act.locked()||act.swing()||!onGround()||isInWaterOrBubble()||
                 player.isBlocking()||!GuardLane.available(slot(),act.pose(),act.intent(),
                         melee.tired(),effort().recovering()))return;
         Vec3 look=player.getLookAngle();
@@ -414,6 +441,8 @@ public final class RoadFighter extends PathfinderMob {
             stance(Pose.OPEN,retreat);
             if(retreat)sight=null;
             double pace=retreat?1.19:party!=null&&enemy==null?party.stride(this):1;
+            // Field ranks regroup in their file when contact is lost. Do
+            // not give each man an ambusher's private chase through cover.
             feet.walk((raider()||gate!=null)&&!retreat?lost(level,now,waypoint):waypoint,pace,Float.NaN);
             return;
         }

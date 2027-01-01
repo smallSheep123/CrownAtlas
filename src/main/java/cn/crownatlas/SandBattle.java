@@ -1,0 +1,239 @@
+package cn.crownatlas;
+
+import cn.crownatlas.combat.Duelist.Pose;
+import cn.crownatlas.conflict.Conflict.Phase;
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
+import static cn.crownatlas.SandFront.LIMIT;
+
+/** A single witness can bring the two armies into the world. The only durable
+ * roster is SandFront. Four six-slot companies give each body its own identity
+ * without sharing an escort, watch, player regiment or toll-gate encounter. */
+final class SandBattle {
+    private static final int NOTICE=88,ENTER=60,LEAVE=72;
+    private static final double RANGE=RoadMelee.PURSUIT*RoadMelee.PURSUIT;
+    private static final int[] DX={-1,1,0,0,-1,-1,1,1},DZ={0,0,-1,1,-1,1,-1,1};
+    private final SandFront front;
+    private final RoadFighter[] line=new RoadFighter[LIMIT];
+    private final LivingEntity[] foe=new LivingEntity[LIMIT];
+    private UUID batch,witness;
+    private long retry;
+    private boolean ready;
+
+    SandBattle(SandFront front){this.front=front;}
+    boolean active(){return ready;}
+    RoadFighter fighter(int i){
+        var f=i>=0&&i<LIMIT?line[i]:null;
+        return f==null||f.isRemoved()?null:f;
+    }
+
+    static void tick(ServerLevel level){
+        if(level.dimension()!=Level.OVERWORLD)return;
+        var front=SandFront.get(level);
+        if(front.locked())return;
+        var p=RoadCamp.single(level)?level.players().get(0):null;
+        if(p!=null&&(p.isRemoved()||!p.isAlive()||p.isSpectator()||p.hasDisconnected()))p=null;
+        front.scene.advance(level,p,level.getGameTime());
+    }
+    private boolean belongs(RoadFighter f){
+        int i=f.sandIndex();
+        return i>=0&&i<LIMIT&&line[i]==f&&batch!=null&&batch.equals(front.batch())&&
+                witness.equals(f.owner())&&f.gateSide()==2+SandFront.side(i);
+    }
+    // Called again on every cut and arrow impact, even for a player attack.
+    boolean hostile(RoadFighter f,Entity target){
+        if(!ready||!belongs(f)||!SandField.inside(f.position()))return false;
+        if(target instanceof ServerPlayer p)
+            return witness.equals(p.getUUID())&&!p.isCreative()&&!p.isSpectator()&&
+                    SandField.inside(p.position())&&front.opposing(batch,f.sandIndex(),witness);
+        return target instanceof RoadFighter other&&belongs(other)&&SandField.inside(other.position())&&
+                front.opposing(batch,f.sandIndex(),other.sandIndex());
+    }
+    // A death, wound or shot must reach the roster in the originating call,
+    // before another fighter acts or the witness leaves. Do not recreate a
+    // missing actor from full health or treat a chunk unload as a casualty.
+    void report(RoadFighter f){
+        if(!belongs(f))return;
+        int i=f.sandIndex();
+        if(f.arrowsSpent()>front.spent(i))front.shot(batch,i,f.arrowsSpent());
+        if(f.getHealth()<front.hp(i))front.wound(batch,i,f.getHealth());
+        if(front.hp(i)>0)front.remember(batch,i,f.position(),f.effort());
+    }
+    private void release(){
+        boolean deployed=ready;
+        ready=false;
+        for(int i=0;i<LIMIT;i++){
+            var f=line[i];
+            if(f!=null){
+                if(deployed)report(f);
+                f.standDownBow();
+                if(!f.isRemoved())f.discard();
+            }
+            foe[i]=line[i]=null;
+        }
+        batch=witness=null;
+    }
+    private boolean complete(ServerLevel level,ServerPlayer p){
+        for(int i=0;i<LIMIT;i++)if(front.hp(i)>0){
+            var f=line[i];
+            if(f==null||!RoadCompany.present(f,witness,p)||level.getEntity(f.getUUID())!=f||
+                    !level.isPositionEntityTicking(f.blockPosition()))return false;
+        }
+        return true;
+    }
+    private Vec3 place(ServerLevel level,int i,Vec3[] taken){
+        var origin=front.last(i);
+        boolean saved=origin!=null;
+        if(origin==null)origin=front.phase()==Phase.STANDOFF?SandField.approach(i):SandField.post(i);
+        var body=RoadCompany.FIGHTER.get().getDimensions();
+        // Two men may be almost touching on save, or the witness may now
+        // occupy a saved spot. Try only the immediate shoulder of that spot.
+        next:for(int n=0;n<=16;n++){
+            int k=(n-1)&7,r=(n+7)/8;
+            double x=origin.x+DX[k]*r,z=origin.z+DZ[k]*r;
+            if(!level.isPositionEntityTicking(BlockPos.containing(x,origin.y,z)))continue;
+            var at=StreetLifeGround.footing(level,x,origin.y,z);
+            // A blow can lift the saved body above the normal step window.
+            if(saved&&at==null)at=StreetLifeGround.footing(level,x,origin.y-1,z);
+            if(at==null||!SandField.inside(at))continue;
+            var box=body.makeBoundingBox(at);
+            for(int j=0;j<i;j++)if(taken[j]!=null&&box.intersects(body.makeBoundingBox(taken[j])))continue next;
+            if(level.getEntitiesOfClass(LivingEntity.class,box,e->e.isAlive()&&!e.isSpectator()).isEmpty())return at;
+        }
+        return null;
+    }
+    private static boolean lead(int i){return i%6==0||i%6==3;}
+    private void stage(ServerLevel level,ServerPlayer p,long now){
+        if(now<retry)return;
+        var at=new Vec3[LIMIT];
+        for(int i=0;i<LIMIT;i++)if(front.hp(i)>0){
+            at[i]=place(level,i,at);
+            if(at[i]==null){retry=now+12;return;}
+        }
+        batch=front.batch();witness=p.getUUID();
+        for(int i=0;i<LIMIT;i++)if(at[i]!=null){
+            boolean wheat=SandFront.side(i)==1;
+            var f=RoadFighter.spawnSand(level,batch,witness,i,at[i],wheat?0:180,front.hp(i),
+                    front.effort(i),this,front.spent(i));
+            if(f==null){release();retry=now+12;return;}
+            line[i]=f;
+            if(lead(i))f.gear(1);
+            f.setCustomName(Component.translatable("journey.crownatlas.sand."+
+                    (wheat?"wheat":"copper")+(SandFront.bow(i)?"Bow":"Foot")));
+        }
+        ready=true;
+    }
+
+    private static boolean holds(LivingEntity f){
+        return f!=null&&f.isAlive()&&f.onGround()&&!f.isPassenger()&&f.distanceToSqr(SandField.center())<=9;
+    }
+    private int holder(ServerPlayer p){
+        int side=holds(p)&&!p.isCreative()&&witness.equals(p.getUUID())?front.sideOf(witness):0;
+        for(int i=0;i<LIMIT;i++)if(holds(line[i])){
+            if(side!=0&&side!=SandFront.side(i))return 0;
+            side=SandFront.side(i);
+        }
+        return side;
+    }
+    private static boolean seen(ServerPlayer p,RoadFighter f,LivingEntity target){
+        return RoadFooting.loaded(p.serverLevel(),f.position(),target.position(),1)&&f.hasLineOfSight(target);
+    }
+    private LivingEntity target(ServerPlayer p,int i,long now,boolean advance,boolean bow){
+        var f=line[i];
+        var prior=foe[i];
+        // Keep a committed cut aimed at its original opponent. The actual
+        // movement controller still checks contact, cover and range per tick.
+        if(prior!=null&&prior.isAlive()&&f.distanceToSqr(prior)<=RANGE&&hostile(f,prior)){
+            if(f.pose()==Pose.WINDUP||f.pose()==Pose.GUARD)return prior;
+        }else prior=null;
+        var striker=f.getLastHurtByMob();
+        if(striker!=null&&striker.isAlive()&&f.tickCount-f.getLastHurtByMobTimestamp()<12&&
+                f.distanceToSqr(striker)<3.5*3.5&&hostile(f,striker))return striker;
+        // Six cheap file scans per tick, never a world search. A challenger
+        // can close on a reserve before it has been released to charge.
+        if((now+i)%4!=0)return prior;
+        double best=advance?RANGE:bow?6.25*6.25:4*4;
+        LivingEntity pick=null;
+        for(int j=0;j<=LIMIT;j++){
+            LivingEntity other=j==LIMIT?p:line[j];
+            if(other==null||!other.isAlive()||j<LIMIT&&SandFront.side(i)==SandFront.side(j))continue;
+            double d=f.distanceToSqr(other);
+            if(d>RANGE)continue;
+            if(other==prior)d*=.8;
+            if(d<best&&hostile(f,other)){best=d;pick=other;}
+        }
+        // The open strip between shields is the first volley. Do not loose
+        // into a friendly back, or ignore somebody already inside that strip.
+        if(bow&&f.arrowsSpent()==0&&(pick==null||best>6.25*6.25)){
+            var opposite=line[i%6==2?i+2:i-2];
+            if(opposite!=null&&opposite.isAlive()&&f.distanceToSqr(opposite)<=RANGE&&
+                    hostile(f,opposite)&&seen(p,f,opposite))return opposite;
+        }
+        return pick!=null&&seen(p,f,pick)?pick:null;
+    }
+    private void orders(ServerPlayer p,long now){
+        boolean war=front.phase()==Phase.WAR;
+        long elapsed=war?SandFront.BATTLE-front.remaining(now):0;
+        for(int n=0;n<LIMIT;n++){
+            int i=(now&1)==0?n:LIMIT-1-n;
+            var f=line[i];
+            if(f==null||!f.isAlive())continue;
+            var goal=SandField.post(i);
+            f.gateEnemy(war&&!p.isCreative()&&front.opposing(batch,i,witness));
+            if(war){
+                // Front shields compress, bows get one clear line, the
+                // second rank follows. A nearby attack overrides the wait.
+                boolean bow=f.getMainHandItem().is(Items.BOW);
+                boolean advance=elapsed>=(lead(i)?82:102)+i/6*2;
+                double depth=bow?7.2:advance?0:lead(i)?4:6.5;
+                goal=new Vec3(goal.x,goal.y,SandField.center().z+(SandFront.side(i)==1?-depth:depth));
+                foe[i]=target(p,i,now,advance, bow);
+            }
+            if(!war&&f.distanceToSqr(goal)<.1)f.holdSand(SandFront.side(i)==1?0:180);
+            else f.order(p,goal,foe[i],false);
+            if((now+i)%10==0&&(war||!f.position().equals(front.last(i))))report(f);
+        }
+    }
+    private void withdraw(ServerPlayer p,long now){
+        for(int i=0;i<LIMIT;i++){
+            var f=line[i];
+            if(f==null)continue;
+            if(ready){foe[i]=null;f.standDownBow();f.gateEnemy(false);}
+            if(!f.isAlive()){line[i]=null;continue;}
+            var home=SandField.approach(i);
+            if(f.distanceToSqr(home)>.25)f.order(p,home,null,true);
+            else if((now+i)%20==0&&!StreetLifeGround.visible(p.serverLevel(),f.position())){
+                f.discard();line[i]=null;
+            }
+        }
+        ready=false;
+    }
+    private void advance(ServerLevel level,ServerPlayer p,long now){
+        double distance=p==null?Double.POSITIVE_INFINITY:p.position().subtract(SandField.center()).horizontalDistanceSqr();
+        boolean near=distance<=NOTICE*NOTICE;
+        var phase=front.phase();
+        if(phase==Phase.PEACE&&!near&&batch==null)return;
+        // Settle the preceding interval before changing authority. A player
+        // first seeing a remote skirmish does not erase its previous blows.
+        boolean local=ready&&batch.equals(front.batch());
+        boolean decide=local&&phase==Phase.WAR&&front.remaining(now)==0;
+        front.step(now,phase==Phase.PEACE||phase==Phase.TRUCE?near:local,decide?holder(p):0);
+        if(batch!=null&&(p==null||distance>LEAVE*LEAVE||!witness.equals(p.getUUID())||!batch.equals(front.batch())))release();
+        if(p==null||front.phase()==Phase.PEACE)return;
+        if(front.phase()==Phase.TRUCE){
+            if(batch!=null)withdraw(p,now);
+            return;
+        }
+        if(ready&&!complete(level,p))release();
+        if(!ready&&distance<=ENTER*ENTER)stage(level,p,now);
+        if(ready)orders(p,now);
+    }
+}

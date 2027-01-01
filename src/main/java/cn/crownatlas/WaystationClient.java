@@ -89,7 +89,8 @@ public final class WaystationClient {
         if(desk!=null){
             y+=step*lines.size();
             if(y+10<=bottom){
-                var tip=desk.onward!=null?desk.onward:desk.offer.gateFare()?msg("coach.gateFare"):!lines.isEmpty()?msg("coach.locate"):
+                var tip=desk.onward!=null?desk.onward:desk.offer.sandFare()?msg("sand.fare"):
+                        desk.offer.gateFare()?msg("coach.gateFare"):!lines.isEmpty()?msg("coach.locate"):
                         ChartClient.roads().bought(id)?msg("roads.pick"):msg("roads.learn");
                 line(g,f,tip,x,y+1,width,INK);
             }
@@ -206,7 +207,7 @@ public final class WaystationClient {
             var label=gate(route).copy().append("   ");
             int gap=CoachGuide.distance(route);
             if(here||gap<7)return label.append(msg("roads.stand",town(route.to())));
-            if(gateLine(route.from(),route.to()))return label.append(msg("coach.routeTo",town(route.to())))
+            if(gateLine(route.from(),route.to())||sandLine(route.from(),route.to()))return label.append(msg("coach.routeTo",town(route.to())))
                     .append("   ").append(msg("coach.stopNumber",gap));
             return label.append(msg("coach.setRow",town(route.to()),fare(route.from(),route.to()),gap));
         }
@@ -261,7 +262,8 @@ public final class WaystationClient {
                 ticket.active=!offer.busy()&&offer.cash()>=offer.fare();
                 var terms=msg(offer.busy()?"coach.busy":offer.cash()<offer.fare()?"coach.funds":"coach.terms");
                 if(onward!=null)terms=onward.copy().append("\n").append(terms);
-                ticket.setTooltip(Tooltip.create(offer.gateFare()?msg("coach.gateFare").copy().append("\n").append(terms):terms));
+                ticket.setTooltip(Tooltip.create(offer.sandFare()?msg("sand.fare").copy().append("\n").append(terms):
+                        offer.gateFare()?msg("coach.gateFare").copy().append("\n").append(terms):terms));
             }
             int extra=left+8+unit*(columns-2);
             if(offer.parcel()!=null){

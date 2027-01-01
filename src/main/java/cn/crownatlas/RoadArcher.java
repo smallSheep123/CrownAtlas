@@ -168,6 +168,14 @@ final class RoadArcher {
     private static ShotLane.Box box(AABB b){
         return new ShotLane.Box(new ShotLane.Point(b.minX,b.minY,b.minZ),new ShotLane.Point(b.maxX,b.maxY,b.maxZ));
     }
+    // Gravity curves Y only. The horizontal span of every leg is contained
+    // between the endpoints. Include the full possible sweep of each body
+    // and slightly more than the .38 margin used by the exact leg screen.
+    static boolean crosses(AABB span,AABB box,double dx,double dz,int legs){
+        double x=Math.abs(dx)*legs,z=Math.abs(dz)*legs;
+        return box.maxX+x>=span.minX&&box.minX-x<=span.maxX&&
+                box.maxZ+z>=span.minZ&&box.minZ-z<=span.maxZ;
+    }
 
     /** Short-lived, same-tick observations. Screen the entire proposed arc, not the eye ray. */
     private boolean clear(ServerLevel level,LivingEntity enemy,ArrowForecast.Flight shot,long now){
@@ -176,8 +184,10 @@ final class RoadArcher {
         var b=vec(path.get(path.size()-1));
         if(!RoadFooting.loaded(level,a,b,1))return false;
         var region=new AABB(a,b).inflate(1+.65*shot.ticks());
+        var span=body.sandIndex()>=0?new AABB(a,b).inflate(.39):null;
         var others=level.getEntitiesOfClass(LivingEntity.class,region,
-                e->e!=body&&e!=enemy&&e.isAlive()&&!e.isSpectator());
+                e->e!=body&&e!=enemy&&e.isAlive()&&!e.isSpectator()&&
+                (span==null||crosses(span,e.getBoundingBox(),e.getX()-e.xOld,e.getZ()-e.zOld,path.size()-1)));
         var legs=new ArrayList<ShotLane.Leg>(path.size()-1);
         var launch=point(a);
         for(int n=1;n<path.size();n++){

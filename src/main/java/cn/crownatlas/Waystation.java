@@ -26,6 +26,9 @@ final class Waystation {
         boolean gateFare(){
             return gateLine(from,to)&&fare>0&&fare==Waystation.fare(from,to)-1;
         }
+        boolean sandFare(){
+            return sandLine(from,to)&&fare>0&&fare==Waystation.fare(from,to)-1;
+        }
         boolean matchesFare(int current){return to>=0&&fare>0&&fare==current;}
     }
     /** A coachman serves a directed departure. A map seller has no home
@@ -99,10 +102,18 @@ final class Waystation {
         var service=front.service(who,front.owner());
         return service.rank().regular()&&!service.muster().held()&&service.banner()==front.owner()?base-1:base;
     }
+    static boolean sandLine(int from,int to){return from==134&&(to==123||to==135);}
+    static int sandQuote(int from,int to,SandFront front,long now){
+        int base=fare(from,to);
+        if(!sandLine(from,to)||base<=1||front==null||front.locked()||
+                front.phase()!=Phase.TRUCE||front.remaining(now)<=0)return base;
+        return front.owner()==(to==123?1:2)?base-1:base;
+    }
     private static int quote(ServerPlayer p,int from,int to){
         var level=p.serverLevel();
-        if(!gateLine(from,to)||level.dimension()!=Level.OVERWORLD||!RoadCamp.single(level)||
+        if((!gateLine(from,to)&&!sandLine(from,to))||level.dimension()!=Level.OVERWORLD||!RoadCamp.single(level)||
                 level.players().get(0)!=p)return fare(from,to);
+        if(sandLine(from,to))return sandQuote(from,to,SandFront.get(level),level.getGameTime());
         return quote(from,to,ReedFront.get(level),p.getUUID(),level.getGameTime());
     }
     static String id(int from,int to){return to<0?"roads/"+from:"coach/"+from+"/"+to;}
