@@ -95,7 +95,8 @@ public final class StormSail {
         quality=next;
         var eye=camera.getPosition();
         TIDE.tick(level,eye,quality);
-        SUN.tick(level,eye,quality,mc.options.getEffectiveRenderDistance());
+        if(WaterShaders.active())SUN.reset();
+        else SUN.tick(level,eye,quality,mc.options.getEffectiveRenderDistance());
         if(vessels.isEmpty())return;
         double time=level.getGameTime();
         double angle=StormWake.bearing(time);
