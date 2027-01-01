@@ -73,6 +73,7 @@ final class AtlasSmokeRyeRun {
         regional=switch(route){
             case "regional_wheat","regional_copper" -> new AtlasSmokeSoutheast(p,route.equals("regional_wheat"));
             case "regional_house" -> new AtlasSmokeHouse(p,save,scratch,seed);
+            case "regional_house_display" -> new AtlasSmokeHouse(p,save,scratch,seed,false,new AtlasSmokeHouseDisplay());
             case "regional_house_legacy" -> new AtlasSmokeHouseLegacy(p,save,scratch,seed);
             case AtlasSmokePreflight.EARN_HOME -> new AtlasSmokeHouse(p,save,scratch,seed,true);
             case "regional_house_estate" -> new AtlasSmokeHouseEstate(p,save,scratch,seed);

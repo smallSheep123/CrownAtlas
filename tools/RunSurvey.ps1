@@ -519,6 +519,60 @@ function Assert-SurveyRegional {
             @($Section -cmatch '^\[ATLAS\] LOCKER_DISK ').Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] LOCKER_LOGIN grams=32000 stored=1 fillers=35 ').Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] REGIONAL_LOCKER_OK grams=41000/32000/41000 directions=true rejoin=true full=true armour=1 silver=6 ').Count -ne 1) {throw 'Incomplete inn storage, directions or reload'}
+    } elseif ($Name -ceq 'regional_house_display') {
+        $labels='regional_house_poor,regional_house_offer,regional_house_owned,regional_house_inside'
+        $labels+=',regional_house_display_store,regional_house_display_wall,regional_house_display_rejoin,regional_house_display_full,regional_house_display_retained'
+        $labels+=',regional_house_display_space,regional_house_display_taken,regional_house_display_empty,regional_house_display_back,regional_house_display_fourth'
+        $steps=@($Section -cmatch '^\[ATLAS\] (HOUSE_(POOR|CREDIT|CANCEL|PAID|DISK|DISPLAY_[A-Z_]+)|REGIONAL_HOUSE_DISPLAY_OK) ')
+        $uuid='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}'
+        if (($order -join ',') -cne $labels -or
+            @($Section -cmatch "^\[ATLAS\] REGIONAL_SPAWN route=$Name .* mode=SURVIVAL ").Count -ne 1 -or
+            $steps.Count -ne 32 -or $steps[0] -cne '[ATLAS] HOUSE_POOR balance=6 price=30 active=false' -or
+            $steps[1] -cnotmatch "^\[ATLAS\] HOUSE_CREDIT localQA=true from=6 delta=24 to=30 world=(AtlasQA-$uuid) source=VoyageBook\.credit$"){
+            throw 'Missing display visit or wrong QA funding'
+        }
+        $world=$Matches[1]
+        if ($steps[2] -cnotmatch ' HOUSE_CANCEL balance=30 sold=false ' -or
+            $steps[3] -cnotmatch " HOUSE_PAID price=30 balance=0 owner=($uuid) "){throw 'Wrong display home purchase'}
+        $owner=$Matches[1]
+        $events=@($steps | ForEach-Object {($_ -split ' ')[1] -creplace '^HOUSE_DISPLAY_',''})
+        $path='HOUSE_POOR HOUSE_CREDIT HOUSE_CANCEL HOUSE_PAID FIXTURE USE OPEN STORED VIEW DISK HOUSE_DISK REJOIN VIEW USE OPEN REQUEST QUICK QUICK VIEW USE OPEN REQUEST QUICK QUICK VIEW DISK HOUSE_DISK REJOIN VIEW USE OPEN REGIONAL_HOUSE_DISPLAY_OK'
+        if (($events -join ' ') -cne $path -or
+            $steps[4] -cnotmatch " HOUSE_DISPLAY_FIXTURE localQA=true sword=1 damage=37 paper=36 owner=$owner tag=" -or
+            $steps[7] -cnotmatch ' HOUSE_DISPLAY_STORED slot=0 count=1 full=36 cursor=0$' -or
+            $steps[31] -cnotmatch " REGIONAL_HOUSE_DISPLAY_OK owner=$owner balance=0 price=30 localQA=24 swordQA=1 paperQA=36 stored=1 refused=1 taken=1 empty=true opens=4 rejoined=2 swords=1 damage=37 posts=4 "){
+            throw 'Incomplete or repeated display action'
+        }
+        $views='wall','rejoin','retained','empty','back'
+        $at=8,12,18,24,28
+        for ($i=0;$i -lt 5;$i++) {
+            if ($steps[$at[$i]] -cnotmatch " name=$($views[$i]) rendered=$([int]($i -lt 3)) frames=(\d+) same=true " -or
+                [long]$Matches[1] -lt 6){throw 'Missing real display frames'}
+        }
+        foreach ($i in 0,1) {
+            $j=9+16*$i
+            if ($steps[$j] -cnotmatch " HOUSE_DISPLAY_DISK n=$($i+1) same=true slots=36 hand=$i paper=36$" -or
+                $steps[$j+1] -cnotmatch " HOUSE_DISK world=$world owner=true balance=0 " -or
+                $steps[$j+2] -cnotmatch " HOUSE_DISPLAY_REJOIN n=$($i+1) slot=$(1-$i) hand=$i owner=$owner "){
+                throw 'Wrong house rejoin state'
+            }
+        }
+        $at=6,14,20,30
+        for ($i=0;$i -lt 4;$i++) {
+            $j=$at[$i]
+            if ($steps[$j-1] -cnotmatch " HOUSE_DISPLAY_USE n=$($i+1) " -or
+                $steps[$j] -cnotmatch " HOUSE_DISPLAY_OPEN n=$($i+1) menu=([1-9]\d*) slot=$([int]($i -in 1,2)) hand=$([int]($i -eq 3)) "){
+                throw 'Wrong display window or contents'
+            }
+            $menu=$Matches[1]
+            if ($i -in 1,2) {
+                if ($steps[$j+1] -cnotmatch " HOUSE_DISPLAY_REQUEST n=$i menu=$menu type=QUICK_MOVE slot=0$" -or
+                    $steps[$j+2] -cnotmatch " HOUSE_DISPLAY_QUICK n=$i when=BEFORE menu=$menu slot=1 free=$($i-1) hand=0 tick=\d+$" -or
+                    $steps[$j+3] -cnotmatch " HOUSE_DISPLAY_QUICK n=$i when=AFTER menu=$menu slot=$(2-$i) free=0 hand=$($i-1) tick=\d+$"){
+                    throw 'Missing failed full transfer or successful withdrawal'
+                }
+            }
+        }
     } elseif ($Name -eq 'regional_house_legacy') {
         $labels='regional_legacy_door,regional_legacy_pair,regional_legacy_repair,regional_legacy_return,regional_legacy_again'
         $uses=@($Section -cmatch '^\[ATLAS\] LEGACY_USE ')
@@ -1285,7 +1339,7 @@ try {
     $rye='rye_rearm','rye_safe','rye_battle','rye_flee','rye_loss','rye_free','rye_slain','rye_bow','rye_guard','rye_lane','rye_mail','rye_loot','rye_use'
     $regional='regional_map','regional_coach','regional_block','regional_west','regional_load','regional_charter','regional_wild','regional_inn','regional_village','regional_picket','regional_guide','regional_shops','regional_day','regional_patrol','regional_march','regional_hunt','regional_company','regional_stride'
     $regional+='regional_saddle','regional_saddlebags','regional_land','regional_iron','regional_order','regional_estate','regional_works','regional_relief','regional_bridge','regional_home','regional_grain'
-    $regional+='regional_vault','regional_vault_guard','regional_vault_watch','regional_vault_reply','regional_asking','regional_house','regional_house_legacy','regional_house_earned','regional_house_estate','regional_east_coach','regional_locker','regional_reeve','regional_skiff'
+    $regional+='regional_vault','regional_vault_guard','regional_vault_watch','regional_vault_reply','regional_asking','regional_house','regional_house_display','regional_house_legacy','regional_house_earned','regional_house_estate','regional_east_coach','regional_locker','regional_reeve','regional_skiff'
     $regional+='regional_front','regional_front_join','regional_front_food','regional_front_service'
     $regional+='regional_front_pass','regional_front_fare'
     $regional+='regional_harbour_skiff'
