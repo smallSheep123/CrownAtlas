@@ -49,6 +49,7 @@ public final class RoadFighter extends PathfinderMob {
     // One change at wind-up, signed for a stepping cut. No per-tick packets.
     private static final EntityDataAccessor<Byte> PREP=SynchedEntityData.defineId(RoadFighter.class,EntityDataSerializers.BYTE);
     private static final EntityDataAccessor<Byte> BANNER=SynchedEntityData.defineId(RoadFighter.class,EntityDataSerializers.BYTE);
+    private static final EntityDataAccessor<Byte> DETAIL=SynchedEntityData.defineId(RoadFighter.class,EntityDataSerializers.BYTE);
     private static final Pose[] POSES=Pose.values();
     private static final int WITHDRAW=4;
     private static final UUID SERVICE_ID=UUID.fromString("12cdcb2e-4180-4b89-aa9a-bafe236e665a");
@@ -73,6 +74,13 @@ public final class RoadFighter extends PathfinderMob {
     private ReedWatch reed;
     private FreeMarch party;
     private BridgePatrol watchmen;
+    private ReedPatrolMarch patrol;
+    // Uniform only. A marching soldier has no slot in the gate battle.
+    int detailSide(){return entityData.get(DETAIL);}
+    void onReedPatrol(ReedPatrolMarch detail,int banner){
+        patrol=detail;
+        if(!raider())entityData.set(DETAIL,(byte)banner);
+    }
     boolean patrolling(){return entityData.get(PATROL);}
     void commission(BridgePatrol force){
         if(raider()||party!=null||watchmen!=null)throw new IllegalStateException("invalid bridge guard");
@@ -97,6 +105,7 @@ public final class RoadFighter extends PathfinderMob {
         if(reed!=null)reed.report(this);
         if(gate!=null)gate.report(this);
         if(field!=null)field.report(this);
+        if(patrol!=null)patrol.report(this);
     }
     private LastSight sight;
     RoadReserve effort(){return melee.effort;}
@@ -126,6 +135,7 @@ public final class RoadFighter extends PathfinderMob {
         entityData.define(PATROL,false);
         entityData.define(PREP,(byte)13);
         entityData.define(BANNER,(byte)0);
+        entityData.define(DETAIL,(byte)0);
     }
     @Override public void onSyncedDataUpdated(EntityDataAccessor<?> field){
         super.onSyncedDataUpdated(field);
@@ -452,7 +462,8 @@ public final class RoadFighter extends PathfinderMob {
             riposte.clear();melee.tick(now,null,false);
             stance(Pose.OPEN,retreat);
             if(retreat)sight=null;
-            double pace=retreat?1.19:party!=null&&enemy==null?party.stride(this):1;
+            double pace=retreat?1.19:party!=null&&enemy==null?party.stride(this):
+                    detailSide()!=0&&enemy==null?FreeMarch.stride(slot(),distanceTo(player),false):1;
             // Field ranks regroup in their file when contact is lost. Do
             // not give each man an ambusher's private chase through cover.
             feet.walk((raider()||gate!=null)&&!retreat?lost(level,now,waypoint):waypoint,pace,Float.NaN);

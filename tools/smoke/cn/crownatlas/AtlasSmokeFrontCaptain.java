@@ -74,6 +74,14 @@ public final class AtlasSmokeFrontCaptain implements AtlasSmokeRegional {
         this.save=save;this.scratch=scratch;this.seed=seed;
         player=p.getUUID();first=AtlasSmokeFront.firstTerm(p,save,scratch,seed);
     }
+    // Departure test ends the tactical survey after the second real win.
+    boolean handOverPatrol(){
+        if(wave!=2||step!=Step.EXIT)return false;
+        check(active==this&&commissioned&&awards==1&&own>0&&phase==Phase.TRUCE&&posts==2,
+                "unearned patrol authority");
+        active=null;
+        return true;
+    }
     @Override public List<String> frames(){
         var names=new ArrayList<>(first.frames());
         for(String suffix:List.of("regular","hit","won","apply","cancel","rank","enemy","before","assist",

@@ -19,7 +19,9 @@ final class ReedGateClient extends Screen {
     private Button join,withdraw,supply,confirm,back,bows;
     private Button file,enlist,promote,retire;
     private Button terms,report,decline,review;
-    private Button captain,west,pay,post;
+    private Button captain,west,pay,post,patrol;
+    Button patrolButton(){return patrol;}
+    ReedPatrol.View patrol(){return page.patrol();}
     private boolean fileOpen;
     private Action proposal;
     private Action sent;
@@ -88,7 +90,9 @@ final class ReedGateClient extends Screen {
                     ui.proposal==Action.DECLINE&&!next.permits(Action.DECLINE)||
                     ui.proposal==Action.PAY&&(!next.permits(Action.PAY)||!ui.page.pay().equals(next.pay()))||
                     ui.proposal==Action.POST&&(!next.permits(Action.POST)||!ui.page.post().equals(next.post()))||
-                    ui.proposal==Action.WEST&&!next.permits(Action.WEST))ui.proposal=null;
+                    ui.proposal==Action.WEST&&!next.permits(Action.WEST)||
+                    (ui.proposal==Action.PATROL||ui.proposal==Action.RECALL)&&
+                            (!ui.page.patrol().equals(next.patrol())||!next.permits(ui.proposal)))ui.proposal=null;
             ui.page=next;
             ui.age=ui.waiting=0;
             ui.rebuildWidgets();
@@ -117,7 +121,7 @@ final class ReedGateClient extends Screen {
         join=withdraw=supply=confirm=back=bows=null;
         file=enlist=promote=retire=null;
         terms=report=decline=review=null;
-        captain=west=pay=post=null;
+        captain=west=pay=post=patrol=null;
         if(proposal!=null){
             confirm=option(left,bottom,pair,msg("yes"),()->request(proposal));
             back=option(left+pair+5,bottom,pair,msg("no"),()->propose(null));
@@ -137,6 +141,11 @@ final class ReedGateClient extends Screen {
             if(page.active()&&s.mayRetire())
                 retire=option(left+(advancing?pair+5:0),bottom-22,advancing?pair:available,msg("retire"),()->propose(Action.RETIRE));
             int row=bottom-(retire!=null||advancing||west!=null?44:22);
+            if(page.permits(Action.PATROL)||page.permits(Action.RECALL)){
+                boolean take=page.permits(Action.PATROL);
+                patrol=option(left,row,available,msg(take?"patrol.take":"patrol.give"),
+                        ()->propose(take?Action.PATROL:Action.RECALL));
+            }
             if(page.permits(Action.SIGN))
                 terms=option(left,row,available,msg("call.sign"),()->propose(Action.SIGN));
             if(page.permits(Action.REVIEW))
@@ -344,6 +353,8 @@ final class ReedGateClient extends Screen {
         if(fileOpen){
             line(g,record(),38,GOLD);
             if(proposal==Action.WEST)sketch(g);
+            else if(proposal==Action.PATROL||proposal==Action.RECALL)
+                line(g,msg(proposal==Action.PATROL?"patrol.ask":"patrol.recall"),58,TEXT);
             else if(proposal==Action.PAY)
                 line(g,msg("pay.ask",unpaid(),payAmount(),silver(),silver()+payAmount()),58,TEXT);
             else if(proposal==null&&page.notice()==Notice.PAID)
@@ -358,7 +369,11 @@ final class ReedGateClient extends Screen {
                 line(g,detail(),102,proposal==null?TEXT:GOLD);
             }else{
                 line(g,dispatch(),56,GOLD);
-                if(page.notice()==Notice.GRANTED||page.notice()==Notice.BLOCKED)line(g,detail(),82,TEXT);
+                if(page.notice()==Notice.NO_ROOM)line(g,msg("patrol.blocked"),82,TEXT);
+                else if(patrol().state()==ReedPatrol.State.OUT||patrol().state()==ReedPatrol.State.HOME||
+                        patrol().state()==ReedPatrol.State.ENDED)
+                    line(g,ReedPatrolMarch.summary(patrol()),82,TEXT);
+                else if(page.notice()==Notice.GRANTED||page.notice()==Notice.BLOCKED)line(g,detail(),82,TEXT);
                 else if(!muster().held()&&report==null&&terms==null){
                     line(g,msg("benefit"),80,MUTED);
                     line(g,detail(),104,TEXT);

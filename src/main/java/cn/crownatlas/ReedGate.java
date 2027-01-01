@@ -74,6 +74,7 @@ final class ReedGate {
         long now=level.getGameTime();
         ReedDispatch.tick(front,player,now);
         front.scene.advance(level,player,now);
+        if(front.batch()!=null)ReedPatrol.get(level).march.tick(level,front,player,now);
     }
 
     private boolean belongs(RoadFighter f){

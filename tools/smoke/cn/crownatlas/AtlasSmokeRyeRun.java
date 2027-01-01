@@ -133,6 +133,7 @@ final class AtlasSmokeRyeRun {
             case "regional_front_bows" -> new AtlasSmokeFrontBows(p,save,scratch,seed);
             case "regional_front_muster" -> new AtlasSmokeFrontMuster(p,save,scratch,seed);
             case "regional_front_captain" -> new AtlasSmokeFrontCaptain(p,save,scratch,seed);
+            case "regional_front_patrol" -> new AtlasSmokeFrontPatrol(p,save,scratch,seed);
             case "regional_front_field" -> new AtlasSmokeFrontField(p,save,scratch,seed);
             case AtlasSmokePreflight.SAND_FIELD -> new AtlasSmokeSandField(p,save,scratch,seed);
             case AtlasSmokePreflight.SAND_JOIN -> new AtlasSmokeSandJoin(p);
@@ -183,7 +184,7 @@ final class AtlasSmokeRyeRun {
     }
     void fallen(ServerPlayer p,RoadFighter f){if(guard!=null)guard.fallen(p,f);else if(driver!=null)driver.fallen(p,f);}
     boolean atServerEnd(){return regional instanceof AtlasSmokeDelta||regional instanceof AtlasSmokeTracks||regional instanceof AtlasSmokeWarning||regional instanceof AtlasSmokeEastCoach||regional instanceof AtlasSmokeCanvas||regional instanceof AtlasSmokeFront||regional instanceof AtlasSmokeFrontBows||
-            regional instanceof AtlasSmokeFrontCaptain||regional instanceof AtlasSmokeFrontMuster||regional instanceof AtlasSmokeFrontField||
+            regional instanceof AtlasSmokeFrontCaptain||regional instanceof AtlasSmokeFrontPatrol||regional instanceof AtlasSmokeFrontMuster||regional instanceof AtlasSmokeFrontField||
             regional instanceof AtlasSmokeSandField||regional instanceof AtlasSmokeSandJoin||regional instanceof AtlasSmokeSandReserve||regional instanceof AtlasSmokeSandNews||regional instanceof AtlasSmokeAbbey||
             regional instanceof AtlasSmokeFrontPost||regional instanceof AtlasSmokeEscortPassing||regional instanceof AtlasSmokePacketCall||regional instanceof AtlasSmokeLakeSpan||regional instanceof AtlasSmokeCapeBeacon||
             regional instanceof AtlasSmokeCanvasSpan||regional instanceof AtlasSmokeCanvasRelay||

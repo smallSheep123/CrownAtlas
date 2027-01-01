@@ -1,0 +1,212 @@
+package cn.crownatlas;
+
+import java.util.Arrays;
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.Vec3;
+import static cn.crownatlas.ReedGateDesk.msg;
+import static cn.crownatlas.ReedPatrol.BANDIT;
+import static java.lang.Math.*;
+
+/** A short foot patrol from the toll arch to the eastern coach stand.
+ * The private guards, companions, gate formation and march all have
+ * separate bodies and authorities. A straggler never joins at new feet. */
+final class ReedPatrolMarch {
+    private final ReedPatrol roster;
+    private final RoadFighter[] units=new RoadFighter[4];
+    private final FreeMarchTrail trail=new FreeMarchTrail();
+    private final long[] cursors={-1,-1};
+    private boolean waiting,contact;
+    private int settled;
+
+    ReedPatrolMarch(ReedPatrol saved){roster=saved;}
+    private static class Road {
+        static final CoachMotion.Line LINE=CoachMotion.route(3,158);
+        static final CoachMotion.Stop EAST=CoachMotion.station(3,158);
+        static final CoachMotion.Pose LOOKOUT=LINE==null?null:LINE.at(3,80);
+    }
+    static boolean path(Vec3 p){
+        if(!RoadFooting.finite(p)||Road.EAST==null)return false;
+        // North from the arch, then west past the switch in the king's road.
+        // Leave room to give the sentry a wide berth, but not to enter town.
+        if(abs(p.x-1109.5)<=10&&p.z>=34&&p.z<=87)return abs(p.y-ReedGate.center().getY())<11;
+        if(p.x<Road.EAST.x()-10||p.x>1120)return false;
+        var centre=Road.LINE.at(3,p.x-Road.EAST.x());
+        return abs(centre.z()-p.z)<=16&&abs(p.y-Atlas.at((int)floor(centre.x()),(int)floor(centre.z())).y())<10;
+    }
+    private static boolean onFoot(ServerPlayer p){
+        return !p.isPassenger()&&!p.isSleeping()&&!p.isFallFlying()&&!p.getAbilities().flying&&
+                !p.isInWaterOrBubble()&&!p.isCreative()&&!p.isSpectator()&&path(p.position());
+    }
+    private static Vec3 ground(ServerLevel level,Vec3 pos){
+        if(!level.isPositionEntityTicking(BlockPos.containing(pos))||!RoadFooting.loaded(level,pos,pos,1)||
+                !level.getWorldBorder().isWithinBounds(BlockPos.containing(pos)))return null;
+        return StreetLifeGround.footing(level,pos.x,pos.y,pos.z);
+    }
+    private static RoadFighter recruit(ServerPlayer p,UUID run,int i){
+        var l=p.serverLevel();
+        var gate=Vec3.atBottomCenterOf(ReedGate.center());
+        for(double dz:new double[]{-1,-2,0,1}){
+            var at=ground(l,gate.add(i==0?-1:1,0,dz));
+            if(at==null)continue;
+            var f=RoadFighter.spawn(l,run,p.getUUID(),i,false,at,180,RoadFighter.HEALTH);
+            if(f!=null)return f;
+        }
+        return null;
+    }
+    boolean take(ServerPlayer p,ReedFront front,UUID batch,int banner){
+        if(!roster.available(batch)||!onFoot(p)||!p.onGround()||!ReedGate.intact(p.serverLevel())||
+                !ReedGate.inside(p.position())||ReedGateDesk.occupied(p,VoyageBook.get(p.serverLevel())))return false;
+        UUID who=p.getUUID(),id=ReedPatrol.identity(batch,who,banner);
+        var l=p.serverLevel();
+        if(!front.mayPatrol(who,batch,banner,RoadFighter.id(l,id,0),RoadFighter.id(l,id,1)))return false;
+        // Confirm both physical positions first. No ration or claim is
+        // consumed if traffic at the arch prevents either man from forming.
+        var a=recruit(p,id,0);
+        if(a==null)return false;
+        var b=recruit(p,id,1);
+        if(b==null||!roster.issue(front,who,banner,batch,a.getUUID(),b.getUUID(),a.position(),b.position())){
+            a.discard();if(b!=null)b.discard();return false;
+        }
+        bind(a);bind(b);
+        trail.mark(p.position());
+        p.displayClientMessage(msg("patrol.go"),false);
+        return true;
+    }
+    boolean give(ServerPlayer p,ReedFront f,int side){
+        if(!roster.inService(f)||side!=roster.side()||!roster.owner().equals(p.getUUID())||
+                !ReedGate.inside(p.position())||!onFoot(p))return false;
+        // A lost or blocked survivor can be recalled from the original post.
+        // Dead members never count against the physical headcount.
+        finish(p,gathered(p));
+        return true;
+    }
+    private void bind(RoadFighter f){
+        units[f.slot()]=f;
+        f.onReedPatrol(this,roster.side());
+        if(!f.raider())f.gear(1);
+        f.setCustomName(f.raider()?msg("patrol.raider"):msg("patrol.infantry",ReedGateDesk.name(roster.side())));
+    }
+    private boolean matching(RoadFighter f){
+        return f!=null&&f.slot()>=0&&f.slot()<units.length&&units[f.slot()]==f&&
+                f.run().equals(roster.run())&&f.owner().equals(roster.owner())&&roster.active();
+    }
+    void report(RoadFighter f){
+        if(!matching(f))return;
+        float was=roster.hp(f.slot());
+        if(!roster.remember(f.run(),f.slot(),f.position(),f.getHealth(),f.effort())||was<=0||f.getHealth()>0)return;
+        if(f.level() instanceof ServerLevel l&&l.getEntity(f.owner()) instanceof ServerPlayer p)
+            p.displayClientMessage(f.raider()?msg("patrol.safe"):Waystation.msg("party.casualty",f.getName()),false);
+    }
+    private void retire(int slot){
+        var f=units[slot];
+        if(f==null)return;
+        report(f);
+        units[slot]=null;
+        if(!f.isRemoved()&&f.isAlive())f.discard();
+    }
+    private void release(){
+        retire(0);retire(1);retire(BANDIT);
+        Arrays.fill(cursors,-1);trail.clear();settled=0;waiting=contact=false;
+    }
+    private void finish(ServerPlayer p,boolean returned){
+        release();
+        if(!roster.end(roster.run(),returned)||p==null||!roster.owner().equals(p.getUUID()))return;
+        var v=roster.view(roster.batch(),roster.owner(),roster.side());
+        p.displayClientMessage(v.living()==0?msg("patrol.lost"):summary(v),false);
+    }
+    static net.minecraft.network.chat.Component summary(ReedPatrol.View v){
+        var key=switch(v.state()){case OUT->"active";case HOME->"home";default->"ended";};
+        return msg("patrol."+key,v.living(),v.wounded(),v.dead());
+    }
+    private boolean close(ServerPlayer p,int slot,double metres){
+        var f=units[slot];
+        return matching(f)&&RoadCompany.present(f,roster.owner(),p)&&p.distanceToSqr(f)<=metres*metres&&
+                p.serverLevel().isPositionEntityTicking(f.blockPosition());
+    }
+    private boolean gathered(ServerPlayer p){
+        return (roster.hp(0)<=0||close(p,0,12))&&(roster.hp(1)<=0||close(p,1,12));
+    }
+    private void prepare(ServerPlayer p,int i,long now){
+        var l=p.serverLevel();
+        var f=units[i];
+        if(f!=null){
+            if(!f.isAlive()||f.isRemoved()||!l.isPositionEntityTicking(f.blockPosition())||p.distanceToSqr(f)>108*108){
+                retire(i);
+                return;
+            }
+            if(now%5==0)report(f);
+            return;
+        }
+        if(roster.hp(i)<=0||now%5!=0)return;
+        var old=roster.feet(i);
+        boolean bandit=i==BANDIT;
+        if(old==null){
+            if(!bandit||Road.LOOKOUT==null)return;
+            var point=Road.LOOKOUT;
+            double y=Atlas.at((int)floor(point.x()),(int)floor(point.z())).y()+1;
+            old=new Vec3(point.x(),y,point.z()+.7);
+        }
+        if(p.distanceToSqr(old)>96*96)return;
+        var at=ground(l,old);
+        if(at==null||abs(at.y-old.y)>.61)return;
+        f=RoadFighter.spawn(l,roster.run(),roster.owner(),i,bandit,at,bandit?-90:180,roster.hp(i),roster.reserve(i));
+        if(f==null)return;
+        bind(f);
+        report(f);
+    }
+    private static boolean sees(RoadFighter from,LivingEntity target,double radius){
+        return target!=null&&target.isAlive()&&from.distanceToSqr(target)<radius*radius&&
+                RoadFooting.loaded((ServerLevel)from.level(),from.position(),target.position(),1)&&from.hasLineOfSight(target);
+    }
+    private void orders(ServerPlayer p,boolean paused){
+        var r=units[BANDIT];
+        LivingEntity target=null;
+        if(r!=null&&r.isAlive()){
+            double reach=contact?17:10;
+            if(!paused&&sees(r,p,reach))target=p;
+            for(int i=0;i<2;i++)if(sees(r,units[i],reach)&&(target==null||r.distanceToSqr(units[i])<r.distanceToSqr(target)))
+                target=units[i];
+            if(target!=null&&!contact)p.displayClientMessage(msg("patrol.danger"),true);
+            contact=target!=null;
+            r.order(p,r.position(),target,false);
+        }else contact=false;
+        int offset=VoyageBook.get(p.serverLevel()).march.free.present();
+        for(int i=0;i<2;i++){
+            var g=units[i];
+            if(g==null||!g.isAlive())continue;
+            boolean hurt=g.getHealth()<=4;
+            boolean fight=contact&&!hurt&&sees(g,r,16);
+            int rank=offset+(i==1&&roster.hp(0)>0?1:0);
+            var mark=paused?null:trail.lead(rank,cursors[i],g.position());
+            if(mark!=null)cursors[i]=mark.sequence();
+            g.order(p,mark==null?g.position():mark.feet(),fight?r:null,hurt);
+        }
+    }
+    void tick(ServerLevel l,ReedFront front,ServerPlayer p,long now){
+        if(!roster.active())return;
+        if(!roster.inService(front)){finish(p,false);return;}
+        if(p==null||!roster.owner().equals(p.getUUID())||p.hasDisconnected()||p.level()!=l){
+            release();return;
+        }
+        if(!p.isAlive()){finish(p,false);return;}
+        prepare(p,0,now);prepare(p,1,now);prepare(p,BANDIT,now);
+        if(roster.hp(0)==0&&roster.hp(1)==0){finish(p,false);return;}
+        boolean pause=!onFoot(p)||roster.hp(0)>0&&!close(p,0,30)||roster.hp(1)>0&&!close(p,1,30);
+        if(waiting!=pause){
+            waiting=pause;
+            trail.clear();Arrays.fill(cursors,-1);
+            p.displayClientMessage(msg(pause?"patrol.wait":"patrol.back"),true);
+        }
+        if(!pause&&p.onGround())trail.mark(p.position());
+        orders(p,pause);
+        var end=Road.EAST;
+        if(!pause&&!contact&&p.onGround()&&abs(p.getY()-end.y())<2&&
+                hypot(p.getX()-end.x(),p.getZ()-end.z())<5&&gathered(p)){
+            if(++settled>=12)finish(p,true);
+        }else settled=0;
+    }
+}

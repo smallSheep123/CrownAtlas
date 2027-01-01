@@ -627,17 +627,19 @@ public final class AtlasSmokeFront implements AtlasSmokeRegional {
         for(int slot:SLOTS)if(mc.level.getEntity(actors[slot]) instanceof RoadFighter f&&f.isAlive()&&
                 f.gateSide()==2&&f.visibleEnemy()&&p.hasLineOfSight(f)&&
                 (foe==null||p.distanceToSqr(f)<p.distanceToSqr(foe)))foe=f;
-        if(foe==null||struck&&!ReedGate.occupies(p.position())&&p.distanceToSqr(foe)>9){
+        // A regular who has already made one hit need not stand under the
+        // arch while both allies are fighting just outside it. Keep up with
+        // them on the short apron, then fall back to contest the arch.
+        if(foe==null||struck&&(Math.abs(foe.getZ()-75.5)>8||Math.abs(foe.getX()-1109.5)>5)){
             go(mc,1109.5,75.5);return false;
         }
         double d=p.distanceToSqr(foe);
-        if(d>9){
-            if(!struck||ReedGate.occupies(foe.position()))walk.go(mc,foe.getX(),foe.getZ(),2.6);
-            else walk.face(mc,foe.getX(),foe.getY()+1.2,foe.getZ());
+        if(d>2.88*2.88){
+            walk.go(mc,foe.getX(),foe.getZ(),2.45);
             return false;
         }
         boolean facing=walk.face(mc,foe.getX(),foe.getY()+1.2,foe.getZ());
-        if(facing&&d<2.38*2.38&&p.getZ()<78&&p.getZ()>72)mc.options.keyDown.setDown(true);
+        if(facing&&d<2.20*2.20)mc.options.keyDown.setDown(true);
         if(!facing||!rested||foe.hurtTime>0||p.getAttackStrengthScale(.5f)<.97||
                 !(mc.hitResult instanceof EntityHitResult hit)||hit.getEntity()!=foe)return false;
         mc.gameMode.attack(p,foe);p.swing(InteractionHand.MAIN_HAND);

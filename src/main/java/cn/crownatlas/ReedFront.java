@@ -202,6 +202,11 @@ final class ReedFront extends SavedData {
     boolean commission(UUID who,int side){
         return service(who,side).mayCommission()&&changed(rolls.get(who).commission(side));
     }
+    boolean mayPatrol(UUID who,UUID id,int side,UUID first,UUID second){
+        if(phase()!=Phase.TRUCE||!mayBack(who,side)||!batch.equals(id))return false;
+        var s=rolls.get(who);
+        return s!=null&&s.directs(side,first,second);
+    }
     int orderSide(){return commander==null?0:rolls.get(commander).banner();}
     boolean mayOrder(UUID who,UUID id,int side,long now){
         if(commander!=null||phase()!=Phase.STANDOFF||!batch.equals(id)||!mayBack(who,side)||

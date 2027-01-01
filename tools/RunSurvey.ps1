@@ -139,19 +139,20 @@ function Assert-SurveyBows {
     }
 }
 function Assert-SurveyCaptain {
-    param([string[]]$Section,[string]$First,[string]$Saved)
+    param([string[]]$Section,[string]$First,[string]$Saved,[switch]$Patrol)
+    $waves=if ($Patrol) {1} else {2}
     $clocks=@($Section -cmatch '^\[ATLAS\] CAPTAIN_CLOCK ')
     $openings=@($Section -cmatch '^\[ATLAS\] CAPTAIN_OPEN ')
     $starts=@($Section -cmatch '^\[ATLAS\] CAPTAIN_START ')
     $ends=@($Section -cmatch '^\[ATLAS\] CAPTAIN_END ')
     $joined=@($Section -cmatch '^\[ATLAS\] CAPTAIN_JOIN ')
-    if ($clocks.Count -ne 2 -or $openings.Count -ne 2 -or $starts.Count -ne 2 -or $ends.Count -ne 2 -or
-        $joined.Count -ne 2 -or
+    if ($clocks.Count -ne $waves -or $openings.Count -ne $waves -or $starts.Count -ne $waves -or $ends.Count -ne $waves -or
+        $joined.Count -ne $waves -or
         @($Section -ceq "[ATLAS] FRONT_SERVICE_OK batch=$First announced=2 awards=1 retired=false merit=1").Count -ne 1) {
         throw 'Missing first earned term or two subsequent fights'
     }
     $batches=@($First)
-    for ($i=0;$i -lt 2;$i++) {
+    for ($i=0;$i -lt $waves;$i++) {
         $previous=$batches[$i]
         $wave=$i+2
         if ($clocks[$i] -cnotmatch "^\[ATLAS\] CAPTAIN_CLOCK world=$Saved localQA=true wave=$($i+1) batch=$previous at=(\d+) skipped=(\d+) opening=(\d+)$") {
@@ -173,7 +174,7 @@ function Assert-SurveyCaptain {
         $winner=$Matches[2]
     }
     $second=$batches[1]
-    $third=$batches[2]
+    if (!$Patrol) {$third=$batches[2]}
     $hits=@($Section -cmatch '^\[ATLAS\] CAPTAIN_HIT ')
     if (!$hits.Count) {throw 'No second personal strike'}
     for ($i=0;$i -lt $hits.Count;$i++){
@@ -181,6 +182,34 @@ function Assert-SurveyCaptain {
             [double]$Matches[2] -ge [double]$Matches[1]) {throw 'No loss from personal strike'}
     }
     $posts=@($Section -cmatch '^\[ATLAS\] CAPTAIN_POST ')
+    if ($Patrol) {
+        if ($posts.Count -ne 2 -or @($Section -ceq "[ATLAS] CAPTAIN_RANK batch=$second rank=CAPTAIN merit=2").Count -ne 1) {
+            throw 'Missing real commission after victory'
+        }
+        $rows=@($Section -cmatch '^\[ATLAS\] (DETAIL_(ISSUE|WATCH|CLEAR|DISK|LOGIN|HOME)|REGIONAL_FRONT_PATROL_OK) ')
+        if ($rows.Count -ne 7 -or $rows[0] -cnotmatch "^\[ATLAS\] DETAIL_ISSUE batch=$second run=([a-f0-9-]{36}) men=2 silver=6$") {
+            throw 'No distinct patrol issue'
+        }
+        $run=$Matches[1]
+        $hits=@($Section -cmatch '^\[ATLAS\] DETAIL_HIT ')
+        if ($run -cin $batches -or !$hits.Count -or $rows[1] -cnotmatch "^\[ATLAS\] DETAIL_WATCH run=$run gap=([\d.]+) hp=20$" -or
+                [double]$Matches[1] -le 32) {throw 'Road guard not posted before arrival'}
+        $hp=20.0
+        for ($i=0;$i -lt $hits.Count;$i++) {
+            if ($hits[$i] -cnotmatch "^\[ATLAS\] DETAIL_HIT run=$run n=$($i+1) before=([\d.]+) after=([\d.]+)$" -or
+                    [double]$Matches[1] -ne $hp -or [double]$Matches[2] -ge $hp) {throw 'Unverified roadside damage'}
+            $hp=[double]$Matches[2]
+        }
+        if ($hp -ne 0 -or $rows[2] -cnotmatch "^\[ATLAS\] DETAIL_CLEAR run=$run hits=$($hits.Count) hp=([\d.]+),([\d.]+)$" -or
+                $rows[3] -cne "[ATLAS] DETAIL_DISK world=$Saved batch=$second run=$run hp=$($Matches[1]),$($Matches[2]) raider=0" -or
+                $rows[4] -cnotmatch "^\[ATLAS\] DETAIL_LOGIN world=$Saved silver=6 feet=") {throw 'Patrol altered on disk'}
+        if ($rows[5] -cnotmatch "^\[ATLAS\] DETAIL_HOME run=$run living=([12]) wounded=([012]) dead=([01]) walked=([\d.]+) first=([\d.]+) second=([\d.]+)$" -or
+                [int]$Matches[1]+[int]$Matches[3] -ne 2 -or [int]$Matches[2] -gt [int]$Matches[1] -or
+                [double]$Matches[4] -le 175 -or [math]::Max([double]$Matches[5],[double]$Matches[6]) -le 158 -or
+                $rows[6] -cnotmatch "^\[ATLAS\] REGIONAL_FRONT_PATROL_OK batch=$second run=$run grade=CAPTAIN earned=2 silver=6 saved=true clear=true returned=true repeat=false walked=([\d.]+)$" -or
+                [double]$Matches[1] -le 370) {throw 'Missing arrival or double issue check'}
+        return
+    }
     if ($posts.Count -ne 5) {throw 'Unexpected number of gate visits'}
     for ($i=0;$i -lt 5;$i++) {
         $banner=if ($i -eq 2) {2} else {1}
@@ -1410,10 +1439,11 @@ function Assert-SurveyRegional {
         Assert-SurveySandField $Section $order
     } elseif ($Name -ceq 'regional_front_field') {
         Assert-SurveyField $Section $order
-    } elseif ($Name -in 'regional_front','regional_front_join','regional_front_service','regional_front_fare','regional_front_bows','regional_front_captain','regional_front_pay','regional_front_post') {
+    } elseif ($Name -in 'regional_front','regional_front_join','regional_front_service','regional_front_fare','regional_front_bows','regional_front_captain','regional_front_patrol','regional_front_pay','regional_front_post') {
         $postRun=$Name -ceq 'regional_front_post'
         $payRun=$Name -ceq 'regional_front_pay'
-        $captain=$Name -ceq 'regional_front_captain'
+        $patrol=$Name -ceq 'regional_front_patrol'
+        $captain=$patrol -or $Name -ceq 'regional_front_captain'
         $bows=$Name -ceq 'regional_front_bows'
         $fareRide=$Name -ceq 'regional_front_fare'
         $service=$payRun -or $captain -or $bows -or $fareRide -or $Name -ceq 'regional_front_service'
@@ -1441,7 +1471,12 @@ function Assert-SurveyRegional {
         }
         if ($captain) {
             $more='regular','hit','won','apply','cancel','rank','enemy','before','assist','plan','unchanged','issued','bows','neutral','dressed','resumed','line','clash','peace','expired'
+            if ($patrol) {$more=$more[0..5]}
             $sequence+=',regional_captain_'+($more -join ',regional_captain_')
+            if ($patrol) {
+                $detail='terms','out','file','contact','fight','clear','resumed','home','closed'
+                $sequence+=',regional_detail_'+($detail -join ',regional_detail_')
+            }
         }
         $muster=@($Section -cmatch '^\[ATLAS\] FRONT_MUSTER ')
         if (($order -join ',') -cne $sequence -or
@@ -1490,7 +1525,7 @@ function Assert-SurveyRegional {
             }
             if ($payRun) {Assert-SurveyPay $Section $battle $saved}
             elseif ($bows) {Assert-SurveyBows $Section $battle $saved}
-            elseif ($captain) {Assert-SurveyCaptain $Section $battle $saved}
+            elseif ($captain) {Assert-SurveyCaptain $Section $battle $saved -Patrol:$patrol}
             elseif ($fareRide) {
                 $receipts=@($Section -cmatch '^\[ATLAS\] (FRONT_FARE|EAST_TICKET|EAST_LAND|FRONT_SEAT|FRONT_SERVICE_OK) ')
                 if ($receipts.Count -ne 5 -or
@@ -2778,7 +2813,7 @@ try {
     $regional+='regional_front_pass','regional_front_fare'
     $regional+='regional_harbour_skiff','regional_skiff_island'
     $regional+='regional_wheat','regional_copper','regional_seed','regional_pad','regional_seed_relay'
-    $regional+='regional_front_bows','regional_front_muster','regional_front_captain','regional_front_field','regional_sand_field','regional_sand_join','regional_sand_hire'
+    $regional+='regional_front_bows','regional_front_muster','regional_front_captain','regional_front_patrol','regional_front_field','regional_sand_field','regional_sand_join','regional_sand_hire'
     $regional+='regional_sand_reserve','regional_sand_news'
     $regional+='regional_lake_trial','regional_lake_wings','regional_south_packet','regional_south_return','regional_south_wings','regional_spindle_down','regional_spindle_up','regional_spindle_rest','regional_water_guide'
     $regional+='regional_spindle_coach'

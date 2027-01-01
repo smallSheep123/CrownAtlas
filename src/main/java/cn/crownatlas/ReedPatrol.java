@@ -1,0 +1,145 @@
+package cn.crownatlas;
+
+import cn.crownatlas.conflict.Conflict.Phase;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.util.Arrays;
+import java.util.UUID;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.storage.LevelResource;
+import net.minecraft.world.phys.Vec3;
+
+/** One issue at a time at this single-player checkpoint. The two posted
+ * rations travel with the soldiers. No charge, private hire or gate casualty. */
+final class ReedPatrol extends SavedData {
+    private static final String KEY="crownatlas_reed_patrol";
+    static final int BANDIT=3;
+    enum State { NONE, OUT, HOME, ENDED, BLOCKED }
+    record View(State state,int wounded,int dead) {
+        int living(){return 2-dead;}
+        void write(FriendlyByteBuf b){b.writeEnum(state).writeByte(wounded).writeByte(dead);}
+        static View read(FriendlyByteBuf b){return new View(b.readEnum(State.class),b.readUnsignedByte(),b.readUnsignedByte());}
+    }
+    static final View NONE=new View(State.NONE,0,0);
+    private static final int[] SLOTS={0,1,BANDIT};
+    private final float[] hp=new float[4];
+    private final Vec3[] feet=new Vec3[4];
+    private final long[][] effort=new long[4][];
+    private UUID batch,owner,run;
+    private int side;
+    private State state=State.NONE;
+    private CompoundTag damaged;
+    final ReedPatrolMarch march=new ReedPatrolMarch(this);
+
+    static ReedPatrol get(ServerLevel l){
+        return l.getDataStorage().computeIfAbsent(ReedPatrol::read,()->{
+            var file=l.getServer().getWorldPath(LevelResource.ROOT).resolve("data").resolve(KEY+".dat");
+            return Files.notExists(file,LinkOption.NOFOLLOW_LINKS)?new ReedPatrol():read(new CompoundTag());
+        },KEY);
+    }
+    UUID owner(){return owner;}
+    UUID run(){return run;}
+    UUID batch(){return batch;}
+    int side(){return side;}
+    boolean locked(){return damaged!=null;}
+    boolean active(){return state==State.OUT;}
+    float hp(int i){return hp[i];}
+    Vec3 feet(int i){return feet[i];}
+    RoadReserve reserve(int i){return RoadReserve.restore(run,i,effort[i]);}
+    static UUID identity(UUID battle,UUID who,int side){
+        return UUID.nameUUIDFromBytes(("crownatlas/reed/patrol/"+battle+"/"+who+"/"+side).getBytes(StandardCharsets.UTF_8));
+    }
+    private static boolean slot(int i){return i==0||i==1||i==BANDIT;}
+    private static boolean local(Vec3 p){
+        return RoadFooting.finite(p)&&p.x>=915&&p.x<=1150&&p.z>=-5&&p.z<=120&&p.y>=35&&p.y<=135;
+    }
+    View view(UUID current,UUID who,int banner){
+        if(available(current))return NONE;
+        if(locked()||state==State.NONE||banner!=side||!owner.equals(who)||!batch.equals(current))
+            return new View(State.BLOCKED,0,0);
+        int fallen=0,hurt=0;
+        for(int i=0;i<2;i++)if(hp[i]==0)fallen++;else if(hp[i]<RoadFighter.HEALTH)hurt++;
+        return new View(state,hurt,fallen);
+    }
+    boolean available(UUID battle){
+        return !locked()&&!active()&&Freight.carrier(battle)&&!battle.equals(batch);
+    }
+    boolean issue(ReedFront front,UUID who,int banner,UUID battle,UUID first,UUID second,Vec3 a,Vec3 b){
+        if(!available(battle)||front==null||!front.mayPatrol(who,battle,banner,first,second)||
+                !local(a)||!local(b)||!FreeMarchTrail.apart(a,b))return false;
+        owner=who;side=banner;batch=battle;run=identity(batch,owner,side);state=State.OUT;
+        for(int i:SLOTS){
+            hp[i]=RoadFighter.HEALTH;feet[i]=i==0?a:i==1?b:null;
+            effort[i]=new RoadReserve(run,i).save();
+        }
+        setDirty();return true;
+    }
+    boolean inService(ReedFront front){
+        if(!active()||front.locked()||front.phase()!=Phase.TRUCE||!batch.equals(front.batch()))return false;
+        var s=front.service(owner,side);
+        return s.rank()==ReedService.Rank.CAPTAIN&&s.banner()==side&&s.mayBack()&&!s.muster().held();
+    }
+    // Only the scene that currently owns the body can call this. Never
+    // recreate a casualty or heal from a stale pre-unload snapshot.
+    boolean remember(UUID id,int slot,Vec3 at,float health,RoadReserve bar){
+        if(!active()||!run.equals(id)||!slot(slot)||hp[slot]<=0||!(health>=0&&health<=hp[slot])||bar==null)return false;
+        var next=bar.save();
+        var point=local(at)?at:feet[slot];
+        if(point==null||health==hp[slot]&&point.equals(feet[slot])&&Arrays.equals(effort[slot],next))return false;
+        hp[slot]=health;feet[slot]=point;effort[slot]=next;
+        setDirty();return true;
+    }
+    boolean end(UUID id,boolean returned){
+        if(!active()||!run.equals(id))return false;
+        state=returned&&(hp[0]>0||hp[1]>0)?State.HOME:State.ENDED;
+        setDirty();return true;
+    }
+    @Override public CompoundTag save(CompoundTag t){
+        if(locked())return damaged.copy();
+        if(state==State.NONE)return t;
+        t.putInt("v",1);t.putUUID("batch",batch);t.putUUID("captain",owner);
+        t.putInt("side",side);t.putString("state",state.name());
+        for(int i:SLOTS){
+            var row=new CompoundTag();
+            row.putFloat("hp",hp[i]);row.putLongArray("effort",effort[i].clone());
+            var pos=feet[i];
+            if(pos!=null){
+                row.putDouble("x",pos.x);row.putDouble("y",pos.y);row.putDouble("z",pos.z);
+            }
+            t.put("slot"+i,row);
+        }
+        return t;
+    }
+    private static void require(boolean ok){if(!ok)throw new IllegalArgumentException("invalid patrol");}
+    static ReedPatrol read(CompoundTag t){
+        try{
+            var p=new ReedPatrol();
+            p.owner=t.getUUID("captain");p.batch=t.getUUID("batch");p.side=t.getInt("side");
+            p.state=State.valueOf(t.getString("state"));
+            require(Freight.carrier(p.owner)&&Freight.carrier(p.batch)&&(p.side==1||p.side==2)&&
+                    (p.active()||p.state==State.HOME||p.state==State.ENDED));
+            p.run=identity(p.batch,p.owner,p.side);
+            for(int i:SLOTS){
+                var row=t.getCompound("slot"+i);
+                p.hp[i]=row.getFloat("hp");
+                require(p.hp[i]>=0&&p.hp[i]<=RoadFighter.HEALTH);
+                p.effort[i]=RoadReserve.restore(p.run,i,row.getLongArray("effort")).save();
+                if(row.contains("x")){
+                    p.feet[i]=new Vec3(row.getDouble("x"),row.getDouble("y"),row.getDouble("z"));
+                    require(local(p.feet[i]));
+                }else require(i==BANDIT&&p.hp[i]==RoadFighter.HEALTH);
+            }
+            require(p.state!=State.HOME||p.hp[0]>0||p.hp[1]>0);
+            require(t.equals(p.save(new CompoundTag())));
+            return p;
+        }catch(RuntimeException ex){
+            var blocked=new ReedPatrol();
+            blocked.damaged=t==null?new CompoundTag():t.copy();
+            return blocked;
+        }
+    }
+}

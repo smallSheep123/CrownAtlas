@@ -64,7 +64,7 @@ final class RoadFighterRenderer extends HumanoidMobRenderer<RoadFighter,RoadFigh
             // At the checkpoint the two colours identify kingdoms regardless
             // of the spectator's choice. Red bears a pale edge, bay is teal.
             boolean foe=mob.raider();
-            int banner=mob.gateSide();
+            int banner=mob.detailSide()!=0?mob.detailSide():mob.gateSide();
             var wool=source.getBuffer(RenderType.entityCutoutNoCull(WOOL));
             boolean plate=!mob.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST).isEmpty();
             for(int side=-1;side<=1;side+=2){
