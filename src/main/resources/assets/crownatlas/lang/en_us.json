@@ -1,4 +1,12 @@
 {
+  "journey.crownatlas.sand.reserve.earned": "Having drawn victory pay, you may suggest a formation to their officer next time you fight for this side.",
+  "journey.crownatlas.sand.reserve.hint": "Right-click the flagstone base empty-handed to propose a formation change.",
+  "journey.crownatlas.sand.reserve.offer": "Hold two rear footmen on the west wing to advance %s seconds into battle, sneak and right-click the same spot to confirm.",
+  "journey.crownatlas.sand.reserve.accepted": "The officer accepts for this battle alone, touch the flag base again before combat to restore the usual line.",
+  "journey.crownatlas.sand.reserve.cancel": "Sneak and right-click the stone base to withdraw your suggestion.",
+  "journey.crownatlas.sand.reserve.normal": "The company forms up in its usual order.",
+  "journey.crownatlas.sand.reserve.waiting": "Once fighting starts, sneak and right-click the flag base empty-handed to send the west wing early, or let them advance after %s seconds.",
+  "journey.crownatlas.sand.reserve.sent": "The signal has gone out for the west wing to advance.",
   "journey.crownatlas.call.away": "No boat at this pier. Slackwater is at %s. Right-click the pier empty-handed to ask the schedule.",
   "journey.crownatlas.call.info": "Slackwater docks in ~%s in-game hr, skips ahead",
   "journey.crownatlas.call.confirm": "Sneak-right-click jetty barehanded to wait free",

@@ -19,7 +19,14 @@ import static net.minecraft.world.level.block.Blocks.*;
  * a player, and no choice survives the battle as a permanent allegiance. */
 final class SandColors {
     private SandColors(){}
-    private record Offer(UUID batch,int side,int stance,long until){}
+    // The flagstone and the pole are distinct choices. A change in stance,
+    // plan or battle also invalidates a previously previewed confirmation.
+    record Offer(UUID batch,int side,int stance,boolean stone,int proposal,long at){
+        boolean matches(UUID id,int banner,int joined,boolean base,int plan,long now){
+            return batch.equals(id)&&side==banner&&stance==joined&&stone==base&&proposal==plan&&
+                    now>=at&&now-at<=360;
+        }
+    }
     private record Seen(UUID batch,Phase phase){}
     private record Tap(int side,boolean sneak,long tick){}
     private static final Map<ServerPlayer,Tap> taps=new WeakHashMap<>();
@@ -92,7 +99,13 @@ final class SandColors {
         var f=SandFront.get(l);
         if(f.locked()||f.batch()==null||f.phase()==Phase.PEACE)return;
         var old=seen.get(p);
-        if(old!=null&&old.batch.equals(f.batch())&&old.phase==f.phase())return;
+        long now=l.getGameTime();
+        boolean sponsor=f.reserve.sponsor(p.getUUID(),f.sideOf(p.getUUID()));
+        if(old!=null&&old.batch.equals(f.batch())&&old.phase==f.phase()){
+            if(sponsor&&f.phase()==Phase.WAR&&now==f.tick()+SandReserve.AUTO&&
+                    f.reserve.signalTick()<0&&f.reserve.survivors())p.sendSystemMessage(msg("reserve.sent"));
+            return;
+        }
         if(f.phase()==Phase.STANDOFF&&!f.scene.active())return;
         seen.put(p,new Seen(f.batch(),f.phase()));
         if(f.phase()==Phase.STANDOFF){
@@ -100,8 +113,12 @@ final class SandColors {
                 p.sendSystemMessage(msg("call"));
                 if(SandArms.open(l))p.sendSystemMessage(msg("store"));
             }
-            p.sendSystemMessage(muster(f,l.getGameTime()));
-        }else if(f.phase()==Phase.WAR)p.sendSystemMessage(msg("go"));
+            p.sendSystemMessage(muster(f,now));
+            if(sponsor)p.sendSystemMessage(msg("reserve.accepted"));
+        }else if(f.phase()==Phase.WAR){
+            p.sendSystemMessage(msg("go"));
+            if(sponsor&&f.reserve.remaining(now)>0)p.sendSystemMessage(waiting(f,now));
+        }
         else if(f.phase()==Phase.TRUCE&&f.remaining(l.getGameTime())>0){
             p.sendSystemMessage(result(f.owner()));
             SandArms.notice(p,f,l.getGameTime());
@@ -109,6 +126,9 @@ final class SandColors {
     }
     private static Component muster(SandFront f,long now){
         return msg("muster",f.alive(1),f.alive(2),(f.remaining(now)+19)/20);
+    }
+    private static Component waiting(SandFront f,long now){
+        return msg("reserve.waiting",(f.reserve.remaining(now)+19)/20);
     }
     private static void touch(PlayerInteractEvent.RightClickBlock e){
         if(!(e.getEntity() instanceof ServerPlayer p)||!p.isAlive()||p.isRemoved()||p.isSpectator()||
@@ -124,7 +144,8 @@ final class SandColors {
         if(e.getHand()!=InteractionHand.MAIN_HAND||!p.getMainHandItem().isEmpty())return;
         var f=SandFront.get(l);
         long now=l.getGameTime();
-        int target=product==null?side:-product.ordinal()-1;
+        boolean stone=side!=0&&e.getPos().equals(SandField.flag(side));
+        int target=product==null?stone?side+2:side:-product.ordinal()-1;
         var last=taps.put(p,new Tap(target,p.isShiftKeyDown(),now));
         if(last!=null&&last.sneak==p.isShiftKeyDown()&&last.side==target&&now>=last.tick&&now-last.tick<5)return;
         var old=offers.remove(p);
@@ -136,28 +157,50 @@ final class SandColors {
             return;
         }
         SandArms.cancelPay(p);
-        if(f.phase()==Phase.WAR){p.sendSystemMessage(msg("war",f.alive(1),f.alive(2)));return;}
+        var who=p.getUUID();
+        var b=VoyageBook.get(l);
+        if(f.phase()==Phase.WAR){
+            if(stone&&f.reserve.sponsor(who,side)&&f.reserve.remaining(now)>0){
+                if(!f.scene.active()||ReedGateDesk.occupied(p,b)||p.containerMenu!=p.inventoryMenu){
+                    p.sendSystemMessage(Waystation.msg("coach.busy"));return;
+                }
+                // Do not reinterpret a pending pre-battle cancellation as
+                // an early signal on the first tick of the fight.
+                if(!p.isShiftKeyDown()||old!=null&&now-old.at<=360)p.sendSystemMessage(waiting(f,now));
+                else p.sendSystemMessage(msg(f.reserve.release(who,f.batch(),side,now)?"reserve.sent":"invalid"));
+            }else p.sendSystemMessage(msg("war",f.alive(1),f.alive(2)));
+            return;
+        }
         if(f.phase()!=Phase.STANDOFF||!f.scene.active()){
             p.sendSystemMessage(msg("invalid"));return;
         }
-        var who=p.getUUID();
         int stance=f.allegiance(who);
         if(stance!=0&&Math.abs(stance)!=side){p.sendSystemMessage(msg("locked"));return;}
-        if(stance!=side&&ReedGateDesk.occupied(p,VoyageBook.get(l))){
+        int plan=stone&&stance==side&&f.reserve.eligible(b,who,side,now)?(f.reserve.side()==0?1:-1):0;
+        if((stance!=side||plan!=0)&&(ReedGateDesk.occupied(p,b)||p.containerMenu!=p.inventoryMenu)){
             p.sendSystemMessage(Waystation.msg("coach.busy"));return;
         }
         // Two distinct input states stop a held use button from repeatedly
         // choosing the side or joining an encounter the visitor never saw.
-        if(p.isShiftKeyDown()&&old!=null&&old.batch.equals(f.batch())&&old.stance==stance&&
-                old.side==side&&now<=old.until){
+        if(p.isShiftKeyDown()&&old!=null&&old.matches(f.batch(),side,stance,stone,plan,now)){
+            if(plan!=0){
+                boolean ok=f.reserve.propose(b,who,old.batch,side,now,plan>0);
+                p.sendSystemMessage(msg(!ok?"invalid":plan>0?"reserve.accepted":"reserve.normal"));
+                return;
+            }
             boolean leave=stance==side;
             boolean ok=leave?f.withdraw(who):f.join(who,side);
             p.sendSystemMessage(!ok?msg("invalid"):leave?msg("neutral"):msg("stand",name(side)));
+            if(ok&&!leave&&f.reserve.eligible(b,who,side,now))p.sendSystemMessage(msg("reserve.hint"));
             return;
         }
         if(p.isShiftKeyDown()){p.sendSystemMessage(msg("look"));return;}
-        offers.put(p,new Offer(f.batch(),side,stance,now+360));
+        offers.put(p,new Offer(f.batch(),side,stance,stone,plan,now));
         p.sendSystemMessage(muster(f,now));
+        if(plan!=0){
+            p.sendSystemMessage(plan>0?msg("reserve.offer",SandReserve.AUTO/20):msg("reserve.cancel"));
+            return;
+        }
         if(stance!=side)p.sendSystemMessage(msg("terms",SandWages.WIN,SandWages.OTHER));
         p.sendSystemMessage(msg(stance==side?"leave":"choose",name(side)));
     }

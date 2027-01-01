@@ -67,6 +67,7 @@ public final class SurveyInputCheck {
                 "regional_sand_field 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_sand_join 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_sand_hire 11721.5 71 8124.5 0 0 morning HUD 0 32",
+                "regional_sand_reserve 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_spindle_down 5687.5 66 2754.5 -90 0 morning HUD 0 32",
                 "regional_spindle_rest 5687.5 66 2754.5 -90 0 morning HUD 0 32",
                 "regional_packet_call 5687.5 66 2754.5 -90 0 morning HUD 0 32",
@@ -83,8 +84,9 @@ public final class SurveyInputCheck {
             reject(()->AtlasSmokeViews.parse(List.of(rye.replace("rye_safe",name))),"wrong preset "+name);
             reject(()->AtlasSmokeViews.parse(List.of(journey,rye)),"shared save "+name);
         }
-        if(!AtlasSmokePreflight.naturalClock("regional_sand_field")||AtlasSmokePreflight.reed("regional_sand_field"))
-            throw new AssertionError("wrong Sandford clock or area");
+        for(String name:List.of("regional_sand_field","regional_sand_join","regional_sand_hire","regional_sand_reserve"))
+            if(!AtlasSmokePreflight.naturalClock(name)||AtlasSmokePreflight.reed(name))
+                throw new AssertionError("wrong Sandford clock or area "+name);
         if(!AtlasSmokePreflight.naturalClock("regional_packet_call"))throw new AssertionError("packet clock");
         reject(()->AtlasSmokeViews.parse(List.of("regional_packet_call 5706.5 66 2754.5 -90 0 morning HUD 0 32")),"start at the call plank");
         for(var travel:List.of("regional_delta_down","regional_delta_up")){

@@ -23,8 +23,8 @@ final class SandWages {
     record Offer(UUID who,UUID batch,int side,int winner,int amount,long silver){
         boolean fits(){return amount>0&&silver>=0&&silver<=Long.MAX_VALUE-amount;}
     }
-    private record Entry(UUID world,UUID batch,long opened,long hit,int side,int slot,float remaining,
-                         int win,int other,long closed,int winner){
+    record Entry(UUID world,UUID batch,long opened,long hit,int side,int slot,float remaining,
+                 int win,int other,long closed,int winner){
         Entry {
             if(!Freight.carrier(world)||!Freight.carrier(batch)||opened<0||
                     opened>=Long.MAX_VALUE-SandFront.MUSTER-SandFront.BATTLE-SandFront.REST||
@@ -37,6 +37,7 @@ final class SandWages {
                             winner<0||winner>2))throw invalid();
         }
         boolean paid(){return closed!=0;}
+        boolean victory(){return paid()&&side==winner;}
         Entry settled(SandFront f){
             return new Entry(world,batch,opened,hit,side,slot,remaining,win,other,f.tick(),f.owner());
         }
@@ -90,6 +91,14 @@ final class SandWages {
     private boolean account(VoyageBook b,UUID who){
         return b!=null&&b.wages==this&&!b.locked()&&Freight.carrier(who)&&!b.mounts.issued(who);
     }
+    // Never turn a pending hit into credit for a win. A field restored
+    // from before this receipt cannot use it to authorise a proposal.
+    Entry previous(VoyageBook b,SandFront f,UUID who){
+        if(!account(b,who)||f.batch()==null)return null;
+        var e=latest.get(who);
+        return e!=null&&!f.batch().equals(e.batch)&&
+                f.opened()>=(e.paid()?e.closed:e.hit)+SandFront.REST?e:null;
+    }
     boolean witness(VoyageBook b,SandFront f,UUID who,UUID batch,int i,float before,float after,long now){
         if(!account(b,who)||f==null||f.phase()!=Phase.WAR||!f.batch().equals(batch)||
                 now<f.tick()||f.remaining(now)==0||f.sideOf(who)==0||SandFront.side(i)!=3-f.sideOf(who)||
@@ -97,6 +106,9 @@ final class SandWages {
         var old=latest.get(who);
         if(old!=null&&(batch.equals(old.batch)||f.opened()<(old.paid()?old.closed:old.hit)+SandFront.REST))return false;
         var entry=new Entry(f.world(),batch,f.opened(),now,f.sideOf(who),i,after,WIN,OTHER,0,-1);
+        // Keep the first paid win for each colour when replacing the one
+        // claimable wage. The field cannot issue a payment from a citation.
+        f.reserve.remember(b,who);
         b.credit(who,0);
         latest.put(who,entry);
         return true;
@@ -127,7 +139,7 @@ final class SandWages {
         return true;
     }
 
-    private static CompoundTag row(UUID who,Entry e){
+    static CompoundTag row(UUID who,Entry e){
         var t=new CompoundTag();
         t.putUUID("player",who);t.putUUID("world",e.world);t.putUUID("battle",e.batch);
         t.putLong("opened",e.opened);t.putLong("hit",e.hit);t.putInt("side",e.side);
@@ -135,6 +147,14 @@ final class SandWages {
         t.putInt("win",e.win);t.putInt("other",e.other);
         t.putLong("closed",e.closed);t.putInt("winner",e.winner);
         return t;
+    }
+    static Entry receipt(CompoundTag tag){
+        var e=new Entry(tag.getUUID("world"),tag.getUUID("battle"),tag.getLong("opened"),tag.getLong("hit"),
+                tag.getInt("side"),tag.getInt("slot"),tag.getFloat("remaining"),tag.getInt("win"),tag.getInt("other"),
+                tag.getLong("closed"),tag.getInt("winner"));
+        var who=tag.getUUID("player");
+        if(!Freight.carrier(who)||!row(who,e).equals(tag))throw invalid();
+        return e;
     }
     void wrap(CompoundTag t){
         if(latest.isEmpty()){t.remove(KEY);t.remove(PREVIOUS);return;}
@@ -154,10 +174,7 @@ final class SandWages {
         for(Tag item:rows){
             var tag=(CompoundTag)item;
             var who=tag.getUUID("player");
-            var e=new Entry(tag.getUUID("world"),tag.getUUID("battle"),tag.getLong("opened"),tag.getLong("hit"),
-                    tag.getInt("side"),tag.getInt("slot"),tag.getFloat("remaining"),tag.getInt("win"),tag.getInt("other"),
-                    tag.getLong("closed"),tag.getInt("winner"));
-            if(!Freight.carrier(who)||!row(who,e).equals(tag)||latest.putIfAbsent(who,e)!=null)throw invalid();
+            if(latest.putIfAbsent(who,receipt(tag))!=null)throw invalid();
         }
         return before;
     }

@@ -97,6 +97,7 @@ final class SandArms {
             p.sendSystemMessage(msg("wage",quote.amount()));
         }else if(old!=null&&now<=old.until&&b.wages.collect(b,f,who,side,now,old.offer)){
             p.sendSystemMessage(msg("paid",quote.amount(),b.coins(who)));
+            if(quote.winner()==side)p.sendSystemMessage(msg("reserve.earned"));
         }else p.sendSystemMessage(msg("invalid"));
         return true;
     }

@@ -339,7 +339,7 @@ function Assert-SurveySandField {
 }
 
 function Assert-SurveySandJoin {
-    param([string[]]$Section,[string[]]$Order,[switch]$Paid)
+    param([string[]]$Section,[string[]]$Order,[switch]$Paid,[switch]$Reserve)
     $frames='regional_sand_join_offer,regional_sand_join_rank,regional_sand_join_flank,regional_sand_join_strike,regional_sand_join_result'
     $route='regional_sand_join'
     $gear='[ATLAS] SAND_JOIN_KIT qa=true iron_sword=1 remaining=30 slot=1 armour=0 other=0 silver=6'
@@ -347,6 +347,12 @@ function Assert-SurveySandJoin {
         $route='regional_sand_hire'
         $frames='regional_sand_hire_forge,regional_sand_hire_sword,'+$frames.Replace('sand_join','sand_hire')+',regional_sand_hire_wage,regional_sand_hire_paid,regional_sand_hire_return'
         $gear='[ATLAS] HIRE_BUY silver=2 price=4 slot=0 wear=0'
+        if($Reserve){
+            $route='regional_sand_reserve'
+            foreach($suffix in 'normal','offer','cancel','accept','return','hold','sent','advance','result'){
+                $frames+=",regional_sand_reserve_$suffix"
+            }
+        }
     }
     $r=@($Section -cmatch '^\[ATLAS\] (SAND_JOIN_(KIT|FLAG|RANK|FRIEND|HIT|RETREAT|END)|REGIONAL_SAND_(JOIN|HIRE)_OK|HIRE_BUY) ')
     if (($Order -join ',') -cne $frames -or $r.Count -lt 9 -or
@@ -397,12 +403,55 @@ function Assert-SurveySandJoin {
         if ($wear -gt 250 -or $money[6] -cnotmatch "^\[ATLAS\] HIRE_LOGIN world=$save silver=$silver feet=" -or
             $r[-1] -cnotmatch "^\[ATLAS\] REGIONAL_SAND_HIRE_OK batch=$batch side=1 hits=$hits wear=$wear friendlyDamage=0 $winner silver=$silver wage=$fee civilian=true saved=true natural=true walked=([\d.]+)$" -or
             [double]$Matches[1] -le 150){throw 'Missing reloaded Sandford pay or survivor'}
+        if($Reserve){
+            if($owner -ne 1 -or $silver -ne 7){throw 'A paid Wheat victory is required to advise the same side'}
+            Assert-SurveySandReserve $Section $save $batch $wear
+        }
         return
     }
     $end="wheat=$($Matches[2]) copper=$($Matches[3]) owner=$owner fare123=$f123 fare135=$f135 silver=6 civilian=true"
     if ($r[-1] -cnotmatch "^\[ATLAS\] REGIONAL_SAND_JOIN_OK batch=$batch side=1 hits=$hits wear=(\d+) friendlyDamage=0 $end hp=([\d.]+) low=([\d.]+) natural=true walked=([\d.]+)$" -or
         [int]$Matches[1] -lt 1 -or [int]$Matches[1] -gt 30 -or [double]$Matches[2] -le 0 -or
         [double]$Matches[3] -le 0 -or [double]$Matches[4] -le 150){throw 'Volunteer award, health or weapon wear incorrect'}
+}
+
+function Assert-SurveySandReserve {
+    param([string[]]$Section,[string]$World,[string]$Original,[int]$Wear)
+    $r=@($Section -cmatch '^\[ATLAS\] (RESERVE_(CLOCK|OPEN|PLAN|DISK|LOGIN|RETURN|HELD|SIGNAL|WALK)|REGIONAL_SAND_RESERVE_OK) ')
+    if($r.Count -ne 12 -or $r[0] -cnotmatch "^\[ATLAS\] RESERVE_CLOCK world=$World localQA=true batch=$Original closed=(\d+) at=(\d+) skipped=(\d+) opening=(\d+) silver=7$" -or
+        [long]$Matches[1] -gt [long]$Matches[2] -or [long]$Matches[3] -lt 1 -or
+        [long]$Matches[1]+48000 -ne [long]$Matches[4] -or [long]$Matches[2]+[long]$Matches[3]+1 -ne [long]$Matches[4]){
+        throw 'Second fight requires one disclosed truce-only skip'
+    }
+    $opening=[long]$Matches[4]
+    $war=$opening+1400
+    if($r[1] -cnotmatch "^\[ATLAS\] RESERVE_OPEN batch=([a-f0-9-]{36}) original=$Original at=$opening soldiers=24 normal=true$" -or
+        $Matches[1] -ceq $Original){throw 'Missing fresh normal formation'}
+    $batch=$Matches[1]
+    $previous=$opening
+    for($i=1;$i -le 3;$i++){
+        if($r[$i+1] -cnotmatch "^\[ATLAS\] RESERVE_PLAN batch=$batch change=$i reserve=$($i%2) at=(\d+)$" -or
+            [long]$Matches[1] -le $previous -or [long]$Matches[1] -ge $war){throw 'Invalid reserve confirmation sequence'}
+        $previous=[long]$Matches[1]
+    }
+    if($r[5] -cne "[ATLAS] RESERVE_DISK world=$World batch=$batch silver=7 wear=$Wear" -or
+        $r[6] -cnotmatch "^\[ATLAS\] RESERVE_LOGIN world=$World silver=7 feet=" -or
+        $r[7] -cnotmatch "^\[ATLAS\] RESERVE_RETURN batch=$batch uuid=24 feet=24 side=1 remaining=([1-9]\d*)$" -or
+        [long]$Matches[1] -gt $war-$previous){throw 'Muster, money, army or positions changed on return'}
+    $distance='(\d+(?:\.\d+)?(?:E[+-]?\d+)?)'
+    if($r[8] -cnotmatch "^\[ATLAS\] RESERVE_HELD batch=$batch war=$war elapsed=(\d+) slots=1,7 max=$distance east13=$distance east19=$distance$" -or
+        [long]$Matches[1] -lt 125 -or [double]$Matches[2] -ge 2 -or
+        [double]$Matches[3] -le 4 -or [double]$Matches[4] -le 4){throw 'Missing simultaneous west/east movement comparison'}
+    $held=[long]$Matches[1]
+    if($r[9] -cnotmatch "^\[ATLAS\] RESERVE_SIGNAL batch=$batch at=(\d+) elapsed=(\d+) side=1$" -or
+        [long]$Matches[1] -ne $war+[long]$Matches[2] -or [long]$Matches[2] -lt 150 -or
+        [long]$Matches[2] -lt $held -or [long]$Matches[2] -ge 400){throw 'Missing early local signal'}
+    if($r[10] -cnotmatch "^\[ATLAS\] RESERVE_WALK batch=$batch ticks=([1-9]\d*) west1=$distance west7=$distance strides=(\d+),(\d+) maxStep=$distance sameBodies=true$" -or
+        [long]$Matches[1] -gt 140 -or [double]$Matches[2] -le 3 -or [double]$Matches[3] -le 3 -or
+        [int]$Matches[4] -lt 8 -or [int]$Matches[5] -lt 8 -or [double]$Matches[6] -ge 1.6 -or
+        $r[11] -cnotmatch "^\[ATLAS\] REGIONAL_SAND_RESERVE_OK batch=$batch original=$Original owner=[012] damage=[1-9]\d* changes=3 saved=true manual=1 freshWages=0 civilian=true silver=7 wear=$Wear$"){
+        throw 'Invalid relief movement, casualties, rank or extra pay'
+    }
 }
 
 function Assert-SurveyField {
@@ -1042,6 +1091,8 @@ function Assert-SurveyRegional {
         Assert-SurveyMuster $Section $order
     } elseif ($Name -ceq 'regional_sand_hire') {
         Assert-SurveySandJoin $Section $order -Paid
+    } elseif ($Name -ceq 'regional_sand_reserve') {
+        Assert-SurveySandJoin $Section $order -Paid -Reserve
     } elseif ($Name -ceq 'regional_sand_join') {
         Assert-SurveySandJoin $Section $order
     } elseif ($Name -ceq 'regional_sand_field') {
@@ -2325,6 +2376,7 @@ try {
     $regional+='regional_harbour_skiff','regional_skiff_island'
     $regional+='regional_wheat','regional_copper','regional_seed','regional_pad','regional_seed_relay'
     $regional+='regional_front_bows','regional_front_muster','regional_front_captain','regional_front_field','regional_sand_field','regional_sand_join','regional_sand_hire'
+    $regional+='regional_sand_reserve'
     $regional+='regional_lake_trial','regional_lake_wings','regional_south_packet','regional_south_return','regional_south_wings','regional_spindle_down','regional_spindle_up','regional_spindle_rest','regional_water_guide'
     $regional+='regional_delta_down','regional_delta_up'
     $regional+='regional_packet_call'

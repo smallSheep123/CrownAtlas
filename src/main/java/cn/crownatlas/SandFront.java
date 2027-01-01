@@ -38,6 +38,7 @@ final class SandFront extends SavedData {
     private int rounds,holder,owner;
     private boolean observed;
     private CompoundTag damaged;
+    final SandReserve reserve=new SandReserve(this);
     final SandBattle scene=new SandBattle(this);
 
     static SandFront get(ServerLevel level){
@@ -54,6 +55,12 @@ final class SandFront extends SavedData {
     long opened(){return opened;}
     long tick(){return conflict==null?0:conflict.tick();}
     int owner(){return owner;}
+    // A click can precede the server's end-of-tick step on a round
+    // boundary. It cannot place a signal in an already simulated round.
+    long signalThrough(){return tick()+(rounds+1L)*PERIOD;}
+    boolean signalWindow(long now){
+        return phase()==Phase.WAR&&now>=tick()+(long)rounds*PERIOD&&now<=signalThrough();
+    }
     long remaining(long now){
         if(conflict==null)return 0;
         long end=switch(phase()){
@@ -141,6 +148,7 @@ final class SandFront extends SavedData {
     }
     boolean withdraw(UUID who){
         if(phase()!=Phase.STANDOFF||sideOf(who)==0)return false;
+        reserve.withdraw(who);
         volunteers.put(who,-sideOf(who));setDirty();return true;
     }
 
@@ -167,6 +175,7 @@ final class SandFront extends SavedData {
         owner=holder!=0?holder:wheat==copper?0:wheat>copper?1:2;
         transition(at,new Conflict.Clash(12-a,12-b,true));
         volunteers.clear();
+        reserve.clear();
         observed=false;
     }
     private void clear(){
@@ -188,7 +197,7 @@ final class SandFront extends SavedData {
     }
     // Advance a full unseen interval in two stamina operations. A partial
     // interval owned by real bodies never receives this rest or this blow.
-    private float strike(int i){
+    private float strike(int i,boolean waiting){
         var id=groups[i/6];
         int local=i%6;
         var values=bars[i];
@@ -200,6 +209,7 @@ final class SandFront extends SavedData {
             values[0]=energy.points();values[1]=energy.delayLeft();
             for(int k=3;k<values.length;k++)values[k]=Math.max(0,values[k]-PERIOD);
         }
+        if(waiting)return 0;
         var bar=values==null?RoadReserve.gate(id,local):RoadReserve.restoreGate(id,local,values);
         bar.advance(0,false);
         boolean shoot=bow(i)&&used[i]<EscortLedger.QUIVER&&bar.canDraw();
@@ -214,9 +224,13 @@ final class SandFront extends SavedData {
     }
     private void clash(){
         float[] damage=new float[LIMIT];
+        long at=tick()+(long)rounds*PERIOD;
         for(int i=0;i<LIMIT;i++)if(life[i]>0){
             int target=target(i);
-            if(target>=0)damage[target]+=strike(i);
+            // If the shield in front falls the file reaches the rear
+            // guard. They can defend their post without a release signal.
+            int shield=i/6*6+(side(i)==1?0:3);
+            if(target>=0)damage[target]+=strike(i,reserve.heldAtStart(i,at)&&life[shield]>0);
         }
         for(int i=0;i<LIMIT;i++)if(damage[i]>0)health(i,Math.max(0,life[i]-damage[i]));
     }
@@ -240,8 +254,8 @@ final class SandFront extends SavedData {
                 rounds=due;
             }
             else while(rounds<due){
-                rounds++;
                 if(!observed)clash();
+                rounds++;
                 observed=false;
                 if(defeated()){end=opened+MUSTER+(long)rounds*PERIOD;break;}
             }
@@ -249,7 +263,7 @@ final class SandFront extends SavedData {
             else if(nearby&&elapsed%PERIOD!=0)observed=true;
         }
         if(phase()==Phase.TRUCE&&now>=conflict.truceUntil())clear();
-        if(conflict==null&&nearby&&now<Long.MAX_VALUE-CYCLE)open(UUID.randomUUID(),now);
+        if(conflict==null&&nearby&&now>=reserve.earliest()&&now<Long.MAX_VALUE-CYCLE)open(UUID.randomUUID(),now);
         if(before==conflict&&prior==rounds&&partial==observed)return false;
         setDirty();return true;
     }
@@ -257,6 +271,7 @@ final class SandFront extends SavedData {
     @Override public CompoundTag save(CompoundTag t){
         if(locked())return damaged.copy();
         t.putInt("v",1);t.putString("phase",phase().name());
+        reserve.save(t);
         if(conflict==null)return t;
         t.putUUID("world",world);t.putUUID("batch",batch);
         t.putLong("opened",opened);t.putLong("tick",conflict.tick());
@@ -328,7 +343,7 @@ final class SandFront extends SavedData {
     static SandFront read(CompoundTag t){
         var f=new SandFront();
         try{
-            f.restore(t);require(t.equals(f.save(new CompoundTag())));
+            f.restore(t);f.reserve.restore(t);require(t.equals(f.save(new CompoundTag())));
             return f;
         }catch(RuntimeException invalid){
             var broken=new SandFront();

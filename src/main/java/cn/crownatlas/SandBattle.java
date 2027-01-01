@@ -188,7 +188,12 @@ final class SandBattle {
             if(f==null||!f.isAlive())continue;
             var goal=SandField.post(i);
             f.gateEnemy(war&&!p.isCreative()&&front.opposing(batch,i,witness));
-            if(war){
+            if(war&&front.reserve.holding(i,now)){
+                // Hold the original post under the same combat rules. A
+                // local defence must not turn into a chase across the field.
+                var close=target(p,i,now,false,false);
+                foe[i]=close!=null&&close.distanceToSqr(goal)<=5*5?close:null;
+            }else if(war){
                 // Front shields compress, bows get one clear line, the
                 // second rank follows. A nearby attack overrides the wait.
                 boolean bow=f.getMainHandItem().is(Items.BOW);
