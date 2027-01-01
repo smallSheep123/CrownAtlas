@@ -38,7 +38,7 @@ final class Voyages {
             EntityType.Builder.<MooringTarget>of(MooringTarget::new,MobCategory.MISC)
                     .sized(1.5f,2).clientTrackingRange(8).updateInterval(2).noSave().noSummon().fireImmune()
                     .build("crownatlas:mooring_target"));
-    private static final String VERSION="12";
+    private static final String VERSION="13";
     private static final SimpleChannel SAIL=NetworkRegistry.newSimpleChannel(
             ResourceLocation.tryParse("crownatlas:sailing"),()->VERSION,VERSION::equals,VERSION::equals);
     private record Request(int id,UUID uuid,SailOrder action,long revision){}
@@ -95,8 +95,10 @@ final class Voyages {
     private static void leaving(PlayerEvent.PlayerLoggedOutEvent event){
         if(event.getEntity() instanceof ServerPlayer p)QuayRelease.forget(p);
         if(event.getEntity() instanceof ServerPlayer p&&
-                p.serverLevel().getChunkSource().getGenerator() instanceof MapGenerator)
+                p.serverLevel().getChunkSource().getGenerator() instanceof MapGenerator){
+            LakeFerry.leaving(p);
             VoyageBook.get(p.serverLevel()).leaving(p);
+        }
     }
     private static void respawned(PlayerEvent.PlayerRespawnEvent event){
         if(event.isEndConquered()||!(event.getEntity() instanceof ServerPlayer p))return;
@@ -122,6 +124,10 @@ final class Voyages {
         if(v!=null){
             SAIL.send(PacketDistributor.PLAYER.with(()->p),
                     new Boarding(p.getUUID(),v.id,p.getX(),p.getY(),p.getZ()));
+        }else{
+            var lake=LakeFerry.returning(p);
+            if(lake!=null)SAIL.send(PacketDistributor.PLAYER.with(()->p),
+                    new Boarding(p.getUUID(),lake,p.getX(),p.getY(),p.getZ()));
         }
     }
     static void request(Windship ship,SailOrder action,long revision){
@@ -240,6 +246,10 @@ final class Voyages {
     static void order(ServerPlayer p,Windship ship,SailOrder op,long revision,boolean show){
         if(!p.isAlive()||p.isSpectator()||p.level()!=ship.level()||ship.isRemoved()||
                 p.distanceToSqr(ship)>17*17||!(p.serverLevel().getChunkSource().getGenerator() instanceof MapGenerator))return;
+        if(ship.lake()){
+            LakeFerry.request(p,ship,op,revision);
+            return;
+        }
         var book=VoyageBook.get(p.serverLevel());
         var v=book.find(ship.getUUID());
         if(v==null)return;

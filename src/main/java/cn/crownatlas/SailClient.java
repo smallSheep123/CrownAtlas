@@ -306,6 +306,13 @@ public final class SailClient {
             e.setCanceled(true);
         }
     }
+    static SailOrder lakeAction(Windship ship,net.minecraft.world.entity.player.Player p){
+        if(ship==null||p==null||!ship.lake()||ship.isRemoved()||p.level()!=ship.level()||
+                !p.isAlive()||p.isSpectator()||p.isPassenger())return null;
+        if(ship.aboard(p))return ship.lakeUnderWay()?HOLD:ship.mooring()?CAST:RESUME;
+        return !ship.lakeUnderWay()&&p.isInWater()&&p.getY()>61&&
+                ship.frame().covers(p.getX(),p.getZ(),2.6)?RESCUE:null;
+    }
     private static void sampleBoard(Minecraft mc){
         var key=Keys.BOARD.getKey();
         boolean down=switch(key.getType()){
@@ -317,7 +324,10 @@ public final class SailClient {
         for(var k:Keys.HELM)while(k.consumeClick()){}
         while(Keys.BOARD.consumeClick())pressed=true;
         if(pressed&&!boardHeld&&mc.screen==null){
-            if(show){
+            var lake=lakeAction(vessel,mc.player);
+            if(lake!=null){
+                if(clock>=openAfter){Voyages.request(vessel,lake,vessel.lakeToken());openAfter=clock+8;}
+            }else if(show){
                 if(canRescue())choose(state,RESCUE);
                 else if(state!=null&&state.has(WAKE))choose(state,WAKE);
                 else open(vessel);
@@ -343,10 +353,15 @@ public final class SailClient {
         if(vessel!=null&&(vessel.isRemoved()||vessel.level()!=mc.level||p.distanceToSqr(vessel)>48*48))track(null);
         boolean aboard=vessel!=null&&vessel.aboard(p);
         // Bootstrap the first interaction even if the server sent no HUD update yet.
-        if(!aboard&&clock%6==0&&Math.abs(p.getY()-SailingLane.DECK_Y)<3){
-            for(var ship:mc.level.getEntitiesOfClass(Windship.class,p.getBoundingBox().inflate(14,3,14))){
-                if(ship.aboard(p)){track(ship);aboard=true;break;}
+        if(!aboard&&clock%6==0&&Math.abs(p.getY()-SailingLane.DECK_Y)<6){
+            for(var ship:mc.level.getEntitiesOfClass(Windship.class,p.getBoundingBox().inflate(16,6,16))){
+                if(ship.aboard(p)||lakeAction(ship,p)==RESCUE){track(ship);aboard=ship.aboard(p);break;}
             }
+        }
+        if(vessel!=null&&vessel.lake()){
+            show=false;
+            sampleBoard(mc);
+            return;
         }
         // Crossing the rail invalidates every decision from the last deck
         // visit, even if this very same ship is still within render range.
@@ -373,6 +388,16 @@ public final class SailClient {
         var mc=Minecraft.getInstance();
         if(mc.player==null||mc.screen!=null||mc.options.hideGui||mc.options.renderDebug)return;
         GuiGraphics g=event.getGuiGraphics();
+        var lake=lakeAction(vessel,mc.player);
+        if(lake!=null){
+            String key=switch(lake){case CAST->"ready";case HOLD->"sailing";case RESCUE->"rescue";default->"resume";};
+            var line=Component.translatable("journey.crownatlas.lake."+key,Keys.BOARD.getTranslatedKeyMessage());
+            int width=mc.font.width(line);
+            g.fill(7,7,15+width,23,0xc1191b19);
+            g.fill(7,22,15+width,23,0xffae8a53);
+            g.drawString(mc.font,line,11,11,0xfff7d594,false);
+            return;
+        }
         if(show&&state!=null&&state.has(WAKE)&&current(state)){
             int mid=g.guiWidth()/2,top=g.guiHeight()/2;
             g.fillGradient(0,0,g.guiWidth(),g.guiHeight(),0xec09151c,0xe319252a);

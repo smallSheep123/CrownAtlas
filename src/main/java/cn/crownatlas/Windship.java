@@ -30,6 +30,9 @@ public final class Windship extends Entity {
     private static final EntityDataAccessor<Byte> WHEEL=SynchedEntityData.defineId(Windship.class,EntityDataSerializers.BYTE);
     private static final EntityDataAccessor<Byte> DRIVE=SynchedEntityData.defineId(Windship.class,EntityDataSerializers.BYTE);
     private static final EntityDataAccessor<Boolean> ANCHOR=SynchedEntityData.defineId(Windship.class,EntityDataSerializers.BOOLEAN);
+    // A zero value always denotes an ordinary coastal vessel. The trial
+    // boat changes the serial only at mooring, departure and anchor changes.
+    private static final EntityDataAccessor<Integer> LAKE=SynchedEntityData.defineId(Windship.class,EntityDataSerializers.INT);
     private final DeckParts deck;
     final ShipAir air=new ShipAir();
     MooringTarget mark;
@@ -64,6 +67,7 @@ public final class Windship extends Entity {
         entityData.define(WHEEL,(byte)0);
         entityData.define(DRIVE,(byte)0);
         entityData.define(ANCHOR,true);
+        entityData.define(LAKE,0);
     }
     @Override public void setId(int id){
         super.setId(id);
@@ -114,6 +118,21 @@ public final class Windship extends Entity {
                         rider instanceof net.minecraft.server.level.ServerPlayer player&&player.onGround()&&
                         !player.getAbilities().flying&&!player.isInWaterOrBubble()&&!mooring()&&entityData.get(DRIVE)!=0&&
                         deck.touchesFloor(player.getX(),player.getY(),player.getZ()));
+    }
+    int lakeToken(){return entityData.get(LAKE);}
+    boolean lake(){return lakeToken()!=0;}
+    boolean lakeUnderWay(){return lake()&&!entityData.get(ANCHOR);}
+    void presentLake(LakeLaunch trip){
+        var pose=trip.pose();
+        int mode=trip.docked()?1:trip.sailing()?2:3;
+        if((lakeToken()&3)!=mode)entityData.set(LAKE,((lakeToken()+4)&0x7ffffffc)|mode);
+        double speed=trip.sailing()?pose.speed():0;
+        entityData.set(HEADING,pose.yaw());
+        entityData.set(SAIL,(float)Math.max(0,speed));
+        entityData.set(OPEN,(byte)(trip.docked()?pose.openSide():0));
+        entityData.set(DRIVE,(byte)Math.round(speed*200));
+        entityData.set(ANCHOR,!trip.sailing());
+        position(pose.x(),pose.z(),pose.yaw(),false);
     }
     void present(VesselCourse state,int loads,boolean open,boolean drill){
         present(state,loads,open,drill,parcels());

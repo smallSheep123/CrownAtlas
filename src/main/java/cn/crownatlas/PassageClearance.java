@@ -21,7 +21,10 @@ final class PassageClearance {
     private PassageClearance(){}
     static Status test(ServerLevel level,VesselCourse state){
         if(!SailingLane.safe(state.x(),state.z(),state.yaw()))return Status.OBSTACLE;
-        var hull=new Footprint(ShipFrame.of(state.x(),state.z(),state.yaw()));
+        return physical(level,ShipFrame.of(state.x(),state.z(),state.yaw()));
+    }
+    static Status physical(ServerLevel level,ShipFrame frame){
+        var hull=new Footprint(frame);
         return hull.scan(new Loaded(level,hull));
     }
 

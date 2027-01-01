@@ -27,11 +27,11 @@ import static cn.crownatlas.EscortLedger.*;
 /** Reopen only the marked solo QA world. No editing of the ledger or
  * player data. Compare the HOME roster and the camp before and after login. */
 final class AtlasSmokeFreeMarchSave {
-    enum Stop { HOME, OUTSIDE, GREY_POST, GRAIN, SERVICE, BOWS }
+    enum Stop { HOME, OUTSIDE, GREY_POST, GRAIN, SERVICE, BOWS, LAKE }
     private enum Step { STILL, TITLE, LOGIN, DONE }
     private final Path save,marker;
     private final String scratch,token;
-    private final boolean outside,grain,service,bows;
+    private final boolean outside,grain,service,bows,lake;
     private final String label;
     private final long seed;
     private final UUID owner;
@@ -51,18 +51,19 @@ final class AtlasSmokeFreeMarchSave {
         this.save=save;this.scratch=scratch;this.seed=seed;
         this.outside=stop==Stop.OUTSIDE;
         grain=stop==Stop.GRAIN;
+        lake=stop==Stop.LAKE;
         bows=stop==Stop.BOWS;
         service=stop==Stop.SERVICE||bows;
         // At the live post, save as soon as we have stopped. Keep both
         // independent client/server position checks before disconnecting.
         stillTicks=stop==Stop.GREY_POST?2:8;
-        label=bows?"BOW_":service?"SERVICE_":grain?"GRAIN_":stop==Stop.GREY_POST?"HUNT_POST_":outside?"FREE_MARCH_OUTSIDE_":"FREE_MARCH_";
+        label=lake?"LAKE_":bows?"BOW_":service?"SERVICE_":grain?"GRAIN_":stop==Stop.GREY_POST?"HUNT_POST_":outside?"FREE_MARCH_OUTSIDE_":"FREE_MARCH_";
         var s=mc.getSingleplayerServer();
         check(Boolean.getBoolean("atlas.smoke")&&s!=null&&mc.player!=null&&mc.isLocalServer()
                 &&mc.getCurrentServer()==null&&mc.player.isAlive(),"not a local QA trip");
         owner=mc.player.getUUID();
         old=s.getRunningThread();
-        marker=save.resolve(bows?".atlas-bows":service?".atlas-service":grain?".atlas-grain":stop==Stop.GREY_POST?".atlas-hunt-post":outside?".atlas-march-outside":".atlas-march-home");
+        marker=save.resolve(lake?".atlas-lake":bows?".atlas-bows":service?".atlas-service":grain?".atlas-grain":stop==Stop.GREY_POST?".atlas-hunt-post":outside?".atlas-march-outside":".atlas-march-home");
         token=scratch+" "+owner+" "+UUID.randomUUID();
     }
 
@@ -126,6 +127,17 @@ final class AtlasSmokeFreeMarchSave {
             var p=host(s,back);
             var l=p.serverLevel();
             var b=VoyageBook.get(l);
+            if(lake){
+                var trip=LakeLaunch.get(l);
+                check(!trip.locked()&&trip.state()==LakeLaunch.State.STOPPED&&trip.owns(owner)&&
+                        l.getEntity(trip.ship()) instanceof Windship ship&&ship.lake()&&!ship.lakeUnderWay()&&
+                        ship.aboard(p)&&p.position().distanceToSqr(feet)<.04&&!b.locked()&&b.contract(owner)==null,
+                        "lost anchored launch or passenger");
+                if(back)check(trip.ship().equals(before.roster().getUUID("ship"))&&
+                        trip.tick()==before.roster().getInt("tick")&&b.coins(owner)==before.silver(),"launch changed during login");
+                else before=new Snapshot(trip.save(new CompoundTag()),b.coins(owner),new CompoundTag(),List.of(),List.of());
+                return true;
+            }
             if(service){
                 check(p.position().distanceToSqr(feet)<.04&&p.getInventory().isEmpty()&&!b.locked()&&b.coins(owner)==6&&
                         b.escorts.live(owner)==null,"unexpected soldier, escort or purse");
@@ -176,6 +188,16 @@ final class AtlasSmokeFreeMarchSave {
                 &&owner.equals(player.getUUID("UUID"))&&at.size()==3&&player.getFloat("Health")>0
                 &&feet.distanceToSqr(at.getDouble(0),at.getDouble(1),at.getDouble(2))<.04,"wrong saved host");
         feet=new Vec3(at.getDouble(0),at.getDouble(1),at.getDouble(2));
+        if(lake){
+            var data=NbtIo.readCompressed(save.resolve("data/"+LakeLaunch.KEY+".dat").toFile()).getCompound("data");
+            var trip=LakeLaunch.read(data);
+            check(!trip.locked()&&trip.state()==LakeLaunch.State.STOPPED&&trip.owns(owner)&&
+                    data.getString("state").equals("STOPPED")&&trip.rejoin(owner,feet.x,feet.y,feet.z)!=null&&
+                    trip.ship().equals(before.roster().getUUID("ship"))&&trip.tick()==before.roster().getInt("tick"),
+                    "missing saved deck or wrong voyage");
+            log("LAKE_DISK world="+scratch+" ship="+trip.ship()+" tick="+trip.tick()+" state=STOPPED feet="+feet);
+            return;
+        }
         if(service){
             var data=NbtIo.readCompressed(save.resolve("data/crownatlas_reed_front.dat").toFile()).getCompound("data");
             var f=ReedFront.read(data);
