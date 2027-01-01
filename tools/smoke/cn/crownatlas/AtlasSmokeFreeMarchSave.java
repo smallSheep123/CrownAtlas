@@ -129,6 +129,12 @@ final class AtlasSmokeFreeMarchSave {
     private UUID mount;
     private AtlasSmokeStalk stalk;
     private AtlasSmokeFleece fleece;
+    private AtlasSmokeWestDetour detour;
+    static AtlasSmokeFreeMarchSave detour(Minecraft mc,Path save,String scratch,long seed,AtlasSmokeWestDetour test){
+        var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.SAND);
+        trip.detour=Objects.requireNonNull(test);
+        return trip;
+    }
     private boolean aid,marching;
     private AtlasSmokeSandRelief relief;
     private boolean reliefEnd;
@@ -428,6 +434,14 @@ final class AtlasSmokeFreeMarchSave {
                 return true;
             }
             if(sand){
+                if(detour!=null){
+                    check(p.position().distanceToSqr(feet)<.04&&p.getHealth()==20&&p.getInventory().isEmpty(),
+                            "changed detour witness");
+                    var tag=detour.snapshot(b,WestCampaign.get(l),l.getGameTime(),l.getDayTime());
+                    if(back)check(before.roster().equals(tag),"different west column on login");
+                    else before=new Snapshot(tag,b.coins(owner),new CompoundTag(),List.of(),List.of());
+                    return true;
+                }
                 var f=SandFront.get(l);
                 if(relief!=null){
                     check(p.position().distanceToSqr(feet)<.04,"left the relief lookout");
@@ -656,6 +670,16 @@ final class AtlasSmokeFreeMarchSave {
             return;
         }
         if(sand){
+            if(detour!=null){
+                var file=save.resolve("data/"+WestCampaign.KEY+".dat");
+                var west=NbtIo.readCompressed(file.toFile()).getCompound("data");
+                var account=NbtIo.readCompressed(save.resolve("data/crownatlas_voyages_v1.dat").toFile()).getCompound("data");
+                var order=detour.snapshot(VoyageBook.read(account),WestCampaign.read(west),world.getLong("Time"),world.getLong("DayTime"));
+                check(player.getList("Inventory",Tag.TAG_COMPOUND).isEmpty()&&player.getFloat("Health")==20&&
+                        order.equals(west)&&order.equals(before.roster()),"changed march or passenger on disk");
+                log("DETOUR_DISK world="+scratch+" batch="+west.getUUID("batch")+" at="+world.getLong("Time")+" met=true silver=6");
+                return;
+            }
             if(abbey){
                 var row=NbtIo.readCompressed(save.resolve("data/"+AbbeyClaim.KEY+".dat").toFile()).getCompound("data");
                 check(row.equals(before.roster()),"abbey receipt changed on disk");

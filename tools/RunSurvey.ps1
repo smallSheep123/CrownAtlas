@@ -743,6 +743,82 @@ function Assert-SurveySandRelief {
     if ($rows[14] -cnotmatch " REGIONAL_SAND_RELIEF_OK batch=$batch owner=$winner wheat=$wheat copper=$copper fare123=$fare123 fare135=$fare135 groups=8 neutral=true silver=6 hp=20 saved=2 priorFixture=true walked=([\d.]+)$" -or
         [double]$Matches[1] -le 103 -or [double]$Matches[1] -ge 114){throw 'Wrong truce fare or observer state'}
 }
+function Assert-SurveyWestDetour {
+    param($Section,$Order)
+    $photos=foreach ($n in 'turn','road','officer','return','south','merge') {"regional_west_detour_$n"}
+    $rows=@($Section -cmatch '^\[ATLAS\] (DETOUR_(FIXTURE|START|SPLIT|MET|DISK|BACK|MERGE)|SAND_LOGIN|REGIONAL_WEST_DETOUR_OK) ')
+    if (($Order -join ',') -cne ($photos -join ',') -or $rows.Count -ne 9 -or
+        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_west_detour .* mode=SURVIVAL ').Count -ne 1 -or
+        $rows[0] -cnotmatch ' DETOUR_FIXTURE world=(AtlasQA-[a-f0-9-]{36}) before=(\d+) skip=12000 sun=(\d+) muster=16000 silver=6$' -or
+        $Matches[2] -cne $Matches[3] -or [int]$Matches[2] -ge 400) {
+        throw 'Missing the isolated second-departure clock fixture or views'
+    }
+    $world=$Matches[1]
+    if ($rows[1] -cnotmatch ' DETOUR_START batch=([a-f0-9-]{36}) plan=DETOUR at=1440[0-2] walked=([\d.]+)$' -or
+        [double]$Matches[2] -le 388) {throw 'Wrong order or skipped the real approach'}
+    $batch=$Matches[1]
+    if ($rows[2] -cnotmatch " DETOUR_SPLIT batch=$batch elapsed=(\d+) turn=0 road=3 bodies=24$" -or
+        [int]$Matches[1] -ge 610) {throw 'Missing the simultaneous trail and road approaches'}
+    $split=[int]$Matches[1]
+    if ($rows[3] -cnotmatch " DETOUR_MET batch=$batch elapsed=(\d+) index=0 range=([\d.]+)$" -or
+        [int]$Matches[1] -le $split -or [double]$Matches[2] -le 0 -or [double]$Matches[2] -ge 4) {
+        throw 'The wheat officer was not asked in person'
+    }
+    $met=[int]$Matches[1]
+    if ($rows[4] -cnotmatch " DETOUR_DISK world=$world batch=$batch at=(\d+) met=true silver=6$" -or
+        [int]$Matches[1] -le (14400+$met) -or $rows[5] -cnotmatch " SAND_LOGIN world=$world silver=6 feet=") {
+        throw 'No matching disk and login witnesses'
+    }
+    $saved=[int]($rows[4] -creplace '^.* at=(\d+) met=.*$','$1')-14400
+    if ($rows[6] -cnotmatch " DETOUR_BACK batch=$batch elapsed=(\d+) identities=24 gap=(\d+) furthest=([\d.]+)$" -or
+        [int]$Matches[1] -le $saved -or [int]$Matches[2] -le 0 -or [int]$Matches[2] -ge 230 -or
+        [double]$Matches[3] -gt (4+.19*[int]$Matches[2])) {
+        throw 'Different actors or discontinuity across a real save and reopening'
+    }
+    $back=[int]$Matches[1]
+    if ($rows[7] -cnotmatch " DETOUR_MERGE batch=$batch elapsed=(\d+) northern=12 southern=12 returned=12 shortest=([\d.]+) spacing=([\d.]+)$" -or
+        [int]$Matches[1] -le $back -or [double]$Matches[2] -le 65 -or [double]$Matches[3] -le .60) {
+        throw 'Missing the full northern detour, main road file or return'
+    }
+    $merge=[int]$Matches[1]
+    if ($rows[8] -cnotmatch " REGIONAL_WEST_DETOUR_OK batch=$batch elapsed=(\d+) wheat=12 destination=134 hint=1 restored=true hp=20 silver=6 onlyClock=12000$" -or
+        [int]$Matches[1] -le $merge -or [int]$Matches[1] -ge 1110) {
+        throw 'Incomplete detour conversation, merge or survival evidence'
+    }
+}
+function Assert-SurveyWestPass {
+    param($Section,$Order)
+    $photos=foreach ($n in 'station','copper','wheat','officer','cross','clear') {"regional_west_pass_$n"}
+    $rows=@($Section -cmatch '^\[ATLAS\] (WEST_(VERGE|START|FULL|MET|CROSS)|REGIONAL_WEST_PASS_OK) ')
+    if (($Order -join ',') -cne ($photos -join ',') -or $rows.Count -ne 6 -or
+        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_west_pass .* mode=SURVIVAL ').Count -ne 1 -or
+        $rows[0] -cnotmatch ' WEST_VERGE at=(\d+) north=true station=134 walked=([\d.]+) silver=6$' -or
+        [int]$Matches[1] -ge 2400 -or [double]$Matches[2] -le 387 -or
+        $rows[1] -cnotmatch ' WEST_START batch=([a-f0-9-]{36}) start=(2399|2400|2401) plan=PASS$') {
+        throw 'Missing the original Sandford approach and first neutral march'
+    }
+    $batch=$Matches[1]
+    if ($rows[2] -cnotmatch " WEST_FULL batch=$batch elapsed=(\d+) wheat=12 copper=12 distinct=24$" -or
+        [int]$Matches[1] -ge 510) {throw 'Missing a whole company before the approach'}
+    $full=[int]$Matches[1]
+    if ($rows[3] -cnotmatch " WEST_MET batch=$batch elapsed=(\d+) index=3 empty=true distance=([\d.]+)$" -or
+        [int]$Matches[1] -le $full -or [double]$Matches[2] -ge 4 -or [double]$Matches[2] -le 0) {
+        throw 'The copper officer was never asked in person'
+    }
+    $met=[int]$Matches[1]
+    if ($rows[4] -cnotmatch " WEST_CROSS batch=$batch elapsed=(\d+) pairs=144 together=(\d+) shortest=([\d.]+) spacing=([\d.]+) centre=([\d.]+)$" -or
+        [int]$Matches[1] -le $met -or [int]$Matches[1] -le 650 -or [int]$Matches[1] -ge 910 -or
+        [int]$Matches[2] -ne (1+[int]$Matches[1]-$full) -or [double]$Matches[3] -le 38 -or
+        [double]$Matches[4] -le .6 -or [double]$Matches[5] -le .65) {
+        throw 'Interrupted, overlapping or obstructed passage'
+    }
+    $cross=[int]$Matches[1]
+    if ($rows[5] -cnotmatch " REGIONAL_WEST_PASS_OK batch=$batch view=(\d+) replied=1 copper=12 destination=123 elapsed=(\d+) centreSteps=(\d+) walked=([\d.]+) hp=20 silver=6 neutral=true natural=true$" -or
+        [int]$Matches[1] -lt 8 -or [int]$Matches[2] -le $cross -or [int]$Matches[2] -ge 1100 -or
+        [int]$Matches[3] -lt 60 -or [double]$Matches[4] -le 419) {
+        throw 'Missing an on-foot passage through the open road after both files crossed'
+    }
+}
 function Assert-SurveySandMarch {
     param([string[]]$Section,[string[]]$Order)
     $frames=foreach($name in 'north','south','return','advance','ranks','clash'){"regional_sand_march_$name"}
@@ -3195,6 +3271,10 @@ function Assert-SurveyRegional {
         Assert-SurveyBattleMark $Section $order
     } elseif ($Name -ceq 'regional_sand_field') {
         Assert-SurveySandField $Section $order
+    } elseif ($Name -ceq 'regional_west_detour') {
+        Assert-SurveyWestDetour $Section $order
+    } elseif ($Name -ceq 'regional_west_pass') {
+        Assert-SurveyWestPass $Section $order
     } elseif ($Name -ceq 'regional_sand_march') {
         Assert-SurveySandMarch $Section $order
     } elseif ($Name -cin @('regional_bench_line','regional_bench_host')) {
@@ -4747,6 +4827,7 @@ try {
     $regional+='regional_sand_march','regional_sand_scope'
     $regional+='regional_sand_relief','regional_bench_line','regional_bench_host'
     $regional+='regional_arrow_exit'
+    $regional+='regional_west_pass','regional_west_detour'
     $regional+='regional_lake_trial','regional_lake_wings','regional_south_packet','regional_south_return','regional_south_wings','regional_spindle_down','regional_spindle_up','regional_spindle_rest','regional_water_guide'
     $regional+='regional_bay_bow'
     $regional+='regional_river_duel'

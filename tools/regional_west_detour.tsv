@@ -1,0 +1,3 @@
+# Isolated Sandford world. Advance gameTime 12000 once, leave daylight, troops, purse and position alone.
+# Walk the west road. Observe the northern file, ask its captain and revisit during the same march.
+regional_west_detour 11721.5 71 8124.5 0 0 morning HUD 0 32

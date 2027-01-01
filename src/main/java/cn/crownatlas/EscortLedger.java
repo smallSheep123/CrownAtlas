@@ -39,7 +39,7 @@ final class EscortLedger {
         final float[] hp=new float[7];
         final Spot[] feet=new Spot[7];
         int armoured,falling,morale=60,ticks,absent,arrowsSpent;
-        boolean woods,paused,guard,ate,spoils;
+        boolean woods,paused,guard,ate,spoils,publicFight;
         // Unspent equipment receipts in issue order, independent of the active job.
         final Map<UUID,Integer> recovered=new java.util.LinkedHashMap<>();
         long lastField,finds;
@@ -89,7 +89,7 @@ final class EscortLedger {
         void start(){
             run=UUID.randomUUID();
             metres=0;ticks=absent=falling=arrowsSpent=0;
-            paused=woods=ate=guard=spoils=false;
+            paused=woods=ate=guard=spoils=publicFight=false;
             hp[MULE]=FULL;
             advance(Stage.ROAD);
         }
@@ -116,7 +116,7 @@ final class EscortLedger {
                 delivered++;
                 for(int i=0;i<GUARDS;i++)if(hp[i]>0)trips[i]++;
             }else failed++;
-            run=null;paused=woods=ate=guard=spoils=false;
+            run=null;paused=woods=ate=guard=spoils=publicFight=false;
             falling=ticks=absent=arrowsSpent=0;metres=0;
             java.util.Arrays.fill(hp,GUARDS,hp.length,0);
             java.util.Arrays.fill(feet,null);

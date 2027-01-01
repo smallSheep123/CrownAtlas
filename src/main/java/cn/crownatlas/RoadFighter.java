@@ -57,7 +57,7 @@ public final class RoadFighter extends PathfinderMob {
     private static final String SERVICE_NAME="crownatlas.guard_service";
     private UUID run,owner;
     private ReedGate gate;
-    private SandBattle field;
+    private LineCommand field;
     private int sandIndex=-1;
     int sandIndex(){return sandIndex;}
     private boolean formed(){return gate!=null||field!=null;}
@@ -160,7 +160,7 @@ public final class RoadFighter extends PathfinderMob {
     @Override public boolean shouldBeSaved(){return false;}
     @Override public boolean removeWhenFarAway(double d){return false;}
     @Override public boolean canBeLeashed(Player p){return false;}
-    private boolean posted(){return freelance()||courier()&&isShiftKeyDown();}
+    private boolean posted(){return freelance()||courier()&&isShiftKeyDown()||field!=null&&field.marching();}
     @Override public boolean isPushable(){return !posted()&&super.isPushable();}
     @Override public void push(Entity other){if(!posted())super.push(other);}
     @Override public boolean shouldDropExperience(){return false;}
@@ -195,12 +195,12 @@ public final class RoadFighter extends PathfinderMob {
         return stage(level,run,owner,ReedPatrol.REAR,feet,yaw,hp,last,null,null,-1,spent,true);
     }
     static RoadFighter spawnSand(ServerLevel level,UUID batch,UUID owner,int index,Vec3 feet,float yaw,float hp,
-                                 RoadReserve last,SandBattle scene,int spent){
+                                 RoadReserve last,LineCommand scene,int spent){
         if(scene==null||batch==null||index<0||!scene.inCompany(index))return null;
         return stage(level,SandFront.group(batch,index),owner,index%6,feet,yaw,hp,last,null,scene,index,spent,false);
     }
     private static RoadFighter stage(ServerLevel level,UUID run,UUID owner,int slot,Vec3 feet,float yaw,
-                                     float hp,RoadReserve last,ReedGate scene,SandBattle field,int index,int spent,boolean patrolBow){
+                                     float hp,RoadReserve last,ReedGate scene,LineCommand field,int index,int spent,boolean patrolBow){
         var body=new RoadFighter(RoadCompany.FIGHTER.get(),level);
         body.run=run;body.owner=owner;
         body.entityData.set(SLOT,slot);
@@ -338,7 +338,7 @@ public final class RoadFighter extends PathfinderMob {
                 directAt==now&&who.equals(directBy)&&source.getDirectEntity()==attacker&&
                 source.is(DamageTypes.PLAYER_ATTACK);
         boolean volley=field!=null&&attacker instanceof ServerPlayer&&source.is(DamageTypes.ARROW);
-        if(volley&&!SandWages.inFlight((ServerPlayer)attacker,this,source))return false;
+        if(volley&&field instanceof SandBattle&&!SandWages.inFlight((ServerPlayer)attacker,this,source))return false;
         boolean direct=primary&&distanceToSqr(attacker)<=3.65*3.65&&
                 facing((LivingEntity)attacker,.64)&&hasLineOfSight(attacker);
         boolean balanced=direct&&!getMainHandItem().is(Items.BOW)&&onGround()&&!isInWaterOrBubble()&&!melee.tired();
@@ -364,7 +364,7 @@ public final class RoadFighter extends PathfinderMob {
             if(gate!=null&&hurt&&attacker instanceof ServerPlayer player)gate.hit(this,player,before);
             if(post!=null&&attacker instanceof RoadFighter guard&&guard.patrolling())post.report(this,true);
             else reportPost();
-            if(field!=null&&hurt&&(primary||volley)&&attacker instanceof ServerPlayer p&&getHealth()<before)
+            if(field instanceof SandBattle&&hurt&&(primary||volley)&&attacker instanceof ServerPlayer p&&getHealth()<before)
                 SandWages.hit(p,this,before);
             if(party!=null)party.hurt(this);
         }

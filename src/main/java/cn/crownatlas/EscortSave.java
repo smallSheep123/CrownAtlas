@@ -36,6 +36,7 @@ final class EscortSave {
         var t=new CompoundTag();
         t.putUUID("owner",c.owner);
         if(c.active())t.putUUID("run",c.run);
+        if(c.publicFight)t.putUUID("publicFor",c.run);
         if(c.spoils)t.putUUID("spoilsFor",c.run);
         if(c.finds>0){t.putLong("lastField",c.lastField);t.putLong("finds",c.finds);}
         if(!c.recovered.isEmpty()){
@@ -141,6 +142,13 @@ final class EscortSave {
                 var p=t.getCompound("at"+i);
                 c.feet[i]=new Spot(p.getDouble("x"),p.getDouble("y"),p.getDouble("z"),p.getFloat("yaw"));
             }
+        }
+        // A public encounter has two slots and belongs to exactly one trip.
+        // Older unmarked fights still use the original split-save recovery.
+        if(t.contains("publicFor")){
+            if(!t.hasUUID("publicFor")||!Freight.carrier(c.run)||!c.run.equals(t.getUUID("publicFor"))||
+                    c.woods||c.stage!=Stage.FIGHT&&!c.canRecover()||Float.compare(c.hp[BOWMAN+1],0)!=0)throw bad();
+            c.publicFight=true;
         }
         // Old CLEAR/ARRIVED records never imply an award. Only a real new
         // victory writes the owning run, and the canonical row omits spent grants.

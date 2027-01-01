@@ -154,6 +154,7 @@ final class Travellers {
             ReedGate.tick(level);
             SandBattle.tick(level);
             SandColors.notice(level);
+            WestCampaign.tick(level);
             LakeFerry.tick(level);
             ShoalSignal.tick(level);
             CapeRange.tick(level);

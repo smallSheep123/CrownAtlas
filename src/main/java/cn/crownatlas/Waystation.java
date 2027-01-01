@@ -274,6 +274,7 @@ final class Waystation {
             if(choice.request==Request.NEWS){
                 if(!SandDispatch.serves(a.from,a.to)){tell(p,"coach.invalid");return;}
                 SandDispatch.answer(p);
+                if((a.from==134||a.from==123)&&RoadCamp.single(l))WestCampaign.notice(p);
                 if(a.from==134&&RoadCamp.single(l))SandWagon.notice(p,SandFront.get(l),l.getGameTime());
                 return;
             }

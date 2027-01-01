@@ -91,6 +91,8 @@ public final class SurveyInputCheck {
                 "regional_sand_field 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_battle_mark 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_sand_march 11721.5 71 8124.5 0 0 morning HUD 0 32",
+                "regional_west_pass 11721.5 71 8124.5 0 0 morning HUD 0 32",
+                "regional_west_detour 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_sand_relief 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_bench_line 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_bench_host 11721.5 71 8124.5 0 0 morning HUD 0 32",
@@ -161,7 +163,9 @@ public final class SurveyInputCheck {
             throw new AssertionError("archer must start in Reed Bay on a natural clock");
         reject(()->AtlasSmokeViews.parse(List.of("regional_battle_mark 11742.5 70 8209.5 0 0 morning HUD 0 32")),"mark within field");
         reject(()->AtlasSmokeViews.parse(List.of("regional_sand_scope 11742.5 70 8209.5 0 0 morning HUD 0 32")),"scope at battle");
-        for(String name:List.of("regional_sand_pact","regional_sand_field","regional_battle_mark","regional_sand_join","regional_sand_hire","regional_sand_reserve","regional_sand_flank","regional_sand_news","regional_sand_intel","regional_sand_aid","regional_sand_march","regional_sand_scope","regional_sand_relief","regional_bench_line","regional_bench_host","regional_arrow_exit"))
+        reject(()->AtlasSmokeViews.parse(List.of("regional_west_pass 11460.5 76 8002.5 0 0 morning HUD 0 32")),"skip west road");
+        reject(()->AtlasSmokeViews.parse(List.of("regional_west_detour 11460.5 76 7994.7 0 0 morning HUD 0 32")),"spawn on the detour");
+        for(String name:List.of("regional_sand_pact","regional_sand_field","regional_battle_mark","regional_west_pass","regional_west_detour","regional_sand_join","regional_sand_hire","regional_sand_reserve","regional_sand_flank","regional_sand_news","regional_sand_intel","regional_sand_aid","regional_sand_march","regional_sand_scope","regional_sand_relief","regional_bench_line","regional_bench_host","regional_arrow_exit"))
             if(!AtlasSmokePreflight.naturalClock(name)||AtlasSmokePreflight.reed(name))
                 throw new AssertionError("wrong Sandford clock or area "+name);
         reject(()->AtlasSmokeViews.parse(List.of("regional_sand_news 11721.5 71 8124.5 0 0 morning HUD 0 32")),"skip distant report");

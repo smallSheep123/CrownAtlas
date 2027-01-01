@@ -17,7 +17,7 @@ import static cn.crownatlas.SandFront.MAX;
 /** A single witness can bring the two armies into the world. The only durable
  * roster is SandFront. Four or eight six-slot companies give each body its own identity
  * without sharing an escort, watch, player regiment or toll-gate encounter. */
-final class SandBattle {
+final class SandBattle implements LineCommand {
     private static final int NOTICE=88,ENTER=60,LEAVE=72;
     private static final double RANGE=RoadMelee.PURSUIT*RoadMelee.PURSUIT;
     private static final int[] DX={-1,1,0,0,-1,-1,1,1},DZ={0,0,-1,1,-1,1,-1,1};
@@ -31,7 +31,7 @@ final class SandBattle {
 
     SandBattle(SandFront front){this.front=front;}
     boolean active(){return ready;}
-    boolean inCompany(int i){return front.inCompany(i);}
+    @Override public boolean inCompany(int i){return front.inCompany(i);}
     private boolean mustering(){return front.phase()==Phase.STANDOFF;}
     RoadFighter fighter(int i){
         var f=inCompany(i)?line[i]:null;
@@ -54,11 +54,11 @@ final class SandBattle {
         return inCompany(i)&&line[i]==f&&batch!=null&&batch.equals(front.batch())&&
                 witness.equals(f.owner())&&f.gateSide()==2+SandFront.side(i);
     }
-    void inspect(ServerPlayer p,RoadFighter soldier){
+    @Override public void inspect(ServerPlayer p,RoadFighter soldier){
         if(ready&&belongs(soldier)&&witness.equals(p.getUUID()))aid.inspect(front,p,soldier);
     }
     // Called again on every cut and arrow impact, even for a player attack.
-    boolean hostile(RoadFighter f,Entity target){
+    @Override public boolean hostile(RoadFighter f,Entity target){
         if(!ready||!belongs(f)||!SandField.inside(f.position()))return false;
         if(target instanceof ServerPlayer p)
             return witness.equals(p.getUUID())&&!p.isCreative()&&!p.isSpectator()&&
@@ -69,7 +69,7 @@ final class SandBattle {
     // A death, wound or shot must reach the roster in the originating call,
     // before another fighter acts or the witness leaves. Do not recreate a
     // missing actor from full health or treat a chunk unload as a casualty.
-    void report(RoadFighter f){
+    @Override public void report(RoadFighter f){
         if(!belongs(f))return;
         int i=f.sandIndex();
         if(f.arrowsSpent()>front.spent(i))front.shot(batch,i,f.arrowsSpent());

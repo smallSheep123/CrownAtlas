@@ -124,12 +124,14 @@ final class RoadWatch {
         owner=run=null;alarm=retry=regroupUntil=0;
     }
     void tick(ServerLevel l,VoyageBook book,FreeMarch free){
-        if(!RoadCamp.single(l)){
+        var p=RoadCamp.single(l)?l.players().get(0):null;
+        var c=p==null?null:book.escorts.live(p.getUUID());
+        // Returning offline must not bind the public convoy to the private
+        // patrol or post, even after combat while a delivery is still open.
+        if(p==null||c!=null&&c.publicFight){
             patrol.retire();retire();engaged=null;camp=null;
             return;
         }
-        var p=l.players().get(0);
-        var c=book.escorts.live(p.getUUID());
         boolean active=c!=null&&c.active();
         long now=l.getGameTime();
         if(camp==null)camp=RoadCamp.get(l);
@@ -213,6 +215,7 @@ final class RoadWatch {
     // battle, XP or a fabricated victory. A vacant slot never becomes a kill.
     void meet(ServerPlayer p,Company c,LivingEntity[] herd){
         if(camp==null){
+            c.publicFight=true;
             c.advance(Stage.FIGHT);
             for(int i=GUARDS;i<=BOWMAN;i++)c.hp[i]=FULL;
             return;
