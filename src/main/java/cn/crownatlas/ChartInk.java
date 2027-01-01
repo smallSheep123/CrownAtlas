@@ -59,6 +59,10 @@ final class ChartInk {
     private Component focus;
     Component focus(){return focus;}
     List<Component> tooltip(){return tooltip;}
+    private BattleInk.Mark battle;
+    private boolean battleHover;
+    BattleInk.Mark battle(ChartView v){return painted!=null&&painted.equals(v)?battle:null;}
+    List<Component> hoveredBattle(ChartView v){return battle(v)!=null&&battleHover?tooltip:List.of();}
     private static Component position(int x,int z){return text("position",x,z);}
     private static boolean inside(int x,int y,int l,int t,int r,int b){return x>=l&&x<r&&y>=t&&y<b;}
     private boolean clear(int l,int t,int r,int b){
@@ -91,6 +95,12 @@ final class ChartInk {
                 flag(g,font,v,pin.getX()+.5,pin.getZ()+.5,px,pz,mx,my,source.trail()):null;
         north(g,font,v);
         var visible=source.symbols();
+        battle=BattleInk.place(source.battle(),v,x,y,this::clear);
+        battleHover=battle!=null&&battle.over(mx,my);
+        if(battle!=null){
+            taken.add(new Box(battle.left(),battle.top(),battle.right(),battle.bottom()));
+            if(battleHover){tooltip=battle.tip();focus=tooltip.get(0);}
+        }
         var aboard=v.contains(x,y)&&v.scale()<=4&&source.sailing()?overlap(source,visible,v,px,pz):null;
         g.drawManaged(()->{
             if(aboard!=null)gunwales(g,x,y,aboard.yaw());
@@ -120,6 +130,7 @@ final class ChartInk {
                 }
             }
             if(routes)CoachGuide.draw(g,v,source,false);
+            if(battle!=null)battle.draw(g);
             if(v.contains(x,y))needle(g,x,y,yaw,false);
             // Even if a shipmate and the pin occupy the very same block, only
             // this one point is drawn over the player's bearing.

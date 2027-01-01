@@ -17,6 +17,9 @@ final class TravellerMap implements AutoCloseable {
     private long stamp=Long.MIN_VALUE;
     private int size;
     private List<Symbol> nearby=List.of();
+    private BattleInk.Mark battle;
+    BattleInk.Mark battle(){return battle;}
+    void forgetActors(){nearby=List.of();battle=null;stamp=Long.MIN_VALUE;}
     void cycle(){mode=(mode+1)%3;stamp=Long.MIN_VALUE;}
     int mode(){return mode;}
     void changed(int x,int z){paper.changed(x,z);}
@@ -27,6 +30,7 @@ final class TravellerMap implements AutoCloseable {
     }
     @SuppressWarnings("deprecation")
     void render(GuiGraphics g,Source source,SurveySheet sheet,float partial){
+        battle=null;
         var mc=Minecraft.getInstance();
         var p=mc.player;
         if(p==null||mc.level==null||mc.screen!=null||mc.getOverlay()!=null||mc.isPaused()
@@ -51,6 +55,14 @@ final class TravellerMap implements AutoCloseable {
         var guide=ChartClient.guide();
         var asked=guide==null?ChartClient.asking():null;
         var trail=source.trail();
+        int midX=l+span/2;
+        var sight=source.battle();
+        if(sight!=null)battle=BattleInk.place(sight,view,midX,t+span/2,(x0,y0,x1,y1)->{
+            if(y0<=t+9&&x0<=midX+11&&x1>=midX-11)return false;
+            if(!marked||trail!=null)return true;
+            double x=view.screenX(pin.getX()+.5),y=view.screenY(pin.getZ()+.5);
+            return x0>x+5||y0>y+4||x1<x-1||y1<y-5;
+        });
         g.fill(l-4,t-4,r+4,b+4,WOOD);g.renderOutline(l-3,t-3,span+6,span+6,EDGE);
         g.enableScissor(l,t,r,b);
         try{
@@ -76,6 +88,7 @@ final class TravellerMap implements AutoCloseable {
                     if(s.kind()==Kind.CITY&&RoadCharts.capital(RoadCharts.centre((int)floor(s.x()),(int)floor(s.z()))))continue;
                     ChartInk.glyph(g,s,x,y);
                 }
+                if(battle!=null)battle.draw(g);
                 if(marked&&trail==null)waypoint(g,view,pin);
                 CoachGuide.draw(g,view,source,true);
                 if(asked!=null||trail!=null){

@@ -75,13 +75,15 @@ public final class ChartClient {
     }
     @SubscribeEvent public static void left(ClientPlayerNetworkEvent.LoggingOut e){clear();}
     @SubscribeEvent public static void unload(ChunkEvent.Unload e){
-        if(e.getLevel().isClientSide()&&chart!=null&&chart.level==e.getLevel())chart.lastActors=Long.MIN_VALUE;
+        if(e.getLevel().isClientSide()&&chart!=null&&chart.level==e.getLevel())chart.forgetActors();
     }
     @SubscribeEvent public static void removed(EntityLeaveLevelEvent e){
-        if(chart!=null&&chart.level==e.getLevel()&&chart.owner.equals(e.getEntity().getUUID()))chart.directions.clear();
+        if(chart!=null&&chart.level==e.getLevel()&&chart.owner.equals(e.getEntity().getUUID())){
+            chart.directions.clear();chart.field.clear();chart.forgetActors();
+        }
         if(e.getLevel().isClientSide()&&chart!=null&&chart.level==e.getLevel()&&
                 (e.getEntity() instanceof Windship||e.getEntity() instanceof Wayfarer||
-                        e.getEntity() instanceof RoadFighter))chart.lastActors=Long.MIN_VALUE;
+                        e.getEntity() instanceof RoadFighter))chart.forgetActors();
     }
     @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event){
         if(event.phase!=TickEvent.Phase.END)return;
@@ -117,6 +119,7 @@ public final class ChartClient {
     static int range(){return chart!=null&&chart.valid()?chart.range:0;}
     static RoadCharts roads(){return chart!=null&&chart.valid()?chart.roads:RoadCharts.empty();}
     static int miniMode(){return chart!=null&&chart.valid()?chart.mini.mode():-1;}
+    static BattleInk.Mark miniBattle(){return chart!=null&&chart.valid()?chart.mini.battle():null;}
     static void accept(SurveyChannel.Frame f){
         if(mc.player==null||mc.level==null||!mc.player.getUUID().equals(f.owner())||
                 !mc.level.dimension().location().equals(f.world()))return;
@@ -145,6 +148,17 @@ public final class ChartClient {
         final SurveyWake wake=new SurveyWake();
         int[] course=new int[0];
         final List<Symbol> landmarks=new ArrayList<>(),visible=new ArrayList<>();
+        final List<Symbol> companies=new ArrayList<>();
+        final BattleSight field=new BattleSight();
+        void forgetActors(){
+            lastActors=Long.MIN_VALUE;
+            field.invalidate();companies.clear();mini.forgetActors();
+        }
+        @Override public BattleSight.Report battle(){
+            if(!valid()||!mc.player.isAlive()||mc.player.isSpectator()||mc.player.isRemoved())return null;
+            var p=mc.player;
+            return field.view(level.getGameTime(),p.getX(),p.getY(),p.getZ(),Math.min(64,range));
+        }
         private final Symbol office=new Symbol(GreenReeve.door().getX()+.5,GreenReeve.door().getZ()+.5,
                 Kind.OFFICE,Waystation.msg("reeve.office"),0);
         BlockPos pin;
@@ -203,7 +217,9 @@ public final class ChartClient {
                     &&ChartSight.loaded(loaded,p.getX(),p.getZ(),target.getX(),target.getZ())&&p.hasLineOfSight(target);
         }
         @Override public List<Symbol> symbols(){
-            if(!valid()||!mc.player.isAlive()||mc.player.isSpectator())return List.of();
+            if(!valid()||!mc.player.isAlive()||mc.player.isSpectator()||mc.player.isRemoved()){
+                field.clear();forgetActors();return List.of();
+            }
             if(lastActors==level.getGameTime()&&lastScale==scale())return visible;
             lastScale=scale();
             lastActors=level.getGameTime();
@@ -223,7 +239,7 @@ public final class ChartClient {
             // workday ends. The person follows normal live sight below.
             if(lastScale<=4&&known(GreenReeve.door().getX(),GreenReeve.door().getZ()))visible.add(office);
             var p=mc.player;
-            if(range<=0)return visible;
+            if(range<=0){field.clear();companies.clear();return visible;}
             int radius=Math.min(64,range);
             var box=p.getBoundingBox().inflate(radius);
             boolean badge=false;
@@ -250,11 +266,27 @@ public final class ChartClient {
                 visible.add(new Symbol(actor.getX(),actor.getZ(),Waystation.is(actor.identity())?Kind.STOP:Kind.NPC,
                         label==null?text("person"):label,actor.getYRot()));
             }
-            if(lastScale<=2)for(var body:level.getEntitiesOfClass(RoadFighter.class,box)){
-                if(!detects(body,radius))continue;
-                visible.add(new Symbol(body.getX(),body.getZ(),body.visibleEnemy()?Kind.HOSTILE:Kind.NPC,
-                        body.getDisplayName(),body.getYRot()));
+            // Both maps consume one local sample. Don't cast a second set of
+            // rays at the ranks, or consult the off-screen simulation.
+            var site=lastScale<=4?BattleSight.nearby(p.getX(),p.getY(),p.getZ(),radius):null;
+            if(site!=null&&!known(site.x(),site.z()))site=null;
+            if(site==null||!field.reusable(site,lastActors,p.getX(),p.getY(),p.getZ(),radius)){
+                companies.clear();
+                if(site==null)field.clear();
+                var contacts=site==null?visible:companies;
+                var tally=site==null?null:new BattleSight.Tally(site);
+                if(lastScale<=2||tally!=null)for(var body:level.getEntitiesOfClass(RoadFighter.class,box)){
+                    if(!detects(body,radius))continue;
+                    if(tally!=null)tally.count(body.gateSide(),body.getX(),body.getY(),body.getZ(),
+                            body.retreating(),body.swinging||body.hurtTime>0||
+                            body.pose()==cn.crownatlas.combat.Duelist.Pose.WINDUP||
+                            body.isUsingItem()&&body.getUseItem().getItem() instanceof net.minecraft.world.item.BowItem);
+                    contacts.add(new Symbol(body.getX(),body.getZ(),body.visibleEnemy()?Kind.HOSTILE:Kind.NPC,
+                            body.getDisplayName(),body.getYRot()));
+                }
+                if(tally!=null)field.record(tally,lastActors,level.getDayTime(),p.getX(),p.getY(),p.getZ(),radius);
             }
+            if(site!=null&&lastScale<=2)visible.addAll(companies);
             return visible;
         }
         private void record(int x,int z,int sample){
@@ -272,7 +304,8 @@ public final class ChartClient {
                 for(int point:f.wake())wake.note(SurveySheet.x(point),SurveySheet.z(point));
                 course=wake.snapshot();
             }
-            if(f.range()!=range||!f.places().isEmpty())lastActors=Long.MIN_VALUE;
+            if(f.range()!=range)forgetActors();
+            else if(!f.places().isEmpty())lastActors=Long.MIN_VALUE;
             range=f.range();
             pin=f.pin();
             for(var site:f.places()){

@@ -895,6 +895,45 @@ function Assert-SurveySandPact {
         $r[$k+7] -cnotmatch "^\[ATLAS\] REGIONAL_SAND_PACT_OK batch=$batch taps=$taps offers=([1-9]\d*) done=1 retreat=both map=2 silver=6 hp=20 neutral=true natural=true saved=true$" -or
         [int]$Matches[1] -gt $offers){throw 'Another player, result or report after reload'}
 }
+function Assert-SurveyBattleMark {
+    param([string[]]$Section,[string[]]$Order)
+    $frames=foreach($name in 'road','flags','paper','steel','clash','away','ink'){"regional_battle_mark_$name"}
+    $r=@($Section -cmatch '^\[ATLAS\] (MARK_(PAPER|ENCOUNTER|READY|SEEN|HIT|AWAY)|REGIONAL_BATTLE_MARK_OK) ')
+    if (($Order -join ',') -cne ($frames -join ',') -or $r.Count -ne 11 -or
+        @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:sandford ').Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_battle_mark .* mode=SURVIVAL ').Count -ne 1 -or
+        $r[0] -cnotmatch '^\[ATLAS\] MARK_PAPER visit=OUT pin=(-?\d+) known=false intel=false icon=false$'){
+        throw 'Missing a fresh, unreported approach to the ford'
+    }
+    $pin=$Matches[1]
+    if ($r[1] -cnotmatch '^\[ATLAS\] MARK_ENCOUNTER batch=([a-f0-9-]{36}) opened=(\d+)$'){
+        throw 'Missing observed battle'
+    }
+    $batch=$Matches[1];$opened=[long]$Matches[2]
+    if ($r[2] -cnotmatch '^\[ATLAS\] MARK_READY bodies=24 tick=(\d+)$' -or
+        [long]$Matches[1] -le $opened -or [long]$Matches[1] -ge ($opened+1400) -or
+        $r[5] -cnotmatch '^\[ATLAS\] MARK_HIT sides=2 tick=(\d+)$' -or
+        [long]$Matches[1] -lt ($opened+1400) -or [long]$Matches[1] -gt ($opened+2900)){
+        throw 'Both formations and a genuine clash must precede the chart frames'
+    }
+    $previous=-1
+    foreach ($i in 3,4,6,7){
+        $large=$i -in 4,7
+        $layer=if($large){'M'}else{'HUD'}
+        $lines=if($large){4}else{0}
+        $crossed=if($i -lt 5){'false'}else{'true'}
+        if ($r[$i] -cnotmatch "^\[ATLAS\] MARK_SEEN layer=$layer crossed=$crossed left=([1-9]|1[0-2]) right=([1-9]|1[0-2]) tick=(\d+) day=[1-9]\d* time=([01]\d|2[0-3]):[0-5]\d lines=$lines$" -or
+            [long]$Matches[3] -le $previous){throw "Missing live chart reading $layer $crossed"}
+        $previous=[long]$Matches[3]
+    }
+    if ($r[8] -cne "[ATLAS] MARK_AWAY clear=true entities=false pin=$pin" -or
+        $r[9] -cne "[ATLAS] MARK_PAPER visit=BACK pin=$pin known=true intel=false icon=false" -or
+        $r[10] -cnotmatch "^\[ATLAS\] REGIONAL_BATTLE_MARK_OK batch=$batch pin=$pin drags=(\d+) walked=(\d+(?:\.\d+)?) maps=2 hud=2 sight=true intel=false silver=6 hp=20 natural=true$" -or
+        [int]$Matches[1] -lt 2 -or [double]$Matches[2] -le 200 -or [double]$Matches[2] -ge 237){
+        throw 'Battle marker did not expire cleanly on the same civilian round trip'
+    }
+}
+
 function Assert-SurveySandField {
     param([string[]]$Section,[string[]]$Order)
     $frames='regional_sand_ranks,regional_sand_wheat,regional_sand_copper,regional_sand_volley,regional_sand_clash,regional_sand_retire,regional_sand_return'
@@ -3152,6 +3191,8 @@ function Assert-SurveyRegional {
         Assert-SurveySandJoin $Section $order
     } elseif ($Name -ceq 'regional_sand_pact') {
         Assert-SurveySandPact $Section $order
+    } elseif ($Name -ceq 'regional_battle_mark') {
+        Assert-SurveyBattleMark $Section $order
     } elseif ($Name -ceq 'regional_sand_field') {
         Assert-SurveySandField $Section $order
     } elseif ($Name -ceq 'regional_sand_march') {
@@ -4695,6 +4736,7 @@ try {
     $regional+='regional_home_shop'
     $regional+='regional_camp_night'
     $regional+='regional_front_bows','regional_front_muster','regional_front_captain','regional_front_patrol','regional_front_rescue','regional_front_field','regional_sand_field','regional_sand_join','regional_sand_hire'
+    $regional+='regional_battle_mark'
     $regional+='regional_sand_pact'
     $regional+='regional_sand_reserve','regional_sand_news','regional_sand_intel'
     $regional+='regional_sand_flank'
