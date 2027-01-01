@@ -1772,6 +1772,28 @@ function Assert-SurveyRegional {
             $rows[5] -cnotmatch "^\[ATLAS\] REGIONAL_WATER_GUIDE_OK m=2 toggles=2 cash=6 fog=true pinned=false moved=false ship=$ship feet=") {
             throw 'Missing packet timetable, hidden terminal or unchanged return'
         }
+    } elseif ($Name -ceq 'regional_cape_beacon') {
+        $frames=foreach ($n in 'pier','trail','entry','vista','unknown','copy','west','roads','rejoin','home') {"regional_beacon_$n"}
+        $events=@($Section -cmatch '^\[ATLAS\] (BEACON_(PIER|VIEW|COPY|DISK|LOGIN)|DELTA_WALK|REGIONAL_BEACON_OK) ')
+        if (($order -join ',') -cne ($frames -join ',') -or $events.Count -ne 8 -or
+            @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:cape ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_cape_beacon .* mode=SURVIVAL ').Count -ne 1 -or
+            $events[0] -cnotmatch '^\[ATLAS\] BEACON_PIER ship=([a-f0-9-]{36}) silver=6 sheets=0$') {
+            throw 'Missing natural Cape start, packet, or ordered lookout evidence'
+        }
+        $ship=$Matches[1]
+        if ($events[1] -cnotmatch '^\[ATLAS\] DELTA_WALK to=LOOKOUT metres=' -or
+            $events[2] -cnotmatch '^\[ATLAS\] BEACON_VIEW gallery=84 pier=true water=true distance=\d+ feet=' -or
+            $events[3] -cnotmatch '^\[ATLAS\] BEACON_COPY chart=116 silver=6 items=0 remoteFog=true feet=' -or
+            $events[4] -cnotmatch '^\[ATLAS\] BEACON_DISK world=(AtlasQA-[a-f0-9-]{36}) sheets=1 silver=6$') {
+            throw 'Missing physical ascent, clear sightline, or one saved chart'
+        }
+        $world=$Matches[1]
+        if ($events[5] -cnotmatch "^\[ATLAS\] BEACON_LOGIN world=$world silver=6 feet=" -or
+            $events[6] -cnotmatch '^\[ATLAS\] DELTA_WALK to=CAPE metres=' -or
+            $events[7] -cnotmatch "^\[ATLAS\] REGIONAL_BEACON_OK flights=4 chart=116 clicks=2 rejoin=true remoteFog=true silver=6 items=0 ship=$ship walked=") {
+            throw 'Lost the western chart, original packet or return walk'
+        }
     } elseif ($Name -ceq 'regional_delta_down' -or $Name -ceq 'regional_delta_up') {
         Assert-SurveyDelta $Section $order ($Name -ceq 'regional_delta_up')
     } elseif ($Name -ceq 'regional_span_out' -or $Name -ceq 'regional_span_back') {
@@ -2550,6 +2572,7 @@ try {
     $regional+='regional_lake_trial','regional_lake_wings','regional_south_packet','regional_south_return','regional_south_wings','regional_spindle_down','regional_spindle_up','regional_spindle_rest','regional_water_guide'
     $regional+='regional_spindle_coach'
     $regional+='regional_delta_down','regional_delta_up'
+    $regional+='regional_cape_beacon'
     $regional+='regional_packet_call'
     $regional+='regional_abbey_bow'
     $regional+='regional_abbey_range'

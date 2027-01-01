@@ -83,7 +83,7 @@ final class StoneFerry {
                 pos.getX()==d.lip()-d.side()&&pos.getY()==65);
     }
 
-    private static boolean reachable(ServerPlayer player,BlockPos pos){
+    static boolean reachable(ServerPlayer player,BlockPos pos){
         var level=player.serverLevel();
         var shape=level.getBlockState(pos).getShape(level,pos);
         if(shape.isEmpty())return false;
@@ -126,6 +126,7 @@ final class StoneFerry {
         var pos=event.getPos();
         var d=pos.getZ()<0?WEST:EAST;
         if(!(event.getEntity() instanceof ServerPlayer player))return;
+        if(CapeBeacon.target(pos)){CapeBeacon.copy(event,player);return;}
         if(pos.equals(LOOK)){copy(event,player);return;}
         var lake=HarbourSlip.target(pos);
         if(lake==null&&!target(d,pos))return;

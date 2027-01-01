@@ -300,17 +300,24 @@ final class VoyageBook extends SavedData {
     // The lookout and the carter use the same chart ownership bits. A repeat
     // visit cannot issue coins, replacement items or extra exploration marks.
     int copyIsleCharts(UUID who){
-        if(locked||who==null)return -1;
         var west=Inland.ports[0];var south=Inland.ports[3];
         int a=RoadCharts.centre(west.x(),west.z()),b=RoadCharts.centre(south.x(),south.z());
-        if(a==b||!RoadCharts.valid(a)||!RoadCharts.valid(b))return -1;
+        return a==b?-1:copySheets(who,a,b);
+    }
+    int copyCapeChart(UUID who){return copySheets(who,DeltaLanding.FERRY_TOWN);}
+    private int copySheets(UUID who,int... towns){
+        if(locked||who==null)return -1;
         var before=charts(who);
-        var after=before.add(a).add(b);
+        var after=before;
+        for(int id:towns){
+            if(!RoadCharts.valid(id))return -1;
+            after=after.add(id);
+        }
         if(before==after)return 0;
         purses.putIfAbsent(who,coins(who));
         roadCharts.put(who,after);
         setDirty();
-        return before.bought(a)||before.bought(b)?1:2;
+        return after.ids().length-before.ids().length;
     }
     boolean locked(){return locked;}
     boolean account(UUID who){return purses.containsKey(who);}

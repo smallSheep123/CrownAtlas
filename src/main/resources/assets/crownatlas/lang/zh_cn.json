@@ -1,4 +1,12 @@
 {
+  "journey.crownatlas.beacon.title": "海岬望哨",
+  "journey.crownatlas.beacon.ascend": "登台望海",
+  "journey.crownatlas.beacon.desk": "西渡沿岸图",
+  "journey.crownatlas.beacon.copy": "空手右键抄图",
+  "journey.crownatlas.beacon.copied": "已抄好西渡一带道路，按 M 查看",
+  "journey.crownatlas.beacon.known": "已收录西渡沿岸道路",
+  "journey.crownatlas.beacon.hand": "请腾出主手再抄图",
+  "journey.crownatlas.beacon.unavailable": "图册无法写入，稍后再试",
   "journey.crownatlas.range.invite": "可选试射。退至棚前东侧朝西望棚。空手再碰制箭台查看进度。",
   "journey.crownatlas.range.near": "朝西射向棚门左木柱（8–12格）",
   "journey.crownatlas.range.middle": "朝西射向棚门右木柱（16–20格）",

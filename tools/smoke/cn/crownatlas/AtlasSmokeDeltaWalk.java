@@ -59,7 +59,7 @@ final class AtlasSmokeDeltaWalk {
         var end=at(steps.length-1);
         if(!arrived||!p.onGround()||hypot(pos.x-end.x-.5,pos.z-end.z-.5)>.6)return;
         check(distance>(cape?87:255)&&distance<(cape?91:290),"wrong walking distance "+distance);
-        log("DELTA_WALK to="+(cape?"LOOKOUT":back?"FERRY":"KING")+" metres="+distance+" feet="+pos);
+        log("DELTA_WALK to="+(cape?(back?"CAPE":"LOOKOUT"):back?"FERRY":"KING")+" metres="+distance+" feet="+pos);
         done=true;
     }
     boolean drive(Minecraft mc){

@@ -1,4 +1,12 @@
 {
+  "journey.crownatlas.beacon.title": "Cape Watch",
+  "journey.crownatlas.beacon.ascend": "Sea Lookout",
+  "journey.crownatlas.beacon.desk": "Coast Chart",
+  "journey.crownatlas.beacon.copy": "Barehand Copy",
+  "journey.crownatlas.beacon.copied": "Copied West Ferry roads, press M to view",
+  "journey.crownatlas.beacon.known": "West Ferry coast roads already recorded",
+  "journey.crownatlas.beacon.hand": "Empty your main hand to copy the map",
+  "journey.crownatlas.beacon.unavailable": "Atlas unavailable, try again shortly",
   "journey.crownatlas.range.invite": "Optional practice. Step east of the shed facing west. Tap the fletching table empty-handed to check progress.",
   "journey.crownatlas.range.near": "Face west and shoot the left door post (8–12 blocks)",
   "journey.crownatlas.range.middle": "Face west and shoot the right door post (16–20 blocks)",

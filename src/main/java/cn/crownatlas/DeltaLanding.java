@@ -23,6 +23,8 @@ final class DeltaLanding {
     private DeltaLanding(){}
     static final int Y=66,FERRY_X=5465,FERRY_Z=10596,FERRY_ROOT=5501,FORK_X=5595,FORK_Z=10398;
     static final int CAPE_X=5588,CAPE_Z=15514,CAPE_ROOT=5568,LOOKOUT=5500;
+    // The service berth is west of the town, not at its road-chart centre.
+    static final int FERRY_TOWN=116;
     private static final String KEY="crownatlas:delta_landing_v1",TEXT="journey.crownatlas.delta_landing.";
     private static final int[] WALK={
         FORK_X,FORK_Z,5585,10416,5580,10446,5569,10476,5545,10501,5517,10531,
@@ -68,6 +70,7 @@ final class DeltaLanding {
                 x>=FERRY_X&&x<=FERRY_ROOT&&abs(z-FERRY_Z)<=(x<=FERRY_X+4?11:2);
     }
     static boolean leaveOpen(int x,int z){
+        if(CapeBeacon.clearance(x,z))return true;
         if(z>=FORK_Z-8&&z<=FERRY_Z+18&&x>=FERRY_X-8&&x<=FORK_X+12)
             return abs(x-centre(z))<=11||x<=FERRY_ROOT+8&&abs(z-FERRY_Z)<=18;
         return x>=LOOKOUT-8&&x<=CAPE_X+8&&abs(z-CAPE_Z)<=(x>=CAPE_ROOT-8?18:9);
@@ -76,6 +79,7 @@ final class DeltaLanding {
     // only the surface near the graded footpaths, not the caves below.
     private static final int APRON=56;
     static boolean patrolled(int x,int y,int z){
+        if(CapeBeacon.inside(x,y,z))return true;
         if(y<Y-6||y>82)return false;
         if(z>=FORK_Z-APRON&&z<=FERRY_Z+APRON&&x>=FERRY_X-1&&x<=FORK_X+APRON){
             if(x<=FERRY_ROOT&&abs(z-FERRY_Z)<=APRON&&abs(y-Y)<=6)return true;
@@ -95,6 +99,7 @@ final class DeltaLanding {
     static void paint(Painter p){
         if(p.intersects(FERRY_X-1,FORK_Z,FORK_X+4,FERRY_Z+11))Works.paint(p,false);
         if(p.intersects(LOOKOUT,CAPE_Z-11,CAPE_X+1,CAPE_Z+11))Works.paint(p,true);
+        CapeBeacon.paint(p);
     }
     private static final class Works {
         static void paint(Painter p,boolean cape){
@@ -235,6 +240,7 @@ final class DeltaLanding {
     // column. A house built here before either slip existed stays editable.
     static boolean protects(ServerLevel level,BlockPos a,List<BlockSnapshot> before){
         int x=a.getX(),z=a.getZ(),y=a.getY();
+        if(CapeBeacon.inside(x,y,z))return CapeBeacon.protectedSite(level);
         boolean cape=abs(z-CAPE_Z)<=13&&x>=LOOKOUT&&x<=CAPE_X+1;
         if(!cape&&(x<FERRY_X-1||x>FORK_X+4||z<FORK_Z||z>FERRY_Z+13)||y<58||y>80)return false;
         int edge=cape?CAPE_X:FERRY_X,d=abs(z-(cape?CAPE_Z:FERRY_Z)),outside=edge+(cape?1:-1);
