@@ -58,11 +58,11 @@ final class AtlasSmokeSouthPacket implements AtlasSmokeRegional {
     private static boolean loaded(Level l,BlockPos pos){
         return l.getChunkSource().getChunkNow(pos.getX()>>4,pos.getZ()>>4)!=null;
     }
-    private static boolean lights(Level l){
+    static boolean lights(Level l){
         return loaded(l,RED)&&loaded(l,GREEN)&&l.getBlockState(RED).is(SHROOMLIGHT)&&
                 l.getBlockState(GREEN).is(VERDANT_FROGLIGHT);
     }
-    private static boolean bay(Level l){
+    static boolean bay(Level l){
         var floor=new BlockPos(6556,65,2316);
         return loaded(l,floor)&&!l.getBlockState(floor).getCollisionShape(l,floor).isEmpty()&&
                 l.getFluidState(floor).isEmpty()&&l.getBlockState(floor.above()).isAir()&&

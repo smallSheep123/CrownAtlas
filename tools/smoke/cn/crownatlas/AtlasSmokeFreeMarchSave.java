@@ -27,7 +27,7 @@ import static cn.crownatlas.EscortLedger.*;
 /** Reopen only the marked solo QA world. No editing of the ledger or
  * player data. Compare the HOME roster and the camp before and after login. */
 final class AtlasSmokeFreeMarchSave {
-    enum Stop { HOME, OUTSIDE, GREY_POST, GRAIN, SERVICE, BOWS, LAKE, ISLAND, MUSTER, WINGS, CAPTAIN, TRACKS, WARNING, RELAY, FIELD, SOUTH, PAY, POST }
+    enum Stop { HOME, OUTSIDE, GREY_POST, GRAIN, SERVICE, BOWS, LAKE, ISLAND, MUSTER, WINGS, CAPTAIN, TRACKS, WARNING, RELAY, FIELD, SOUTH, PAY, POST, SOUTH_WINGS }
     private enum Step { STILL, TITLE, LOGIN, DONE }
     private final Path save,marker;
     private final String scratch,token;
@@ -54,8 +54,8 @@ final class AtlasSmokeFreeMarchSave {
         grain=stop==Stop.GRAIN;
         tracks=stop==Stop.TRACKS||stop==Stop.WARNING;
         island=stop==Stop.ISLAND;
-        wings=stop==Stop.WINGS;
-        south=stop==Stop.SOUTH;
+        wings=stop==Stop.WINGS||stop==Stop.SOUTH_WINGS;
+        south=stop==Stop.SOUTH||stop==Stop.SOUTH_WINGS;
         lake=stop==Stop.LAKE||wings||south;
         relay=stop==Stop.RELAY;
         bows=stop==Stop.BOWS;
@@ -256,6 +256,11 @@ final class AtlasSmokeFreeMarchSave {
                     data.getString("state").equals("STOPPED")&&trip.rejoin(owner,feet.x,feet.y,feet.z)!=null&&
                     trip.ship().equals(before.roster().getUUID("ship"))&&trip.tick()==before.roster().getInt("tick"),
                     "missing saved deck or wrong voyage");
+            if(south&&wings){
+                check(data.getInt("v")==4&&data.getCompound("deck").equals(before.roster().getCompound("deck"))&&
+                        owner.equals(data.getCompound("deck").getUUID("who")),"river convoy changed deck slot");
+                log("FLOTILLA_FILE ship="+trip.ship()+" tick="+trip.tick()+" v=4 deck=true");
+            }
             log(label+"DISK world="+scratch+" ship="+trip.ship()+" tick="+trip.tick()+" state=STOPPED feet="+feet);
             return;
         }

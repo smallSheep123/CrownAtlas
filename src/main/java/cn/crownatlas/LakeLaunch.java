@@ -92,7 +92,7 @@ final class LakeLaunch extends SavedData {
         return start(who,false);
     }
     boolean start(UUID who,boolean withWings){
-        if(!docked()||!eligible(who)||deck!=null&&!who.equals(deck.who)||river&&withWings)return false;
+        if(!docked()||!eligible(who)||deck!=null&&!who.equals(deck.who)||withWings&&atVineyard())return false;
         if(river)upstream=atVineyard();
         convoy=withWings;
         visitor=who;tick=0;state=State.SAILING;setDirty();return true;
@@ -107,6 +107,9 @@ final class LakeLaunch extends SavedData {
         if(!sailing()||!owns(who))return false;
         if(++tick==length()){
             visitor=null;
+            // The river escort waits clear of the landing. An ordinary return
+            // ticket must remain readable by a solo-packet client.
+            if(river)convoy=false;
             state=State.BERTH;
         }
         setDirty();return true;
@@ -118,6 +121,7 @@ final class LakeLaunch extends SavedData {
         if(!river||!sailing()||!owns(who)||tick+1!=length()||
                 !at(length()).equals(SouthCourse.at(!upstream,0)))return false;
         upstream=!upstream;
+        convoy=false;
         tick=0;state=State.STOPPED;setDirty();return true;
     }
     /** Disconnect, or a blocked course. Keep the last local deck position. */
@@ -176,9 +180,10 @@ final class LakeLaunch extends SavedData {
         if(locked())return damaged.copy();
         // Never reinterpret a longer excursion as the old track. An older
         // client must keep the record untouched, even before the first light.
-        tag.putInt("v",river?3:convoy?2:1);
+        tag.putInt("v",river?(convoy?4:3):convoy?2:1);
         tag.putInt("course",river?SouthCourse.VERSION:convoy?2:LakeCourse.VERSION);
         if(river)tag.putBoolean("upstream",upstream);
+        if(river&&convoy)tag.putInt("wings",SouthConvoy.count());
         tag.putUUID("ship",ship);tag.putInt("tick",tick);tag.putString("state",state.name());
         if(visitor!=null)tag.putUUID("visitor",visitor);
         if(deck!=null){
@@ -201,13 +206,16 @@ final class LakeLaunch extends SavedData {
         try{
             require(tag!=null&&tag.hasUUID("ship"));
             var l=new LakeLaunch(tag.getUUID("ship"),river);
-            l.convoy=tag.getInt("v")==2;
+            int version=tag.getInt("v");
+            l.convoy=version==(river?4:2);
             if(river){
-                require(tag.getInt("v")==3&&tag.getInt("course")==SouthCourse.VERSION);
+                require((version==3||l.convoy)&&tag.getInt("course")==SouthCourse.VERSION);
                 l.upstream=tag.getBoolean("upstream");
+                require(!l.convoy||!l.upstream);
             }else require(l.convoy?tag.getInt("course")==2:tag.getInt("v")==1&&tag.getInt("course")==LakeCourse.VERSION);
             l.tick=tag.getInt("tick");
             l.state=State.valueOf(tag.getString("state"));
+            require(!river||!l.convoy||!l.docked());
             if(tag.hasUUID("visitor"))l.visitor=tag.getUUID("visitor");
             require(valid(l.ship)&&l.tick>=0&&l.tick<=l.length()&&
                     (l.visitor==null||l.eligible(l.visitor)));

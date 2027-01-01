@@ -34,7 +34,7 @@ final class AtlasSmokeRyeRun {
         return switch(name){
             case "regional_wheat","regional_seed",AtlasSmokePreflight.SEED_RELAY -> FirstStop.WHEAT;
             case "regional_copper","regional_pad" -> FirstStop.COPPER;
-            case AtlasSmokePreflight.SOUTH_PACKET,AtlasSmokePreflight.SOUTH_RETURN -> FirstStop.SOUTHBAY;
+            case AtlasSmokePreflight.SOUTH_PACKET,AtlasSmokePreflight.SOUTH_RETURN,AtlasSmokePreflight.SOUTH_WINGS -> FirstStop.SOUTHBAY;
             default -> AtlasSmokePreflight.reed(name)?FirstStop.REED:null;
         };
     }
@@ -90,6 +90,7 @@ final class AtlasSmokeRyeRun {
             case "regional_east_coach" -> new AtlasSmokeEastCoach(p);
             case "regional_lake_trial" -> new AtlasSmokeLakeTrial(p,save,scratch,seed);
             case "regional_lake_wings" -> new AtlasSmokeLakeTrial(p,save,scratch,seed,new AtlasSmokeLakeWings());
+            case AtlasSmokePreflight.SOUTH_WINGS -> new AtlasSmokeSouthWings(p,save,scratch,seed);
             case AtlasSmokePreflight.SOUTH_PACKET,AtlasSmokePreflight.SOUTH_RETURN ->
                     new AtlasSmokeSouthPacket(p,save,scratch,seed,route.equals(AtlasSmokePreflight.SOUTH_RETURN));
             case "regional_skiff" -> new AtlasSmokeSkiff(p);
@@ -152,7 +153,8 @@ final class AtlasSmokeRyeRun {
             regional instanceof AtlasSmokeFrontCaptain||regional instanceof AtlasSmokeFrontMuster||regional instanceof AtlasSmokeFrontField||
             regional instanceof AtlasSmokeFrontPost||
             regional instanceof AtlasSmokeHarbourSkiff||regional instanceof AtlasSmokeSoutheast||
-            regional instanceof AtlasSmokeMarchParcel||regional instanceof AtlasSmokeSeedRelay||regional instanceof AtlasSmokeLakeTrial||regional instanceof AtlasSmokeSouthPacket;}
+            regional instanceof AtlasSmokeMarchParcel||regional instanceof AtlasSmokeSeedRelay||regional instanceof AtlasSmokeLakeTrial||
+            regional instanceof AtlasSmokeSouthPacket||regional instanceof AtlasSmokeSouthWings;}
     void sample(ServerPlayer p){
         if(fault!=null||!player.equals(p.getUUID()))return;
         try{if(regional!=null)regional.sample(p);else if(lane!=null)lane.sample(p);else if(guard!=null)guard.sample(p);else driver.sample(p);}

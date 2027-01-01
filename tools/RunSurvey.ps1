@@ -361,6 +361,64 @@ function Assert-SurveyField {
         $events[-1] -cnotmatch "^\[ATLAS\] REGIONAL_FIELD_OK batch=$batch $result waves=4 ranks=12 joined=false neutral=true merit=0 notice=1 start=1 retreat=$leaving saved=true silver=6 hp=20 walked=([\d.]+)$" -or
         [double]$Matches[1] -le 31) {throw 'Field ownership, civilian status or casualties changed on reload'}
 }
+function Assert-SurveySouthWings {
+    param([string[]]$Section,[string[]]$Order)
+    $labels='pier','shift','lights','west','east','approach','hold','rejoin','leave','land'
+    $seq=($labels | ForEach-Object {"regional_flotilla_$_"}) -join ','
+    $spans=@($Section -cmatch '^\[ATLAS\] FLOTILLA_SPAN ')
+    # SPAN has its own per-hull checks. WAIT is a periodic progress log, not
+    # one of the 20 ordered events; its count depends on travel and load time.
+    $r=@($Section -cmatch '^\[ATLAS\] (FLOTILLA_(?!SPAN |WAIT )[A-Z]+|SOUTH_DISK|SOUTH_LOGIN|REGIONAL_FLOTILLA_OK) ')
+    if (($Order -join ',') -cne $seq -or $r.Count -ne 20 -or $spans.Count -ne 4 -or
+        @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:southbay ').Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_south_wings .* mode=SURVIVAL ').Count -ne 1 -or
+        $r[0] -cnotmatch '^\[ATLAS\] FLOTILLA_PIER ids=([a-f0-9,-]+) walked=([\d.]+)$' -or
+        [double]$Matches[2] -le 14) {throw 'Missing real South Bay boarding or convoy frames'}
+    $ids=$Matches[1] -split ','
+    $ship=$ids[0]
+    if ($ids.Count -ne 4 -or @($ids | Sort-Object -Unique).Count -ne 4 -or
+        @($ids -cnotmatch '^[0-9a-f-]{36}$').Count -or
+        $r[1] -cne "[ATLAS] FLOTILLA_KEY n=1 order=DRILL ship=$ship tick=0" -or
+        $r[2] -cnotmatch "^\[ATLAS\] FLOTILLA_CAST ship=$ship crouch=(\d+) silver=6$" -or [int]$Matches[1] -lt 5 -or
+        $r[3] -cne '[ATLAS] FLOTILLA_LIGHTS tick=212' -or
+        $r[4] -cne '[ATLAS] FLOTILLA_FORM tick=4052 hulls=4') {throw 'Wrong Shift+B voyage or duplicate escort'}
+    $last=4052
+    foreach ($i in 0..2) {
+        $side=('west','east','arch')[$i]
+        if ($r[5+$i] -cnotmatch "^\[ATLAS\] FLOTILLA_PHOTO side=$side hulls=4 moving=true tick=(\d+)$" -or
+            [int]$Matches[1] -le $last -or [int]$Matches[1] -ge 4300) {throw 'Missing view of moving escorts'}
+        $last=[int]$Matches[1]
+    }
+    # Skew arch. The centre of each physical deck crosses a different road column.
+    foreach ($i in 0..3) {
+        $lane=(3,0,2,1)[$i]
+        $at=(4285,4295,4303,4313)[$i]
+        if ($spans[$i] -cnotmatch "^\[ATLAS\] FLOTILLA_SPAN hull=$lane id=$($ids[$lane]) tick=$at deck=(\d+)$" -or
+            [int]$Matches[1] -lt 87) {throw "Missing overhead road for vessel $lane"}
+    }
+    if ($r[8] -cnotmatch "^\[ATLAS\] FLOTILLA_KEY n=2 order=HOLD ship=$ship tick=(\d+)$" -or
+        [int]$Matches[1] -lt 4300 -or [int]$Matches[1] -gt 4308) {throw 'Missed the bridge stop'}
+    $request=[int]$Matches[1]
+    if ($r[9] -cnotmatch '^\[ATLAS\] FLOTILLA_ANCHOR tick=(\d+) hulls=4 under=4 feet=' -or
+        [int]$Matches[1] -lt $request -or [int]$Matches[1] -gt 4310) {throw 'Missing four real decks under the arch'}
+    $held=[int]$Matches[1]
+    if ($r[10] -cne "[ATLAS] FLOTILLA_FILE ship=$ship tick=$held v=4 deck=true" -or
+        $r[11] -cnotmatch "^\[ATLAS\] SOUTH_DISK world=(AtlasQA-[a-f0-9-]{36}) ship=$ship tick=$held state=STOPPED feet=" -or
+        $r[12] -cnotmatch "^\[ATLAS\] SOUTH_LOGIN world=$($Matches[1]) silver=6 feet=" -or
+        $r[13] -cnotmatch "^\[ATLAS\] FLOTILLA_REJOIN tick=$held hulls=4 under=4 feet=" -or
+        $r[14] -cne "[ATLAS] FLOTILLA_KEY n=3 order=RESUME ship=$ship tick=$held" -or
+        $r[15] -cnotmatch '^\[ATLAS\] FLOTILLA_RESUME tick=(\d+) hulls=4$' -or
+        [int]$Matches[1] -lt $held -or [int]$Matches[1] -gt ($held+1)) {throw 'Fleet, deck or time changed on disk'}
+    if ($r[16] -cnotmatch '^\[ATLAS\] FLOTILLA_BREAK tick=4320 steps=268 metres=([\d.]+) before=([1-9]\d*) after=([1-9]\d*)$' -or
+        [double]$Matches[1] -lt 100 -or [double]$Matches[1] -gt 100.51 -or
+        $r[17] -cnotmatch '^\[ATLAS\] FLOTILLA_PHOTO side=leave hulls=4 moving=true tick=(\d+)$' -or
+        [int]$Matches[1] -lt 4320 -or [int]$Matches[1] -ge 4388 -or
+        $r[18] -cnotmatch "^\[ATLAS\] FLOTILLA_BERTH ship=$ship tick=4689 v=3 metres=([\d.]+)$" -or
+        [double]$Matches[1] -lt 1650 -or
+        $r[19] -cne "[ATLAS] REGIONAL_FLOTILLA_OK ship=$ship keys=3 centres=4 sameDeck=true dry=true hulls=1 silver=6 natural=true") {
+        throw 'Missing convoy movement through the arch or single-ship landing'
+    }
+}
 function Assert-SurveySouth {
     param([string[]]$Section,[string[]]$Order,[bool]$ReturnTrip)
     $labels='pier','deck','lights'
@@ -1112,6 +1170,8 @@ function Assert-SurveyRegional {
             @($Section -cmatch "^\[ATLAS\] MARCH_RIDE_OK $leg silver=3 metres=$metres active=false return=true( |$)").Count -ne 1) {
             throw "Missing fresh start, paid journey or return quote at $Name"
         }
+    } elseif ($Name -ceq 'regional_south_wings') {
+        Assert-SurveySouthWings $Section $order
     } elseif ($Name -in 'regional_south_packet','regional_south_return') {
         Assert-SurveySouth $Section $order ($Name -ceq 'regional_south_return')
     } elseif ($Name -in 'regional_east_coach','regional_harbour_skiff','regional_skiff_island','regional_lake_trial','regional_lake_wings') {
@@ -1870,7 +1930,7 @@ try {
     $regional+='regional_harbour_skiff','regional_skiff_island'
     $regional+='regional_wheat','regional_copper','regional_seed','regional_pad','regional_seed_relay'
     $regional+='regional_front_bows','regional_front_muster','regional_front_captain','regional_front_field'
-    $regional+='regional_lake_trial','regional_lake_wings','regional_south_packet','regional_south_return'
+    $regional+='regional_lake_trial','regional_lake_wings','regional_south_packet','regional_south_return','regional_south_wings'
     $regional+='regional_warning','regional_tracks_report'
     if ($Then -and ($Then -in $regional -or $Route -in $regional)) {throw 'Use -NextWorld for independent regional journeys'}
     if ($Then -and ($Then -in $rye -or $Route -in $rye)) {throw 'Use -NextWorld for independent escort worlds'}

@@ -90,7 +90,7 @@ public final class SouthPacketCheck implements PassageClearance.Survey {
         NbtIo.writeCompressed(save(l),output);
         CompoundTag disk=NbtIo.readCompressed(new ByteArrayInputStream(output.toByteArray()));
         var cold=LakeLaunch.readSouth(disk);reads++;
-        check(!cold.locked()&&cold.river()&&!cold.convoy()&&cold.upstream()==l.upstream()&&
+        check(!cold.locked()&&cold.river()&&cold.convoy()==l.convoy()&&cold.upstream()==l.upstream()&&
               cold.atVineyard()==l.atVineyard()&&cold.tick()==l.tick()&&cold.ship().equals(l.ship())&&
               cold.pose().equals(l.pose())&&!cold.sailing(),"changed bank or progress");
         check(LakeLaunch.read(disk).locked(),"Whiteport accepted a river launch");
@@ -106,7 +106,7 @@ public final class SouthPacketCheck implements PassageClearance.Survey {
     private static void ticket(boolean west)throws IOException{
         var boat=reload(LakeLaunch.freshSouth(west));
         var first=boat.ship();
-        check(!boat.start(GUEST,true)&&!boat.start(first),"drill/invalid owner");
+        check((!west||!boat.start(GUEST,true))&&!boat.start(first),"upriver drill/invalid owner");
         for(int leg=0;leg<2;leg++){
             var before=boat.pose();
             check(boat.atVineyard()==west&&boat.docked()&&boat.start(GUEST),"wrong bank");
@@ -152,7 +152,43 @@ public final class SouthPacketCheck implements PassageClearance.Survey {
         while(!boat.docked())check(boat.advance(GUEST),"return");
         check(boat.pose().equals(home)&&boat.atVineyard()==west,"changed home");
     }
+    private static void escorted(boolean noPier)throws IOException{
+        var boat=reload(LakeLaunch.freshSouth(false));
+        var id=boat.ship();
+        check(boat.start(GUEST,true)&&!boat.upstream()&&boat.convoy()&&SouthConvoy.count()==3,"downstream escort");
+        var current=save(boat);
+        check(current.getInt("v")==4&&current.getInt("wings")==3,"escort envelope");
+        var bad=current.copy();bad.putBoolean("upstream",true);reject(bad);
+        bad=current.copy();bad.putInt("wings",2);reject(bad);
+        bad=current.copy();bad.putInt("v",3);reject(bad);
+        bad=current.copy();bad.remove("wings");reject(bad);
+        bad=current.copy();bad.putString("state","BERTH");bad.remove("visitor");bad.putInt("tick",boat.length());reject(bad);
+        int bridge=SouthCourse.bridge(false);
+        while(boat.tick()+1<boat.length()){
+            int tick=boat.tick();
+            if(tick%200==0||tick==bridge||tick==SouthConvoy.BREAK||tick==SouthConvoy.FORM){
+                var fore=boat.pose().frame();
+                check(boat.remember(GUEST,fore.wx(.4,1),67,fore.wz(.4,1)),"deck crossed");
+                if(tick==bridge)check(boat.pause(GUEST),"anchor under arch");
+                boat=reload(boat);
+                check(boat.rejoin(GUEST,fore.wx(.4,1),67,fore.wz(.4,1))!=null&&
+                        !boat.resume(OTHER)&&boat.resume(GUEST)&&boat.convoy()&&!boat.upstream(),"escort resumed");
+            }
+            check(boat.advance(GUEST)&&boat.tick()==tick+1&&boat.convoy(),"lost formation clock");
+        }
+        if(noPier){
+            check(boat.missBerth(GUEST)&&boat.upstream()&&!boat.convoy()&&!boat.sailing()&&
+                    boat.tick()==0&&save(boat).getInt("v")==3,"unsafe return");
+            check(reload(boat).resume(GUEST),"resume without wing boats");
+        }else{
+            check(boat.advance(GUEST)&&boat.atVineyard()&&!boat.convoy()&&save(boat).getInt("v")==3,"escort at berth");
+            boat=reload(boat);
+            check(id.equals(boat.ship())&&!boat.start(GUEST,true)&&boat.start(GUEST)&&boat.upstream(),"return arm");
+        }
+    }
     public static void main(String[] args)throws IOException{
+        escorted(false);
+        escorted(true);
         var proof=new SouthPacketCheck();
         for(boolean upstream:new boolean[]{false,true}){
             proof.survey(upstream);

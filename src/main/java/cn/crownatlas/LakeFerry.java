@@ -92,7 +92,7 @@ final class LakeFerry {
             trip.remember(id,p.getX(),p.getY(),p.getZ());
             v.blocked=0;
             ship.presentLake(trip);
-            if(cast&&south)say(p,trip.upstream()?"fromVine":"fromBay");
+            if(cast&&south)say(p,convoy?"riverCast":trip.upstream()?"fromVine":"fromBay");
             else say(p,convoy?"departWings":"depart");
         }
     }
@@ -188,7 +188,10 @@ final class LakeFerry {
         if(!trip.advance(id))return;
         if(trip.docked())say(p,!trip.river()?"moored":trip.atVineyard()?"grapeDock":"bayDock");
         else if(trip.river()&&trip.tick()==SouthCourse.bridge(trip.upstream())-140)say(p,"passBridge");
-        else if(trip.convoy()){
+        else if(trip.river()&&trip.convoy()){
+            if(trip.tick()==SouthConvoy.FORM)say(p,"riverFormed");
+            if(trip.tick()==SouthConvoy.BREAK+SouthConvoy.RAMP)say(p,"riverSplit");
+        }else if(trip.convoy()){
             if(trip.tick()==LakeConvoy.FORM)say(p,"formed");
             if(trip.tick()==LakeConvoy.BREAK)say(p,"separate");
         }

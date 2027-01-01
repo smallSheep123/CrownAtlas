@@ -7,12 +7,19 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 
 import static cn.crownatlas.PassageClearance.Status.*;
-import static cn.crownatlas.LakeConvoy.*;
 
 /** The launch clock is the sole owner of the formation. An escort is a
  * transient physical deck, never a ticket office or a second saved trip. */
 final class LakeWings {
     private static final String[] NAMES={"lake.wingA","lake.wingB","lake.wingC"};
+    private static final String[] RIVER_NAMES={"lake.wingRiverA","lake.wingRiverB","lake.wingRiverC"};
+    private static LakeCourse.Pose wing(LakeLaunch trip,int tick,int lane){
+        return trip.river()?SouthConvoy.wing(tick,lane):LakeConvoy.wing(tick,lane);
+    }
+    private static boolean moving(LakeLaunch trip,int tick){
+        return trip.river()?tick>=SouthConvoy.FORM-SouthConvoy.RAMP&&tick<SouthConvoy.BREAK+SouthConvoy.RAMP:
+                tick>=LakeConvoy.FORM-LakeConvoy.RAMP&&tick<LakeConvoy.BREAK+LakeConvoy.RAMP;
+    }
     private final UUID[] ids=new UUID[3];
     private UUID parent;
 
@@ -41,11 +48,11 @@ final class LakeWings {
      * section requires all three decks and their water to be physically loaded. */
     PassageClearance.Status next(ServerLevel level,LakeLaunch trip,ServerPlayer p){
         int tick=trip.tick();
-        if(!trip.convoy()||tick<FORM-RAMP||tick>=BREAK+RAMP)return CLEAR;
+        if(!trip.convoy()||!moving(trip,tick))return CLEAR;
         bind(trip.ship());
         for(int lane=0;lane<3;lane++){
             var ship=existing(level,lane);
-            var pose=wing(tick+1,lane);
+            var pose=wing(trip,tick+1,lane);
             var at=BlockPos.containing(pose.x(),LakeCourse.DECK_Y,pose.z());
             if(!level.isPositionEntityTicking(at))return UNLOADED;
             var status=PassageClearance.physical(level,pose.frame());
@@ -60,7 +67,7 @@ final class LakeWings {
         if(!trip.convoy()||trip.docked()){clear(level);return;}
         bind(trip.ship());
         for(int lane=0;lane<3;lane++){
-            var pose=wing(trip.tick(),lane);
+            var pose=wing(trip,trip.tick(),lane);
             var ship=existing(level,lane);
             var d=p.distanceToSqr(pose.x(),LakeCourse.DECK_Y,pose.z());
             if(ship!=null&&d>118*118){ship.discard();continue;}
@@ -69,7 +76,7 @@ final class LakeWings {
                         !LakeFerry.open(level,pose)||LakeFerry.waterTraffic(level,pose.frame(),null,p))continue;
                 ship=new Windship(Voyages.SHIP.get(),level);
                 ship.setUUID(ids[lane]);
-                ship.setCustomName(SailText.get(NAMES[lane]));
+                ship.setCustomName(SailText.get((trip.river()?RIVER_NAMES:NAMES)[lane]));
                 ship.presentWing(lane,pose,trip.sailing());
                 level.addFreshEntity(ship);
             }else ship.presentWing(lane,pose,trip.sailing());
@@ -79,7 +86,7 @@ final class LakeWings {
         if(parent==null||!trip.convoy())return;
         for(int lane=0;lane<3;lane++){
             var ship=existing(level,lane);
-            if(ship!=null)ship.presentWing(lane,wing(trip.tick(),lane),false);
+            if(ship!=null)ship.presentWing(lane,wing(trip,trip.tick(),lane),false);
         }
     }
 }
