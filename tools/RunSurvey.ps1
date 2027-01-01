@@ -1947,6 +1947,38 @@ function Assert-SurveyFenWatch {
         throw 'Missing same-world scope use, empty cask, east arch or dry hut landing'
     }
 }
+function Assert-SurveyRoadQuiet {
+    param($Section,$Order)
+    $frames=foreach ($n in 'hint','down','side','past','alert','chase') {"regional_quiet_$n"}
+    $rows=@($Section -cmatch '^\[ATLAS\] (QUIET_(START|VIEW|DOWN|PASS|RISE|CHASE)|REGIONAL_QUIET_OK) ')
+    if (($Order -join ',') -cne ($frames -join ',') -or
+        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_road_quiet .* mode=SURVIVAL ').Count -ne 1 -or
+        $rows.Count -ne 7 -or
+        $rows[0] -cne '[ATLAS] QUIET_START green=true normal=true clock=natural cargo=0 silver=6' -or
+        $rows[1] -cnotmatch ' QUIET_VIEW hint=1 posts=3 target=([a-f0-9-]{36}) visible=true$') {
+        throw 'Missing a fresh ordinary east road visit, guidance or step pictures'
+    }
+    $target=$Matches[1]
+    if ($rows[2] -cnotmatch ' QUIET_DOWN held=(\d+) feet=' -or [int]$Matches[1] -lt 12 -or
+        $rows[3] -cnotmatch ' QUIET_PASS ticks=(\d+) visible=(\d+) nearest=([0-9.]+) hold=(\d+) cross=true alarm=false feet=' -or
+        [int]$Matches[1] -lt 125 -or [int]$Matches[2] -lt 25 -or [int]$Matches[2] -gt [int]$Matches[1] -or
+        [double]$Matches[3] -le 12 -or [double]$Matches[3] -ge 16 -or [int]$Matches[4] -lt 12) {
+        throw 'No grounded crouch past a visible picket at intermediate range'
+    }
+    if ($rows[4] -cnotmatch " QUIET_RISE tick=(\d+) prior=(\d+) target=$target distance=([0-9.]+) focus=[1357] still=true clear=true delay=0$" -or
+        [long]$Matches[1] -ne (1+[long]$Matches[2]) -or [double]$Matches[3] -le 14 -or [double]$Matches[3] -ge 16) {
+        throw 'The same picket did not spot the stationary traveller the instant sneak released'
+    }
+    $rise=[long]$Matches[1]
+    if ($rows[5] -cnotmatch " QUIET_CHASE tick=(\d+) target=$target recrouched=(\d+) outside12=(\d+) moved=([0-9.]+) closer=([0-9.]+) still=true$" -or
+        [int]$Matches[2] -lt 12 -or [long]$Matches[1] -lt ($rise+[int]$Matches[2]) -or
+        [int]$Matches[3] -lt 1 -or [int]$Matches[3] -gt [int]$Matches[2] -or
+        [double]$Matches[4] -le .6 -or [double]$Matches[5] -le .35 -or
+        $rows[6] -cnotmatch ' REGIONAL_QUIET_OK green=true unchanged=3 warm=true rise=1 chased=true silver=6 walked=([0-9.]+)$' -or
+        [double]$Matches[1] -le 168 -or [double]$Matches[1] -ge 196) {
+        throw 'Lost first pursuit, re-crouch or continuous unarmed walk'
+    }
+}
 function Assert-SurveyHomeShop {
     param($Section,$Order)
     $frames=foreach ($n in 'stall','price','paid','empty','deed','aisle','placed','return','hand') {"regional_rug_$n"}
@@ -2884,6 +2916,8 @@ function Assert-SurveyRegional {
             $events[7] -cnotmatch "^\[ATLAS\] REGIONAL_BEACON_OK flights=4 chart=116 clicks=2 rejoin=true remoteFog=true silver=6 items=0 ship=$ship walked=") {
             throw 'Lost the western chart, original packet or return walk'
         }
+    } elseif ($Name -ceq 'regional_road_quiet') {
+        Assert-SurveyRoadQuiet $Section $order
     } elseif ($Name -ceq 'regional_home_shop') {
         Assert-SurveyHomeShop $Section $order
     } elseif ($Name -ceq 'regional_camp_night') {
@@ -3699,6 +3733,7 @@ try {
     $regional+='regional_harbour_skiff','regional_skiff_island'
     $regional+='regional_wheat','regional_copper','regional_seed','regional_pad','regional_seed_relay'
     $regional+='regional_quarry'
+    $regional+='regional_road_quiet'
     $regional+='regional_home_shop'
     $regional+='regional_camp_night'
     $regional+='regional_front_bows','regional_front_muster','regional_front_captain','regional_front_patrol','regional_front_rescue','regional_front_field','regional_sand_field','regional_sand_join','regional_sand_hire'

@@ -61,7 +61,8 @@ final class EscortMarch {
     private final Map<UUID,Line> live=new HashMap<>();
     private final RoadWatch watch=new RoadWatch();
     final FieldSigns signs=new FieldSigns(MULE-GUARDS);
-    void ringAlarm(long now){watch.ring(now);}
+    private boolean passedEast;
+    void ringAlarm(long now){passedEast=true;watch.ring(now);}
     int scout(ServerPlayer p,UUID contract){return watch.scout(p,contract);}
     final FreeMarch free=new FreeMarch();
     private Wayfarer farmer,keeper;
@@ -92,6 +93,32 @@ final class EscortMarch {
         CounterShift.attend(w,nearest,at.x(),at.y(),at.z(),at.yaw(),-1,-1);
         return w;
     }
+    // An approach hint only on the west side, before the first possible
+    // contact. Never reveal a missing, hidden or fighting picket by text.
+    private void quietApproach(ServerPlayer p,VoyageBook book,long now){
+        if(passedEast||p==null)return;
+        double x=p.getX(),z=p.getZ();
+        if(x>=84&&x<=120&&abs(z)<32){passedEast=true;return;}
+        if(x<65||x>81||z< -3||z>6||now%5!=0||!RoadWatch.settled(p.tickCount,now,0)||
+                !p.isAlive()||p.isSpectator()||p.isCreative()||!p.onGround()||p.isUsingItem()||
+                p.isPassenger()||p.isSprinting()||p.swinging||p.isSleeping()||p.isFallFlying()||
+                p.getAbilities().flying||p.isInWaterOrBubble()||p.isInLava()||p.containerMenu!=p.inventoryMenu)return;
+        var who=p.getUUID();
+        if(book.escorts.active(who)||book.assigned(p)||who.equals(book.packWork.helper())||free.travelling(who))return;
+        int radius=SurveyWalk.actorRadius(p);
+        boolean seen=false;
+        for(int j=0;j<MULE-GUARDS;j++){
+            var f=watch.tracked(j);
+            if(f==null||!f.onWatch()||!RoadCompany.present(f,f.owner(),p)||f.getHealth()<f.getMaxHealth()||
+                    f.isUsingItem()||f.swinging||f.distanceToSqr(point(RoadWatch.post(f.slot())))>4)return;
+            if(!seen&&!f.isInvisibleTo(p)&&p.getLookAngle().dot(f.getEyePosition().subtract(p.getEyePosition()).normalize())>.93&&
+                    SurveyWalk.surveyed(p,f.position(),radius)&&p.hasLineOfSight(f))seen=true;
+        }
+        if(seen){
+            passedEast=true;
+            p.displayClientMessage(Waystation.msg("camp.quiet"),true);
+        }
+    }
     void tick(ServerLevel l,VoyageBook book){
         if(book.locked()){free.close();signs.clear();WoodlandWatch.tick(l,null);hunter.tick(l,null);return;}
         long tick=l.getGameTime();
@@ -115,6 +142,7 @@ final class EscortMarch {
         WoodlandWatch.tick(l,visitor);
         if(tick%5==0||visitor==null)hunter.tick(l,visitor);
         signs.tick(visitor,watch);
+        quietApproach(visitor,book,tick);
         free.march();
         for(ServerPlayer p:l.players()){
             RoadVigor.tick(p,book);
