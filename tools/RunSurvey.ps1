@@ -251,8 +251,35 @@ function Assert-SurveyRegional {
                 throw "Missing legacy reload $n"
             }
         }
-    } elseif ($Name -in 'regional_house','regional_house_earned') {
+    } elseif ($Name -in 'regional_house','regional_house_earned','regional_house_estate') {
         $labels='regional_house_poor,regional_house_offer,regional_house_owned,regional_house_inside,regional_house_stored,regional_house_return,regional_house_reopen'
+        if ($Name -ceq 'regional_house_estate') {
+            $labels="regional_house_estate_quote,regional_house_estate_loaded,$labels,regional_house_estate_horse,regional_house_estate_bags"
+            $ledger=@($Section -cmatch '^\[ATLAS\] (ESTATE_(CREDIT|MOUNT|LOAD|WORKS|DISK|BACK)|HOUSE_POOR|REGIONAL_HOUSE(_ESTATE)?_OK) ')
+            $uuid='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}'
+            if ($ledger.Count -ne 9 -or $ledger[0] -cnotmatch "^\[ATLAS\] ESTATE_CREDIT localQA=true from=6 delta=48 to=54 horse=($uuid) source=VoyageBook\.credit world=(AtlasQA-$uuid)$") {
+                throw 'Missing or repeated estate fixture or step'
+            }
+            $horse=$Matches[1]
+            $world=$Matches[2]
+            if ($ledger[1] -cnotmatch "^\[ATLAS\] ESTATE_MOUNT price=12 silver=42 horse=$horse actor=\d+ feet=" -or
+                $ledger[2] -cne "[ATLAS] ESTATE_LOAD station=NORTH feed=1 revision=1 silver=42 horse=$horse" -or
+                $ledger[3] -cne "[ATLAS] ESTATE_WORKS localQA=true visitedForge=false price=36 silver=6 horse=$horse feed=1 source=BirchWorks.act" -or
+                $ledger[4] -cne '[ATLAS] HOUSE_POOR balance=6 price=30 active=false' -or
+                $ledger[5] -cnotmatch '^\[ATLAS\] REGIONAL_HOUSE_OK owner=true balance=0 stored=1 same=true price=30 localQA=24 decor=true rejoin=true posts=4 ' -or
+                $ledger[6] -cnotmatch "^\[ATLAS\] ESTATE_DISK versions=15/14/13 deed=true works=true stock=2 silver=0 horse=$horse feed=1 owner=($uuid)$") {
+                throw 'Missing estate horse, cargo, forge or deed'
+            }
+            $owner=$Matches[1]
+            if ($owner -ceq $horse -or
+                @($Section -ceq "[ATLAS] HOUSE_CREDIT localQA=true from=6 delta=24 to=30 world=$world source=VoyageBook.credit").Count -ne 1 -or
+                @($Section -cmatch "^\[ATLAS\] HOUSE_DISK world=$world owner=true balance=0 ").Count -ne 1 -or
+                @($Section -cmatch "^\[ATLAS\] HOUSE_PAID price=30 balance=0 owner=$owner ").Count -ne 1 -or
+                $ledger[7] -cnotmatch "^\[ATLAS\] ESTATE_BACK same=true saddled=true horse=$horse feed=1 actor=\d+ feet=.* player=" -or
+                $ledger[8] -cnotmatch "^\[ATLAS\] REGIONAL_HOUSE_ESTATE_OK horse=$horse feed=1 deed=true works=true silver=0 rejoin=true same=true localQA=48\+24 remoteForge=true walked=[0-9.]+ owner=$owner$") {
+                throw 'Wrong estate world, owner, loaded horse or return receipt'
+            }
+        }
         $earned=$Name -ceq 'regional_house_earned'
         $funding='HOUSE_CREDIT'
         if ($earned) {
@@ -892,7 +919,7 @@ try {
     $rye='rye_rearm','rye_safe','rye_battle','rye_flee','rye_loss','rye_free','rye_slain','rye_bow','rye_guard','rye_lane','rye_mail','rye_loot','rye_use'
     $regional='regional_map','regional_coach','regional_block','regional_west','regional_load','regional_charter','regional_wild','regional_inn','regional_village','regional_picket','regional_guide','regional_shops','regional_day','regional_patrol','regional_march','regional_hunt','regional_company','regional_stride'
     $regional+='regional_saddle','regional_saddlebags','regional_land','regional_iron','regional_estate','regional_works','regional_relief','regional_bridge','regional_home','regional_grain'
-    $regional+='regional_vault','regional_vault_guard','regional_asking','regional_house','regional_house_legacy','regional_house_earned'
+    $regional+='regional_vault','regional_vault_guard','regional_asking','regional_house','regional_house_legacy','regional_house_earned','regional_house_estate'
     if ($Then -and ($Then -in $regional -or $Route -in $regional)) {throw 'Use -NextWorld for independent regional journeys'}
     if ($Then -and ($Then -in $rye -or $Route -in $rye)) {throw 'Use -NextWorld for independent escort worlds'}
     $jobs=@($Route)

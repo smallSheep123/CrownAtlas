@@ -66,6 +66,7 @@ final class AtlasSmokeRyeRun {
             case "regional_house" -> new AtlasSmokeHouse(p,save,scratch,seed);
             case "regional_house_legacy" -> new AtlasSmokeHouseLegacy(p,save,scratch,seed);
             case AtlasSmokePreflight.EARN_HOME -> new AtlasSmokeHouse(p,save,scratch,seed,true);
+            case "regional_house_estate" -> new AtlasSmokeHouseEstate(p,save,scratch,seed);
             case "regional_saddle" -> new AtlasSmokeSaddle(p,save,scratch,seed);
             case "regional_saddlebags" -> new AtlasSmokeSaddle(p,save,scratch,seed,new AtlasSmokeSaddlebags());
             case "regional_land" -> new AtlasSmokeSaddle(p,save,scratch,seed,new AtlasSmokeLandTrade());
