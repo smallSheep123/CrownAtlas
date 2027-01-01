@@ -103,6 +103,7 @@
   "journey.crownatlas.west.tie": "Both sides withdrew. Wheatfield has %1$s remaining, and Copper Ridge has %2$s remaining.",
   "journey.crownatlas.west.peace": "The ferry truce has arrived. Both sides are sheathing steel.",
   "journey.crownatlas.west.deploy": "We're %1$s—%2$s strong, mustering south of the road on our way to %3$s. Watch yourself and stay out from between the two forces.",
+  "journey.crownatlas.west.dawn.bearing": "West Pass rally %1$s m",
   "journey.crownatlas.west.place": "Flats south of Sandford West Station",
   "journey.crownatlas.works.office.relieve": "Relief (2s)",
   "journey.crownatlas.works.office.aidOffer": "Only open the day a raided wagon turns back.",

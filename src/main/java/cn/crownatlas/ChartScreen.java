@@ -22,6 +22,7 @@ public final class ChartScreen extends Screen {
         boolean known(int x,int z);
         default RoadCharts roads(){return RoadCharts.empty();}
         default SandIntel intel(){return null;}
+        default DawnBearing dawn(){return null;}
         default BattleSight.Report battle(){return null;}
         default TrailLore lore(){return null;}
         default ChartTrail.Step trail(){return null;}
@@ -68,6 +69,7 @@ public final class ChartScreen extends Screen {
     int crownLabelCount(){return ink.crownLabels();}
     int realmLabelCount(){return ink.realmLabels();}
     int packetLegCount(){return ink.packetLegs();}
+    DawnBearing.Mark dawn(){return ink.dawn(view());}
     BattleInk.Mark battle(){return ink.battle(view());}
     List<Component> battleTip(){return ink.hoveredBattle(view());}
     ChartInk.Dock dock(PacketChart.Stop stop){return ink.dock(stop,view());}

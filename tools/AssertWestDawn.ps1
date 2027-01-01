@@ -1,10 +1,13 @@
-param([string[]]$Section,[string[]]$Order)
+param([string[]]$Section,[string[]]$Order,[switch]$Bearing)
 $ErrorActionPreference='Stop'
-$photos=foreach($n in 'flags','ridge','ranks','arrows','contact','rest'){"regional_west_dawn_$n"}
+$route=if ($Bearing){'regional_west_bearing'}else{'regional_west_dawn'}
+$labels=if ($Bearing){'pin','flags','map','ridge','ranks','clear','arrows','contact','rest'}
+        else{'flags','ridge','ranks','arrows','contact','rest'}
+$photos=foreach($n in $labels){"$($route)_$n"}
 $rows=@($Section -cmatch '^\[ATLAS\] (WEST_DAWN_(?!WALK |HINT )\w+|REGIONAL_WEST_DAWN_OK) ')
 $id='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}'
 if(($Order -join ',') -cne ($photos -join ',') -or $rows.Count -ne 6 -or
-    @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_west_dawn .* mode=SURVIVAL ').Count -ne 1 -or
+    @($Section -cmatch "^\[ATLAS\] REGIONAL_SPAWN route=$route .* mode=SURVIVAL ").Count -ne 1 -or
     @($Section -cmatch '^\[ATLAS\] WEST_\w+_FIXTURE ').Count -ne 0 -or
     $rows[0] -cnotmatch ' WEST_DAWN_START at=(\d+) day=(\d+) silver=6 items=0$' -or
     [int]$Matches[1] -ge 400 -or $Matches[1] -ne $Matches[2]){throw 'Missing the unmodified Sandford survival start'}
@@ -37,3 +40,30 @@ $ended=[int]$Matches[1]
 if($rows[5] -cnotmatch " REGIONAL_WEST_DAWN_OK ford=$ford west=$west at=(\d+) day=(\d+) walked=([0-9.]+) neutral=true items=0 silver=6$" -or
     $Matches[1] -ne $Matches[2] -or [int]$Matches[1] -le ($ended+24) -or [double]$Matches[3] -le 400){
     throw 'Neutral witness, clocks or inventory did not reconcile'}
+
+if ($Bearing){
+    $r=@($Section -cmatch '^\[ATLAS\] (BEARING_\w+|REGIONAL_WEST_BEARING_OK) ')
+    if ($r.Count -ne 6 -or $r[0] -cnotmatch ' BEARING_PIN pin=(\d+) at=(\d+) order=false$' -or
+        [long]$Matches[1] -eq 0 -or [int]$Matches[2] -lt $start -or [int]$Matches[2] -ge ($issued-400)){
+        throw 'Expected a personal pin before reaching Sandford muster'}
+    $pin=$Matches[1]
+    $at=$issued-400
+    $ink=@()
+    foreach($i in 1,2){
+        $display=if ($i -eq 1){'HUD'}else{'MAP'}
+        if ($r[$i] -cnotmatch " BEARING_SEEN view=$display pin=$pin metres=(\d+) amber=(\d+) at=(\d+) fog=true$" -or
+            [int]$Matches[1] -lt 330 -or [int]$Matches[1] -gt 345 -or [int]$Matches[2] -lt 5 -or
+            [int]$Matches[3] -lt $at -or [int]$Matches[3] -ge $war){
+            throw "Missing visible $display bearing at the ford"}
+        $ink+=$Matches[2]
+        $at=[int]$Matches[3]
+    }
+    if ($r[3] -cnotmatch " BEARING_ARRIVE pin=$pin at=(\d+) war=$war metres=([\d.]+) left=(\d+)$" -or
+        [int]$Matches[1] -le $at -or [int]$Matches[1] -ge $war -or [double]$Matches[2] -ge 31 -or
+        [int]$Matches[3] -le 0){throw 'Marker did not clear on arrival before expiry'}
+    $arrival=$Matches[1]
+    if ($r[4] -cnotmatch " BEARING_CLEAR pin=$pin at=(\d+) hud=false map=false$" -or
+        [int]$Matches[1] -lt [int]$arrival -or [int]$Matches[1] -ge $ended -or
+        $r[5] -cne "[ATLAS] REGIONAL_WEST_BEARING_OK pin=$pin amber=$($ink -join ',') arrival=$arrival war=$war natural=true"){
+        throw 'The original pin or map evidence did not survive the trip'}
+}

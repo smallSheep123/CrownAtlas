@@ -59,6 +59,8 @@ final class ChartInk {
     private Component focus;
     Component focus(){return focus;}
     List<Component> tooltip(){return tooltip;}
+    private DawnBearing.Mark dawn;
+    DawnBearing.Mark dawn(ChartView v){return v!=null&&v.equals(painted)?dawn:null;}
     private BattleInk.Mark battle;
     private boolean battleHover;
     BattleInk.Mark battle(ChartView v){return painted!=null&&painted.equals(v)?battle:null;}
@@ -152,6 +154,9 @@ final class ChartInk {
             var p=d.stop;
             label(g,font,new Name(d.x,d.y,4,new Symbol(p.x+.5,p.z+.5,Kind.LANDING,p.title(),0)),v,mx,my);
         }
+        var order=source.dawn();
+        dawn=order==null?null:order.place(v,px,pz,false,this::clear);
+        if(dawn!=null)dispatch(g,font,v);
         var landing=packetAt(mx,my,v);
         if(landing!=null){
             tooltip=PacketChart.tip(landing,source);
@@ -161,6 +166,23 @@ final class ChartInk {
             int wx=(int)floor(v.worldX(mx)),wz=(int)floor(v.worldZ(my));
             focus=source.known(wx,wz)?position(wx,wz):!SurveySheet.inside(wx,wz)?
                     Component.translatable("journey.crownatlas.roads.edge"):text("unknown");
+        }
+    }
+    // Give all normal labels and gestures first choice of space. The order
+    // is not a pin target, even when it points into unsurveyed country.
+    private void dispatch(GuiGraphics g,Font font,ChartView v){
+        int x=dawn.x(),y=dawn.y();
+        dawn.draw(g);
+        taken.add(new Box(x-5,y-5,x+6,y+6));
+        var title=DawnBearing.caption(dawn.metres());
+        int w=font.width(title)+6,h=font.lineHeight+2;
+        for(int d:new int[]{8,-w-8,-w/2})for(int e:new int[]{-h/2,8,-h-8}){
+            int l=max(v.left()+1,min(v.right()-w-1,x+d)),t=y+e;
+            if(l+w>=v.right()||t<=v.top()||t+h>=v.bottom()||!clear(l,t,l+w,t+h))continue;
+            taken.add(new Box(l,t,l+w,t+h));
+            g.fill(l,t,l+w,t+h,0xeb37291f);
+            g.drawString(font,title,l+3,t+1,0xffffdc88,false);
+            return;
         }
     }
     private static boolean surveyed(PacketChart.Stop stop,List<Symbol> visible){

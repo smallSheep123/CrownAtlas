@@ -17,6 +17,8 @@ final class TravellerMap implements AutoCloseable {
     private long stamp=Long.MIN_VALUE;
     private int size;
     private List<Symbol> nearby=List.of();
+    private DawnBearing.Mark dawn;
+    DawnBearing.Mark dawn(){return dawn;}
     private BattleInk.Mark battle;
     BattleInk.Mark battle(){return battle;}
     void forgetActors(){nearby=List.of();battle=null;stamp=Long.MIN_VALUE;}
@@ -30,7 +32,7 @@ final class TravellerMap implements AutoCloseable {
     }
     @SuppressWarnings("deprecation")
     void render(GuiGraphics g,Source source,SurveySheet sheet,float partial){
-        battle=null;
+        dawn=null;battle=null;
         var mc=Minecraft.getInstance();
         var p=mc.player;
         if(p==null||mc.level==null||mc.screen!=null||mc.getOverlay()!=null||mc.isPaused()
@@ -63,6 +65,15 @@ final class TravellerMap implements AutoCloseable {
             double x=view.screenX(pin.getX()+.5),y=view.screenY(pin.getZ()+.5);
             return x0>x+5||y0>y+4||x1<x-1||y1<y-5;
         });
+        var flag=marked&&trail==null?waypoint(view,pin):null;
+        var order=source.dawn();
+        if(order!=null&&guide==null&&asked==null&&trail==null){
+            dawn=order.place(view,pos.x,pos.z,true,(x0,y0,x1,y1)->{
+                if(y0<=t+9&&x0<=midX+11&&x1>=midX-11)return false;
+                if(battle!=null&&x0<battle.right()&&x1>battle.left()&&y0<battle.bottom()&&y1>battle.top())return false;
+                return flag==null||x0>flag.x+5||x1<flag.x-5||y0>flag.y+5||y1<flag.y-5;
+            });
+        }
         g.fill(l-4,t-4,r+4,b+4,WOOD);g.renderOutline(l-3,t-3,span+6,span+6,EDGE);
         g.enableScissor(l,t,r,b);
         try{
@@ -88,13 +99,14 @@ final class TravellerMap implements AutoCloseable {
                     if(s.kind()==Kind.CITY&&RoadCharts.capital(RoadCharts.centre((int)floor(s.x()),(int)floor(s.z()))))continue;
                     ChartInk.glyph(g,s,x,y);
                 }
+                if(dawn!=null)dawn.draw(g);
                 if(battle!=null)battle.draw(g);
-                if(marked&&trail==null)waypoint(g,view,pin);
+                if(flag!=null)waypoint(g,flag,pin);
                 CoachGuide.draw(g,view,source,true);
                 if(asked!=null||trail!=null){
                     var target=asked!=null?asked.pos():trail.pointer();
                     var edge=PostDirections.edge(span,target.getX()+.5-pos.x,target.getZ()+.5-pos.z);
-                    if(edge!=null)direction(g,l+span/2+edge.x(),t+span/2+edge.y(),edge);
+                    if(edge!=null)direction(g,l+span/2+edge.x(),t+span/2+edge.y(),edge,ChartCompass.ASK);
                 }
                 bearing(g,l+span/2,t+span/2,p.getViewYRot(partial));
             });
@@ -128,17 +140,20 @@ final class TravellerMap implements AutoCloseable {
                 var name=ChartFrame.shorten(mc.font,ChartScreen.text("site."+id),span-6-mc.font.width(range));
                 info=name.copy().append(" ").append(range);
             }else info=range;
+        }else if(dawn!=null){
+            info=DawnBearing.caption(dawn.metres());
+            if(mc.font.width(info)>span+4)info=Waystation.msg("roads.metres",dawn.metres());
         }else info=ChartScreen.text("position",p.getBlockX(),p.getBlockZ());
         int width=min(span+8,mc.font.width(info)+10);
         g.fill(mid-width/2,b+3,mid+(width+1)/2,b+16,0xe52b2118);
         g.drawCenteredString(mc.font,ChartFrame.shorten(mc.font,info,width-4),mid,b+5,PALE);
     }
-    private static void direction(GuiGraphics g,int x,int y,PostDirections.Offset edge){
+    static void direction(GuiGraphics g,int x,int y,PostDirections.Offset edge,int tone){
         double r=hypot(edge.x(),edge.y()),nx=edge.x()/r,ny=edge.y()/r;
         for(int j=-5;j<=5;j++)for(int i=-5;i<=5;i++){
             double forward=i*nx+j*ny,side=abs(i*ny-j*nx);
             if(forward< -3||forward>4||side>(4-forward)*.72||forward< -1.2-side)continue;
-            int ink=forward<-.15-side||side>(3-forward)*.72?WOOD:forward>1?PALE:ChartCompass.ASK;
+            int ink=forward<-.15-side||side>(3-forward)*.72?WOOD:forward>1?PALE:tone;
             g.fill(x+i,y+j,x+i+1,y+j+1,ink);
         }
     }
@@ -152,12 +167,17 @@ final class TravellerMap implements AutoCloseable {
             g.fill(x+i,y+j,x+i+1,y+j+1,rim?0xff201611:forward>0?0xfffff9da:0xfff4a232);
         }
     }
-    private static void waypoint(GuiGraphics g,ChartView v,BlockPos p){
+    private record Flag(int x,int y,boolean outside){}
+    private static Flag waypoint(ChartView v,BlockPos p){
         double dx=(p.getX()+.5-v.centerX())/v.scale(),dy=(p.getZ()+.5-v.centerZ())/v.scale();
         double factor=max(1,max(abs(dx),abs(dy))/(v.width()/2.-6));
         if(dy<0&&abs(dx/factor)<10)factor=max(factor,-dy/(v.width()/2.-15));
         int x=v.left()+v.width()/2+(int)round(dx/factor),y=v.top()+v.height()/2+(int)round(dy/factor);
-        if(factor>1&&RoadCharts.capital(RoadCharts.centre(p.getX(),p.getZ()))){
+        return new Flag(x,y,factor>1);
+    }
+    private static void waypoint(GuiGraphics g,Flag flag,BlockPos p){
+        int x=flag.x,y=flag.y;
+        if(flag.outside&&RoadCharts.capital(RoadCharts.centre(p.getX(),p.getZ()))){
             ChartInk.crown(g,x,y);
             g.fill(x-3,y+3,x+4,y+4,0xffff6540);
             return;

@@ -53,20 +53,23 @@ final class ChartCompass {
         var asked=guide==null?ChartClient.asking():null;
         var trail=source.trail();
         var pin=guide!=null?CoachGuide.location(guide):asked!=null?asked.pos():trail!=null?trail.pointer():source.pin();
-        boolean marked=guide!=null||asked!=null||trail!=null||pin!=null&&source.canPin(pin.getX(),pin.getZ());
+        boolean target=guide!=null||asked!=null||trail!=null||pin!=null&&source.canPin(pin.getX(),pin.getZ());
+        boolean order=!target&&source.dawn()!=null;
+        boolean marked=target||order;
         var pos=marked?p.getPosition(partialTick):null;
         // The caption measures the destination. Only the needle follows the street.
         var bend=RallyRoad.turn(guide,asked,p.getBlockX(),p.getBlockZ());
         var aim=bend==null?pin:bend;
-        double dx=marked?aim.getX()+.5-pos.x:0,dz=marked?aim.getZ()+.5-pos.z:0;
+        double dx=order?DawnBearing.X-pos.x:marked?aim.getX()+.5-pos.x:0;
+        double dz=order?DawnBearing.Z-pos.z:marked?aim.getZ()+.5-pos.z:0;
         double distance=marked?hypot(dx,dz):0;
         int metres=(int)round(bend==null?distance:hypot(pin.getX()+.5-pos.x,pin.getZ()+.5-pos.z));
         int room=x-21-(sailing?(row==7?width/2:274):width/2);
         Component label=guide!=null?Waystation.msg("coach.stopNumber",metres):
                 asked!=null?caption(mc.font,asked,asked.metres(pos),room):
                 trail!=null?caption(mc.font,trail,room):
-                marked?ChartScreen.text("distance",metres):null;
-        int tip=asked!=null||trail!=null?ASK:ROSE;
+                order?DawnBearing.caption(metres):marked?ChartScreen.text("distance",metres):null;
+        int tip=order?DawnBearing.AMBER:asked!=null||trail!=null?ASK:ROSE;
         int w=marked?mc.font.width(label):0;
         boolean showDistance=marked&&w<=room;
         // North uses the inner needle. The waypoint needle rides the rim,

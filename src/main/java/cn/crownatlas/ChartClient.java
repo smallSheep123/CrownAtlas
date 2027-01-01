@@ -8,17 +8,21 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.ChatVisiblity;
 import net.minecraft.world.level.chunk.ChunkStatus;
 import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
 import net.minecraftforge.event.level.ChunkEvent;
 import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.ClientChatReceivedEvent;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
 import net.minecraftforge.client.event.RenderGuiEvent;
 import net.minecraftforge.client.settings.KeyConflictContext;
 import net.minecraftforge.client.settings.KeyModifier;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.lwjgl.glfw.GLFW;
@@ -73,13 +77,22 @@ public final class ChartClient {
         if(chart!=null){chart.paper.close();chart.mini.close();}
         chart=null;
     }
+    @SubscribeEvent(priority=EventPriority.LOWEST)
+    public static void dispatch(ClientChatReceivedEvent.System event){
+        if(event.isCanceled()||event.isOverlay()||chart==null||chart.dawn!=null||!chart.valid()||mc.options.hideGui||
+                mc.options.chatVisibility().get()==ChatVisiblity.HIDDEN||mc.getOverlay()!=null||
+                !(event.getMessage().getContents() instanceof TranslatableContents line)||
+                !line.getKey().equals("journey.crownatlas.west.dawn.order")||chart.interrupted(chart.sailing()))return;
+        var p=mc.player;
+        chart.dawn=DawnBearing.hear(line.getKey(),line.getArgs(),chart.level.getGameTime(),p.getX(),p.getY(),p.getZ());
+    }
     @SubscribeEvent public static void left(ClientPlayerNetworkEvent.LoggingOut e){clear();}
     @SubscribeEvent public static void unload(ChunkEvent.Unload e){
         if(e.getLevel().isClientSide()&&chart!=null&&chart.level==e.getLevel())chart.forgetActors();
     }
     @SubscribeEvent public static void removed(EntityLeaveLevelEvent e){
         if(chart!=null&&chart.level==e.getLevel()&&chart.owner.equals(e.getEntity().getUUID())){
-            chart.directions.clear();chart.field.clear();chart.forgetActors();
+            chart.dawn=null;chart.directions.clear();chart.field.clear();chart.forgetActors();
         }
         if(e.getLevel().isClientSide()&&chart!=null&&chart.level==e.getLevel()&&
                 (e.getEntity() instanceof Windship||e.getEntity() instanceof Wayfarer||
@@ -91,6 +104,8 @@ public final class ChartClient {
         if(chart!=null){
             boolean sailing=chart.sailing();
             chart.guide.tick(sailing);
+            if(chart.dawn!=null&&(chart.interrupted(sailing)||!chart.dawn.active(chart.level.getGameTime(),
+                    mc.player.getX(),mc.player.getY(),mc.player.getZ())))chart.dawn=null;
             if(chart.directions.current()!=null){
                 var place=chart.directions.tick(mc.player.position(),chart.interrupted(sailing));
                 if(place!=null)arrived(place);
@@ -119,6 +134,7 @@ public final class ChartClient {
     static int range(){return chart!=null&&chart.valid()?chart.range:0;}
     static RoadCharts roads(){return chart!=null&&chart.valid()?chart.roads:RoadCharts.empty();}
     static int miniMode(){return chart!=null&&chart.valid()?chart.mini.mode():-1;}
+    static DawnBearing.Mark miniDawn(){return chart!=null&&chart.valid()?chart.mini.dawn():null;}
     static BattleInk.Mark miniBattle(){return chart!=null&&chart.valid()?chart.mini.battle():null;}
     static void accept(SurveyChannel.Frame f){
         if(mc.player==null||mc.level==null||!mc.player.getUUID().equals(f.owner())||
@@ -150,6 +166,8 @@ public final class ChartClient {
         final List<Symbol> landmarks=new ArrayList<>(),visible=new ArrayList<>();
         final List<Symbol> companies=new ArrayList<>();
         final BattleSight field=new BattleSight();
+        private DawnBearing dawn;
+        @Override public DawnBearing dawn(){return mc.options.hideGui||!valid()?null:dawn;}
         void forgetActors(){
             lastActors=Long.MIN_VALUE;
             field.invalidate();companies.clear();mini.forgetActors();
