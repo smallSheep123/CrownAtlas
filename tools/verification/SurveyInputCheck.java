@@ -80,6 +80,7 @@ public final class SurveyInputCheck {
                 "regional_abbey_stalk 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_abbey_fleece 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_sand_wagon 11721.5 71 8124.5 0 0 morning HUD 0 32",
+                "regional_sand_supply 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_sand_hire 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_sand_reserve 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_sand_flank 11721.5 71 8124.5 0 0 morning HUD 0 32",
@@ -150,6 +151,9 @@ public final class SurveyInputCheck {
         if(!AtlasSmokePreflight.naturalClock("regional_sand_wagon")||AtlasSmokePreflight.reed("regional_sand_wagon"))
             throw new AssertionError("wagon clock or spawn");
         reject(()->AtlasSmokeViews.parse(List.of("regional_sand_wagon 11721.5 71 8116.5 0 0 morning HUD 0 32")),"wagon at coach");
+        if(!AtlasSmokePreflight.naturalClock("regional_sand_supply")||AtlasSmokePreflight.reed("regional_sand_supply"))
+            throw new AssertionError("supply clock or spawn");
+        reject(()->AtlasSmokeViews.parse(List.of("regional_sand_supply 11737.5 70 8209.5 0 0 morning HUD 0 32")),"supply at camp");
         if(!AtlasSmokePreflight.naturalClock("regional_cape_beacon"))throw new AssertionError("beacon clock");
         reject(()->AtlasSmokeViews.parse(List.of("regional_cape_beacon 5513.5 84 15508.5 -90 0 morning HUD 0 32")),"spawn on gallery");
         if(!AtlasSmokePreflight.naturalClock("regional_cape_bow")||AtlasSmokePreflight.reed("regional_cape_bow"))

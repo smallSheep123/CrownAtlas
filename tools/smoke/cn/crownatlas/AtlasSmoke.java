@@ -681,6 +681,7 @@ public final class AtlasSmoke {
                 plan.get(0).name().equals(AtlasSmokePreflight.CANVAS_RELAY)?45000:
                 plan.get(0).name().equals(AtlasSmokePreflight.RALLY_RELAY)?59000:
                 plan.get(0).name().equals(AtlasSmokePreflight.RALLY)?31000:
+                plan.get(0).name().equals(AtlasSmokePreflight.SAND_SUPPLY)?30000:
                 AtlasSmokePreflight.naturalClock(plan.get(0).name())||plan.get(0).name().equals("regional_skiff_island")||plan.get(0).name().equals("regional_front_captain")||plan.get(0).name().equals("regional_lake_wings")?24000:16400):stage==Stage.TREK||crossing!=null?18000:7200)+(stage==Stage.SETTLE?settled:0),"timeout "+stage+" row="+index+" screen="+mc.screen);
         if(stage==Stage.DRAIN){
             if(departing.isAlive()||mc.getSingleplayerServer()!=null||mc.level!=null||

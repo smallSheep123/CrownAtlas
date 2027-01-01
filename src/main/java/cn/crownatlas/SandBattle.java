@@ -72,7 +72,17 @@ final class SandBattle {
         if(!belongs(f))return;
         int i=f.sandIndex();
         if(f.arrowsSpent()>front.spent(i))front.shot(batch,i,f.arrowsSpent());
-        if(f.getHealth()<front.hp(i))front.wound(batch,i,f.getHealth());
+        float raw=f.getHealth();
+        if(raw<front.hp(i)&&front.wound(batch,i,raw)&&front.hp(i)>raw){
+            // Apply the pad in the same hit, before the attacker checks
+            // wages or another soldier acts. A fatal blow never enters.
+            f.setHealth(front.hp(i));
+            if(f.level() instanceof ServerLevel level&&level.getEntity(witness) instanceof ServerPlayer p){
+                level.sendParticles(net.minecraft.core.particles.ParticleTypes.POOF,
+                        f.getX(),f.getY()+1.2,f.getZ(),4,.22,.13,.22,0);
+                SandWagon.brief(p,front);
+            }
+        }
         if(front.hp(i)>0)front.remember(batch,i,f.position(),f.effort());
     }
     private void release(){

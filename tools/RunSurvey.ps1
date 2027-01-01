@@ -602,7 +602,7 @@ function Assert-SurveyRange {
     }
 }
 function Assert-SurveyStalk {
-    param([string[]]$Section,[string[]]$Order,[ValidateSet('regional_abbey_stalk','regional_abbey_fleece','regional_sand_wagon')][string]$Journey='regional_abbey_stalk')
+    param([string[]]$Section,[string[]]$Order,[ValidateSet('regional_abbey_stalk','regional_abbey_fleece','regional_sand_wagon','regional_sand_supply')][string]$Journey='regional_abbey_stalk')
     $frames=foreach($name in 'window','wind','ridge','inspect','bow','sign','flock','rush','trail','quiet','draw','wool','spared'){"regional_abbey_stalk_$name"}
     $rows=@($Section -cmatch '^\[ATLAS\] (ABBEY_(SPUR|SIGHT|RACK|LOGIN)|STALK_(FLOCK|ALERT|RUN|TRACK|QUIET|KILL|LOOT|DISK)|REGIONAL_STALK_OK) ')
     if (($Order -join ',') -cne ($frames -join ',') -or $rows.Count -ne 16 -or
@@ -681,9 +681,9 @@ function Assert-SurveyFleece {
     }
 }
 function Assert-SurveySandWagon {
-    param([string[]]$Section,[string[]]$Order)
+    param([string[]]$Section,[string[]]$Order,[ValidateSet('regional_sand_wagon','regional_sand_supply')][string]$Journey='regional_sand_wagon')
     if ($Order.Count -ne 21) {throw 'Missing Sandford wool journey frames'}
-    Assert-SurveyStalk $Section ($Order[0..12]) 'regional_sand_wagon'
+    Assert-SurveyStalk $Section ($Order[0..12]) $Journey
     $frames='regional_abbey_fleece_shed','regional_abbey_fleece_offer'
     $frames+=foreach($name in 'board','ride','arrive','buyer','paid','closed'){"regional_sand_wagon_$name"}
     $rows=@($Section -cmatch '^\[ATLAS\] (STALK_DISK|REGIONAL_STALK_OK|FLEECE_(SHED|TRADE)|WAGON_(CHOICE|TICKET|DISTANCE|RIDE_OK|HANDOVER|DISK)|SAND_LOGIN|REGIONAL_SAND_WAGON_OK) ')
@@ -720,6 +720,59 @@ function Assert-SurveySandWagon {
         $rows[11] -cnotmatch " REGIONAL_SAND_WAGON_OK batch=$batch winner=$winner to=$to silver=$balance wool=0 camp=false post=false reloads=2 neutral=true fixture=false walked=([\d.]+)$" -or
         [double]$Matches[1] -le 100 -or [double]$Matches[1] -ge 385){
         throw 'Missing delivery, lost earnings or order still open on second login'
+    }
+}
+function Assert-SurveySandSupply {
+    param([string[]]$Section,[string[]]$Order)
+    if ($Order.Count -ne 24 -or ($Order[21..23] -join ',') -cne
+        'regional_sand_supply_muster,regional_sand_supply_used,regional_sand_supply_result') {
+        throw 'Missing the three military answers after wool delivery'
+    }
+    Assert-SurveySandWagon $Section ($Order[0..20]) 'regional_sand_supply'
+    $prior=@($Section -cmatch '^\[ATLAS\] (WAGON_DISK|REGIONAL_SAND_WAGON_OK) ')
+    if ($prior.Count -ne 2 -or $prior[0] -cnotmatch ' WAGON_DISK world=(AtlasQA-[a-f0-9-]{36}) owner=[a-f0-9-]{36} batch=([a-f0-9-]{36}) silver=(9|10) ') {
+        throw 'Missing reloaded seller'
+    }
+    $world=$Matches[1];$source=$Matches[2];$cash=$Matches[3]
+    if ($prior[1] -cnotmatch " REGIONAL_SAND_WAGON_OK batch=$source winner=[012] to=(123|135) silver=$cash ") {
+        throw 'Delivery belongs to another sale'
+    }
+    $post=$Matches[1]
+    if ($post -ceq '123') {$side=1;$slot=0} else {$side=2;$slot=3}
+    $rows=@($Section -cmatch '^\[ATLAS\] (REGIONAL_SAND_WAGON_OK|SUPPLY_[A-Z_]+|REGIONAL_SAND_SUPPLY_OK) ')
+    if ($rows.Count -ne 9 -or $rows[0] -cne $prior[1] -or
+        $rows[1] -cnotmatch " SUPPLY_DEPOT world=$world source=$source to=$post side=$side silver=$cash tip=true tooltip=true receipt=true before=(\d+) at=(\d+) first=(\d+)$") {
+        throw 'Fixture before the actual sale, other buyer, or no supply preview'
+    }
+    $before=[long]$Matches[1];$at=[long]$Matches[2];$first=[long]$Matches[3];$skip=$at-$before;$war=$first+1400
+    if ($skip -le 0 -or $skip -ge 48000 -or $first-$at -ne 160 -or
+        $rows[2] -cnotmatch " SUPPLY_FORM source=$source batch=([a-f0-9-]{36}) tick=$first men=12/12 west=3$") {
+        throw 'Missing fresh muster or invalid truce clock'
+    }
+    $batch=$Matches[1]
+    if ($batch -ceq $source -or $rows[3] -cnotmatch " SUPPLY_REPORT n=1 key=muster benefit=waiting tick=(\d+) west=3 south=4 silver=$cash$" -or
+        [long]$Matches[1] -lt $first -or [long]$Matches[1] -ge $war -or
+        $rows[4] -cnotmatch " SUPPLY_HIT batch=$batch tick=$($war+100) slot=$slot before=20\.0 raw=(\d+\.?\d*) after=(\d+\.?\d*) pad=(\d+\.?\d*)$") {
+        throw 'Supply did not reach the proper file in the next battle'
+    }
+    $raw=[double]$Matches[1];$after=[double]$Matches[2];$pad=[double]$Matches[3]
+    if ($raw -le 0 -or $raw -gt 16 -or $after -ge 20 -or $after-$raw -ne $pad -or
+        $pad -ne [Math]::Min(4.0,(20-$raw)*.5) -or
+        $rows[5] -cnotmatch " SUPPLY_REPORT n=2 key=battle benefit=used tick=(\d+) west=3 south=4 silver=$cash$") {
+        throw 'Unconfirmed or excessive reduction'
+    }
+    $during=[long]$Matches[1]
+    if ($rows[6] -cnotmatch " SUPPLY_TRUCE batch=$batch tick=(\d+) winner=([012]) spent=1 men=(\d+)/(\d+)$") {
+        throw 'No post-delivery truce'
+    }
+    $end=[long]$Matches[1];$winner=[int]$Matches[2];$wheat=[int]$Matches[3];$copper=[int]$Matches[4]
+    $outcome=('draw','wheat','copper')[$winner]
+    $west=3-[int]($winner -eq 1);$south=4-[int]($winner -eq 2)
+    if ($during -lt $war+100 -or $during -ge $end -or $end -gt $war+1500 -or $wheat -ge 12 -or $copper -ge 12 -or
+        $rows[7] -cnotmatch " SUPPLY_REPORT n=3 key=$outcome benefit=used tick=(\d+) west=$west south=$south silver=$cash$" -or
+        [long]$Matches[1] -lt $end -or [long]$Matches[1] -ge $end+48000 -or
+        $rows[8] -cne "[ATLAS] REGIONAL_SAND_SUPPLY_OK source=$source batch=$batch post=$post side=$side winner=$winner asks=3 silver=$cash spent=1 neutral=true bodies=0 reloads=2 truceSkip=$skip") {
+        throw 'Wrong beneficiary, final fares, duplicate use or unintended earnings'
     }
 }
 function Assert-SurveyAbbey {
@@ -2130,6 +2183,8 @@ function Assert-SurveyRegional {
         Assert-SurveyFleece $Section $order
     } elseif ($Name -ceq 'regional_sand_wagon') {
         Assert-SurveySandWagon $Section $order
+    } elseif ($Name -ceq 'regional_sand_supply') {
+        Assert-SurveySandSupply $Section $order
     } elseif ($Name -ceq 'regional_sand_hire') {
         Assert-SurveySandJoin $Section $order -Paid
     } elseif ($Name -ceq 'regional_sand_reserve') {
@@ -3586,6 +3641,7 @@ try {
     $regional+='regional_abbey_stalk'
     $regional+='regional_abbey_fleece'
     $regional+='regional_sand_wagon'
+    $regional+='regional_sand_supply'
     $regional+='regional_span_out','regional_span_back','regional_canvas_span','regional_canvas_relay'
     $regional+='regional_warning','regional_tracks_report'
     if ($Then -and ($Then -in $regional -or $Route -in $regional)) {throw 'Use -NextWorld for independent regional journeys'}

@@ -43,6 +43,7 @@ final class SandFront extends SavedData {
     private Dressing dressing;
     private CompoundTag damaged;
     final SandReserve reserve=new SandReserve(this);
+    final SandSupply supply=new SandSupply(this);
     final SandBattle scene=new SandBattle(this);
 
     static SandFront get(ServerLevel level){
@@ -129,7 +130,7 @@ final class SandFront extends SavedData {
     }
     boolean wound(UUID id,int i,float hp){
         if(!active(id,i)||phase()!=Phase.WAR||!Float.isFinite(hp)||hp<0||hp>=life[i])return false;
-        health(i,hp);observed=true;
+        health(i,supply.resolve(i,life[i],hp));observed=true;
         setDirty();return true;
     }
     // Live treatment is the single exception to a file's decreasing health.
@@ -187,6 +188,7 @@ final class SandFront extends SavedData {
         var key=new Conflict.Key(world.toString(),batch.toString(),"wheat","copper","sandford_road");
         conflict=Conflict.peace(key,now,REST,12,12);
         transition(now,Conflict.Signal.DISPUTE);
+        supply.open();
         for(int g=0;g<groups.length;g++)groups[g]=group(batch,g*6);
         Arrays.fill(life,20);
     }
@@ -211,6 +213,7 @@ final class SandFront extends SavedData {
     }
     private void clear(){
         transition(conflict.truceUntil(),Conflict.Signal.REST_FINISHED);
+        supply.end();
         batch=world=null;conflict=null;dressing=null;
         opened=rounds=owner=holder=0;
         Arrays.fill(groups,null);Arrays.fill(life,0);Arrays.fill(used,0);
@@ -266,10 +269,12 @@ final class SandFront extends SavedData {
             int shield=i/6*6+(side(i)==1?0:3);
             if(target>=0)damage[target]+=strike(i,reserve.heldAtStart(i,at)&&life[shield]>0);
         }
-        for(int i=0;i<LIMIT;i++)if(damage[i]>0)health(i,Math.max(0,life[i]-damage[i]));
+        for(int i=0;i<LIMIT;i++)if(damage[i]>0)
+            health(i,supply.resolve(i,life[i],Math.max(0,life[i]-damage[i])));
     }
 
-    long musterAt(){return Math.max(FIRST,reserve.earliest());}
+    private long earliest(){return Math.max(reserve.earliest(),supply.earliest());}
+    long musterAt(){return Math.max(FIRST,earliest());}
     /** Only the real field can take ownership of a live combat interval.
      * A late first load starts a fresh muster now, never a backdated battle.
      * The next muster waits for the actual end of the previous truce. */
@@ -305,7 +310,7 @@ final class SandFront extends SavedData {
             else if(nearby&&elapsed%PERIOD!=0)observed=true;
         }
         if(phase()==Phase.TRUCE&&now>=conflict.truceUntil())clear();
-        if(conflict==null&&nearby&&now>=reserve.earliest()&&now<Long.MAX_VALUE-CYCLE)open(UUID.randomUUID(),now);
+        if(conflict==null&&nearby&&now>=earliest()&&now<Long.MAX_VALUE-CYCLE)open(UUID.randomUUID(),now);
         if(before==conflict&&prior==rounds&&partial==observed)return false;
         setDirty();return true;
     }
@@ -314,6 +319,7 @@ final class SandFront extends SavedData {
         if(locked())return damaged.copy();
         t.putInt("v",1);t.putString("phase",phase().name());
         reserve.save(t);
+        supply.save(t);
         if(conflict==null)return t;
         if(dressing!=null)t.put("dressing",dressing.write());
         t.putUUID("world",world);t.putUUID("batch",batch);
@@ -397,7 +403,7 @@ final class SandFront extends SavedData {
     static SandFront read(CompoundTag t){
         var f=new SandFront();
         try{
-            f.restore(t);f.reserve.restore(t);require(t.equals(f.save(new CompoundTag())));
+            f.restore(t);f.reserve.restore(t);f.supply.restore(t);require(t.equals(f.save(new CompoundTag())));
             return f;
         }catch(RuntimeException invalid){
             var broken=new SandFront();

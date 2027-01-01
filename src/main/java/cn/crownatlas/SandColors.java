@@ -86,7 +86,7 @@ final class SandColors {
                 level.getBlockState(b.offset(1,5,0)).is(side==1?LIME_WOOL:ORANGE_WOOL);
     }
     static Component msg(String key,Object...args){return Component.translatable("journey.crownatlas.sand."+key,args);}
-    private static Component name(int side){return Waystation.msg((side==1?RealmAtlas.WHEAT:RealmAtlas.COPPER).key);}
+    static Component name(int side){return Waystation.msg((side==1?RealmAtlas.WHEAT:RealmAtlas.COPPER).key);}
     static Component result(int owner){
         if(owner!=1&&owner!=2)return msg("tie");
         return msg("outcome",name(owner),Waystation.town(owner==1?123:135));
@@ -118,6 +118,7 @@ final class SandColors {
                 if(SandArms.counter(l,SandArms.RACK))p.sendSystemMessage(msg("glass.rack"));
             }
             p.sendSystemMessage(muster(f,now));
+            SandWagon.brief(p,f);
             if(sponsor)p.sendSystemMessage(msg("reserve.accepted"));
         }else if(f.phase()==Phase.WAR){
             p.sendSystemMessage(msg("go"));

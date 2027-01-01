@@ -37,7 +37,7 @@ final class FleeceOrder {
 
     record Offer(UUID who,UUID batch,long silver,int price){}
     boolean filled(SandFront front){
-        return last!=null&&(last.batch.equals(front.batch())||last.opened>=front.opened());
+        return front.supply.queued()!=null||last!=null&&(last.batch.equals(front.batch())||last.opened>=front.opened());
     }
     Offer quote(VoyageBook b,SandFront f,UUID who,long now){
         if(b==null||b.fleece!=this||b.locked()||!Freight.carrier(who)||b.mounts.issued(who)||
@@ -49,7 +49,7 @@ final class FleeceOrder {
      * ordinary fleece still occupies the quoted inventory slot. */
     boolean pay(VoyageBook b,SandFront f,UUID who,long now,Offer seen){
         if(seen==null||!seen.equals(quote(b,f,who,now)))return false;
-        return credit(b,f,who,now,seen);
+        return credit(b,f,who,now,seen,0);
     }
     // Only the driver facing Sandford at each destination buys. A draw
     // divides demand between the two posts, never the number of orders.
@@ -64,10 +64,11 @@ final class FleeceOrder {
     }
     boolean deliver(VoyageBook b,SandFront f,UUID who,long now,int from,int to,Bid seen){
         if(seen==null||!seen.equals(station(b,f,who,now,from,to)))return false;
-        return credit(b,f,who,now,seen.offer);
+        return credit(b,f,who,now,seen.offer,from);
     }
-    private boolean credit(VoyageBook b,SandFront f,UUID who,long now,Offer seen){
+    private boolean credit(VoyageBook b,SandFront f,UUID who,long now,Offer seen,int post){
         var receipt=new Receipt(who,f.world(),f.batch(),f.opened(),f.tick(),now,seen.price);
+        if(post!=0&&!f.supply.send(post,receipt))return false;
         b.credit(who,seen.price);
         last=receipt;
         return true;

@@ -316,7 +316,7 @@ public final class WaystationClient {
                         sent=true;
                         Waystation.sellWool(offer);onClose();
                     }));
-                    wool.setTooltip(Tooltip.create(label));
+                    wool.setTooltip(Tooltip.create(label.copy().append("\n").append(msg("sand.supply.tip"))));
                 }
             }
             int y=top+h-24,unit=(w-14)/columns;

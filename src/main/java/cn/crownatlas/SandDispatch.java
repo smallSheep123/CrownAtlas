@@ -41,6 +41,9 @@ final class SandDispatch {
         var l=p.serverLevel();
         var r=RoadCamp.single(l)&&l.players().get(0)==p?report(SandFront.get(l),l.getGameTime()):null;
         p.displayClientMessage(r==null?msg(KEY+"unknown"):r.news(),false);
-        if(r!=null)p.displayClientMessage(r.fares(),false);
+        if(r!=null){
+            p.displayClientMessage(r.fares(),false);
+            SandWagon.brief(p,SandFront.get(l));
+        }
     }
 }

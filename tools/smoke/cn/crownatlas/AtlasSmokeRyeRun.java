@@ -38,7 +38,7 @@ final class AtlasSmokeRyeRun {
             case AtlasSmokePreflight.SOUTH_PACKET,AtlasSmokePreflight.SOUTH_RETURN,AtlasSmokePreflight.SOUTH_WINGS -> FirstStop.SOUTHBAY;
             case AtlasSmokePreflight.SAND_FIELD,AtlasSmokePreflight.SAND_JOIN,AtlasSmokePreflight.SAND_HIRE,
                     AtlasSmokePreflight.SAND_RESERVE,AtlasSmokePreflight.SAND_FLANK,AtlasSmokePreflight.ABBEY_BOW,AtlasSmokePreflight.ABBEY_RANGE,AtlasSmokePreflight.STALK,AtlasSmokePreflight.FLEECE,
-                    AtlasSmokePreflight.SAND_WAGON,AtlasSmokePreflight.SAND_AID,AtlasSmokePreflight.SAND_MARCH,AtlasSmokePreflight.SAND_SCOPE -> FirstStop.SANDFORD;
+                    AtlasSmokePreflight.SAND_WAGON,AtlasSmokePreflight.SAND_SUPPLY,AtlasSmokePreflight.SAND_AID,AtlasSmokePreflight.SAND_MARCH,AtlasSmokePreflight.SAND_SCOPE -> FirstStop.SANDFORD;
             case AtlasSmokePreflight.SPINDLE_DOWN,AtlasSmokePreflight.SPINDLE_REST,AtlasSmokePreflight.WATER_GUIDE,
                     AtlasSmokePreflight.PACKET_CALL -> FirstStop.VINEYARD;
             case AtlasSmokePreflight.SPAN_OUT -> FirstStop.WHITEPORT;
@@ -159,6 +159,7 @@ final class AtlasSmokeRyeRun {
             case AtlasSmokePreflight.STALK -> new AtlasSmokeAbbey(p,save,scratch,seed,new AtlasSmokeStalk(p,save,scratch,seed));
             case AtlasSmokePreflight.FLEECE -> new AtlasSmokeFleece(p,save,scratch,seed);
             case AtlasSmokePreflight.SAND_WAGON -> new AtlasSmokeFleece(p,save,scratch,seed,new AtlasSmokeSandWagon());
+            case AtlasSmokePreflight.SAND_SUPPLY -> new AtlasSmokeSandSupply(p,save,scratch,seed);
             case AtlasSmokePreflight.SAND_HIRE -> new AtlasSmokeSandJoin(p,save,scratch,seed);
             case AtlasSmokePreflight.SAND_NEWS -> new AtlasSmokeSandNews(p,save,scratch,seed);
             case AtlasSmokePreflight.SAND_RESERVE -> new AtlasSmokeSandReserve(p,save,scratch,seed);
@@ -210,7 +211,7 @@ final class AtlasSmokeRyeRun {
     void fallen(ServerPlayer p,RoadFighter f){if(guard!=null)guard.fallen(p,f);else if(driver!=null)driver.fallen(p,f);}
     boolean atServerEnd(){return regional instanceof AtlasSmokeDelta||regional instanceof AtlasSmokeTracks||regional instanceof AtlasSmokeWarning||regional instanceof AtlasSmokeEastCoach||regional instanceof AtlasSmokeCanvas||regional instanceof AtlasSmokeFront||regional instanceof AtlasSmokeFrontBows||
             regional instanceof AtlasSmokeFrontCaptain||regional instanceof AtlasSmokeFrontPatrol||regional instanceof AtlasSmokePatrolOrder||regional instanceof AtlasSmokeFrontMuster||regional instanceof AtlasSmokeFrontField||
-            regional instanceof AtlasSmokeSandField||regional instanceof AtlasSmokeSandAid||regional instanceof AtlasSmokeSandMarch||regional instanceof AtlasSmokeSandJoin||regional instanceof AtlasSmokeSandReserve||regional instanceof AtlasSmokeSandNews||regional instanceof AtlasSmokeAbbey||regional instanceof AtlasSmokeFleece||
+            regional instanceof AtlasSmokeSandField||regional instanceof AtlasSmokeSandAid||regional instanceof AtlasSmokeSandMarch||regional instanceof AtlasSmokeSandJoin||regional instanceof AtlasSmokeSandReserve||regional instanceof AtlasSmokeSandNews||regional instanceof AtlasSmokeAbbey||regional instanceof AtlasSmokeFleece||regional instanceof AtlasSmokeSandSupply||
             regional instanceof AtlasSmokeFrontPost||regional instanceof AtlasSmokeEscortPassing||regional instanceof AtlasSmokePacketCall||regional instanceof AtlasSmokeLakeSpan||regional instanceof AtlasSmokeCapeBeacon||regional instanceof AtlasSmokeCapeBow||regional instanceof AtlasSmokeCapeShoot||regional instanceof AtlasSmokeCapeGuard||
             regional instanceof AtlasSmokeCompanionWatch||regional instanceof AtlasSmokeCanvasSpan||regional instanceof AtlasSmokeCanvasRelay||regional instanceof AtlasSmokeRally||
             regional instanceof AtlasSmokeHarbourSkiff||regional instanceof AtlasSmokeFenSkiff||regional instanceof AtlasSmokeFenWatch||

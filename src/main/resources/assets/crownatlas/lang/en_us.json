@@ -1,4 +1,8 @@
 {
+  "journey.crownatlas.sand.supply.tip": "Delivering wool to the rear post prepares 1 wool pad for the next battle. When one of the 3 soldiers in the western column first takes a non-lethal hit that reduces health to 16 or below, the pad halves the damage up to 4 points, triggering only once. Selling to the army shed does not grant this effect.",
+  "journey.crownatlas.sand.supply.ready": "The %1$s camp has a wool pad ready.",
+  "journey.crownatlas.sand.supply.waiting": "The %1$s camp holds 1 wool pad in reserve.",
+  "journey.crownatlas.sand.supply.used": "The %1$s camp's wool pad absorbed the blow, reducing %2$s damage to %3$s.",
   "journey.crownatlas.cape_guard.archer": "Archery Sailor",
   "journey.crownatlas.cape_guard.invite": "Back in port, take a bow to the prow to practice guarding cargo.",
   "journey.crownatlas.cape_guard.hint": "Press %s + %s for cargo practice, or head midships for target practice.",

@@ -4,8 +4,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
 import static cn.crownatlas.SandColors.msg;
 
-/** Physical delivery after Sandford. No reservation, remote cargo, or new
- * save entry. The normal Waystation conversation owns the pending quote. */
+/** Physical delivery after Sandford. The normal Waystation conversation
+ * owns the quote. Only delivery to a rear post equips the next file. */
 final class SandWagon {
     private SandWagon(){}
     record Pick(FleeceOrder.Bid bid,int slot,int count){
@@ -25,8 +25,23 @@ final class SandWagon {
         else if(west!=null)p.sendSystemMessage(msg("wagon.wheat",west.offer().price(),Waystation.sandQuote(134,123,front,now)));
         else p.sendSystemMessage(msg("wagon.copper",south.offer().price(),Waystation.sandQuote(134,135,front,now)));
         p.sendSystemMessage(msg("wagon.tip",(front.remaining(now)+19)/20));
+        p.sendSystemMessage(msg("supply.tip"));
     }
 
+    private static String points(float damage){
+        return String.format(java.util.Locale.ROOT,"%.2f",damage);
+    }
+    static void brief(ServerPlayer p,SandFront front){
+        var shipment=front.supply.current();
+        if(shipment!=null){
+            var hit=front.supply.use();
+            var side=SandColors.name(shipment.side());
+            if(hit!=null)p.sendSystemMessage(msg("supply.used",side,points(hit.before()-hit.raw()),points(hit.before()-hit.after())));
+            else if(front.phase()!=cn.crownatlas.conflict.Conflict.Phase.TRUCE)p.sendSystemMessage(msg("supply.waiting",side));
+        }
+        var next=front.supply.queued();
+        if(next!=null)p.sendSystemMessage(msg("supply.ready",SandColors.name(next.side())));
+    }
     private static boolean ready(ServerPlayer p,VoyageBook b){
         var l=p.serverLevel();
         return l.dimension()==Level.OVERWORLD&&RoadCamp.single(l)&&l.players().get(0)==p&&
@@ -58,6 +73,7 @@ final class SandWagon {
         p.inventoryMenu.broadcastChanges();
         FreightWire.sync(p);
         p.sendSystemMessage(msg("wagon.paid",seen.price()));
+        p.sendSystemMessage(msg("supply.ready",SandColors.name(from==123?1:2)));
         return true;
     }
 }

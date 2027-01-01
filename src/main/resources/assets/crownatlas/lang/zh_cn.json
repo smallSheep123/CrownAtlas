@@ -1,4 +1,8 @@
 {
+  "journey.crownatlas.sand.supply.tip": "羊毛送抵后方驿站后，下场战斗将制成 1 片羊毛护垫。西列 3 人中首次遭受使生命值降至 16 点及以下的非致命攻击时，护垫将减免一半伤害且上限为 4 点，仅生效 1 次。售予军棚不触发此效果。",
+  "journey.crownatlas.sand.supply.ready": "%1$s 阵营已备妥羊毛护垫。",
+  "journey.crownatlas.sand.supply.waiting": "%1$s 阵营备有 1 片羊毛护垫。",
+  "journey.crownatlas.sand.supply.used": "%1$s 阵营羊毛护垫已生效，原受伤害 %2$s 点，实际受伤害 %3$s 点。",
   "journey.crownatlas.cape_guard.archer": "练弓水手",
   "journey.crownatlas.cape_guard.invite": "回港后持弓去船头，可开启护货练习。",
   "journey.crownatlas.cape_guard.hint": "按 %s + %s 练习护货，回甲板中部可日常练弓。",
