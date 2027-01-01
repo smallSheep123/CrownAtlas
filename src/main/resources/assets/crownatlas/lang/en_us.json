@@ -1,4 +1,9 @@
 {
+  "journey.crownatlas.west.transfer.hint": "After choosing a side at Sandford, if the West Pass battle has begun, stay at the ford or head northwest to the south grassy slope of West Station and speak empty-handed to an allied footman to transfer there.",
+  "journey.crownatlas.west.transfer.offer": "Sneak and interact empty-handed with this same %1$s footman within 10 seconds to confirm the transfer. No extra pay or military rank is granted.",
+  "journey.crownatlas.west.transfer.joined": "%1$s accepted your transfer. Leaving 70 blocks from the West Pass battle center ends your duty.",
+  "journey.crownatlas.west.transfer.other": "You already serve %1$s in this battle and cannot aid the opposing side.",
+  "journey.crownatlas.west.transfer.stale": "Confirmation expired or target changed. Stand upright and ask again.",
   "journey.crownatlas.west.flag.hint": "When an allied banner-bearer is wounded, sneak and right-click him empty-handed to take the banner.",
   "journey.crownatlas.west.flag.fall": "Colored dust marks where the bearer fell. Reach it within 6s and sneak empty-handed for 0.5s to recover the banner.",
   "journey.crownatlas.west.flag.taken": "Banner secured. Stand up within 8s and right-click an allied footman empty-handed to pass it on.",

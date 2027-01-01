@@ -87,7 +87,9 @@ public final class AtlasSmokeWestJoin implements AtlasSmokeRegional {
         return flag!=null?AtlasSmokeWestFlag.FRAMES:wing!=null?AtlasSmokeWestWing.FRAMES:FRAMES;
     }
 
-    private void prepare(ServerPlayer p,WestCampaign c){
+    static long skipWait(ServerPlayer p,WestCampaign c,Path save,String scratch,long seed,int skip){
+        var level=p.serverLevel();
+        check(skip==SKIP||skip==8000,"unknown Sandford wait");
         var server=level.getServer();var root=server.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize();
         var home=root.getParent().getParent();long first=level.getGameTime();
         var f=SandFront.get(level);
@@ -103,9 +105,14 @@ public final class AtlasSmokeWestJoin implements AtlasSmokeRegional {
                 "not an isolated new Sandford world");
         var bag=p.getInventory();
         check(bag.isEmpty()&&bag.selected==0&&p.getHealth()==20&&active.get()==null,"nonempty fixture");
-        server.getWorldData().overworldData().setGameTime(first+SKIP);
+        server.getWorldData().overworldData().setGameTime(first+skip);
+        check(level.getGameTime()==first+skip&&level.getDayTime()==first,"fixture changed the sun");
+        return first;
+    }
+    private void prepare(ServerPlayer p,WestCampaign c){
+        long first=skipWait(p,c,save,scratch,seed,SKIP);
+        var bag=p.getInventory();
         tick=level.getGameTime();
-        check(tick==first+SKIP&&level.getDayTime()==first,"fixture changed the sun");
         log("WEST_JOIN_FIXTURE world="+scratch+" before="+first+" skip=12000 sun="+first+" muster=16000 silver=6");
         if(wing==null&&flag==null){
             var sword=new ItemStack(Items.IRON_SWORD);

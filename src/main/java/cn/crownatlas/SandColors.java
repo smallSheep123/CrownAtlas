@@ -131,7 +131,8 @@ final class SandColors {
             if(sponsor)p.sendSystemMessage(msg("reserve.accepted"));
         }else if(f.phase()==Phase.WAR){
             p.sendSystemMessage(msg("go"));
-            if(f.allegiance(p.getUUID())==0)p.sendSystemMessage(msg("pact.hint"));
+            if(f.allegiance(p.getUUID())==0&&WestTransfer.pledge(f,WestCampaign.get(l),p.getUUID())==0)
+                p.sendSystemMessage(msg("pact.hint"));
             if(f.sideOf(p.getUUID())!=0&&f.dressing()==null)p.sendSystemMessage(msg("aid.hint"));
             if(sponsor&&f.reserve.remaining(now)>0)p.sendSystemMessage(waiting(f,now));
             if(sponsor&&f.reserve.canFlank(p.getUUID(),f.sideOf(p.getUUID()),now))
@@ -203,7 +204,8 @@ final class SandColors {
                     p.sendSystemMessage(msg(f.reserve.flank(who,old.batch,side,now)?"flank.sent":"invalid"));
                 }else p.sendSystemMessage(msg("look"));
             }else if(stone&&f.allegiance(who)<=0){
-                SandPact.approach(p,f,b,side,now);
+                if(WestTransfer.pledge(f,WestCampaign.get(l),who)!=0)p.sendSystemMessage(msg("pact.denied"));
+                else SandPact.approach(p,f,b,side,now);
             }else if(stone&&f.reserve.sponsor(who,side)&&f.reserve.remaining(now)>0){
                 if(!f.scene.active()||ReedGateDesk.occupied(p,b)||p.containerMenu!=p.inventoryMenu){
                     p.sendSystemMessage(Waystation.msg("coach.busy"));return;
@@ -222,6 +224,7 @@ final class SandColors {
             p.sendSystemMessage(msg("invalid"));return;
         }
         int stance=f.allegiance(who);
+        if(stance!=side&&WestTransfer.blocked(p,f,side))return;
         if(stance!=0&&Math.abs(stance)!=side){p.sendSystemMessage(msg("locked"));return;}
         int plan=stone&&stance==side&&f.reserve.eligible(b,who,side,now)?(f.reserve.side()==0?1:-1):0;
         if((stance!=side||plan!=0)&&(ReedGateDesk.occupied(p,b)||p.containerMenu!=p.inventoryMenu)){
@@ -238,6 +241,7 @@ final class SandColors {
             boolean leave=stance==side;
             boolean ok=leave?f.withdraw(who):f.join(who,side);
             p.sendSystemMessage(!ok?msg("invalid"):leave?msg("neutral"):msg("stand",name(side)));
+            if(ok&&!leave)WestTransfer.hint(p,f,WestCampaign.get(l));
             if(ok&&!leave&&f.reserve.eligible(b,who,side,now))p.sendSystemMessage(msg("reserve.hint"));
             return;
         }

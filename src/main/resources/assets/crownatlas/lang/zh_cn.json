@@ -1,4 +1,9 @@
 {
+  "journey.crownatlas.west.transfer.hint": "砂岩渡选边后若西口战事已起，可留在渡口，也可向西北直奔西站南草坡，空手向同旗步兵请求转防。",
+  "journey.crownatlas.west.transfer.offer": "10秒内潜行空手再点眼前这名%1$s步兵确认转防。不另发饷，不授军职。",
+  "journey.crownatlas.west.transfer.joined": "%1$s已接纳转防，离开西口阵心70格即退出。",
+  "journey.crownatlas.west.transfer.other": "本仗你已为%1$s效力，不能协助对方。",
+  "journey.crownatlas.west.transfer.stale": "超时未确认或换了对象，请站直重新询问。",
   "journey.crownatlas.west.flag.hint": "本方旗手负伤时，可潜行空手右击他接过军旗。",
   "journey.crownatlas.west.flag.fall": "旗手倒下处有彩尘标示，6秒内赶到并空手潜行半秒即可拾旗。",
   "journey.crownatlas.west.flag.taken": "已接过军旗。请在8秒内起身，空手右击本方普通步兵交旗。",

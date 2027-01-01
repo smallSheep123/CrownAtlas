@@ -90,7 +90,9 @@ final class WestCampaign extends SavedData {
             c.scene.clear();return;
         }
         long now=l.getGameTime();
+        var previous=c.fight();
         c.step(now,ford);
+        if(previous!=c.fight()&&c.fight()!=null)WestTransfer.hint(p,ford,c);
         c.scene.update(l,p,now);
         if(now%WestRelay.PERIOD==0)c.relay.observe(p,c,now);
     }

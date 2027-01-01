@@ -35,7 +35,7 @@ final class SandFront extends SavedData {
     private final Vec3[] feet=new Vec3[MAX];
     private final long[][] bars=new long[MAX][];
     private final Map<UUID,Integer> volunteers=new TreeMap<>();
-    private UUID world,batch;
+    private UUID world,batch,inWest;
     private Conflict conflict;
     private long opened;
     private int rounds,holder,owner;
@@ -194,7 +194,21 @@ final class SandFront extends SavedData {
     boolean opposing(UUID id,int i,UUID actor){
         return phase()==Phase.WAR&&active(id,i)&&sideOf(actor)==3-side(i);
     }
-    int allegiance(UUID who){return who==null?0:volunteers.getOrDefault(who,0);}
+    // Allegiance is active only at this field. Retain the original colour
+    // until the two simultaneous battles have both run their course.
+    int pledgedSide(UUID who){return who==null?0:Math.abs(volunteers.getOrDefault(who,0));}
+    int allegiance(UUID who){
+        if(who==null||phase()==Phase.TRUCE)return 0;
+        return who.equals(inWest)?-pledgedSide(who):volunteers.getOrDefault(who,0);
+    }
+    boolean transferable(UUID who){return !locked()&&inWest==null&&sideOf(who)>0;}
+    void transfer(UUID who){
+        require(transferable(who));
+        if(phase()==Phase.STANDOFF){withdraw(who);return;}
+        // Keep already-issued orders, treatment and any earned pay intact.
+        // A record of their author is not a continuing right to act here.
+        inWest=who;setDirty();
+    }
     int sideOf(UUID who){return Math.max(0,allegiance(who));}
     boolean join(UUID who,int side){
         if(phase()!=Phase.STANDOFF||!valid(who)||!banner(side))return false;
@@ -239,12 +253,13 @@ final class SandFront extends SavedData {
         for(int i=0;i<count;i++)if(side(i)==1)wheat+=life[i];else copper+=life[i];
         owner=holder!=0?holder:wheat==copper?0:wheat>copper?1:2;
         transition(at,new Conflict.Clash(count/2-a,count/2-b,true));
-        volunteers.clear();
+        inWest=null;
         reserve.clear();
         observed=false;
     }
     private void clear(){
         history=SandCampaign.after(history,world,opened,tick(),owner);
+        volunteers.clear();
         count=LIMIT;
         transition(conflict.truceUntil(),Conflict.Signal.REST_FINISHED);
         supply.end();
@@ -361,6 +376,7 @@ final class SandFront extends SavedData {
         reserve.save(t);
         supply.save(t);
         if(conflict==null)return t;
+        if(inWest!=null)t.putUUID("inWest",inWest);
         if(dressing!=null)t.put("dressing",dressing.write());
         if(pact!=null)t.put("pact",pact.save());
         t.putUUID("world",world);t.putUUID("batch",batch);
@@ -433,7 +449,8 @@ final class SandFront extends SavedData {
                 require(defeated()||end==opened+MUSTER+BATTLE);
                 close(end,held);
             }
-        }else for(Tag item:t.getList("volunteers",Tag.TAG_COMPOUND)){
+        }
+        if(!agreed())for(Tag item:t.getList("volunteers",Tag.TAG_COMPOUND)){
             var entry=(CompoundTag)item;
             var player=entry.getUUID("player");int side=entry.getInt("side");
             require(valid(player)&&side>=-2&&side<=2&&side!=0&&volunteers.putIfAbsent(player,side)==null);
@@ -453,7 +470,15 @@ final class SandFront extends SavedData {
     static SandFront read(CompoundTag t){
         var f=new SandFront();
         try{
-            f.restore(t);f.reserve.restore(t);f.supply.restore(t);require(t.equals(f.save(new CompoundTag())));
+            f.restore(t);f.reserve.restore(t);f.supply.restore(t);
+            // Validate original actions against the original roll before
+            // retiring the transferred volunteer from local command.
+            if(t.contains("inWest")){
+                var who=t.getUUID("inWest");
+                require(f.phase()==Phase.WAR&&f.sideOf(who)>0);
+                f.inWest=who;
+            }
+            require(t.equals(f.save(new CompoundTag())));
             return f;
         }catch(RuntimeException invalid){
             var broken=new SandFront();

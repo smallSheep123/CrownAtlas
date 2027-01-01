@@ -118,7 +118,8 @@ final class WestClash {
         return hp(i)>0&&bars[i]!=null?RoadReserve.restoreGate(SandFront.group(batch,i),i%6,bars[i]):null;
     }
     private static boolean known(UUID id){return id!=null&&(id.getMostSignificantBits()|id.getLeastSignificantBits())!=0;}
-    int ally(UUID who){return helper!=null&&helper.equals(who)&&!stoodDown?chosen:0;}
+    int pledgedSide(UUID who){return helper!=null&&helper.equals(who)?chosen:0;}
+    int ally(UUID who){return stoodDown?0:pledgedSide(who);}
     boolean withdrawn(UUID who){return stoodDown&&helper!=null&&helper.equals(who);}
     private boolean live(long now){return ended==0&&now>=opened+rounds*INTERVAL&&now<opened+LIMIT;}
     boolean canPledge(long now){

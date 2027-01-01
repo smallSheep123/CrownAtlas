@@ -20,6 +20,7 @@ final class WestColumn implements LineCommand {
     private int count,allowance,addedThisTick;
     private long spoken=-1;
     private WestGuide.Offer asked;
+    private final WestTransfer transfer=new WestTransfer();
     private UUID witness,batch;
     final WestOnsite battle;
     final WestBypass bypass;
@@ -46,7 +47,10 @@ final class WestColumn implements LineCommand {
         if(spoken>now)return;
         spoken=now+8;
         int i=f.sandIndex();
-        if(c.fight()!=null){battle.inspect(p,i,now);return;}
+        if(c.fight()!=null){
+            if(!transfer.inspect(c,p,f,now))battle.inspect(p,i,now);
+            return;
+        }
         if(patient(f)){
             p.sendSystemMessage(msg(c.guide().response(f.position(),now-c.started())));
             return;
@@ -103,7 +107,7 @@ final class WestColumn implements LineCommand {
     private void clearLine(){
         if(witness==null&&batch==null)return;
         for(int i=0;i<COUNT;i++)drop(i);
-        battle.reset();witness=batch=null;spoken=-1;allowance=0;asked=null;
+        battle.reset();transfer.reset();witness=batch=null;spoken=-1;allowance=0;asked=null;
     }
     private boolean add(ServerLevel l,int i,Vec3 at){
         if(!l.isPositionEntityTicking(BlockPos.containing(at)))return false;
