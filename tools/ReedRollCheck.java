@@ -46,7 +46,8 @@ public final class ReedRollCheck {
     }
     private static void packet(ReedFront f,int side)throws IOException{
         var page=new ReedGateDesk.Page(123L,101L,f.batch(),f.phase(),side,f.owner(),f.attacker(),2,2,
-                f.allegiance(A),f.supplied(),3,300,true,ReedGateDesk.Notice.NONE,f.service(A,side));
+                f.allegiance(A),f.supplied(),3,300,true,ReedGateDesk.Notice.NONE,f.service(A,side),
+                f.bows(),f.arrows(1),f.arrows(2));
         var b=new FriendlyByteBuf(Unpooled.buffer());
         try{
             page.write(b);

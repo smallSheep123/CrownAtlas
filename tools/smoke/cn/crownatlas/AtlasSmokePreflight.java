@@ -22,7 +22,7 @@ final class AtlasSmokePreflight {
     static boolean rye(String name){return RYE.contains(name);}
     static boolean vault(String name){return name.equals("regional_vault")||name.equals("regional_vault_guard")||name.equals("regional_vault_watch")||name.equals("regional_vault_reply");}
     static boolean reed(String name){return vault(name)||name.equals("regional_front")||name.equals("regional_front_join")||
-            name.equals("regional_front_service")||name.equals("regional_front_fare");}
+            name.equals("regional_front_service")||name.equals("regional_front_fare")||name.equals("regional_front_bows");}
     static boolean fromMain(String name){return rye(name)||REGIONAL.contains(name)||reed(name);}
     static boolean survival(String name){
         if(name.equals("regional_front_pass"))return true;
@@ -31,7 +31,7 @@ final class AtlasSmokePreflight {
             case "regional_saddle","regional_saddlebags","regional_land","regional_iron","regional_order","regional_estate","regional_works","regional_relief","regional_asking","regional_house","regional_house_legacy",EARN_HOME,"regional_house_estate","regional_east_coach","rye_free","rye_mail","rye_loot","rye_use","regional_charter","regional_picket","regional_village","regional_bridge","regional_home","regional_grain",
                     "regional_patrol","regional_march","regional_day","regional_hunt","regional_company","regional_stride"->true;
             case "regional_vault","regional_vault_guard","regional_vault_watch","regional_vault_reply","regional_locker","regional_reeve","regional_skiff","regional_harbour_skiff"->true;
-            case "regional_front","regional_front_join","regional_front_food","regional_front_service","regional_front_fare"->true;
+            case "regional_front","regional_front_join","regional_front_food","regional_front_service","regional_front_fare","regional_front_bows"->true;
             default->false;
         };
     }

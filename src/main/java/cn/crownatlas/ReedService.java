@@ -43,6 +43,10 @@ final class ReedService {
     }
     UUID pending(){return pending;}
     boolean won(UUID battle){return valid(battle)&&results.getOrDefault(battle,0)>0;}
+    boolean couldHaveCalled(UUID battle){
+        // A promotion earned from this very fight cannot authorise its opening volley.
+        return promoted&&(serving||battle.equals(retiredAt))&&merit()>(won(battle)?1:0);
+    }
     boolean validFor(UUID batch,boolean truce,int owner){
         if(batch.equals(retiredAt)&&!truce)return false;
         if(!results.containsKey(batch))return true;

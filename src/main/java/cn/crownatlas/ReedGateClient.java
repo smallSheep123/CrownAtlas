@@ -15,7 +15,7 @@ final class ReedGateClient extends Screen {
     private static final int TEXT=0xfff2e6d2,GOLD=0xffedc681,MUTED=0xffc8c2ab;
     private Page page;
     private int x,y,w,h,age,waiting;
-    private Button join,withdraw,supply,confirm,back;
+    private Button join,withdraw,supply,confirm,back,bows;
     private Button file,enlist,promote,retire;
     private boolean fileOpen;
     private Action proposal;
@@ -34,6 +34,9 @@ final class ReedGateClient extends Screen {
     Button joinButton(){return join;}
     Button withdrawButton(){return withdraw;}
     Button supplyButton(){return supply;}
+    Button bowsButton(){return bows;}
+    boolean bows(){return page.bows();}
+    int arrows(int side){return side==1?page.redArrows():page.bayArrows();}
     Button confirmButton(){return confirm;}
     Button backButton(){return back;}
     Button fileButton(){return file;}
@@ -51,7 +54,7 @@ final class ReedGateClient extends Screen {
         }else if(mc.screen instanceof ReedGateClient ui&&ui.waiting>0&&ui.page.token()==next.previous()
                 &&ui.page.batch().equals(next.batch())&&next.side()==ui.side()){
             if(ui.sent!=Action.REFRESH||ui.page.phase()!=next.phase()||
-                    ui.page.allegiance()!=next.allegiance()||ui.page.supplied()!=next.supplied()||
+                    ui.page.allegiance()!=next.allegiance()||ui.page.supplied()!=next.supplied()||ui.page.bows()!=next.bows()||
                     !next.active()||ui.page.food()!=next.food()||!ui.page.service().equals(next.service()))ui.proposal=null;
             ui.page=next;
             ui.age=ui.waiting=0;
@@ -78,7 +81,7 @@ final class ReedGateClient extends Screen {
         h=Math.min(186,height-8);
         x=(width-w)/2;y=height-h-Math.max(4,(height-h)/6);
         int left=x+11,bottom=y+h-27,available=w-22,pair=(available-5)/2;
-        join=withdraw=supply=confirm=back=null;
+        join=withdraw=supply=confirm=back=bows=null;
         file=enlist=promote=retire=null;
         if(proposal!=null){
             confirm=option(left,bottom,pair,msg("yes"),()->request(proposal));
@@ -103,7 +106,8 @@ final class ReedGateClient extends Screen {
                 supply.active=page.food()>=ReedPledge.BAGS;
             }
         }else if(page.active()&&allegiance()>0){
-            withdraw=option(left,bottom-22,available,msg("leave"),()->{
+            if(page.mayCall())bows=option(left+pair+5,bottom-22,pair,msg("callBows"),()->propose(Action.BOWS));
+            withdraw=option(left,bottom-22,bows==null?available:pair,msg("leave"),()->{
                 if(page.service().pending())propose(Action.LEAVE);
                 else request(Action.LEAVE);
             });
@@ -136,6 +140,7 @@ final class ReedGateClient extends Screen {
         };
     }
     private Component standing(){
+        if(proposal==Action.BOWS)return msg("askBows");
         if(proposal==Action.SUPPLY)return msg("confirmFood");
         if(proposal==Action.JOIN)return msg("confirm");
         if(proposal==Action.LEAVE)return msg("leaveFile");
@@ -181,6 +186,7 @@ final class ReedGateClient extends Screen {
         if(allegiance()!=0&&Math.abs(allegiance())!=side())return msg("opposition");
         if(page.phase()==Phase.WAR)return msg("peace");
         if(s.mayPromote())return msg("ready");
+        if(!page.bows()&&page.phase()==Phase.STANDOFF)return msg("bowRule");
         if(rank()==ReedService.Rank.RETIRED&&s.banner()!=side())return msg("change");
         if(s.won())return msg("settled");
         return msg(page.phase()==Phase.TRUCE?"restService":"confirmTerms");
@@ -210,11 +216,16 @@ final class ReedGateClient extends Screen {
             return;
         }
         line(g,phase(),38,GOLD);
-        line(g,page.phase()==Phase.TRUCE?msg("alive",page.red(),page.bay()):
+        line(g,page.phase()==Phase.TRUCE||page.bows()?msg("alive",page.red(),page.bay()):
                 msg("rows",name(page.owner()),name(page.attacker())),53,TEXT);
-        if(page.phase()!=Phase.TRUCE)line(g,msg("alive",page.red(),page.bay()),69,MUTED);
-        if(page.supplied()!=0)line(g,msg("supplied",name(page.supplied())),86,0xff9cd2b5);
-        else if(page.phase()==Phase.STANDOFF)line(g,msg("food",page.food()),86,MUTED);
+        if(page.bows()){
+            if(page.supplied()!=0)line(g,msg("supplied",name(page.supplied())),69,0xff9cd2b5);
+            line(g,msg("bowStock",arrows(1),arrows(2)),85,MUTED);
+        }else{
+            if(page.phase()!=Phase.TRUCE)line(g,msg("alive",page.red(),page.bay()),69,MUTED);
+            if(page.supplied()!=0)line(g,msg("supplied",name(page.supplied())),86,0xff9cd2b5);
+            else if(page.phase()==Phase.STANDOFF)line(g,msg("food",page.food()),86,MUTED);
+        }
         if(page.phase()!=Phase.TRUCE)line(g,standing(),h-75,TEXT);
         else if(page.service().won())line(g,msg("won"),h-75,GOLD);
         super.render(g,mx,my,partial);

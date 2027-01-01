@@ -89,6 +89,7 @@ public final class RoadFighter extends PathfinderMob {
         if(post!=null)post.report(this);
         if(woodland!=null)woodland.report(this);
         if(reed!=null)reed.report(this);
+        if(gate!=null)gate.report(this);
     }
     private LastSight sight;
     RoadReserve effort(){return melee.effort;}
@@ -141,13 +142,30 @@ public final class RoadFighter extends PathfinderMob {
         return spawn(level,run,owner,slot,raider,feet,yaw,hp,null);
     }
     static RoadFighter spawn(ServerLevel level,UUID run,UUID owner,int slot,boolean raider,Vec3 feet,float yaw,float hp,RoadReserve last){
+        return spawn(level,run,owner,slot,raider,feet,yaw,hp,last,null,0);
+    }
+    static RoadFighter spawnGate(ServerLevel level,UUID run,UUID owner,int slot,Vec3 feet,float yaw,float hp,
+                                 RoadReserve last,ReedGate scene,int spent){
+        if(scene==null||ReedFront.formationSide(slot)==0)return null;
+        return spawn(level,run,owner,slot,slot>=3,feet,yaw,hp,last,scene,spent);
+    }
+    private static RoadFighter spawn(ServerLevel level,UUID run,UUID owner,int slot,boolean raider,Vec3 feet,float yaw,
+                                     float hp,RoadReserve last,ReedGate scene,int spent){
         if(run==null||slot<0||slot>=6||raider!=(slot>=3))return null;
         var body=new RoadFighter(RoadCompany.FIGHTER.get(),level);
         body.run=run;body.owner=owner;
         body.entityData.set(SLOT,slot);
-        body.melee=new RoadMelee(slot,last==null?new RoadReserve(run,slot):RoadReserve.restore(run,slot,last.save()));
+        if(scene!=null){
+            body.gate=scene;
+            body.entityData.set(BANNER,(byte)ReedFront.formationSide(slot));
+        }
+        body.melee=new RoadMelee(slot,last==null?new RoadReserve(run,slot):
+                scene==null?RoadReserve.restore(run,slot,last.save()):RoadReserve.restoreGate(run,slot,last.save()));
         body.gear(0);
-        if(slot==RoadArcher.SLOT)body.archer=new RoadArcher(body);
+        if(scene==null?slot==RoadArcher.SLOT:ReedFront.bowSlot(slot)){
+            body.archer=new RoadArcher(body);
+            if(scene!=null)body.resumeQuiver(spent);
+        }
         return RoadCompany.add(level,body,id(level,run,slot),owner,feet,yaw,hp);
     }
     UUID run(){return run;}
@@ -162,11 +180,7 @@ public final class RoadFighter extends PathfinderMob {
         int side=gateSide();
         if(side!=0)entityData.set(BANNER,(byte)(enemy?-side:side));
     }
-    void atGate(ReedGate scene){
-        if(scene==null||gate!=null||ReedFront.side(slot())==0)throw new IllegalStateException("invalid gate post");
-        gate=scene;
-        entityData.set(BANNER,(byte)ReedFront.side(slot()));
-    }
+    void standDownBow(){if(gate!=null&&archer!=null)archer.detach();}
     boolean gateHostile(Entity other){return gate!=null&&gate.hostile(this,other);}
     boolean retreating(){return entityData.get(STANCE)==WITHDRAW;}
     Pose pose(){return retreating()?Pose.OPEN:POSES[entityData.get(STANCE)];}
@@ -264,14 +278,12 @@ public final class RoadFighter extends PathfinderMob {
         }
         boolean pressed=direct&&hurt&&isAlive()&&getHealth()<before;
         if(pressed)riposte.hit(now,who,held);
-        if(hurt&&archer!=null)archer.struck(pressed);
+        if(hurt&&archer!=null)archer.struck(pressed||gate!=null&&attacker instanceof RoadFighter&&
+                source.getDirectEntity()==attacker&&isAlive()&&getHealth()<before);
         if(hurt||isDeadOrDying()){
             if(!raider()&&isDeadOrDying())applyService(0);
             if(watchmen!=null)watchmen.report(this);
-            if(gate!=null){
-                if(hurt&&attacker instanceof ServerPlayer player)gate.hit(this,player,before);
-                gate.report(this);
-            }
+            if(gate!=null&&hurt&&attacker instanceof ServerPlayer player)gate.hit(this,player,before);
             if(post!=null&&attacker instanceof RoadFighter guard&&guard.patrolling())post.report(this,true);
             else reportPost();
             if(party!=null)party.hurt(this);

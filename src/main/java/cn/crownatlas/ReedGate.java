@@ -8,6 +8,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
@@ -15,7 +16,8 @@ import net.minecraft.world.phys.Vec3;
 /** One server-side witness for now. The witness owns no combatant, no escort
  * contract and no legal claim on the gate just by passing through its arch. */
 final class ReedGate {
-    private static final int[] SLOTS={0,1,3,5};
+    // Visit every possible body on release, even if the new batch has only four.
+    private static final int[] SLOTS={0,1,3,5,2,4};
     // Wayside.toll faces north on the south spur. Keep the central road and
     // both payment posts clear. The rendering of the two flags is independent
     // of whoever owns the checkpoint this season.
@@ -38,8 +40,10 @@ final class ReedGate {
                 Math.abs(at.z-arch.z)<2.4&&Math.abs(at.y-arch.y)<1.1;
     }
     static Vec3 muster(int slot,int owner){
-        if(ReedFront.side(slot)==0||owner!=1&&owner!=2)throw new IllegalArgumentException("gate post");
-        boolean inside=ReedFront.side(slot)==owner;
+        if(ReedFront.formationSide(slot)==0||owner!=1&&owner!=2)throw new IllegalArgumentException("gate post");
+        boolean inside=ReedFront.formationSide(slot)==owner;
+        // The centre line clears both files of infantry and both gate piers.
+        if(ReedFront.bowSlot(slot))return Yard.ARCH.add(0,0,inside?7.25:-7.25);
         return Yard.ARCH.add(slot==0||slot==3?-1.45:1.45,0,inside?5:-5);
     }
     static boolean intact(ServerLevel level){
@@ -71,7 +75,7 @@ final class ReedGate {
 
     private boolean belongs(RoadFighter f){
         return f!=null&&batch!=null&&batch.equals(f.run())&&batch.equals(front.batch())
-                &&ReedFront.side(f.slot())!=0&&guards[f.slot()]==f&&witness.equals(f.owner());
+                &&ReedFront.formationSide(f.slot())==f.gateSide()&&guards[f.slot()]==f&&witness.equals(f.owner());
     }
     boolean hostile(RoadFighter f,Entity target){
         if(!ready||!belongs(f))return false;
@@ -90,6 +94,8 @@ final class ReedGate {
      * second hit this tick. Missing bodies and abandoned chunks do not die. */
     void report(RoadFighter f){
         if(!belongs(f))return;
+        // Arrow handoff reports synchronously, not at the next ten-tick checkpoint.
+        if(f.arrowsSpent()>front.spent(f.slot()))front.shot(batch,f.slot(),f.arrowsSpent());
         front.wound(batch,f.slot(),f.getHealth());
         front.remember(batch,f.slot(),f.position(),f.effort());
     }
@@ -116,18 +122,19 @@ final class ReedGate {
         }
         return true;
     }
-    private Vec3 findFooting(ServerPlayer p,int slot,Vec3[] assigned){
+    private Vec3 findFooting(ServerPlayer p,int slot,Vec3[] assigned,boolean called){
         var level=p.serverLevel();
         var home=muster(slot,front.owner());
-        boolean defending=ReedFront.side(slot)==front.owner();
+        boolean defending=ReedFront.formationSide(slot)==front.owner();
         var saved=front.last(slot);
         var body=RoadCompany.FIGHTER.get().getDimensions();
         candidate:for(int n=saved==null?0:-1;n<3;n++){
-            var spot=n<0?saved:home.add(0,0,(defending?1:-1)*n);
+            var spot=n<0?saved:ReedFront.bowSlot(slot)?home.add(n==0?0:n==1?1:-1,0,0):
+                    home.add(0,0,(defending?1:-1)*n);
             if(!level.isPositionEntityTicking(BlockPos.containing(spot)))continue;
             var at=StreetLifeGround.footing(level,spot.x,spot.y,spot.z);
             if(at==null||Math.abs(at.y-spot.y)>.601||p.distanceToSqr(at)<1||
-                    n>=0&&p.tickCount>60&&p.distanceToSqr(at)<24*24&&StreetLifeGround.visible(level,at))continue;
+                    !called&&n>=0&&p.tickCount>60&&p.distanceToSqr(at)<24*24&&StreetLifeGround.visible(level,at))continue;
             // A fresh approach can be occupied by passing travellers. Keep
             // checking back along this same file before staging any actors.
             var space=body.makeBoundingBox(at);
@@ -137,29 +144,52 @@ final class ReedGate {
         }
         return null;
     }
+    private RoadFighter spawn(ServerPlayer p,int slot,Vec3 at,float hp){
+        boolean defending=ReedFront.formationSide(slot)==front.owner();
+        var f=RoadFighter.spawnGate(p.serverLevel(),batch,witness,slot,at,defending?180:0,hp,
+                front.effort(slot),this,front.spent(slot));
+        if(f==null)return null;
+        if(!ReedFront.bowSlot(slot))f.gear(slot==0||slot==5?1:0);
+        String unit=f.gateSide()==1?"red":"bay";
+        f.setCustomName(Component.translatable("journey.crownatlas.front."+unit+(ReedFront.bowSlot(slot)?"Bow":"")));
+        return f;
+    }
+    boolean callBows(ServerPlayer p,UUID id,int side){
+        var level=p.serverLevel();long now=level.getGameTime();
+        if(!ready||!assembled(level,p)||guards[2]!=null||guards[4]!=null||
+                !front.canCall(p.getUUID(),id,side,now))return false;
+        // This pair is an explicit, visible reinforcement. Keep the original
+        // four in place and commit neither archer if either spot is blocked.
+        var at=new Vec3[guards.length];
+        at[2]=findFooting(p,2,at,true);
+        at[4]=findFooting(p,4,at,true);
+        if(at[2]==null||at[4]==null)return false;
+        var red=spawn(p,2,at[2],20);
+        if(red==null)return false;
+        var bay=spawn(p,4,at[4],20);
+        if(bay==null||!front.callBows(p.getUUID(),id,side,now)){
+            red.discard();
+            if(bay!=null)bay.discard();
+            return false;
+        }
+        guards[2]=red;guards[4]=bay;return true;
+    }
     private void admit(ServerPlayer p,long now){
         if(now<retry)return;
-        // Decide all four feet before the first spawn packet. An observer
-        // blocking the last file must not see three soldiers blink in/out.
+        // Decide the entire formation before the first spawn packet.
         var feet=new Vec3[guards.length];
         for(int slot:SLOTS)if(front.hp(slot)>0){
-            feet[slot]=findFooting(p,slot,feet);
+            feet[slot]=findFooting(p,slot,feet,false);
             if(feet[slot]==null){retry=now+20;return;}
         }
         batch=front.batch();witness=p.getUUID();
         for(int slot:SLOTS)if(feet[slot]!=null){
-            boolean defending=ReedFront.side(slot)==front.owner();
-            var f=RoadFighter.spawn(p.serverLevel(),batch,witness,slot,slot>=3,feet[slot],defending?180:0,
-                    front.hp(slot),front.effort(slot));
+            var f=spawn(p,slot,feet[slot],front.hp(slot));
             if(f==null){
-                // Never let a failed spawn turn two-versus-two into a
-                // smaller fight or hand the observer a free victory.
+                // A partial deployment must not decide a fight.
                 release();retry=now+20;return;
             }
             guards[slot]=f;
-            f.atGate(this);
-            f.gear(slot==0||slot==5?1:0);
-            f.setCustomName(Component.translatable("journey.crownatlas.front."+(f.gateSide()==1?"red":"bay")));
         }
         ready=true;
     }
@@ -186,6 +216,14 @@ final class ReedGate {
                     ||!self.hasLineOfSight(foe))continue;
             best=foe;limit=d;
         }
+        // First volley down the open centre. If a fighter closes, prefer the
+        // immediate threat. The archer still tests the whole arc before firing.
+        if(limit>6.25*6.25&&self.arrowsSpent()==0&&self.getMainHandItem().is(Items.BOW)){
+            var rear=guards[self.slot()==2?4:2];
+            if(rear!=null&&hostile(self,rear)&&self.distanceToSqr(rear)<16*16&&
+                    RoadFooting.loaded(player.serverLevel(),self.position(),rear.position(),1)&&self.hasLineOfSight(rear))
+                return rear;
+        }
         return best;
     }
     private void orders(ServerPlayer p,long now){
@@ -195,12 +233,13 @@ final class ReedGate {
             if(f==null||!f.isAlive())continue;
             f.gateEnemy(!p.isCreative()&&front.opposing(batch,slot,witness));
             var post=muster(slot,front.owner());
-            var goal=fighting?new Vec3(post.x,post.y,Yard.ARCH.z):post;
+            var goal=fighting&&!f.getMainHandItem().is(Items.BOW)?new Vec3(post.x,post.y,Yard.ARCH.z):post;
             f.order(p,goal,fighting?enemy(p,f):null,false);
             if(fighting&&f.isAlive()&&now%10==0)report(f);
         }
     }
     private void standDown(ServerPlayer p,long now){
+        if(ready)for(var f:guards)if(f!=null)f.standDownBow();
         ready=false;
         // Allow visible survivors to retire on foot. Do not give these
         // temporary actors a second skirmish or make a new truce roster.

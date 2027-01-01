@@ -24,8 +24,11 @@ final class ReedFront extends SavedData {
     private static final String KEY="crownatlas_reed_front";
     static final int MUSTER=3000,BATTLE=1100,REST=48000;
     private static final int PERIOD=100,ROUNDS=(BATTLE-1)/PERIOD,CYCLE=MUSTER+BATTLE+REST;
-    // The existing road slot 4 is an archer. Both gate pairs fight on foot.
+    // Keep the old four-slot history byte-for-byte until a regular actually calls both bows.
     private static final int[] SLOTS={0,1,3,5};
+    private static final int[] REINFORCED={0,1,3,5,2,4};
+    private final int[] spent=new int[6];
+    private UUID caller;
     private final float[] life=new float[6];
     private final Vec3[] feet=new Vec3[6];
     private final long[][] reserve=new long[6][];
@@ -57,7 +60,39 @@ final class ReedFront extends SavedData {
     int attacker(){return attacker;}
     UUID batch(){return batch;}
     static int side(int slot){return switch(slot){case 0,1->1;case 3,5->2;default->0;};}
-    float hp(int slot){return side(slot)==0?0:life[slot];}
+    static boolean bowSlot(int slot){return slot==2||slot==4;}
+    static int formationSide(int slot){return slot==2?1:slot==4?2:side(slot);}
+    boolean bows(){return caller!=null;}
+    private int[] roster(){return bows()?REINFORCED:SLOTS;}
+    float hp(int slot){return formationSide(slot)==0?0:life[slot];}
+    int spent(int slot){return bows()&&bowSlot(slot)?spent[slot]:0;}
+    int arrows(int side){
+        int slot=side==1?2:4;
+        return bows()&&life[slot]>0?EscortLedger.QUIVER-spent[slot]:0;
+    }
+    boolean canCall(UUID who,UUID id,int side,long now){
+        if(locked()||bows()||phase()!=Phase.STANDOFF||!batch.equals(id)||now<opened||now>=opened+MUSTER||
+                !mayBack(who,side)||sideOf(who)!=side)return false;
+        var s=rolls.get(who);
+        return s!=null&&s.rank()==ReedService.Rank.REGULAR&&s.banner()==side;
+    }
+    boolean callBows(UUID who,UUID id,int side,long now){
+        if(!canCall(who,id,side,now))return false;
+        reinforce(who);setDirty();return true;
+    }
+    private void reinforce(UUID who){
+        // The first combat event has not happened yet. Replay the same
+        // dispute with two more places, never reset its clock, levy or roll.
+        caller=who;
+        life[2]=life[4]=20;
+        conflict=Conflict.peace(conflict.key(),opened,REST,3,3);
+        transition(opened,Conflict.Signal.DISPUTE);
+    }
+    boolean shot(UUID id,int slot,int count){
+        if(locked()||!bows()||phase()!=Phase.WAR||!batch.equals(id)||!bowSlot(slot)||hp(slot)<=0||
+                count!=spent[slot]+1||count>EscortLedger.QUIVER)return false;
+        spent[slot]=count;setDirty();return true;
+    }
     long remaining(long now){
         if(conflict==null)return 0;
         long end=switch(phase()){
@@ -106,7 +141,7 @@ final class ReedFront extends SavedData {
     boolean witness(UUID who,UUID id,int slot,float before,float after){
         var s=rolls.get(who);
         if(locked()||s==null||phase()!=Phase.WAR||!batch.equals(id)||!opposing(id,slot,who)||
-                !s.witness(who,id,sideOf(who),side(slot),before,after))return false;
+                !s.witness(who,id,sideOf(who),formationSide(slot),before,after))return false;
         setDirty();return true;
     }
     int sideOf(UUID who){return Math.max(0,allegiance(who));}
@@ -118,18 +153,18 @@ final class ReedFront extends SavedData {
         supplied=side;setDirty();return true;
     }
     float incoming(int slot,float damage){
-        return supplied!=0&&side(slot)==supplied?damage*.75f:damage;
+        return supplied!=0&&formationSide(slot)==supplied?damage*.75f:damage;
     }
     boolean opposing(UUID id,int first,int other){
-        return !locked()&&phase()==Phase.WAR&&batch.equals(id)&&hp(first)>0&&hp(other)>0&&side(first)!=side(other);
+        return !locked()&&phase()==Phase.WAR&&batch.equals(id)&&hp(first)>0&&hp(other)>0&&formationSide(first)!=formationSide(other);
     }
     boolean opposing(UUID id,int slot,UUID player){
         int banner=sideOf(player);
-        return !locked()&&phase()==Phase.WAR&&batch.equals(id)&&hp(slot)>0&&banner!=0&&banner!=side(slot);
+        return !locked()&&phase()==Phase.WAR&&batch.equals(id)&&hp(slot)>0&&banner!=0&&banner!=formationSide(slot);
     }
     Vec3 last(int slot){return hp(slot)>0?feet[slot]:null;}
     RoadReserve effort(int slot){
-        return hp(slot)>0&&reserve[slot]!=null?RoadReserve.restore(batch,slot,reserve[slot]):null;
+        return hp(slot)>0&&reserve[slot]!=null?RoadReserve.restoreGate(batch,slot,reserve[slot]):null;
     }
     /** Checkpoint the same fighters that fought locally. A disconnected
      * witness or an unloaded chunk is never evidence of a casualty. */
@@ -163,7 +198,7 @@ final class ReedFront extends SavedData {
         return id!=null&&id.equals(batch)&&wound(slot,health);
     }
     boolean wound(int slot,float health){
-        if(locked()||phase()!=Phase.WAR||side(slot)==0||!Float.isFinite(health)||
+        if(locked()||phase()!=Phase.WAR||hp(slot)<=0||!Float.isFinite(health)||
                 health<0||health>=life[slot])return false;
         health(slot,health);
         if(rounds<ROUNDS)observed=true;
@@ -177,6 +212,7 @@ final class ReedFront extends SavedData {
     private void open(long at,int defender){
         opened=at;owner=defender;attacker=3-defender;
         rounds=held=supplied=0;observed=false;
+        caller=null;life[2]=life[4]=0;Arrays.fill(spent,0);
         Arrays.fill(feet,null);Arrays.fill(reserve,null);
         volunteers.clear();
         for(int slot:SLOTS)life[slot]=20;
@@ -186,14 +222,22 @@ final class ReedFront extends SavedData {
         transition(at,Conflict.Signal.DISPUTE);
     }
     private void declare(){transition(opened+MUSTER,new Conflict.Declare(true,true,true));}
-    private int red(){return (life[0]>0?1:0)+(life[1]>0?1:0);}
-    private int bay(){return (life[3]>0?1:0)+(life[5]>0?1:0);}
+    int red(){return (life[0]>0?1:0)+(life[1]>0?1:0)+(life[2]>0?1:0);}
+    int bay(){return (life[3]>0?1:0)+(life[5]>0?1:0)+(life[4]>0?1:0);}
     private boolean defeated(){return red()==0||bay()==0;}
+    private float force(int side,int count,int rear){
+        float strike=side==attacker?2:1.5f;
+        // One arrow per complete unseen exchange. An empty quiver leaves a
+        // swordsman, not another ranged attack. Never charge a local volley.
+        if(arrows(side)==0)return count*strike;
+        spent[rear]++;
+        return (count-1)*strike+2.5f;
+    }
     private void clash(){
         // Simultaneous attacks by the surviving ranks. The attacking column
         // has the initiative. A casualty cannot strike on later exchanges.
-        float left=red()*(attacker==1?2:1.5f),right=bay()*(attacker==2?2:1.5f);
-        int a=life[0]>0?0:1,b=life[3]>0?3:5;
+        float left=force(1,red(),2),right=force(2,bay(),4);
+        int a=life[0]>0?0:life[1]>0?1:2,b=life[3]>0?3:life[5]>0?5:4;
         health(a,Math.max(0,life[a]-incoming(a,right)));
         health(b,Math.max(0,life[b]-incoming(b,left)));
     }
@@ -202,11 +246,12 @@ final class ReedFront extends SavedData {
         observed=false;
         Arrays.fill(feet,null);Arrays.fill(reserve,null);
         held=left>0&&right>0?holder:0;
-        float a=life[0]+life[1],b=life[3]+life[5];
+        float a=life[0]+life[1]+life[2],b=life[3]+life[5]+life[4];
         if(held!=0)owner=held;
         else if(a!=b)owner=a>b?1:2;
         // No survivors or a tie leaves the original owner in place.
-        transition(at,new Conflict.Clash(2-left,2-right,true));
+        int ranks=bows()?3:2;
+        transition(at,new Conflict.Clash(ranks-left,ranks-right,true));
         for(var s:rolls.values())s.settle(batch,owner);
         volunteers.clear();
     }
@@ -259,7 +304,7 @@ final class ReedFront extends SavedData {
 
     @Override public CompoundTag save(CompoundTag t){
         if(locked())return damaged.copy();
-        t.putInt("v",rolls.isEmpty()?1:2);t.putString("phase",phase().name());
+        t.putInt("v",bows()?3:rolls.isEmpty()?1:2);t.putString("phase",phase().name());
         if(conflict==null)return t;
         t.putUUID("world",world);t.putUUID("batch",batch);
         t.putLong("opened",opened);t.putLong("tick",conflict.tick());
@@ -267,7 +312,11 @@ final class ReedFront extends SavedData {
         t.putInt("rounds",rounds);t.putInt("held",held);
         if(observed)t.putBoolean("observed",true);
         if(supplied!=0)t.putInt("supplied",supplied);
-        for(int i:SLOTS){
+        if(bows()){
+            t.putUUID("caller",caller);
+            t.putInt("spent2",spent[2]);t.putInt("spent4",spent[4]);
+        }
+        for(int i:roster()){
             t.putFloat("hp"+i,life[i]);
             var point=feet[i];
             if(point==null)continue;
@@ -302,6 +351,14 @@ final class ReedFront extends SavedData {
         // Replay the canonical transitions. The save cannot supply a second
         // truce deadline, stock account or replacement roster.
         open(start,3-invader);
+        if(t.hasUUID("caller")){
+            reinforce(t.getUUID("caller"));
+            for(int slot:new int[]{2,4}){
+                int used=t.getInt("spent"+slot);
+                require(used>=0&&used<=EscortLedger.QUIVER&&(phase!=Phase.STANDOFF||used==0));
+                spent[slot]=used;
+            }
+        }
         supplied=t.getInt("supplied");
         require(supplied>=0&&supplied<=2);
         if(phase!=Phase.STANDOFF){
@@ -311,7 +368,7 @@ final class ReedFront extends SavedData {
             rounds=n;
             observed=t.getBoolean("observed");
             require(!observed||rounds<ROUNDS);
-            for(int i:SLOTS){
+            for(int i:roster()){
                 float h=t.getFloat("hp"+i);
                 require(Float.isFinite(h)&&h>=0&&h<=20);
                 life[i]=h;
@@ -320,7 +377,8 @@ final class ReedFront extends SavedData {
                     var point=new Vec3(record.getDouble("x"),record.getDouble("y"),record.getDouble("z"));
                     require(phase==Phase.WAR&&h>0&&ReedGate.inside(point));
                     feet[i]=point;
-                    reserve[i]=RoadReserve.restore(batch,i,record.getLongArray("effort")).save();
+                    reserve[i]=RoadReserve.restoreGate(batch,i,record.getLongArray("effort")).save();
+                    require(!bowSlot(i)||reserve[i][4]==0||spent[i]>0);
                 }
             }
         }
@@ -346,6 +404,11 @@ final class ReedFront extends SavedData {
             require(allegiance(who)==0||s.mayBack(batch,Math.abs(allegiance(who))));
             require(s.pending()==null||phase==Phase.WAR&&batch.equals(s.pending())&&sideOf(who)==s.banner());
             require(s.validFor(batch,phase==Phase.TRUCE,owner));
+        }
+        if(bows()){
+            var s=rolls.get(caller);
+            require(s!=null&&s.couldHaveCalled(batch)&&
+                    (phase==Phase.TRUCE||Math.abs(allegiance(caller))==s.banner()));
         }
     }
     static ReedFront read(CompoundTag t){

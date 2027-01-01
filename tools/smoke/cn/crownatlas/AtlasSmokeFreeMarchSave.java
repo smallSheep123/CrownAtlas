@@ -27,11 +27,11 @@ import static cn.crownatlas.EscortLedger.*;
 /** Reopen only the marked solo QA world. No editing of the ledger or
  * player data. Compare the HOME roster and the camp before and after login. */
 final class AtlasSmokeFreeMarchSave {
-    enum Stop { HOME, OUTSIDE, GREY_POST, GRAIN, SERVICE }
+    enum Stop { HOME, OUTSIDE, GREY_POST, GRAIN, SERVICE, BOWS }
     private enum Step { STILL, TITLE, LOGIN, DONE }
     private final Path save,marker;
     private final String scratch,token;
-    private final boolean outside,grain,service;
+    private final boolean outside,grain,service,bows;
     private final String label;
     private final long seed;
     private final UUID owner;
@@ -51,17 +51,18 @@ final class AtlasSmokeFreeMarchSave {
         this.save=save;this.scratch=scratch;this.seed=seed;
         this.outside=stop==Stop.OUTSIDE;
         grain=stop==Stop.GRAIN;
-        service=stop==Stop.SERVICE;
+        bows=stop==Stop.BOWS;
+        service=stop==Stop.SERVICE||bows;
         // At the live post, save as soon as we have stopped. Keep both
         // independent client/server position checks before disconnecting.
         stillTicks=stop==Stop.GREY_POST?2:8;
-        label=service?"SERVICE_":grain?"GRAIN_":stop==Stop.GREY_POST?"HUNT_POST_":outside?"FREE_MARCH_OUTSIDE_":"FREE_MARCH_";
+        label=bows?"BOW_":service?"SERVICE_":grain?"GRAIN_":stop==Stop.GREY_POST?"HUNT_POST_":outside?"FREE_MARCH_OUTSIDE_":"FREE_MARCH_";
         var s=mc.getSingleplayerServer();
         check(Boolean.getBoolean("atlas.smoke")&&s!=null&&mc.player!=null&&mc.isLocalServer()
                 &&mc.getCurrentServer()==null&&mc.player.isAlive(),"not a local QA trip");
         owner=mc.player.getUUID();
         old=s.getRunningThread();
-        marker=save.resolve(service?".atlas-service":grain?".atlas-grain":stop==Stop.GREY_POST?".atlas-hunt-post":outside?".atlas-march-outside":".atlas-march-home");
+        marker=save.resolve(bows?".atlas-bows":service?".atlas-service":grain?".atlas-grain":stop==Stop.GREY_POST?".atlas-hunt-post":outside?".atlas-march-outside":".atlas-march-home");
         token=scratch+" "+owner+" "+UUID.randomUUID();
     }
 
@@ -131,7 +132,8 @@ final class AtlasSmokeFreeMarchSave {
                 // Survivors can still be leaving the arch when the player exits.
                 // Only the front ledger persists. Do not treat the guards as a party.
                 var data=ReedFront.get(l).save(new CompoundTag());
-                if(back)check(data.equals(before.roster()),"soldier or battle changed on login");
+                if(back&&bows)checkBows(ReedFront.read(data));
+                else if(back)check(data.equals(before.roster()),"soldier or battle changed on login");
                 else before=new Snapshot(data,b.coins(owner),new CompoundTag(),List.of(),List.of());
                 return true;
             }
@@ -178,6 +180,13 @@ final class AtlasSmokeFreeMarchSave {
             var data=NbtIo.readCompressed(save.resolve("data/crownatlas_reed_front.dat").toFile()).getCompound("data");
             var f=ReedFront.read(data);
             var record=f.service(owner,1);
+            if(bows){
+                checkBows(f);
+                before=new Snapshot(data,before.silver(),new CompoundTag(),List.of(),List.of());
+                log("BOW_DISK world="+scratch+" batch="+f.batch()+" spent="+f.spent(2)+","+f.spent(4)+
+                        " rank=REGULAR merit=1");
+                return;
+            }
             check(data.equals(before.roster())&&!f.locked()&&f.owner()==1&&f.allegiance(owner)==0&&
                     record.rank()==ReedService.Rank.REGULAR&&record.merit()==1&&record.won()&&!record.pending(),
                     "missing promotion or duplicate merit in saved front");
@@ -193,6 +202,18 @@ final class AtlasSmokeFreeMarchSave {
         if(!disk.panniers().isEmpty())log("BAGS_DISK hand="+disk.hand().size()+" horse="+disk.panniers().size()+
                 " serial="+disk.panniers().get(0).serial());
         log((mount==null?label:"SADDLE_")+"DISK world="+scratch+" silver="+before.silver()+" sentries="+camp.count()+" feet="+feet);
+    }
+    // The battle clock keeps running through the last logout ticks and first login ticks.
+    // Compare each boundary independently, including the actual tag read from disk.
+    private void checkBows(ReedFront f){
+        var prior=ReedFront.read(before.roster());
+        check(!prior.locked()&&!f.locked()&&f.bows()&&prior.bows()&&prior.batch().equals(f.batch())&&
+                f.phase()==cn.crownatlas.conflict.Conflict.Phase.WAR&&f.allegiance(owner)==-1&&
+                f.service(owner,1).rank()==ReedService.Rank.REGULAR&&f.service(owner,1).merit()==1&&
+                !f.service(owner,1).pending(),"wrong returning archer roster");
+        for(int slot=0;slot<6;slot++)
+            check(f.hp(slot)<=prior.hp(slot)&&f.spent(slot)>=prior.spent(slot)&&
+                    (!ReedFront.bowSlot(slot)||f.spent(slot)>0),"wound or volley reset "+slot);
     }
     boolean rejoin(Minecraft mc){
         try{return tick(mc);}catch(IOException e){throw new UncheckedIOException(e);}

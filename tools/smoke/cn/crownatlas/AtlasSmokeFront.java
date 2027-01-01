@@ -74,6 +74,13 @@ public final class AtlasSmokeFront implements AtlasSmokeRegional {
     static AtlasSmokeFront service(ServerPlayer p,Path save,String scratch,long seed,boolean stay){
         return new AtlasSmokeFront(p,true,save,scratch,seed,stay);
     }
+    private boolean nextMuster;
+    private boolean byCoach(){return service!=null&&service.stay&&!nextMuster;}
+    static AtlasSmokeFront firstTerm(ServerPlayer p,Path save,String scratch,long seed){
+        var route=service(p,save,scratch,seed,true);
+        route.nextMuster=true;
+        return route;
+    }
     private AtlasSmokeFront(ServerPlayer p,boolean join,Path save,String scratch,long seed,boolean stay){
         this.join=join;level=p.serverLevel();player=p.getUUID();last=p.position();health=p.getHealth();
         delivery=save==null||join?null:new Delivery(save,scratch,seed);
@@ -108,7 +115,7 @@ public final class AtlasSmokeFront implements AtlasSmokeRegional {
             if(!service.stay)names.add("retired");
         }
         var frames=new ArrayList<>(names.stream().map(s->"regional_front_"+s).toList());
-        if(service!=null&&service.stay)frames.addAll(AtlasSmokeEastCoach.gateFrames());
+        if(byCoach())frames.addAll(AtlasSmokeEastCoach.gateFrames());
         return frames;
     }
 
@@ -496,7 +503,7 @@ public final class AtlasSmokeFront implements AtlasSmokeRegional {
             switch(service.visit(mc,ui,shot,changes)){
                 case LINE->move(Step.LINE);
                 case SAVE->move(Step.SAVE);
-                case DONE->move(service.stay?Step.EXIT:Step.DONE);
+                case DONE->move(byCoach()?Step.EXIT:Step.DONE);
                 case WAIT->{}
             }
             return;
@@ -717,8 +724,8 @@ public final class AtlasSmokeFront implements AtlasSmokeRegional {
             service.verify();
             // Relog and returning to the fork by coach each report the holder.
             // Neither grants the award a second time.
-            check(awards==1&&notice==(service.stay?3:2),"award or post repeated "+awards+"/"+notice);
-            if(service.stay){
+            check(awards==1&&notice==(byCoach()?3:2),"award or post repeated "+awards+"/"+notice);
+            if(byCoach()){
                 check(step==Step.FARE&&fareCoach!=null&&walked>560,"missed east coach");
                 fareCoach.verify(p);
             }

@@ -47,6 +47,48 @@ function Open-SurveyCompiler {
     }
     throw 'All three survey compilers are busy. Retry with this profile after a client exits.'
 }
+function Assert-SurveyBows {
+    param([string[]]$Section,[string]$First,[string]$Saved)
+    $muster=@($Section -cmatch '^\[ATLAS\] BOW_MUSTER ')
+    if (@($Section -ceq "[ATLAS] FRONT_SERVICE_OK batch=$First announced=2 awards=1 retired=false merit=1").Count -ne 1 -or
+        $muster.Count -ne 1 -or $muster[0] -cnotmatch "^\[ATLAS\] BOW_MUSTER batch=([a-f0-9-]{36}) previous=$First red=2 bay=2$") {
+        throw 'Missing retained rank or second muster'
+    }
+    $second=$Matches[1]
+    $clock=@($Section -cmatch '^\[ATLAS\] BOW_CLOCK ')
+    if ($second -ceq $First -or $clock.Count -ne 1 -or
+        $clock[0] -cnotmatch "^\[ATLAS\] BOW_CLOCK localQA=true world=$Saved previous=$First skipped=([1-9]\d*) opening=\d+$" -or
+        [long]$Matches[1] -ge 48000) {throw 'Invalid QA truce acceleration'}
+    $doors=@($Section -cmatch '^\[ATLAS\] BOW_POST ')
+    $end=@($Section -cmatch '^\[ATLAS\] BOW_TRUCE ')
+    if ($doors.Count -ne 2 -or $doors[0] -cnotmatch " batch=$second n=1 at=" -or $doors[1] -cnotmatch " batch=$second n=2 at=" -or
+        @($Section -ceq "[ATLAS] BOW_ADDED batch=$second original=4 red=3 bay=3 arrows=8,8 declined=true").Count -ne 1 -or
+        @($Section -ceq "[ATLAS] BOW_START batch=$second wait=3000 neutral=true").Count -ne 1 -or
+        @($Section -cmatch "^\[ATLAS\] BOW_DISK world=$Saved batch=$second spent=[1-8],[1-8] rank=REGULAR merit=1$").Count -ne 1 -or
+        @($Section -cmatch "^\[ATLAS\] BOW_LOGIN world=$Saved silver=6 feet=").Count -ne 1 -or
+        $end.Count -ne 1 -or $end[0] -cnotmatch "^\[ATLAS\] BOW_TRUCE batch=$second ticks=([1-9]\d*) owner=([12]) arrows=[0-8],[0-8]$" -or
+        [long]$Matches[1] -gt 1100) {throw 'Missing six-person muster, second save, truce or stone post'}
+    $owner=$Matches[2]
+    $arrows=@{}
+    $struck=@{}
+    $red=0
+    $bay=0
+    foreach ($line in ($Section -cmatch '^\[ATLAS\] BOW_(FLIGHT|HIT) ')) {
+        if ($line -cmatch "^\[ATLAS\] BOW_FLIGHT batch=$second side=([12]) slot=([24]) arrow=([a-f0-9-]{36})$") {
+            if ($arrows.ContainsKey($Matches[3]) -or 2*[int]$Matches[1] -ne [int]$Matches[2]) {throw 'Duplicate or wrong bow'}
+            $arrows[$Matches[3]]=$Matches[1]
+            if ($Matches[1] -ceq '1') {$red++} else {$bay++}
+        } elseif ($line -cmatch "^\[ATLAS\] BOW_HIT batch=$second side=([12]) target=([12]) loss=([\d.]+) arrow=([a-f0-9-]{36})$") {
+            if ($Matches[1] -ceq $Matches[2] -or $arrows[$Matches[4]] -cne $Matches[1] -or
+                $struck.ContainsKey($Matches[4]) -or [double]$Matches[3] -le 0) {throw 'Unverified arrow damage'}
+            $struck[$Matches[4]]=$true
+        } else {throw 'Foreign arrow or battle'}
+    }
+    if (!$struck.Count -or !$red -or !$bay -or $red -gt 8 -or $bay -gt 8 -or
+        @($Section -cmatch "^\[ATLAS\] REGIONAL_BOW_OK batch=$second previous=$First posts=2 fired=$red,$bay hits=$($struck.Count) neutral=true owner=$owner merit=1 saved=true silver=6 walked=[\d.]+$").Count -ne 1) {
+        throw 'Missing live arrows from both sides, damage or preserved service'
+    }
+}
 function Assert-SurveyRegional {
     param([string]$Name,[string[]]$Section,[string]$Folder,[bool]$Multi)
     $dir=Get-Item -LiteralPath "$Folder/screenshots"
@@ -250,9 +292,10 @@ function Assert-SurveyRegional {
             @($Section -cmatch "^\[ATLAS\] REGIONAL_FRONT_FOOD_OK fixture=false silver=3 food=0 posts=2 joined=false owner=1 saved=true remote=1100 hp=20\.0 walked=[\d.]+ batch=$battle$").Count -ne 1) {
             throw 'Missing provision receipt, same-world reload or remote truce'
         }
-    } elseif ($Name -in 'regional_front','regional_front_join','regional_front_service','regional_front_fare') {
+    } elseif ($Name -in 'regional_front','regional_front_join','regional_front_service','regional_front_fare','regional_front_bows') {
+        $bows=$Name -ceq 'regional_front_bows'
         $fareRide=$Name -ceq 'regional_front_fare'
-        $service=$fareRide -or $Name -ceq 'regional_front_service'
+        $service=$bows -or $fareRide -or $Name -ceq 'regional_front_service'
         $joining=$service -or $Name -ceq 'regional_front_join'
         $mode=if ($joining) {'true'} else {'false'}
         $frames='flag','muster'
@@ -261,10 +304,14 @@ function Assert-SurveyRegional {
         $frames+='clash','result'
         if ($service) {
             $frames+='merit','promoted','reopened'
-            if (!$fareRide) {$frames+='retired'}
+            if (!$fareRide -and !$bows) {$frames+='retired'}
         }
         $sequence='regional_front_'+($frames -join ',regional_front_')
         if ($fareRide) {$sequence+=',regional_east_ticket,regional_east_coast,regional_east_harbour'}
+        if ($bows) {
+            $more='offer','cancel','confirmed','neutral','ranks','draw','hit','resumed','verdict','post'
+            $sequence+=',regional_bows_'+($more -join ',regional_bows_')
+        }
         $muster=@($Section -cmatch '^\[ATLAS\] FRONT_MUSTER ')
         if (($order -join ',') -cne $sequence -or
             @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:reed ').Count -ne 1 -or
@@ -291,7 +338,7 @@ function Assert-SurveyRegional {
         }
         if ($service) {
             $records=@($Section -cmatch '^\[ATLAS\] SERVICE_')
-            $recordCount=if ($fareRide) {7} else {8}
+            $recordCount=if ($fareRide -or $bows) {7} else {8}
             if (!$own -or $winner -ne '1' -or $posts.Count -ne 3 -or $choices.Count -ne 1 -or
                 $choices[0] -cne '[ATLAS] FRONT_CHOICE n=1 side=1' -or
                 $posts[0] -cnotmatch ' n=1 side=1 at=' -or $posts[1] -cnotmatch ' n=2 side=1 at=' -or
@@ -308,7 +355,8 @@ function Assert-SurveyRegional {
             if ($records[6] -cnotmatch "^\[ATLAS\] SERVICE_LOGIN world=$saved silver=6 feet=") {
                 throw 'Wrong service world or purse after rejoining'
             }
-            if ($fareRide) {
+            if ($bows) {Assert-SurveyBows $Section $battle $saved}
+            elseif ($fareRide) {
                 $receipts=@($Section -cmatch '^\[ATLAS\] (FRONT_FARE|EAST_TICKET|EAST_LAND|FRONT_SEAT|FRONT_SERVICE_OK) ')
                 if ($receipts.Count -ne 5 -or
                     $receipts[0] -cne "[ATLAS] FRONT_FARE batch=$battle from=3 to=158 base=2 quote=1 rank=REGULAR silver=6" -or
@@ -1226,6 +1274,7 @@ try {
     $regional+='regional_front_pass','regional_front_fare'
     $regional+='regional_harbour_skiff'
     $regional+='regional_wheat','regional_copper'
+    $regional+='regional_front_bows'
     if ($Then -and ($Then -in $regional -or $Route -in $regional)) {throw 'Use -NextWorld for independent regional journeys'}
     if ($Then -and ($Then -in $rye -or $Route -in $rye)) {throw 'Use -NextWorld for independent escort worlds'}
     $jobs=@($Route)
