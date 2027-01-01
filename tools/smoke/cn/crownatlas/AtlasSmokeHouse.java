@@ -37,8 +37,8 @@ import net.minecraft.world.phys.Vec3;
 import static cn.crownatlas.AtlasSmoke.*;
 import static cn.crownatlas.HouseSite.*;
 
-/** Walk to the actual house. Only the 24 silver shortfall is a fixture,
- * once, after the unaffordable offer in this fresh, marked QA world. */
+/** The standard visit covers a single local balance fixture. The earned
+ * visit uses only four paid woodland deliveries in a fresh survival world. */
 final class AtlasSmokeHouse implements AtlasSmokeRegional {
     private static final List<String> SHOTS=List.of("regional_house_poor","regional_house_offer",
             "regional_house_owned","regional_house_inside","regional_house_stored",
@@ -51,6 +51,7 @@ final class AtlasSmokeHouse implements AtlasSmokeRegional {
         STORED,SAVE,TITLE,LOGIN,RETURN,REOPEN,FINAL,DONE }
     private final AtlasSmokeTrailWalk walk=new AtlasSmokeTrailWalk(false);
     private final UUID owner;
+    private final AtlasSmokeHouseEarned earned;
     private final Thread original;
     private final Path save,marker;
     private final String scratch,token;
@@ -65,6 +66,9 @@ final class AtlasSmokeHouse implements AtlasSmokeRegional {
     private boolean accepted,confirmed,pressed;
 
     AtlasSmokeHouse(ServerPlayer p,Path save,String scratch,long seed){
+        this(p,save,scratch,seed,false);
+    }
+    AtlasSmokeHouse(ServerPlayer p,Path save,String scratch,long seed,boolean natural){
         this.save=save;this.scratch=scratch;this.seed=seed;
         owner=p.getUUID();original=p.serverLevel().getServer().getRunningThread();
         marker=save.resolve(".atlas-house");
@@ -74,8 +78,9 @@ final class AtlasSmokeHouse implements AtlasSmokeRegional {
         check(FirstStop.MAIN.feet().equals(p.blockPosition())&&p.getInventory().isEmpty()&&
                 !book.locked()&&!book.house.sold()&&book.coins(owner)==6&&HousePurchase.PRICE==30&&
                 book.escorts.live(owner)==null,"unexpected house start");
+        earned=natural?new AtlasSmokeHouseEarned(p):null;
     }
-    @Override public List<String> frames(){return SHOTS;}
+    @Override public List<String> frames(){return earned==null?SHOTS:earned.frames(SHOTS);}
 
     private void host(ServerPlayer p,boolean back){
         var l=p.serverLevel();var s=l.getServer();
@@ -88,6 +93,7 @@ final class AtlasSmokeHouse implements AtlasSmokeRegional {
                 l.getDifficulty()==Difficulty.NORMAL&&RoadCamp.single(l),"wrong house host");
     }
     private void fixture(ServerPlayer p,VoyageBook book){
+        check(earned==null,"natural run forbids a balance fixture");
         host(p,false);
         try{authenticate();}catch(IOException e){throw new UncheckedIOException(e);}
         check(!credited&&step==Step.CREDIT&&postClicks==1&&HouseOffer.local(p)&&p.onGround()&&
@@ -117,9 +123,20 @@ final class AtlasSmokeHouse implements AtlasSmokeRegional {
         check(owner.equals(p.getUUID())&&p.isAlive()&&!p.getAbilities().mayfly&&!p.isPassenger()&&
                 !p.isInWall()&&!book.locked(),"bad house walk");
         var delta=p.position().subtract(last);
+        if(earned!=null&&!credited)earned.observe(p,last);
         check(delta.lengthSqr()<4,"house jump "+last+" -> "+p.position());
         distance+=delta.horizontalDistance();last=p.position();
+        if(earned!=null)earned.clock(p);
         if(!credited){
+            if(phase==Step.CREDIT&&earned!=null){
+                if(earned.sample(p,book)){
+                    host(p,false);
+                    try{authenticate();}catch(IOException e){throw new UncheckedIOException(e);}
+                    check(postClicks==1&&HouseSite.present(l),"wrong house after deliveries");
+                    atPost=last;credited=true;
+                }
+                return;
+            }
             check(book.coins(owner)==6&&!book.house.sold(),"paid before inspection");
             if(phase==Step.CREDIT&&++waitCredit>=6)fixture(p,book);
             return;
@@ -214,6 +231,7 @@ final class AtlasSmokeHouse implements AtlasSmokeRegional {
             var raw=NbtIo.readCompressed(save.resolve("data/crownatlas_voyages_v1.dat").toFile()).getCompound("data");
             var book=VoyageBook.read(raw);
             check(!book.locked()&&book.ownsHouse(owner)&&book.coins(owner)==0,"wrong house deed on disk");
+            if(earned!=null)earned.verify(book);
             log("HOUSE_DISK world="+scratch+" owner=true balance=0 feet="+parked);
             next();mc.createWorldOpenFlows().loadLevel(mc.screen,scratch);
         }else{
@@ -336,7 +354,7 @@ final class AtlasSmokeHouse implements AtlasSmokeRegional {
 
     @Override public boolean drive(Minecraft mc,BiPredicate<Minecraft,String> photo){
         walk.stop(mc);mc.options.keyJump.setDown(false);mc.options.keyAttack.setDown(false);
-        check(++age<1800,"house timeout "+step+" screen="+mc.screen);
+        check(++age<(earned!=null&&step==Step.CREDIT?20000:1800),"house timeout "+step+" screen="+mc.screen);
         try{
             if(step==Step.SAVE||step==Step.TITLE||step==Step.LOGIN){reload(mc);return false;}
             if(mc.level==null||mc.player==null||mc.getOverlay()!=null)return false;
@@ -347,7 +365,10 @@ final class AtlasSmokeHouse implements AtlasSmokeRegional {
                 case ROAD->{if(age>=16)go(mc,ROAD);}
                 case POST,ASK,BID->{if(age>=7)click(mc,sign());}
                 case POOR,OFFER,CONFIRM,OWNED->bill(mc,mc.screen instanceof HouseOfferClient ui?ui:null,photo);
-                case CREDIT->{if(credited&&mc.screen==null)next();}
+                case CREDIT->{
+                    if(credited&&mc.screen==null)next();
+                    else if(earned!=null)earned.drive(mc,photo);
+                }
                 case CANCEL->{if(cancelled&&mc.screen==null)next();}
                 case PAID->{if(sold&&age>=10)click(mc,sign());}
                 case DOOR->{
@@ -395,6 +416,7 @@ final class AtlasSmokeHouse implements AtlasSmokeRegional {
             }
             return false;
         }catch(IOException e){throw new UncheckedIOException(e);}
+        finally{if(earned!=null&&!credited&&mc.player!=null)earned.steps.client(mc);}
     }
 
     @Override public void verify(ServerPlayer p){
@@ -404,7 +426,9 @@ final class AtlasSmokeHouse implements AtlasSmokeRegional {
                 collected&&stored&&rejoined&&reopened&&distance>34&&book.ownsHouse(owner)&&book.coins(owner)==0&&
                 p.position().distanceToSqr(parked)<.04&&p.containerMenu==p.inventoryMenu&&inventory(p,0)&&
                 privateRug(p)&&HouseSite.present(p.serverLevel()),"incomplete house route "+distance);
-        log("REGIONAL_HOUSE_OK owner=true balance=0 stored=1 same=true price=30 localQA=24"+
+        if(earned!=null)earned.verify(book);
+        log("REGIONAL_HOUSE_OK owner=true balance=0 stored=1 same=true price=30 "+
+                (earned==null?"localQA=24":"localQA=0 earned=24 jobs=4")+
                 " decor=true rejoin=true posts="+postClicks+" walked="+distance+" feet="+p.position());
     }
 }
