@@ -221,6 +221,36 @@ function Assert-SurveyRegional {
             @($Section -cmatch '^\[ATLAS\] WORKS_CLOCK localQA=true').Count -ne 2 -or
             @($Section -cmatch '^\[ATLAS\] WORKS_KEEP owner=true silver=5').Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] REGIONAL_WORKS_OK cost=36 earned=5 silver=29 made=1 arms=true paused=true rejoin=true duplicate=false sold=24').Count -ne 1) {throw 'Missing smithy purchase, settlement or sale'}
+    } elseif ($Name -eq 'regional_house_legacy') {
+        $labels='regional_legacy_door,regional_legacy_pair,regional_legacy_repair,regional_legacy_return,regional_legacy_again'
+        $uses=@($Section -cmatch '^\[ATLAS\] LEGACY_USE ')
+        $menus=@($Section -cmatch '^\[ATLAS\] LEGACY_MENU ')
+        if (($order -join ',') -cne $labels -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_house_legacy .* mode=SURVIVAL ').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] LEGACY_FIXTURE localQA=true sold=false silver=6 pair=east paper=1 flint=1 door=missing stove=missing carpet=blue supplies=furnace,door world=AtlasQA-[a-f0-9-]{36}$').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] LEGACY_(BLOCKED|DENIED) ').Count -or $uses.Count -ne 8 -or $menus.Count -ne 4 -or
+            @($Section -ceq '[ATLAS] LEGACY_REFUSED repaired=false quote=false').Count -ne 1 -or
+            @($Section -ceq '[ATLAS] LEGACY_REFUSED repaired=true quote=false').Count -ne 1 -or
+            @($Section -ceq '[ATLAS] LEGACY_REPAIR taken=2 menus=2 stove=true door=true').Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] REGIONAL_HOUSE_LEGACY_OK joins=2 opens=4 taken=2 restored=2 door=east stove=true carpet=blue sold=false silver=6 clicks=8 walked=').Count -ne 1) {
+            throw 'Missing legacy recovery or changed the vacant deed'
+        }
+        foreach ($n in 1..8) {
+            if ($uses[$n-1] -cnotmatch "^\[ATLAS\] LEGACY_USE n=$n .* offer=false$") {throw "Legacy interaction $n"}
+        }
+        foreach ($n in 1..4) {
+            if ($menus[$n-1] -cnotmatch "^\[ATLAS\] LEGACY_MENU n=$n id=[1-9]\d* rows=6$") {throw "Legacy menu $n"}
+        }
+        $world=(@($Section -cmatch '^\[ATLAS\] LEGACY_FIXTURE ')[0] -split '=')[-1]
+        foreach ($n in 1,2) {
+            $repaired=if ($n -eq 1) {'false'} else {'true'}
+            $supplies=if ($n -eq 1) {2} else {0}
+            if (@($Section -cmatch "^\[ATLAS\] LEGACY_DISK n=$n world=$world supplies=$supplies feet=").Count -ne 1 -or
+                @($Section -cmatch "^\[ATLAS\] LEGACY_LOGIN n=$n pair=true paper=1 flint=1 door=$repaired stove=$repaired sold=false silver=6 feet=").Count -ne 1 -or
+                @($Section -ceq "[ATLAS] LEGACY_TAKE count=$n").Count -ne 1) {
+                throw "Missing legacy reload $n"
+            }
+        }
     } elseif ($Name -eq 'regional_house') {
         $labels='regional_house_poor,regional_house_offer,regional_house_owned,regional_house_inside,regional_house_stored,regional_house_return,regional_house_reopen'
         if (($order -join ',') -cne $labels -or
@@ -823,7 +853,7 @@ try {
     $rye='rye_rearm','rye_safe','rye_battle','rye_flee','rye_loss','rye_free','rye_slain','rye_bow','rye_guard','rye_lane','rye_mail','rye_loot','rye_use'
     $regional='regional_map','regional_coach','regional_block','regional_west','regional_load','regional_charter','regional_wild','regional_inn','regional_village','regional_picket','regional_guide','regional_shops','regional_day','regional_patrol','regional_march','regional_hunt','regional_company','regional_stride'
     $regional+='regional_saddle','regional_saddlebags','regional_land','regional_iron','regional_estate','regional_works','regional_relief','regional_bridge','regional_home','regional_grain'
-    $regional+='regional_vault','regional_vault_guard','regional_asking','regional_house'
+    $regional+='regional_vault','regional_vault_guard','regional_asking','regional_house','regional_house_legacy'
     if ($Then -and ($Then -in $regional -or $Route -in $regional)) {throw 'Use -NextWorld for independent regional journeys'}
     if ($Then -and ($Then -in $rye -or $Route -in $rye)) {throw 'Use -NextWorld for independent escort worlds'}
     $jobs=@($Route)

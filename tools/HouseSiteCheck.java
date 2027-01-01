@@ -115,6 +115,25 @@ public final class HouseSiteCheck {
         }).isEmpty(), "unavailable adjacent chunk");
     }
 
+    private static void alterations() {
+        var site = new java.util.HashMap<BlockPos, Character>();
+        check(HouseSurvey.matches((pos, block) -> HouseSite.contains(pos)
+                && site.put(pos.immutable(), block) == null) && site.size() == 1170, "incomplete sale survey");
+        var cases = Map.of(HouseSite.CHEST, 'H', HouseSite.CHEST.south(), '.', HouseSite.STOVE, 'T',
+                HouseSite.BARREL, 'V', HouseSite.door(), 'N', HouseSite.door().above(), 'N',
+                HouseSite.sign(), 'G', new BlockPos(-16, 83, 46), 'M',
+                new BlockPos(-17, 84, 45), '.', new BlockPos(-14, 82, 48), 'D');
+        for (var entry : cases.entrySet()) {
+            var pos = entry.getKey();
+            var old = site.get(pos);
+            check(old.equals(entry.getValue()), "wrong reference at " + pos);
+            site.put(pos, old == '.' ? 'H' : '.');
+            check(!HouseSurvey.matches((p, block) -> block.equals(site.get(p))), "still offered at " + pos);
+            site.put(pos, old);
+            check(HouseSurvey.matches((p, block) -> block.equals(site.get(p))), "repair ignored at " + pos);
+        }
+    }
+
     private static void fixtures() {
         var fixed = Set.of(new BlockPos(-20, 83, 42), new BlockPos(-15, 83, 52), new BlockPos(-18, 83, 52));
         int found = 0;
@@ -147,6 +166,7 @@ public final class HouseSiteCheck {
 
     public static void main(String[] args) {
         lot();
+        alterations();
         boundary();
         fixtures();
         attachments();

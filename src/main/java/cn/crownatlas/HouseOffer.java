@@ -87,7 +87,8 @@ final class HouseOffer {
         var level = p.serverLevel();
         if (!supported(level)) return;
         var book = VoyageBook.get(level);
-        if (!book.locked() && !book.house.sold() && HouseSite.present(level) && hinted.add(p))
+        if (!book.locked() && !book.house.sold() && HouseSite.present(level)
+                && HouseSurvey.original(level) && hinted.add(p))
             p.displayClientMessage(msg("hint", HousePurchase.PRICE), true);
     }
 
@@ -100,22 +101,26 @@ final class HouseOffer {
                 || !RoadFooting.finite(eye) || eye.distanceToSqr(goal) > 25 || !level.isPositionEntityTicking(post)
                 || !RoadFooting.loaded(level, eye, goal, 0) || !HouseSite.present(level)) return false;
         var hit = level.clip(new ClipContext(eye, goal, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, p));
-        return hit.getType() == HitResult.Type.BLOCK && post.equals(hit.getBlockPos());
+        return hit.getType() == HitResult.Type.BLOCK && post.equals(hit.getBlockPos())
+                && (HouseInterior.claimed(VoyageBook.get(level)) || HouseSurvey.original(level));
     }
 
     private static void inspect(PlayerInteractEvent.RightClickBlock event) {
         if (!(event.getEntity() instanceof ServerPlayer p) || !HouseSite.sign().equals(event.getPos())
                 || !supported(p.serverLevel()) || !customer(p)) return;
+        var level = p.serverLevel();
+        var book = VoyageBook.get(level);
+        // Do not swallow a repair against the post or a replacement block.
+        // Crouching always bypasses the offer before sale.
+        if (book.locked() || !book.house.sold() && p.isSecondaryUseActive()) return;
+        if (!local(p)) {
+            if (event.getHand() == InteractionHand.MAIN_HAND && event.getItemStack().isEmpty())
+                p.displayClientMessage(msg("unavailable"), true);
+            return;
+        }
         event.setCanceled(true);
         event.setCancellationResult(InteractionResult.SUCCESS);
         if (event.getHand() != InteractionHand.MAIN_HAND) return;
-        if (!local(p)) {
-            p.displayClientMessage(msg("unavailable"), true);
-            return;
-        }
-        var level = p.serverLevel();
-        var book = VoyageBook.get(level);
-        if (book.locked()) { EscortWire.tell(p, "broken"); return; }
         var buyer = p.getUUID();
         boolean owned = book.ownsHouse(buyer);
         long token = ThreadLocalRandom.current().nextLong();

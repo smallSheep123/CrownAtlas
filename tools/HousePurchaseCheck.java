@@ -58,6 +58,7 @@ public final class HousePurchaseCheck {
     private static void offers() throws IOException {
         var b = wallet(30);
         var prior = save(b);
+        check(!HouseInterior.claimed(b), "vacant house blocks old inventories");
         check(HousePurchase.PRICE == 30 && b.house.offer(b, NIL, 0) == null
                 && b.house.offer(b, null, 0) == null && b.house.offer(b, OWNER, -1) == null, "invalid buyer");
         var canceled = b.house.offer(b, OWNER, 0);
@@ -65,6 +66,7 @@ public final class HousePurchaseCheck {
         check(!b.house.buy(b, OWNER, canceled, 1), "cancelled offer");
         var old = b.house.offer(b, OWNER, 1);
         var current = b.house.offer(b, OWNER, 1);
+        check(!HouseInterior.claimed(b), "unanswered offer locks building");
         b.house.cancel(old);
         var copy = new HousePurchase.Quote(current.ticket(), current.cash(), current.opened());
         check(!b.house.buy(b, OWNER, copy, 1) && !b.house.buy(b, OWNER, old, 1)
@@ -88,6 +90,7 @@ public final class HousePurchaseCheck {
             check(q.cash() == cash && trial.house.buy(trial, OWNER, q, Long.MAX_VALUE) == bought, "threshold " + cash);
             check(trial.isDirty() == bought && !trial.house.buy(trial, OWNER, q, Long.MAX_VALUE), "single debit");
             trial = load(save(trial));
+            check(HouseInterior.claimed(trial) == bought, "protection before sale or lost on reload");
             check(!trial.locked() && trial.ownsHouse(OWNER) == bought && !trial.ownsHouse(OTHER)
                     && trial.coins(OWNER) == (bought ? cash - 30 : cash) && trial.coins(OTHER) == 38, "balance " + cash);
         }
@@ -97,6 +100,7 @@ public final class HousePurchaseCheck {
         // A sailing vessel can anchor on restore. Compare only after normal loading.
         var book = load(save(source));
         var before = save(book);
+        check(!HouseInterior.claimed(book), "legacy house privately reserved " + version);
         check(!book.locked() && before.getInt("version") == version && !before.contains(PREVIOUS), "legacy " + version);
         var quote = book.house.offer(book, OWNER, 20);
         check(!book.isDirty() && save(book).equals(before), "preview changed old book");
@@ -177,6 +181,7 @@ public final class HousePurchaseCheck {
         corrupt.accept(bad);
         var book = load(bad);
         var output = save(book);
+        check(!HouseInterior.claimed(book), "invalid ledger traps old goods");
         check(book.locked() && !book.ownsHouse(OWNER) && book.house.offer(book, OWNER, 1) == null
                 && !book.isDirty() && output.equals(bad), "lost unsupported ledger " + rejected);
         output.remove("purses");

@@ -81,6 +81,13 @@ final class HouseInterior {
                 && permitted(writes, cells -> VoyageBook.get(level).allowsHouse(p.getUUID(), cells));
     }
 
+    // A house-shaped area is not a deed. Old saves must retain vanilla
+    // access even if the room is ineligible or its books cannot be read.
+    // An offer, including an unanswered one, confers no ownership.
+    static boolean claimed(VoyageBook book) {
+        return !book.locked() && book.house.sold();
+    }
+
     private static void deny(Event event, Entity source, boolean storage) {
         event.setCanceled(true);
         if (source instanceof ServerPlayer p) {
@@ -131,6 +138,7 @@ final class HouseInterior {
             other = at.relative(state.getValue(BedBlock.PART) == BedPart.FOOT ? face : face.getOpposite());
         }
         if (!HouseSite.contains(at) && (other == null || !HouseSite.contains(other))) return;
+        if (!claimed(VoyageBook.get(level))) return;
         var direct = other == null ? List.of(at) : List.of(at, other);
         if (!furnishing(state) || !editable(level, event.getPlayer(), removal(direct,
                 pos -> level.getChunkSource().hasChunk(pos.getX() >> 4, pos.getZ() >> 4),
@@ -143,7 +151,7 @@ final class HouseInterior {
         var snapshots = event instanceof BlockEvent.EntityMultiPlaceEvent multi
                 ? multi.getReplacedBlockSnapshots() : List.of(event.getBlockSnapshot());
         var writes = snapshots.stream().map(BlockSnapshot::getPos).toList();
-        if (writes.stream().noneMatch(HouseSite::contains)) return;
+        if (writes.stream().noneMatch(HouseSite::contains) || !claimed(VoyageBook.get(level))) return;
         if (!editable(level, event.getEntity(), writes)
                 || snapshots.stream().anyMatch(s -> !furnishing(s.getCurrentBlock())))
             deny(event, event.getEntity(), false);
@@ -153,6 +161,7 @@ final class HouseInterior {
         var at = event.getPos();
         if (!HouseSite.contains(at) || HouseSite.sign().equals(at) || !(event.getEntity() instanceof ServerPlayer p)
                 || !(event.getLevel() instanceof ServerLevel level) || !HouseSite.active(level)) return;
+        if (!claimed(VoyageBook.get(level))) return;
         // Entering and inspecting the property never changes the deed.
         boolean entrance = at.equals(HouseSite.door()) || at.equals(HouseSite.door().above());
         boolean storage = HouseSite.storage(at);
@@ -193,7 +202,7 @@ final class HouseInterior {
         boolean accepts = fluid != Fluids.EMPTY && state.getBlock() instanceof LiquidBlockContainer c
                 && c.canPlaceLiquid(level, at, state, fluid);
         var target = LandCharter.bucketTarget(hit, fluid == Fluids.EMPTY, accepts);
-        if (!HouseSite.contains(target)) return;
+        if (!HouseSite.contains(target) || !claimed(VoyageBook.get(level))) return;
         deny(event, event.getEntity(), false);
         if (event.getEntity() instanceof ServerPlayer p
                 && level.getChunkSource().hasChunk(target.getX() >> 4, target.getZ() >> 4))
@@ -208,6 +217,7 @@ final class HouseInterior {
         // A piston can push twelve blocks and extend its head one block.
         if (at.getX() < lo.x() - 13 || at.getX() > hi.x() + 13 || at.getY() < lo.y() - 13
                 || at.getY() > hi.y() + 13 || at.getZ() < lo.z() - 13 || at.getZ() > hi.z() + 13) return;
+        if (!claimed(VoyageBook.get(level))) return;
         if (HouseSite.contains(at) || HouseSite.contains(event.getFaceOffsetPos())) {
             event.setCanceled(true);
             return;
@@ -221,7 +231,9 @@ final class HouseInterior {
     }
 
     private static void blast(ExplosionEvent.Detonate event) {
-        if (event.getLevel() instanceof ServerLevel level && HouseSite.active(level))
+        if (event.getLevel() instanceof ServerLevel level && HouseSite.active(level)
+                && event.getAffectedBlocks().stream().anyMatch(HouseSite::contains)
+                && claimed(VoyageBook.get(level)))
             event.getAffectedBlocks().removeIf(HouseSite::contains);
     }
 }
