@@ -623,6 +623,55 @@ function Assert-SurveySandScope {
         throw 'Missing the neutral voluntary choice at the flag'
     }
 }
+function Assert-SurveyArrowExit {
+    param([string[]]$Section,[string[]]$Order)
+    $frames=foreach($k in 'north','south','halt','turn','wheat','copper','ranks','draw','return','fight'){"regional_arrow_exit_$k"}
+    $rows=@($Section -cmatch '^\[ATLAS\] (RELIEF_(FIXTURE|ENTER|RANKS|VIEW|WAR|DISK|BACK)|ARROW_EXIT_(REQUEST|TRACK|RETURN)|SAND_LOGIN|REGIONAL_ARROW_EXIT_OK) ')
+    if (($Order -join ',') -cne ($frames -join ',') -or $rows.Count -ne 12 -or
+        @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:sandford ').Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_arrow_exit .* mode=SURVIVAL ').Count -ne 1 -or
+        @($Section -match 'ConcurrentModificationException|OverlappingFileLockException|Exception stopping the server').Count -ne 0 -or
+        $rows[0] -cnotmatch ' RELIEF_FIXTURE world=(AtlasQA-[a-f0-9-]{36}) localQA=true previous=1,1 start=(\d+) skipped=101700 daylight=(\d+) next=(\d+) silver=6$'){
+        throw 'Missing clean Sandford arrow-exit fixture'
+    }
+    $world=$Matches[1];$first=[long]$Matches[2];$sun=[long]$Matches[3];$open=[long]$Matches[4]
+    if ($sun -ne $first -or $open -ne ($first+101800) -or
+        $rows[1] -cnotmatch ' RELIEF_ENTER batch=([a-f0-9-]{36}) at=\d+ bodies=48 groups=8 wheat=24 copper=24 shields=16 blades=16 bows=16 nearest=[\d.]+$'){
+        throw 'Missing prior campaigns or full muster'
+    }
+    $batch=$Matches[1];$war=$open+1400
+    if ($rows[2] -cnotmatch " RELIEF_RANKS batch=$batch at=\d+ bodies=48 lines=8 bothWings=true shortest=[\d.]+$" -or
+        $rows[3] -cne "[ATLAS] RELIEF_VIEW batch=$batch client=48 names=48" -or
+        $rows[4] -cne "[ATLAS] RELIEF_WAR batch=$batch at=$war bodies=48 neutral=true" -or
+        $rows[5] -cnotmatch " ARROW_EXIT_REQUEST batch=$batch at=(\d+) arrow=[a-f0-9-]{36} slot=(\d+)$"){
+        throw 'Missing live archer at the save request'
+    }
+    $request=[long]$Matches[1];$asked=[int]$Matches[2]
+    if ($request -le $war -or $asked -ge 48 -or ($asked%6) -notin 2,4 -or
+        $rows[6] -cnotmatch " ARROW_EXIT_TRACK batch=$batch at=(\d+) section=-?\d+ size=(\d+) slot=(\d+) archer=([a-f0-9-]{36}) arrow=([a-f0-9-]{36}) other=([a-f0-9-]{36}) spent=(\d+) stillPresent=true arrowAfter=true otherAfter=true$"){
+        throw 'Missing live same-section shooter, arrow and third actor at server shutdown'
+    }
+    $stop=[long]$Matches[1];$size=[int]$Matches[2];$slot=[int]$Matches[3]
+    $archer=$Matches[4];$arrow=$Matches[5];$third=$Matches[6];$paid=[int]$Matches[7]
+    if ($stop -lt $request -or $stop -ge ($war+1500) -or $size -lt 3 -or $slot -ge 48 -or ($slot%6) -notin 2,4 -or
+        $archer -eq $arrow -or $archer -eq $third -or $arrow -eq $third -or $paid -lt 1 -or $paid -gt 8 -or
+        $rows[7] -cnotmatch " RELIEF_DISK world=$world batch=$batch phase=WAR at=$stop bodies=(\d+) spent=(\d+) silver=6$"){
+        throw 'Battle was not persisted at the inspected shutdown tick'
+    }
+    $alive=[int]$Matches[1];$total=[int]$Matches[2]
+    if ($alive -lt 2 -or $alive -gt 48 -or $total -lt $paid -or $total -gt 128 -or
+        $rows[8] -cnotmatch " ARROW_EXIT_RETURN batch=$batch at=(\d+) slot=$slot archer=$archer arrow=$arrow spent=$paid stale=0$"){
+        throw 'Quiver or flight changed on disk'
+    }
+    $back=[long]$Matches[1]
+    if ($back -lt $stop -or $back -ge ($stop+100) -or
+        $rows[9] -cne "[ATLAS] RELIEF_BACK batch=$batch at=$back bodies=$alive sameIds=true wounds=true quivers=true" -or
+        $rows[10] -cnotmatch " SAND_LOGIN world=$world silver=6 feet=" -or
+        $rows[11] -cnotmatch " REGIONAL_ARROW_EXIT_OK batch=$batch at=(\d+) slot=$slot arrow=$arrow resumedHits=(\d+) shots=(\d+) neutral=true silver=6 hp=20$" -or
+        [long]$Matches[1] -le $back -or [int]$Matches[2] -lt 1 -or [int]$Matches[3] -lt $total -or [int]$Matches[3] -gt 128){
+        throw 'No same-battle, same-archer return to live combat'
+    }
+}
 function Assert-SurveySandRelief {
     param([string[]]$Section,[string[]]$Order)
     $frames=foreach($name in 'north','south','halt','turn','wheat','copper','ranks','draw','volley','clash','return','fight','retire','quiet'){"regional_sand_relief_$name"}
@@ -2518,6 +2567,10 @@ function Assert-SurveyHomeShop {
     }
     $world=$Matches[1]
     $owner=$Matches[2]
+    if (@($Section -cmatch '^\[ATLAS\] RUG_HELD repeats=([3-9]|[1-9][0-9]+) cash=6 red=0 lifted=true$').Count -ne 1 -or
+        @($Section -ceq '[ATLAS] RUG_PRESS fresh=1 paid=1').Count -ne 1) {
+        throw 'The old press must stay held without spending until a new use press.'
+    }
     if ($rows[1] -cne '[ATLAS] RUG_ASK hint=true price=2 cash=6 red=0' -or
         $rows[2] -cne '[ATLAS] RUG_PAID ask=1 crouch=true weaver=1 cash=4 red=1' -or
         $rows[3] -cne '[ATLAS] RUG_SOLD sameDay=true cash=4 red=1' -or
@@ -2840,8 +2893,39 @@ function Assert-SurveyRegional {
         Assert-SurveySandField $Section $order
     } elseif ($Name -ceq 'regional_sand_march') {
         Assert-SurveySandMarch $Section $order
+    } elseif ($Name -cin @('regional_bench_line','regional_bench_host')) {
+        $size=if($Name -ceq 'regional_bench_line'){24}else{48}
+        if (($order -join ',') -cne "${Name}_quiet,${Name}_line,${Name}_fight" -or
+            @($Section -cmatch "^\[ATLAS\] ARMY_PREP roster=$size localQA=true ").Count -ne 1 -or
+            @($Section -cmatch '^\[ATLAS\] ARMY_CAMERA width=\d+ height=\d+ cap=120 vsync=false ').Count -ne 1 -or
+            @($Section -cmatch "^\[ATLAS\] REGIONAL_ARMY_BENCH_OK roster=$size injured=\d+ inputs=0 windows=4$").Count -ne 1) {
+            throw 'Missing Sandford benchmark camera, scale or witness'
+        }
+        $hits=@($Section -cmatch "^\[ATLAS\] ARMY_CONTACT roster=$size start=1405 end=1804 phase=WAR ticks=400 hurt=")
+        if($hits.Count -ne 1 -or $hits[0] -cnotmatch ' hurt=(\d+)$' -or [int]$Matches[1] -lt 2 -or [int]$Matches[1] -gt $size -or
+            @($Section -cmatch "^\[ATLAS\] REGIONAL_ARMY_BENCH_OK roster=$size injured=$($Matches[1]) inputs=0 windows=4$").Count -ne 1) {
+            throw 'Expected 400 actual battle ticks and verified injuries in the same interval'
+        }
+        $expected=@{quiet=400;march=275;ranks=285;fight=400}
+        foreach($part in $expected.Keys){
+            $s=@($Section -cmatch "^\[ATLAS\] ARMY_PERF roster=$size part=$part ")
+            if($s.Count -ne 1 -or $s[0] -cnotmatch ' frames=(\d+) fps=([\d.]+) low1=([\d.]+) frame99=([\d.]+) live=(\d+)-(\d+) chunks=(\d+) entities=(\d+) paths=(\d+) heapMiB=(\d+) mspt n=(\d+) avg=([\d.]+) p95=([\d.]+) p99=([\d.]+) worst=([\d.]+) over50=(\d+)$'){
+                throw "Missing benchmark data $part"
+            }
+            if([int]$Matches[1] -lt 100 -or [double]$Matches[2] -le 0 -or [double]$Matches[3] -le 0 -or
+                [double]$Matches[4] -le 0 -or [int]$Matches[5] -gt [int]$Matches[6] -or [int]$Matches[7] -le 0 -or
+                [int]$Matches[8] -lt [int]$Matches[6] -or [int]$Matches[10] -le 0 -or [int]$Matches[11] -ne $expected[$part] -or
+                [double]$Matches[12] -le 0 -or [double]$Matches[13] -le 0 -or [double]$Matches[14] -lt [double]$Matches[13] -or
+                [double]$Matches[15] -lt [double]$Matches[14] -or [int]$Matches[16] -gt $expected[$part] -or
+                ($part -ceq 'quiet' -and [int]$Matches[6] -ne 0) -or ($part -cne 'quiet' -and [int]$Matches[6] -ne $size) -or
+                ($part -cin @('march','ranks') -and [int]$Matches[5] -ne $size)){
+                throw "Invalid benchmark observations $part"
+            }
+        }
     } elseif ($Name -ceq 'regional_sand_relief') {
         Assert-SurveySandRelief $Section $order
+    } elseif ($Name -ceq 'regional_arrow_exit') {
+        Assert-SurveyArrowExit $Section $order
     } elseif ($Name -ceq 'regional_patrol_order') {
         Assert-SurveyPatrolOrder $Section $order
     } elseif ($Name -ceq 'regional_patrol_scout') {
@@ -4323,7 +4407,8 @@ try {
     $regional+='regional_patrol_scout'
     $regional+='regional_patrol_bow'
     $regional+='regional_sand_march','regional_sand_scope'
-    $regional+='regional_sand_relief'
+    $regional+='regional_sand_relief','regional_bench_line','regional_bench_host'
+    $regional+='regional_arrow_exit'
     $regional+='regional_lake_trial','regional_lake_wings','regional_south_packet','regional_south_return','regional_south_wings','regional_spindle_down','regional_spindle_up','regional_spindle_rest','regional_water_guide'
     $regional+='regional_bay_bow'
     $regional+='regional_river_duel'

@@ -24,6 +24,8 @@ import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ClientChatReceivedEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
+import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
+import net.minecraftforge.event.server.ServerStoppingEvent;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -38,6 +40,7 @@ import static cn.crownatlas.SandMarch.*;
 @Mod.EventBusSubscriber(modid="crownatlas",value=Dist.CLIENT)
 public final class AtlasSmokeSandRelief implements AtlasSmokeRegional {
     private static final String PREFIX="regional_sand_relief_";
+    private final AtlasSmokeArrowExit arrowExit;
     private static final Vec3 WATCH=SandField.watch(), CENTER=SandField.center();
     private static final AABB YARD=new AABB(CENTER,CENTER).inflate(64);
     private static final long SKIP=2L*(MUSTER+BATTLE+REST)-100;
@@ -82,10 +85,15 @@ public final class AtlasSmokeSandRelief implements AtlasSmokeRegional {
     private int span,windows;
 
     AtlasSmokeSandRelief(ServerPlayer p,Path save,String scratch,long seed){
+        this(p,save,scratch,seed,null);
+    }
+    AtlasSmokeSandRelief(ServerPlayer p,Path save,String scratch,long seed,AtlasSmokeArrowExit arrowExit){
+        this.arrowExit=arrowExit;
         this.save=save;this.scratch=scratch;this.seed=seed;
         level=p.serverLevel();player=p.getUUID();feet=p.position();
     }
     @Override public List<String> frames(){
+        if(arrowExit!=null)return AtlasSmokeArrowExit.FRAMES;
         return List.of("north","south","halt","turn","wheat","copper","ranks","draw","volley","clash",
                 "return","fight","retire","quiet").stream().map(v->PREFIX+v).toList();
     }
@@ -140,9 +148,21 @@ public final class AtlasSmokeSandRelief implements AtlasSmokeRegional {
             }
         }
     }
+    boolean approveExit(){return arrowExit==null||arrowExit.ready(level,batch,arrows);}
+    @SubscribeEvent public static void stop(ServerStoppingEvent e){
+        var a=active;
+        if(a!=null&&a.arrowExit!=null&&a.level!=null&&a.level.getServer()==e.getServer())
+            a.arrowExit.stopping(a.level,a.arrows);
+    }
+    @SubscribeEvent public static void untrack(EntityLeaveLevelEvent e){
+        var a=active;
+        if(a!=null&&a.arrowExit!=null&&a.level==e.getLevel())a.arrowExit.leaving(a.level,e.getEntity());
+    }
     @SubscribeEvent(priority=EventPriority.LOWEST)
     public static void launched(EntityJoinLevelEvent event){
         var a=active;
+        if(a!=null&&a.arrowExit!=null&&event.loadedFromDisk()&&event.getEntity() instanceof AbstractArrow)
+            a.arrowExit.loaded(event.getEntity());
         if(a==null||event.getLevel()!=a.level||!(event.getEntity() instanceof AbstractArrow arrow)||
                 !(arrow.getOwner() instanceof RoadFighter f)||f.sandIndex()<0)return;
         int i=f.sandIndex();
@@ -286,6 +306,7 @@ public final class AtlasSmokeSandRelief implements AtlasSmokeRegional {
             last[i]=u.position();count++;
         }
         count(count);
+        if(arrowExit!=null)arrowExit.resumed(level,f,arrows);
         log("RELIEF_BACK batch="+batch+" at="+t+" bodies="+count+" sameIds=true wounds=true quivers=true");
         back=true;
     }
@@ -372,7 +393,9 @@ public final class AtlasSmokeSandRelief implements AtlasSmokeRegional {
             var e=f.effort(i);
             check(f.last(i)!=null&&e!=null&&(old==null||e.save()[2]>=old.effort(i).save()[2]),"lost position or effort "+i);
         }
-        check(worn>0&&spent>0,"saved before first arrows");
+        // A quit on the first volley may precede the first impact.
+        if(arrowExit!=null)check(spent>0,"saved before any arrow was fired");
+        else check(worn>0&&spent>0,"saved before first arrows");
     }
     CompoundTag inspect(ServerPlayer p,VoyageBook b,SandFront f,boolean end,boolean login){
         check(p.getUUID().equals(player)&&p.getHealth()==20&&p.getInventory().isEmpty()&&p.distanceToSqr(WATCH)<1&&
@@ -399,6 +422,7 @@ public final class AtlasSmokeSandRelief implements AtlasSmokeRegional {
             spent+=f.spent(i);
         }
         if(late>0)log("RELIEF_LOGOUT_HITS count="+late+" at="+t);
+        if(arrowExit!=null)arrowExit.disk(f,t);
         if(!end){diskAt=t;combatDisk=f.save(new CompoundTag());}
         // The save lock is released before this callback. Retain only
         // numbers and UUIDs while reloading, not a second integrated world.
@@ -476,7 +500,7 @@ public final class AtlasSmokeSandRelief implements AtlasSmokeRegional {
     private void next(View v){view=v;age=0;}
     private boolean photo(Minecraft mc,BiPredicate<Minecraft,String> put,String label,boolean ready){
         if(!writing&&!ready)return false;
-        writing=!put.test(mc,PREFIX+label);
+        writing=!put.test(mc,(arrowExit==null?PREFIX:AtlasSmokeArrowExit.PREFIX)+label);
         return !writing;
     }
     private boolean assembled(Minecraft mc){
@@ -536,7 +560,9 @@ public final class AtlasSmokeSandRelief implements AtlasSmokeRegional {
             }
             case DRAW->{
                 aim=walk.face(mc,11769.5,70,8202.5);
-                if(photo(mc,put,"draw",aim&&phase==Phase.WAR&&go==1&&drawn==3))next(View.VOLLEY);
+                if(photo(mc,put,"draw",aim&&phase==Phase.WAR&&go==1&&drawn==3)){
+                    if(arrowExit!=null)save(mc,false);else next(View.VOLLEY);
+                }
             }
             case VOLLEY->{
                 aim=walk.face(mc,11769.5,69.9,CENTER.z);
@@ -552,7 +578,8 @@ public final class AtlasSmokeSandRelief implements AtlasSmokeRegional {
             }
             case FIGHT->{
                 aim=walk.face(mc,11780.5,68.8,8210.5);
-                if(photo(mc,put,"fight",aim&&age>=50&&afterLogin>0&&phase==Phase.WAR))next(View.RETIRE);
+                if(photo(mc,put,"fight",aim&&age>=50&&afterLogin>0&&phase==Phase.WAR))
+                    next(arrowExit==null?View.RETIRE:View.DONE);
             }
             case RETIRE->{
                 aim=walk.face(mc,11769.5,69.5,CENTER.z);
@@ -571,7 +598,16 @@ public final class AtlasSmokeSandRelief implements AtlasSmokeRegional {
     }
     @Override public void verify(ServerPlayer p){
         active=null;
-        var f=SandFront.get(p.serverLevel());neutral(VoyageBook.get(p.serverLevel()),f);count(0);fares(f,now,owner);
+        var f=SandFront.get(p.serverLevel());neutral(VoyageBook.get(p.serverLevel()),f);
+        if(arrowExit!=null){
+            check(view==View.DONE&&fixture&&reload.done()&&back&&phase==Phase.WAR&&
+                    batch.equals(f.batch())&&f.count()==MAX&&metres>103&&metres<114&&p.distanceToSqr(WATCH)<1,
+                    "incomplete arrow exit observation");
+            count(f.alive(1)+f.alive(2));fares(f,now,0);
+            arrowExit.verify(p.serverLevel(),f,afterLogin,shots);
+            return;
+        }
+        count(0);fares(f,now,owner);
         check(view==View.DONE&&fixture&&reload.done()&&back&&empty&&phase==Phase.TRUCE&&
                 result.equals(f.save(new CompoundTag()))&&owner==announced&&afterLogin>0&&departed>0&&
                 metres>103&&metres<114&&p.distanceToSqr(WATCH)<1,"incomplete relief observation");

@@ -32,6 +32,8 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ClientChatReceivedEvent;
+import net.minecraftforge.client.event.InputEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import static cn.crownatlas.AtlasSmoke.*;
@@ -47,7 +49,7 @@ public final class AtlasSmokeHomeShop implements AtlasSmokeRegional {
             "regional_rug_return","regional_rug_hand");
     private static final double[][] TO_COUNTER={{.5,33.5},{-9.5,33.5}};
     private static final double[][] TO_HOME={{.5,33.5},{.5,47.5},{-10.15,47.5}};
-    private enum Step { ROAD,STALL,ASK,PAY,EMPTY,HOME,POOR,CREDIT,DEED,DOOR,CROSS,SELECT,AISLE,PLACE,
+    private enum Step { ROAD,STALL,ASK,HOLD,PAY,EMPTY,HOME,POOR,CREDIT,DEED,DOOR,CROSS,SELECT,AISLE,PLACE,
         SAVE,RETURN,LIFT,PICK,END }
     private static volatile AtlasSmokeHomeShop active;
     private final Path save,marker;
@@ -62,7 +64,17 @@ public final class AtlasSmokeHomeShop implements AtlasSmokeRegional {
     private Vec3 prev;
     private double distance;
     private boolean used,writing;
-    private int point,age,shot,finish;
+    private int point,age,shot,finish,heldRepeats,payPress;
+    @SubscribeEvent(priority=EventPriority.LOWEST,receiveCanceled=true)
+    public static void pressed(InputEvent.InteractionKeyMappingTriggered event){
+        var a=active;
+        var game=Minecraft.getInstance();
+        if(a==null||!event.isUseItem()||event.getHand()!=InteractionHand.MAIN_HAND||
+                !game.options.keyUse.isDown()||game.player==null||!game.player.isShiftKeyDown()||
+                !(game.hitResult instanceof BlockHitResult hit)||!RugStall.SAMPLE.equals(hit.getBlockPos()))return;
+        if(a.step==Step.HOLD&&event.isCanceled())a.heldRepeats++;
+        if(a.step==Step.PAY&&!event.isCanceled())a.payPress++;
+    }
     private AtlasSmokeFreeMarchSave reload;
 
     AtlasSmokeHomeShop(ServerPlayer p,Path save,String scratch,long seed){
@@ -248,7 +260,7 @@ public final class AtlasSmokeHomeShop implements AtlasSmokeRegional {
         }
         var p=mc.player;
         if(p==null||mc.level==null||mc.getOverlay()!=null)return false;
-        walk.stop(mc);mc.options.keyJump.setDown(false);mc.options.keyShift.setDown(step==Step.PAY);
+        walk.stop(mc);mc.options.keyJump.setDown(false);mc.options.keyShift.setDown(step==Step.HOLD||step==Step.PAY);
         if(++age%170==0)log("RUG_WAIT step="+step+" point="+point+" feet="+p.position()+" hit="+mc.hitResult+
                 " held="+p.getMainHandItem()+" messages="+hints+"/"+offers+"/"+paid+"/"+empty+"/"+denied+
                 " weaver="+mc.level.getEntitiesOfClass(Wayfarer.class,new AABB(RugStall.SAMPLE).inflate(6),
@@ -260,14 +272,31 @@ public final class AtlasSmokeHomeShop implements AtlasSmokeRegional {
                 if(photo(mc,write,walk.face(mc,-9.5,84.55,37.5)&&hints>=1&&age>20))next();
             }
             case ASK -> {
-                tap(mc,RugStall.SAMPLE,false);
+                if(!used&&age>=10&&!crouching&&look(mc,RugStall.SAMPLE)){
+                    mc.options.keyUse.setDown(true);
+                    used=true;
+                }
                 if(photo(mc,write,used&&offers==1&&rugs(p)==0&&age>22)){
                     log("RUG_ASK hint=true price=2 cash=6 red=0");next();
                 }
             }
+            case HOLD -> {
+                check(mc.options.keyUse.isDown()&&rugs(p)==0&&!purchased&&paid==0&&offers==1,"purchase during hold");
+                if(look(mc,RugStall.SAMPLE)&&crouching&&age>=20&&heldRepeats>=3){
+                    mc.options.keyUse.setDown(false);
+                    log("RUG_HELD repeats="+heldRepeats+" cash=6 red=0 lifted=true");next();
+                }
+            }
             case PAY -> {
-                tap(mc,RugStall.SAMPLE,true);
-                if(photo(mc,write,purchased&&paid==1&&rugs(p)==1&&age>22))next();
+                if(!used&&age>=10&&crouching&&look(mc,RugStall.SAMPLE)){
+                    mc.options.keyUse.setDown(true);
+                    used=true;
+                }
+                if(payPress>0)mc.options.keyUse.setDown(false);
+                if(photo(mc,write,purchased&&paid==1&&rugs(p)==1&&age>22)){
+                    check(payPress==1,"lost fresh press");
+                    log("RUG_PRESS fresh=1 paid=1");next();
+                }
             }
             case EMPTY -> {
                 tap(mc,RugStall.SAMPLE,false);

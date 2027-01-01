@@ -82,6 +82,9 @@ public final class SurveyInputCheck {
                 "regional_sand_field 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_sand_march 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_sand_relief 11721.5 71 8124.5 0 0 morning HUD 0 32",
+                "regional_bench_line 11721.5 71 8124.5 0 0 morning HUD 0 32",
+                "regional_bench_host 11721.5 71 8124.5 0 0 morning HUD 0 32",
+                "regional_arrow_exit 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_patrol_order 746.5 70 42.5 110 0 morning HUD 0 32",
                 "regional_patrol_scout 746.5 70 42.5 110 0 morning HUD 0 32",
                 "regional_patrol_bow 746.5 70 42.5 110 0 morning HUD 0 32",
@@ -132,7 +135,9 @@ public final class SurveyInputCheck {
         reject(()->AtlasSmokeViews.parse(List.of("regional_sand_pact 11742.5 70 8209.5 0 0 morning HUD 0 32")),"pact at flag");
         reject(()->AtlasSmokeViews.parse(List.of("regional_sand_march 11742.5 70 8209.5 0 0 morning HUD 0 32")),"march at battle");
         reject(()->AtlasSmokeViews.parse(List.of("regional_sand_relief 11742.5 70 8209.5 0 0 morning HUD 0 32")),"relief at battle");
+        reject(()->AtlasSmokeViews.parse(List.of("regional_arrow_exit 11742.5 70 8209.5 0 0 morning HUD 0 32")),"exit at battle");
         reject(()->AtlasSmokeViews.parse(List.of("regional_sand_relief 11721.5 71 8124.5 0 0 evening HUD 0 32")),"relief at dusk");
+        reject(()->AtlasSmokeViews.parse(List.of("regional_arrow_exit 11721.5 71 8124.5 0 0 evening HUD 0 32")),"exit at dusk");
         reject(()->AtlasSmokeViews.parse(List.of("regional_patrol_order 1109.5 88 76.5 110 0 morning HUD 0 32")),"patrol order at gate");
         if(!AtlasSmokePreflight.naturalClock("regional_patrol_order")||!AtlasSmokePreflight.survival("regional_patrol_order"))
             throw new AssertionError("order must walk on a natural clock");
@@ -143,7 +148,7 @@ public final class SurveyInputCheck {
         if(!AtlasSmokePreflight.naturalClock("regional_patrol_bow")||!AtlasSmokePreflight.reed("regional_patrol_bow"))
             throw new AssertionError("archer must start in Reed Bay on a natural clock");
         reject(()->AtlasSmokeViews.parse(List.of("regional_sand_scope 11742.5 70 8209.5 0 0 morning HUD 0 32")),"scope at battle");
-        for(String name:List.of("regional_sand_pact","regional_sand_field","regional_sand_join","regional_sand_hire","regional_sand_reserve","regional_sand_flank","regional_sand_news","regional_sand_intel","regional_sand_aid","regional_sand_march","regional_sand_scope","regional_sand_relief"))
+        for(String name:List.of("regional_sand_pact","regional_sand_field","regional_sand_join","regional_sand_hire","regional_sand_reserve","regional_sand_flank","regional_sand_news","regional_sand_intel","regional_sand_aid","regional_sand_march","regional_sand_scope","regional_sand_relief","regional_bench_line","regional_bench_host","regional_arrow_exit"))
             if(!AtlasSmokePreflight.naturalClock(name)||AtlasSmokePreflight.reed(name))
                 throw new AssertionError("wrong Sandford clock or area "+name);
         reject(()->AtlasSmokeViews.parse(List.of("regional_sand_news 11721.5 71 8124.5 0 0 morning HUD 0 32")),"skip distant report");

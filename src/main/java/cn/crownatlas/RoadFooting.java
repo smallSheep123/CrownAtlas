@@ -20,6 +20,8 @@ import static java.lang.Math.*;
 final class RoadFooting extends MoveControl {
     private final boolean laden;
     private long retry,until;
+    private int pathRequests;
+    int pathRequests(){return pathRequests;}
     private Vec3 detour;
     private int side=1;
     private float face;
@@ -56,6 +58,7 @@ final class RoadFooting extends MoveControl {
         if(pad>32||!loaded(l,at,at,pad))return null;
         var leg=goal.subtract(at);
         if(leg.length()>8)leg=leg.normalize().scale(8);
+        pathRequests++;
         var path=mob.getNavigation().createPath(BlockPos.containing(at.add(leg)),0);
         if(path==null)return null;
         for(int i=0;i<path.getNodeCount();i++){

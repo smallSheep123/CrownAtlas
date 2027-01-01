@@ -412,6 +412,7 @@ final class AtlasSmokeFreeMarchSave {
                 var f=SandFront.get(l);
                 if(relief!=null){
                     check(p.position().distanceToSqr(feet)<.04,"left the relief lookout");
+                    if(!back&&!reliefEnd&&!relief.approveExit())return false;
                     var tag=relief.inspect(p,b,f,reliefEnd,back);
                     if(!back)before=new Snapshot(tag,b.coins(owner),new CompoundTag(),List.of(),List.of());
                     return true;
@@ -558,7 +559,7 @@ final class AtlasSmokeFreeMarchSave {
             return true;
         },s);
         if(!audit.isDone())return false;
-        audit.join();audit=null;return true;
+        boolean approved=audit.join();audit=null;return approved;
     }
     private boolean lookoutSheets(VoyageBook book){
         var c=book.charts(owner);
