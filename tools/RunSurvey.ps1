@@ -338,6 +338,31 @@ function Assert-SurveySandField {
         [double]$Matches[1] -le 103) {throw 'Sandford withdrawal, reload or one-way fare mismatch'}
 }
 
+function Assert-SurveyAbbey {
+    param([string[]]$Section,[string[]]$Order)
+    $frames=foreach($name in 'window','wind','ridge','inspect','bow','again','draw','shot'){"regional_abbey_bow_$name"}
+    $rows=@($Section -cmatch '^\[ATLAS\] (ABBEY_(SPUR|SIGHT|RACK|DISK|LOGIN)|REGIONAL_ABBEY_OK) ')
+    if (($Order -join ',') -cne ($frames -join ',') -or $rows.Count -ne 10 -or
+        @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:sandford ').Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_abbey_bow .* mode=SURVIVAL ').Count -ne 1 -or
+        $rows[0] -cnotmatch '^\[ATLAS\] ABBEY_SPUR marker=ruin feet=' -or
+        $rows[1] -cnotmatch '^\[ATLAS\] ABBEY_SIGHT vane=1 hint=true feet=' -or
+        $rows[2] -cnotmatch '^\[ATLAS\] ABBEY_SIGHT vane=2 feet=' -or
+        $rows[3] -cne '[ATLAS] ABBEY_RACK n=1 shift=true reply=take claimed=false' -or
+        $rows[4] -cne '[ATLAS] ABBEY_RACK n=2 shift=false reply=inspect claimed=false' -or
+        $rows[5] -cne '[ATLAS] ABBEY_RACK n=3 shift=true reply=found claimed=true' -or
+        $rows[6] -cnotmatch '^\[ATLAS\] ABBEY_DISK world=(AtlasQA-[a-f0-9-]{36}) owner=([a-f0-9-]{36}) bow=1 arrows=12 left=64$'){
+        throw 'Missing one-time abbey find, approach or disk receipt'
+    }
+    $world=$Matches[1]
+    $owner=$Matches[2]
+    if ($rows[7] -cnotmatch "^\[ATLAS\] ABBEY_LOGIN world=$world silver=6 feet=" -or
+        $rows[8] -cne '[ATLAS] ABBEY_RACK n=4 shift=true reply=claimed claimed=true' -or
+        $rows[9] -cnotmatch "^\[ATLAS\] REGIONAL_ABBEY_OK owner=$owner bow=1 arrows=11 left=63 silver=6 reload=true neutral=true walked=([\d.]+)$" -or
+        [double]$Matches[1] -le 315 -or [double]$Matches[1] -ge 400){
+        throw 'Changed owner, missed repeat refusal or no shot after rejoin'
+    }
+}
 function Assert-SurveySandJoin {
     param([string[]]$Section,[string[]]$Order,[switch]$Paid,[switch]$Reserve)
     $frames='regional_sand_join_offer,regional_sand_join_rank,regional_sand_join_flank,regional_sand_join_strike,regional_sand_join_result'
@@ -1089,6 +1114,8 @@ function Assert-SurveyRegional {
         }
     } elseif ($Name -ceq 'regional_front_muster') {
         Assert-SurveyMuster $Section $order
+    } elseif ($Name -ceq 'regional_abbey_bow') {
+        Assert-SurveyAbbey $Section $order
     } elseif ($Name -ceq 'regional_sand_hire') {
         Assert-SurveySandJoin $Section $order -Paid
     } elseif ($Name -ceq 'regional_sand_reserve') {
@@ -2404,6 +2431,7 @@ try {
     $regional+='regional_spindle_coach'
     $regional+='regional_delta_down','regional_delta_up'
     $regional+='regional_packet_call'
+    $regional+='regional_abbey_bow'
     $regional+='regional_warning','regional_tracks_report'
     if ($Then -and ($Then -in $regional -or $Route -in $regional)) {throw 'Use -NextWorld for independent regional journeys'}
     if ($Then -and ($Then -in $rye -or $Route -in $rye)) {throw 'Use -NextWorld for independent escort worlds'}

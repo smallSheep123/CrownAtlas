@@ -43,6 +43,7 @@ public final class CrownAtlas {
         HouseholdLife.register();
         LandCharter.register();
         ReedChamber.register();
+        AbbeyBow.register();
         HouseOffer.register();
         HouseInterior.register();
         ReedGateDesk.register();

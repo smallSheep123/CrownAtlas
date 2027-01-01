@@ -1,4 +1,12 @@
 {
+  "journey.crownatlas.abbey.bow": "Old Hunting Bow",
+  "journey.crownatlas.abbey.sighting": "Copper weathervane up the slope. Head west and watch for matching cloth strips.",
+  "journey.crownatlas.abbey.inspect": "An old hunting bow rests here. Sneak and right-click empty-handed to take it.",
+  "journey.crownatlas.abbey.take": "Release sneak and inspect empty-handed first.",
+  "journey.crownatlas.abbey.full": "Inventory full. Not enough space for the bow and arrows.",
+  "journey.crownatlas.abbey.claimed": "Already taken.",
+  "journey.crownatlas.abbey.found": "Received %1$s and %2$s arrows.",
+  "journey.crownatlas.abbey.locked": "Record error. Unavailable right now.",
   "journey.crownatlas.coach.spindleQuay": "Spindle East Quay",
   "journey.crownatlas.coach.spindleRoad": "Head east out of town and follow the King's Road to the west end of the bridge.",
   "journey.crownatlas.coach.spindleWalk": "Follow the King's Road east for 40m, then turn right downhill to the passenger pier.",

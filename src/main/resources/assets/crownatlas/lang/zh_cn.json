@@ -1,4 +1,12 @@
 {
+  "journey.crownatlas.abbey.bow": "旧猎弓",
+  "journey.crownatlas.abbey.sighting": "半坡有铜风标。向西走，留心同色布条。",
+  "journey.crownatlas.abbey.inspect": "台上有把旧猎弓。潜行并空手右键取走。",
+  "journey.crownatlas.abbey.take": "请先松开潜行，空手查看。",
+  "journey.crownatlas.abbey.full": "背包已满，放不下弓与箭。",
+  "journey.crownatlas.abbey.claimed": "已取走此弓。",
+  "journey.crownatlas.abbey.found": "获得 %1$s 与 %2$s 支箭。",
+  "journey.crownatlas.abbey.locked": "记录异常，暂不可取。",
   "journey.crownatlas.coach.spindleQuay": "纺锤城东渡口",
   "journey.crownatlas.coach.spindleRoad": "向东出城，沿王道行至大桥西头。",
   "journey.crownatlas.coach.spindleWalk": "沿王道向东约40米，右转下坡至客埠。",

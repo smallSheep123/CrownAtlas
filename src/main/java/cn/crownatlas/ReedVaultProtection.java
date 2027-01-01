@@ -16,8 +16,8 @@ import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.event.level.ExplosionEvent;
 import net.minecraftforge.event.level.PistonEvent;
 
-/** Only the sealed chamber and the dry stairs, never the surrounding town
- * or a pre-existing world that lacks this room. */
+/** Only the marked chamber, steps and three abbey trail details.
+ * Old terrain retains its normal building rules without a local seal. */
 final class ReedVaultProtection {
     private ReedVaultProtection() {}
 
@@ -32,8 +32,10 @@ final class ReedVaultProtection {
     }
 
     private static boolean guarded(LevelAccessor level, BlockPos pos) {
-        return ReedVault.protectedBlock(pos) && level instanceof ServerLevel server
-                && ReedChamber.generated(server);
+        if (!(level instanceof ServerLevel server)) return false;
+        var anchor = AbbeyTrail.part(pos);
+        return anchor != null ? AbbeyTrail.generated(server, anchor)
+                : ReedVault.protectedBlock(pos) && ReedChamber.generated(server);
     }
 
     private static void breaking(BlockEvent.BreakEvent event) {
@@ -80,15 +82,15 @@ final class ReedVaultProtection {
     private static void piston(PistonEvent.Pre event) {
         if (!(event.getLevel() instanceof ServerLevel level)
                 || !ReedVault.SIGNATURE.closerThan(event.getPos(), 32)
-                || !ReedChamber.generated(level)) return;
-        if (ReedVault.protectedBlock(event.getFaceOffsetPos())) {
+                && !AbbeyTrail.nearPiston(event.getPos())) return;
+        if (guarded(level, event.getFaceOffsetPos())) {
             event.setCanceled(true);
             return;
         }
         var moves = event.getStructureHelper();
         if (moves == null || !moves.resolve()) return;
-        if (moves.getToDestroy().stream().anyMatch(ReedVault::protectedBlock)
-                || moves.getToPush().stream().anyMatch(p -> ReedVault.protectedBlock(p)
-                || ReedVault.protectedBlock(p.relative(moves.getPushDirection())))) event.setCanceled(true);
+        if (moves.getToDestroy().stream().anyMatch(p -> guarded(level, p))
+                || moves.getToPush().stream().anyMatch(p -> guarded(level, p)
+                || guarded(level, p.relative(moves.getPushDirection())))) event.setCanceled(true);
     }
 }
