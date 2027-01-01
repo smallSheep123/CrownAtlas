@@ -30,12 +30,13 @@ final class WestOnsite implements View {
     private long wingUntil;
     private long through;
     private WestArrows.Offer arrows;
+    private WestRelic.Offer relic;
     private final WestFlagRescue flags;
     WestOnsite(WestCampaign campaign,WestColumn line){
         this.c=campaign;this.line=line;flags=new WestFlagRescue(c,line);reset();
     }
     void reset(){
-        live=finished=false;offer=wingOfficer=-1;witness=null;arrows=null;
+        live=finished=false;offer=wingOfficer=-1;witness=null;arrows=null;relic=null;
         flags.reset();
         Arrays.fill(posts,null);
         Arrays.fill(foes,NONE);
@@ -45,10 +46,14 @@ final class WestOnsite implements View {
         var w=c.fight();var who=p.getUUID();
         if(w.ended()!=0){
             if(w.withdrawing()==SandFront.side(i)){
-                arrows=null;
+                arrows=null;relic=null;
                 var soldier=line.fighter(i);
                 if(soldier!=null&&p.distanceToSqr(soldier)<=4.5*4.5&&p.hasLineOfSight(soldier))
                     p.sendSystemMessage(msg("yield",SandColors.name(w.withdrawing()),w.alive(w.withdrawing())));
+            }else if(relic!=null||arrows==null&&p.isShiftKeyDown()&&w.relic.present(c,who,i,now)){
+                // A bow inquiry starts crouched. A standing inquiry and its
+                // confirmation remain exclusively the arrow sale.
+                relic=w.relic.inspect(p,c,i,now,relic);
             }else arrows=WestArrows.inspect(p,c,i,now,arrows);
             return;
         }
@@ -120,7 +125,10 @@ final class WestOnsite implements View {
     void report(RoadFighter f){
         if(c.phase()!=Phase.WAR||!line.belongs(f))return;
         var w=c.fight();
+        int prior=w.spent(f.sandIndex());
         if(w.updated(f.sandIndex(),f.getHealth(),f.arrowsSpent(),f.position(),f.effort())){
+            if(live&&witness!=null&&SandFront.bow(f.sandIndex())&&(f.getHealth()==0||f.arrowsSpent()>prior))
+                w.relic.observe(w,witness,f);
             if(live&&f.getHealth()==0)w.fall(f.sandIndex(),f.position(),f.level().getGameTime());
             c.setDirty();
         }
@@ -204,6 +212,7 @@ final class WestOnsite implements View {
             if(w.withdrawing()!=0&&now==w.ended())
                 p.sendSystemMessage(msg("fall",SandColors.name(w.withdrawing()),w.alive(w.withdrawing())));
             WestArrows.hint(p,c,now);
+            if(w.relic.finish(p,c,now))p.sendSystemMessage(msg("relic.hint"));
         }
     }
 }

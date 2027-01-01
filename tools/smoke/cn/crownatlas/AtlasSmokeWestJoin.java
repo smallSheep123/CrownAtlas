@@ -69,6 +69,7 @@ public final class AtlasSmokeWestJoin implements AtlasSmokeRegional {
     private boolean writing,fullBar,paidBar;
     private final AtlasSmokeWestWing wing;
     private AtlasSmokeWestFlag flag;
+    private AtlasSmokeWestRelic relic;
 
     AtlasSmokeWestJoin(ServerPlayer p,Path save,String scratch,long seed){
         this(p,save,scratch,seed,false);
@@ -83,7 +84,13 @@ public final class AtlasSmokeWestJoin implements AtlasSmokeRegional {
         route.flag=new AtlasSmokeWestFlag(route,route.walk);
         return route;
     }
+    static AtlasSmokeWestJoin relic(ServerPlayer p,Path save,String scratch,long seed){
+        var route=new AtlasSmokeWestJoin(p,save,scratch,seed);
+        route.relic=new AtlasSmokeWestRelic(route,route.walk);
+        return route;
+    }
     @Override public List<String> frames(){
+        if(relic!=null)return AtlasSmokeWestRelic.FRAMES;
         return flag!=null?AtlasSmokeWestFlag.FRAMES:wing!=null?AtlasSmokeWestWing.FRAMES:FRAMES;
     }
 
@@ -127,6 +134,7 @@ public final class AtlasSmokeWestJoin implements AtlasSmokeRegional {
         var a=active.get();
         if(a==null||e.isCanceled()||!(e.getMessage().getContents() instanceof TranslatableContents t))return;
         if(a.flag!=null)a.flag.notice(t.getKey());
+        if(a.relic!=null)a.relic.notice(t.getKey());
         switch(t.getKey()){
             case "journey.crownatlas.west.deploy" -> a.deployed++;
             case "journey.crownatlas.west.count" -> a.count++;
@@ -140,10 +148,17 @@ public final class AtlasSmokeWestJoin implements AtlasSmokeRegional {
         }
     }
     @SubscribeEvent(priority=EventPriority.LOWEST)
+    public static void launch(net.minecraftforge.event.entity.EntityJoinLevelEvent e){
+        var a=active.get();
+        if(a!=null&&a.relic!=null&&a.joined&&e.getLevel()==a.level)
+            a.relic.shot(e,WestCampaign.get(a.level));
+    }
+    @SubscribeEvent(priority=EventPriority.LOWEST)
     public static void inspect(PlayerInteractEvent.EntityInteract e){
         var a=active.get();
         if(a==null||!(e.getEntity() instanceof ServerPlayer p)||p.serverLevel()!=a.level||!a.owner.equals(p.getUUID()))return;
         var c=WestCampaign.get(a.level);
+        if(a.relic!=null&&a.joined&&c.phase()==Phase.REST){a.relic.inspect(p,c,e);return;}
         if(a.flag!=null&&a.joined&&c.phase()==Phase.WAR){a.flag.inspect(p,c,e);return;}
         var f=c.scene.fighter(0);
         int before=a.clicks;
@@ -265,6 +280,7 @@ public final class AtlasSmokeWestJoin implements AtlasSmokeRegional {
             log("WEST_JOIN_OPEN batch="+batch+" at="+now+" company=12 enemy=12 armed=true");
         }
         impact(p,w,now);
+        if(relic!=null)relic.observe(p,c,now);
         if(w.withdrawn(owner)&&!quit){
             double range=p.position().distanceTo(CENTER);
             check(hurt&&range>70&&range<73&&w.ally(owner)==0,"withdrawal without walking out");
@@ -372,6 +388,7 @@ public final class AtlasSmokeWestJoin implements AtlasSmokeRegional {
         var p=mc.player;
         walk.stop(mc);mc.options.keyJump.setDown(false);mc.options.keyShift.setDown(false);
         check(mc.screen==null&&mc.options.renderDistance().get()>=8,"wrong west encounter view");
+        if(relic!=null&&step==Step.RETREAT)return relic.drive(mc,shot,tick,crouched);
         if(wing!=null&&step==Step.WATCHING)return wing.drive(mc,shot,tick,crouched,contact&&invited==1,joined&&sworn==1);
         if(++age%300==0)log("WEST_JOIN_WALK step="+step+" at="+tick+" feet="+p.position()+
                 " spoke="+contact+" joined="+joined+" sword="+armed+" meter="+RoadPulse.meter()+" inputs="+inputs);
@@ -441,6 +458,13 @@ public final class AtlasSmokeWestJoin implements AtlasSmokeRegional {
         active.clear();
         var c=WestCampaign.get(level);var w=c.fight();
         var restored=WestCampaign.read(c.save(new CompoundTag()));
+        if(relic!=null){
+            check(fault==null&&joined&&!quit&&left==0&&deployed==1&&count==1&&clicks==2&&contact&&invited==1&&sworn==1&&
+                    hurt&&fullBar&&paidBar&&inputs==attacks&&attacks>0&&closed==w.ended()&&c.result().getString().equals(result)&&
+                    c.phase()==Phase.REST&&w.winner()==1&&restored.met(owner)&&!restored.locked()&&batch.equals(restored.batch()),
+                    "lost west service or victory");
+            relic.verify(p,c,restored);return;
+        }
         if(flag!=null){
             check(fault==null&&clicks==2&&contact&&joined&&!quit&&left==0&&invited==1&&sworn==1&&
                     attacks==0&&inputs==0&&!armed&&p.getInventory().isEmpty()&&p.isAlive()&&

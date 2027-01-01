@@ -415,6 +415,8 @@ public final class RoadFighter extends PathfinderMob {
             else reportPost();
             if(field instanceof SandBattle&&hurt&&(primary||volley)&&attacker instanceof ServerPlayer p&&getHealth()<before)
                 SandWages.hit(p,this,before);
+            if(field instanceof WestColumn&&hurt&&(primary||volley)&&attacker instanceof ServerPlayer p&&getHealth()<before)
+                WestRelic.hit(p,this,before);
             if(party!=null)party.hurt(this);
         }
         return hurt;

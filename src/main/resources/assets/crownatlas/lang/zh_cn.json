@@ -1,4 +1,12 @@
 {
+  "journey.crownatlas.west.relic.hint": "背包腾出一格，空手蹲下找弟兄问旧弓，再站直确认。",
+  "journey.crownatlas.west.relic.offer": "缴来的%1$s旧弓射过%2$s箭，还剩%3$s耐久。十秒内站直空手右键同一个人领走。",
+  "journey.crownatlas.west.relic.name": "缴获的%1$s旧弓",
+  "journey.crownatlas.west.relic.record": "从%1$s第%2$s号弓手手里缴来，战场上射过%3$s箭。",
+  "journey.crownatlas.west.relic.given": "旧弓到手了，留着防身或者回客栈存起来。",
+  "journey.crownatlas.west.relic.done": "这一仗的旧弓你已经领过了。",
+  "journey.crownatlas.west.relic.full": "行囊满了，先腾出一格空位再来问。",
+  "journey.crownatlas.west.relic.again": "换了人或者耽搁太久，得重新蹲下空手再去问。",
   "journey.crownatlas.west.transfer.hint": "砂岩渡选边后若西口战事已起，可留在渡口，也可向西北直奔西站南草坡，空手向同旗步兵请求转防。",
   "journey.crownatlas.west.transfer.offer": "10秒内潜行空手再点眼前这名%1$s步兵确认转防。不另发饷，不授军职。",
   "journey.crownatlas.west.transfer.joined": "%1$s已接纳转防，离开西口阵心70格即退出。",

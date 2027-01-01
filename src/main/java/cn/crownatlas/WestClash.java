@@ -26,6 +26,7 @@ final class WestClash {
     private boolean local,stoodDown,pact;
     private UUID helper;
     private long pledged,ended;
+    WestRelic relic=new WestRelic();
     // Optional order on the existing roster. A marching man is still
     // alive, but cannot attack, block or take fire before reaching the field.
     private long dispatched=-1;
@@ -133,7 +134,7 @@ final class WestClash {
     }
     boolean withdraw(UUID who){
         if(ended!=0||ally(who)==0)return false;
-        stoodDown=true;return true;
+        stoodDown=true;relic=new WestRelic();return true;
     }
     boolean permits(UUID who,long now){
         return live(now)&&ally(who)!=0&&now>=pledged;
@@ -242,6 +243,7 @@ final class WestClash {
         t.putBoolean("pact",pact);t.putLong("settled",ended);
         if(wing()){t.putLong("wingAt",dispatched);t.putInt("wingMask",entered);}
         if(flag!=null)t.put("flag",flag.save());
+        relic.save(t);
         if(withdrawing!=0)t.putInt("fall",withdrawing);
         if(helper!=null){
             t.putUUID("helper",helper);t.putLong("at",pledged);
@@ -299,6 +301,7 @@ final class WestClash {
             require(r.ended!=0&&!r.pact&&r.withdrawing>0&&r.withdrawing==WestRally.retreat(r));
         }
         require(r.ended==0||r.pact||r.defeated()||r.withdrawing!=0||r.ended==r.opened+LIMIT);
+        if(t.contains("relic"))r.relic.restore(t.getCompound("relic"),r,r.helper,r.pledged);
         require(t.equals(r.save()));
         return r;
     }

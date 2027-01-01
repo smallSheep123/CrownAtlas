@@ -113,6 +113,7 @@ final class WestCampaign extends SavedData {
         if(c.locked())return;
         var ford=SandFront.get(l);
         var p=RoadCamp.single(l)?l.players().get(0):null;
+        if(p!=null&&!p.isAlive()&&c.clash!=null&&c.clash.withdraw(p.getUUID()))c.setDirty();
         if(p==null||p.isRemoved()||!p.isAlive()||p.isSpectator()||p.hasDisconnected()||
                 VoyageBook.get(l).locked()||ford.locked()){
             c.scene.clear();return;

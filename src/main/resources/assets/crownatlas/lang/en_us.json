@@ -1,4 +1,12 @@
 {
+  "journey.crownatlas.west.relic.hint": "Free one pack slot. Crouch and right-click a comrade empty-handed, then stand to confirm.",
+  "journey.crownatlas.west.relic.offer": "Captured %1$s bow with %2$s shots loosed and %3$s durability left. Stand up and right-click the same soldier empty-handed within 10 seconds to take it.",
+  "journey.crownatlas.west.relic.name": "Captured %1$s Old Bow",
+  "journey.crownatlas.west.relic.record": "Taken from %1$s archer number %2$s after loosing %3$s arrows in battle.",
+  "journey.crownatlas.west.relic.given": "You got the old bow, carry it for the road or store it at an inn.",
+  "journey.crownatlas.west.relic.done": "You already claimed your bow from this battle.",
+  "journey.crownatlas.west.relic.full": "Your pack is full, clear one slot and ask again.",
+  "journey.crownatlas.west.relic.again": "Wrong soldier or took too long, crouch empty-handed and ask again.",
   "journey.crownatlas.west.transfer.hint": "After choosing a side at Sandford, if the West Pass battle has begun, stay at the ford or head northwest to the south grassy slope of West Station and speak empty-handed to an allied footman to transfer there.",
   "journey.crownatlas.west.transfer.offer": "Sneak and interact empty-handed with this same %1$s footman within 10 seconds to confirm the transfer. No extra pay or military rank is granted.",
   "journey.crownatlas.west.transfer.joined": "%1$s accepted your transfer. Leaving 70 blocks from the West Pass battle center ends your duty.",
