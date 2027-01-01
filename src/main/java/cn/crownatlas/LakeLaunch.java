@@ -24,6 +24,9 @@ final class LakeLaunch extends SavedData {
     private final boolean river;
     private boolean convoy,upstream;
     private int guard=-1;
+    // Only the opt-in armed passage from South Bay carries a bowman.
+    // A missed berth or abandoned trip must not create a second claim.
+    private int duel=-1;
     private RiverReach reach=RiverReach.BAY;
     private boolean originFar;
     private State state=State.BERTH;
@@ -181,6 +184,16 @@ final class LakeLaunch extends SavedData {
     // The closed circuit must never be accepted by the ordinary river
     // escort or downstream ticket. Both begin at different quays.
     int guard(){return guard;}
+    int duel(){return duel;}
+    boolean atBay(){return bank("southbay");}
+    boolean startDuel(UUID who){
+        if(!atBay()||!start(who,true))return false;
+        duel=0;setDirty();return true;
+    }
+    boolean wound(UUID who){
+        if(!sailing()||!owns(who)||!RiverDuel.active(duel,tick))return false;
+        duel++;setDirty();return true;
+    }
     boolean intercept(UUID who,int lane){
         if(!sailing()||!offshore()||!owns(who)||guard<0||CapeGuard.board(guard,lane,tick)!=1)return false;
         guard|=DeckArrow.bit(lane);setDirty();return true;
@@ -245,7 +258,7 @@ final class LakeLaunch extends SavedData {
             if(offshore()){tick=0;guard=-1;}
             // The river escort waits clear of the landing. An ordinary return
             // ticket must remain readable by a solo-packet client.
-            if(river)convoy=false;
+            if(river){convoy=false;duel=-1;}
             if(longReach())originFar=upstream;
             state=State.BERTH;
         }
@@ -258,7 +271,7 @@ final class LakeLaunch extends SavedData {
         if(offshore()||!(river||span())||!sailing()||!owns(who)||tick+1!=length()||
                 !at(length()).equals(reach.at(!upstream,0)))return false;
         upstream=!upstream;
-        convoy=false;
+        convoy=false;duel=-1;
         tick=0;state=State.STOPPED;setDirty();return true;
     }
     /** Disconnect, or a blocked course. Keep the last local deck position. */
@@ -274,14 +287,14 @@ final class LakeLaunch extends SavedData {
     }
     boolean abandon(UUID who){
         if(locked()||state!=State.STOPPED||!owns(who)||hasFoot())return false;
-        visitor=null;setDirty();return true;
+        visitor=null;duel=-1;setDirty();return true;
     }
     /** Caller has verified that the empty hull is unloaded and out of sight. */
     boolean recall(){
         if(locked()||state!=State.STOPPED||visitor!=null||hasFoot())return false;
         // A rejected landing reverses the timetable, not the home pier.
         if(longReach())upstream=originFar;
-        convoy=false;guard=-1;tick=0;state=State.BERTH;setDirty();return true;
+        convoy=false;guard=duel=-1;tick=0;state=State.BERTH;setDirty();return true;
     }
 
     private static boolean deckHeight(double y){
@@ -336,7 +349,8 @@ final class LakeLaunch extends SavedData {
             tag.putString("origin",reach.origin(originFar));
             if(originFar!=upstream)tag.putBoolean("diverted",true);
         }else{
-            tag.putInt("v",river?(convoy?4:3):convoy?2:1);
+            tag.putInt("v",duel>=0?9:river?(convoy?4:3):convoy?2:1);
+            if(duel>=0)tag.putInt("skirmish",duel);
             tag.putInt("course",river?SouthCourse.VERSION:convoy?2:LakeCourse.VERSION);
         }
         if(river||span())tag.putBoolean("upstream",upstream);
@@ -366,7 +380,7 @@ final class LakeLaunch extends SavedData {
             require(tag!=null&&tag.hasUUID("ship"));
             var l=new LakeLaunch(tag.getUUID("ship"),river);
             int version=tag.getInt("v");
-            l.convoy=version==(river?4:2);
+            l.convoy=version==(river?4:2)||river&&version==9;
             if(span){
                 l.reach=RiverReach.SPAN;
                 require(version==1&&l.reach.leg.equals(tag.getString("leg"))&&
@@ -396,6 +410,11 @@ final class LakeLaunch extends SavedData {
             require(!river||!l.convoy||!l.docked());
             require(!l.longReach()||!l.docked()||l.originFar==l.upstream);
             if(tag.hasUUID("visitor"))l.visitor=tag.getUUID("visitor");
+            if(version==9){
+                l.duel=tag.getInt("skirmish");
+                require(river&&l.reach==RiverReach.BAY&&!l.upstream&&l.convoy&&!l.docked()
+                        &&l.visitor!=null&&RiverDuel.valid(l.duel,l.tick));
+            }
             require(valid(l.ship)&&l.tick>=0&&l.tick<=l.length()&&
                     (l.visitor==null||l.eligible(l.visitor)));
             if(l.docked())require(l.visitor==null&&((!l.convoy&&l.tick==0)||l.tick==l.length()));

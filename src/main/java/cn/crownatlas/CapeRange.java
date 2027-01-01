@@ -38,6 +38,7 @@ final class CapeRange {
         var bus=MinecraftForge.EVENT_BUS;
         bus.addListener(EventPriority.LOWEST,CapeRange::release);
         bus.addListener(EventPriority.LOWEST,CapeRange::launched);
+        RiverDuel.register();
     }
     private static Component msg(String key){
         return Component.translatable("journey.crownatlas.cape_range."+key);

@@ -35,7 +35,7 @@ final class AtlasSmokeRyeRun {
             case "regional_wheat","regional_seed",AtlasSmokePreflight.SEED_RELAY,AtlasSmokePreflight.SAND_NEWS,AtlasSmokePreflight.SAND_INTEL,
                     AtlasSmokePreflight.CAPITAL_LOCKER -> FirstStop.WHEAT;
             case "regional_copper","regional_pad",AtlasSmokePreflight.COPPER_LOCKER,AtlasSmokePreflight.QUARRY -> FirstStop.COPPER;
-            case AtlasSmokePreflight.SOUTH_PACKET,AtlasSmokePreflight.SOUTH_RETURN,AtlasSmokePreflight.SOUTH_WINGS,AtlasSmokePreflight.BAY_BOW -> FirstStop.SOUTHBAY;
+            case AtlasSmokePreflight.SOUTH_PACKET,AtlasSmokePreflight.SOUTH_RETURN,AtlasSmokePreflight.SOUTH_WINGS,AtlasSmokePreflight.BAY_BOW,AtlasSmokePreflight.RIVER_DUEL -> FirstStop.SOUTHBAY;
             case AtlasSmokePreflight.SAND_FIELD,AtlasSmokePreflight.SAND_JOIN,AtlasSmokePreflight.SAND_HIRE,
                     AtlasSmokePreflight.SAND_RESERVE,AtlasSmokePreflight.SAND_FLANK,AtlasSmokePreflight.ABBEY_BOW,AtlasSmokePreflight.ABBEY_RANGE,AtlasSmokePreflight.STALK,AtlasSmokePreflight.FLEECE,
                     AtlasSmokePreflight.SAND_WAGON,AtlasSmokePreflight.SAND_SUPPLY,AtlasSmokePreflight.SAND_AID,AtlasSmokePreflight.SAND_MARCH,AtlasSmokePreflight.SAND_SCOPE -> FirstStop.SANDFORD;
@@ -111,6 +111,7 @@ final class AtlasSmokeRyeRun {
                     new AtlasSmokeRally(p,save,scratch,seed,mark.view().name().equals(AtlasSmokePreflight.RALLY_RELAY));
             case "regional_lake_trial" -> new AtlasSmokeLakeTrial(p,save,scratch,seed);
             case "regional_lake_wings" -> new AtlasSmokeLakeTrial(p,save,scratch,seed,new AtlasSmokeLakeWings());
+            case AtlasSmokePreflight.RIVER_DUEL -> new AtlasSmokeRiverDuel(p,save,scratch,seed);
             case AtlasSmokePreflight.BAY_BOW -> new AtlasSmokeBayBow(p);
             case AtlasSmokePreflight.SOUTH_WINGS -> new AtlasSmokeSouthWings(p,save,scratch,seed);
             case AtlasSmokePreflight.SPINDLE_REST -> new AtlasSmokeSpindleRest(p);
@@ -223,7 +224,7 @@ final class AtlasSmokeRyeRun {
             regional instanceof AtlasSmokeEastSkiff||regional instanceof AtlasSmokeHarbourSkiff||regional instanceof AtlasSmokeFenSkiff||regional instanceof AtlasSmokeFenWatch||
             regional instanceof AtlasSmokeSoutheast||regional instanceof AtlasSmokeSpindleCoach||
             regional instanceof AtlasSmokeMarchParcel||regional instanceof AtlasSmokeSeedRelay||regional instanceof AtlasSmokeLakeTrial||
-            regional instanceof AtlasSmokeCapeWings||regional instanceof AtlasSmokeBayBow||regional instanceof AtlasSmokeSouthPacket||regional instanceof AtlasSmokeSouthWings||regional instanceof AtlasSmokeSpindle||regional instanceof AtlasSmokeSpindleRest;}
+            regional instanceof AtlasSmokeCapeWings||regional instanceof AtlasSmokeRiverDuel||regional instanceof AtlasSmokeBayBow||regional instanceof AtlasSmokeSouthPacket||regional instanceof AtlasSmokeSouthWings||regional instanceof AtlasSmokeSpindle||regional instanceof AtlasSmokeSpindleRest;}
     void sample(ServerPlayer p){
         if(fault!=null||!player.equals(p.getUUID()))return;
         try{if(regional!=null)regional.sample(p);else if(lane!=null)lane.sample(p);else if(guard!=null)guard.sample(p);else driver.sample(p);}

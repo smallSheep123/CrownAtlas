@@ -155,7 +155,7 @@ public final class Wayfarer extends PathfinderMob {
     @Override public boolean isPushable(){return !keepsFooting()&&super.isPushable();}
     // Vanilla canBeHitByProjectile also consults isPickable. The training
     // flags must remain targetable even when a deck extra crosses the ray.
-    @Override public boolean isPickable(){return !WingBowman.is(identity())&&super.isPickable();}
+    @Override public boolean isPickable(){return (!WingBowman.is(identity())||RiverDuel.foe(identity()))&&super.isPickable();}
     @Override public void push(net.minecraft.world.entity.Entity other){
         if(!keepsFooting())super.push(other);
     }
@@ -253,6 +253,7 @@ public final class Wayfarer extends PathfinderMob {
     }
     Component line(String field){
         String local=identity();
+        if(RiverDuel.foe(local))return RiverDuel.msg("foe");
         if(WingBowman.is(local))return Component.translatable("journey.crownatlas.cape_guard.archer");
         if(RugStall.ID.equals(local))return RugStall.text("weaver");
         if(BridgeParty.is(local))return Waystation.msg("bridge.trader."+field);
@@ -387,6 +388,7 @@ public final class Wayfarer extends PathfinderMob {
         setActivity(before);
     }
     @Override public boolean hurt(DamageSource damage,float amount){
+        if(RiverDuel.foe(identity()))return RiverDuel.hit(this,damage,amount);
         if(WingBowman.is(identity()))return false;
         boolean hurt=super.hurt(damage,amount);
         if(hurt&&!level().isClientSide)endConversation();

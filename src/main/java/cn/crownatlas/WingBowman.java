@@ -7,8 +7,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
 
-/** A deck extra, never a combatant or a source of projectiles. The owner
- * of the exercise supplies the phase and decides whether to fire. */
+/** One bow station with hull-relative feet. The passage controller owns
+ * shots and damage. The Cape practice crew remains unpickable. */
 final class WingBowman {
     private static final String PREFIX="deck/cape-bow/";
     static final double U=3.1,V=3.1,NOCK=3.72,HEIGHT=1.52;
@@ -16,7 +16,7 @@ final class WingBowman {
     private Windship wing;
     private Wayfarer actor;
     private int side,steps,draw;
-    static boolean is(String id){return id.startsWith(PREFIX);}
+    static boolean is(String id){return id.startsWith(PREFIX)||RiverDuel.foe(id);}
     static String id(UUID hull,int lane){
         if(hull==null||DeckArrow.bit(lane)==0)throw new IllegalArgumentException("bow station");
         return PREFIX+hull+"/"+lane;
@@ -55,23 +55,26 @@ final class WingBowman {
     }
 
     void pose(ServerLevel l,Windship ship,int lane,int phase){
+        pose(l,ship,lane,phase,false);
+    }
+    void pose(ServerLevel l,Windship ship,int lane,int phase,boolean hostile){
         if(ship==null||l==null||ship.level()!=l||ship.isRemoved()||DeckArrow.bit(lane)==0||
                 ship.wingLane()!=lane||phase<0||phase>3){clear();return;}
-        if(wing!=ship||actor!=null&&!actor.isAlive())clear();
+        if(wing!=ship||actor!=null&&(!actor.isAlive()||RiverDuel.foe(actor.identity())!=hostile))clear();
         var f=ship.frame();
         boolean fresh=actor==null;
         if(fresh){
-            var name=id(ship.getUUID(),lane);
+            var name=hostile?RiverDuel.id(ship.getUUID()):id(ship.getUUID(),lane);
             var existing=l.getEntity(Wayfarer.stableId(l,name));
             if(existing!=null){
                 if(!(existing instanceof Wayfarer w)||!w.isAlive()||!name.equals(w.identity()))return;
                 actor=w;
-            }else actor=Wayfarer.create(l,Wayfarer.Role.WATCH,name);
+            }else actor=Wayfarer.create(l,hostile?Wayfarer.Role.RAIDER:Wayfarer.Role.WATCH,name);
             wing=ship;
             side=DeckArrow.side(lane);
             steps=phase==3?STEPS:0;
             actor.setNoAi(true);actor.setNoGravity(true);actor.noPhysics=true;
-            actor.setSilent(true);actor.setInvulnerable(true);
+            actor.setSilent(true);actor.setInvulnerable(!hostile);
             actor.moveTo(f.wx(u(side,steps),v(steps)),ship.getY(),f.wz(u(side,steps),v(steps)),
                     ship.getYRot()-90*side,0);
             if(existing==null&&!l.addFreshEntity(actor)){clear();return;}
@@ -98,6 +101,7 @@ final class WingBowman {
         if(phase==1&&underway&&++draw>=LIFT&&!actor.isUsingItem())
             actor.startUsingItem(InteractionHand.MAIN_HAND);
     }
+    Wayfarer actor(){return actor;}
     Vec3 muzzle(){
         if(actor==null||!actor.isAlive()||wing.isRemoved()||steps!=0||
                 actor.activity()==Wayfarer.Activity.REST)return null;

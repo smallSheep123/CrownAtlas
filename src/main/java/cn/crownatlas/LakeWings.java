@@ -39,6 +39,7 @@ final class LakeWings {
         var entity=level.getEntity(ids[lane]);
         return entity instanceof Windship s&&s.wingLane()==lane&&!s.isRemoved()?s:null;
     }
+    WingBowman rival(){return bow[RiverDuel.LANE];}
     void clear(ServerLevel level){
         bow[1].clear();bow[2].clear();
         if(parent==null)return;
@@ -59,6 +60,8 @@ final class LakeWings {
             var pose=wing(trip,tick+1,lane);
             var at=BlockPos.containing(pose.x(),LakeCourse.DECK_Y,pose.z());
             if(!level.isPositionEntityTicking(at))return UNLOADED;
+            if(lane==RiverDuel.LANE&&RiverDuel.active(trip.duel(),tick)&&RiverDuel.fires(tick+1)
+                    &&rival().muzzle()==null)return OBSTACLE;
             var status=PassageClearance.physical(level,pose.frame());
             if(status!=CLEAR)return status;
             if(ship==null||LakeFerry.waterTraffic(level,pose.frame(),ship,p))return OBSTACLE;
@@ -89,13 +92,16 @@ final class LakeWings {
                         !LakeFerry.open(level,pose)||LakeFerry.waterTraffic(level,pose.frame(),null,p))continue;
                 ship=new Windship(Voyages.SHIP.get(),level);
                 ship.setUUID(ids[lane]);
-                ship.setCustomName(SailText.get((trip.river()?RIVER_NAMES:NAMES)[lane]));
+                ship.setCustomName(trip.duel()>=0&&lane==RiverDuel.LANE?RiverDuel.msg("hull")
+                        :SailText.get((trip.river()?RIVER_NAMES:NAMES)[lane]));
                 ship.presentWing(lane,pose,trip.sailing());
                 level.addFreshEntity(ship);
             }else ship.presentWing(lane,pose,trip.sailing());
             CapeRange.present(trip,p,ship,lane);
             if(lane>0){
-                if(trip.guard()<0)bow[lane].clear();
+                if(lane==RiverDuel.LANE&&trip.duel()>=0)
+                    bow[lane].pose(level,ship,lane,RiverDuel.phase(trip.duel(),trip.tick()),true);
+                else if(trip.guard()<0)bow[lane].clear();
                 else bow[lane].pose(level,ship,lane,CapeGuard.phase(trip.guard(),lane,trip.tick()));
             }
         }

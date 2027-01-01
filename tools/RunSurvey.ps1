@@ -1625,6 +1625,70 @@ function Assert-SurveyCompanionHold {
     }
 }
 
+function Assert-SurveyRiverDuel {
+    param([string[]]$Section,[string[]]$Order)
+    $ship=Assert-SurveyBayBow $Section $Order[0..5] 'regional_river_duel'
+    $frames=foreach($n in 'cast','rival','hurt','draw','one','stow','arch','prize','back'){"regional_duel_$n"}
+    $s=@($Section -cmatch '^\[ATLAS\] (DUEL_(CAST|SIGHT|VOLLEY|INJURY|DRAW|ARROW|HIT|STOW|ARCH|BERTH|FILE)|SOUTH_LOGIN|REGIONAL_RIVER_DUEL_OK) ')
+    $id='[a-f0-9-]{36}'
+    if ($Order.Count -ne 15 -or ($Order[6..14] -join ',') -cne ($frames -join ',') -or $s.Count -lt 16 -or
+        $s[0] -cnotmatch "^\[ATLAS\] DUEL_CAST ship=$ship crouch=(\d+) silver=2$" -or [int]$Matches[1] -lt 5 -or
+        $s[1] -cnotmatch "^\[ATLAS\] DUEL_SIGHT tick=4052 ship=$ship rival=($id) actor=($id) at=\("){
+        throw 'Missing voluntary river patrol or east archer'
+    }
+    $wing=$Matches[1];$foe=$Matches[2]
+    if ($wing -eq $ship -or $foe -eq $ship -or $wing -eq $foe){throw 'Indistinct duel participants'}
+    $hostile=@();$hurt=@();$fired=@();$struck=@();$drawn=0;$last=4052
+    for($i=2;$i -lt $s.Count-6;$i++){
+        $row=$s[$i]
+        if ($row -cmatch "^\[ATLAS\] DUEL_VOLLEY tick=(\d+) actor=$foe id=($id) origin=\(.+ v=\("){
+            $n=[int]$Matches[1];$arrow=$Matches[2]
+            if ($hostile.Count -ge 3 -or $n -ne (4110,4188,4266)[$hostile.Count] -or $arrow -in ($hostile+$fired)){
+                throw 'Wrong hostile volley'
+            }
+            $hostile+=$arrow
+        }elseif ($row -cmatch "^\[ATLAS\] DUEL_INJURY tick=(\d+) actor=$foe id=($id) before=([\d.]+) after=([\d.]+) feet=\("){
+            $n=[int]$Matches[1];$arrow=$Matches[2];$old=[double]$Matches[3];$hp=[double]$Matches[4]
+            if ($arrow -notin $hostile -or $arrow -in $hurt -or $hp -le 0 -or $hp -ge $old -or
+                    (!$hurt.Count -and ($n -le 4110 -or $n -gt 4124 -or $arrow -ne $hostile[0] -or $old -ne 20))){
+                throw 'Missing actual first arrow damage'
+            }
+            $hurt+=$arrow
+        }elseif ($row -cmatch '^\[ATLAS\] DUEL_DRAW tick=(\d+) n=(\d+) target=\(.+ shooter=\(.+ yaw=.+ pitch='){
+            $n=[int]$Matches[1]
+            if (!$hurt.Count -or $drawn -ne $fired.Count -or [int]$Matches[2] -ne $drawn+1){throw 'Unobserved bow use'}
+            $drawn++
+        }elseif ($row -cmatch "^\[ATLAS\] DUEL_ARROW tick=(\d+) n=(\d+) draw=(\d+) id=($id) origin=\(.+ v=\("){
+            $n=[int]$Matches[1];$arrow=$Matches[4]
+            if ($drawn -ne $fired.Count+1 -or [int]$Matches[2] -ne $drawn -or [int]$Matches[3] -lt 18 -or
+                    $arrow -in ($hostile+$fired)){throw 'Uncharged or duplicate arrow'}
+            $fired+=$arrow
+        }elseif ($row -cmatch "^\[ATLAS\] DUEL_HIT tick=(\d+) wounds=(\d+) wear=(\d+) id=($id) rival=$wing moving=true at=\(.+ feet=\("){
+            $n=[int]$Matches[1];$arrow=$Matches[4]
+            if ([int]$Matches[2] -ne $struck.Count+1 -or [int]$Matches[3] -ne $fired.Count -or
+                    $arrow -notin $fired -or $arrow -in $struck){throw 'Invalid moving target credit'}
+            $struck+=$arrow
+        }else{throw "Unexpected river patrol event $row"}
+        if ($n -gt 4300 -or ($n -lt $last -and $row -cnotmatch 'DUEL_DRAW ')){throw 'Discontinuous patrol clock'}
+        $last=[Math]::Max($last,$n)
+    }
+    if ($s[-6] -cmatch '^\[ATLAS\] DUEL_ARCH ' -and $s[-5] -cmatch '^\[ATLAS\] DUEL_STOW '){
+        $s[-5],$s[-6]=$s[-6],$s[-5]
+    }
+    $used=$fired.Count;$left=12-$used
+    if ($struck.Count -ne 2 -or !$hurt.Count -or $used -ne $drawn -or $used -gt 12 -or
+        $s[-6] -cnotmatch "^\[ATLAS\] DUEL_STOW tick=(\d+) actor=$foe at=\(" -or [int]$Matches[1] -le $last -or
+        $s[-5] -cnotmatch "^\[ATLAS\] DUEL_ARCH tick=4300 wounds=2 arrows=$used volleys=$($hostile.Count)$" -or
+        $s[-4] -cnotmatch "^\[ATLAS\] DUEL_BERTH ship=$ship tick=(\d+) metres=([\d.]+) silver=2 crossbow=1$" -or
+        [int]$Matches[1] -ne 4689 -or [double]$Matches[2] -le 1650){
+        throw 'Missing withdrawal, crossing, or single prize'
+    }
+    $end=$Matches[1]
+    if ($s[-3] -cne "[ATLAS] DUEL_FILE ship=$ship tick=$end wear=$used arrows=$left silver=2 crossbow=1 claim=2 v=3" -or
+        $s[-2] -cnotmatch "^\[ATLAS\] SOUTH_LOGIN world=AtlasQA-$id silver=2 feet=\(" -or
+        $s[-1] -cnotmatch "^\[ATLAS\] REGIONAL_RIVER_DUEL_OK ship=$ship shots=$used left=$left wounds=2 taken=$($hurt.Count) silver=2 crossbow=1 rechecked=(\d+) reload=true$" -or
+        [int]$Matches[1] -lt 40){throw 'River prize did not survive a save and login'}
+}
 function Assert-SurveyBayBow {
     param([string[]]$Section,[string[]]$Order,[string]$Journey='regional_bay_bow')
     $frames=foreach($n in 'stall','arrows','offer','paid','pier','deck'){"regional_bay_bow_$n"}
@@ -2945,6 +3009,8 @@ function Assert-SurveyRegional {
         Assert-SurveyCapeShoot $Section $order
     } elseif ($Name -ceq 'regional_cape_guard') {
         Assert-SurveyCapeGuard $Section $order
+    } elseif ($Name -ceq 'regional_river_duel') {
+        Assert-SurveyRiverDuel $Section $order
     } elseif ($Name -ceq 'regional_bay_bow') {
         $null=Assert-SurveyBayBow $Section $order
     } elseif ($Name -ceq 'regional_cape_bow') {
@@ -3801,6 +3867,7 @@ try {
     $regional+='regional_sand_march','regional_sand_scope'
     $regional+='regional_lake_trial','regional_lake_wings','regional_south_packet','regional_south_return','regional_south_wings','regional_spindle_down','regional_spindle_up','regional_spindle_rest','regional_water_guide'
     $regional+='regional_bay_bow'
+    $regional+='regional_river_duel'
     $regional+='regional_spindle_coach'
     $regional+='regional_canvas_take','regional_canvas_drop'
     $regional+='regional_rally','regional_rally_relay'

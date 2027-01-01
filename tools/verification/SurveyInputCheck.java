@@ -103,6 +103,7 @@ public final class SurveyInputCheck {
                 "regional_cape_beacon 5569.5 66 15514.5 -90 0 morning HUD 0 32",
                 "regional_cape_bow 5569.5 66 15514.5 -90 0 morning HUD 0 32",
                 "regional_bay_bow 6553.5 66 2329.5 180 0 morning HUD 0 32",
+                "regional_river_duel 6553.5 66 2329.5 180 0 morning HUD 0 32",
                 "regional_cape_shoot 5569.5 66 15514.5 -90 0 morning HUD 0 32",
                 "regional_cape_guard 5569.5 66 15514.5 -90 0 morning HUD 0 32",
                 "regional_seed 7746.5 107 8782.5 90 0 morning HUD 0 32",
@@ -172,6 +173,9 @@ public final class SurveyInputCheck {
         if(!AtlasSmokePreflight.naturalClock("regional_bay_bow")||!AtlasSmokePreflight.south("regional_bay_bow")||
                 AtlasSmokePreflight.reed("regional_bay_bow"))throw new AssertionError("bay kit clock or spawn");
         reject(()->AtlasSmokeViews.parse(List.of("regional_bay_bow 6553.5 66 2316.5 180 0 morning HUD 0 32")),"spawn at bay counter");
+        if(!AtlasSmokePreflight.naturalClock("regional_river_duel")||!AtlasSmokePreflight.south("regional_river_duel")||
+                AtlasSmokePreflight.reed("regional_river_duel"))throw new AssertionError("river patrol clock or spawn");
+        reject(()->AtlasSmokeViews.parse(List.of("regional_river_duel 6559.875 67 2312 180 0 morning HUD 0 32")),"spawn on packet");
         var canvas="regional_canvas_span 0.5 84 64.5 180 0 morning HUD 0 32";
         if(!AtlasSmokePreflight.naturalClock("regional_canvas_span")||!AtlasSmokePreflight.survival("regional_canvas_span")||
                 AtlasSmokePreflight.reed("regional_canvas_span")||

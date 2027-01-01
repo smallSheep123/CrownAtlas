@@ -168,6 +168,12 @@ final class AtlasSmokeFreeMarchSave {
         a.span=Objects.requireNonNull(span);
         return a;
     }
+    private AtlasSmokeRiverDuel duel;
+    static AtlasSmokeFreeMarchSave atRiverPrize(Minecraft mc,Path save,String scratch,long seed,AtlasSmokeRiverDuel duel){
+        var a=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.SOUTH);
+        a.duel=Objects.requireNonNull(duel);
+        return a;
+    }
     private UUID called;
     static AtlasSmokeFreeMarchSave atPacketCall(Minecraft mc,Path save,String scratch,long seed,UUID hull){
         var a=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.SOUTH);
@@ -387,6 +393,12 @@ final class AtlasSmokeFreeMarchSave {
                 else before=new Snapshot(data,b.coins(owner),new CompoundTag(),List.of(),List.of());
                 return true;
             }
+            if(duel!=null){
+                var data=duel.receipt(p,feet);
+                if(back)check(data.equals(before.roster()),"changed mooring on return");
+                else before=new Snapshot(data,b.coins(owner),new CompoundTag(),List.of(),List.of());
+                return true;
+            }
             if(called!=null){
                 check(p.position().distanceToSqr(feet)<.04&&p.getInventory().isEmpty(),"moved while waiting on shore");
                 var trip=LakeLaunch.savedSouth(l);
@@ -586,6 +598,12 @@ final class AtlasSmokeFreeMarchSave {
         if(lake){
             var data=NbtIo.readCompressed(save.resolve("data/"+(south?LakeLaunch.SOUTH_KEY:LakeLaunch.KEY)+".dat").toFile()).getCompound("data");
             var trip=south?LakeLaunch.readSouth(data):LakeLaunch.read(data);
+            if(duel!=null){
+                check(data.equals(before.roster()),"changed mooring on disk");
+                var account=NbtIo.readCompressed(save.resolve("data/crownatlas_voyages_v1.dat").toFile()).getCompound("data");
+                duel.disk(player,data,account,feet,world.getLong("Time"),world.getLong("DayTime"));
+                return;
+            }
             if(called!=null){
                 var raw=NbtIo.readCompressed(save.resolve("data/crownatlas_voyages_v1.dat").toFile()).getCompound("data");
                 var b=VoyageBook.read(raw);
