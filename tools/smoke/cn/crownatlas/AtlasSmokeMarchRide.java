@@ -18,22 +18,24 @@ import static java.lang.Math.*;
 /** The public desk sells one real seat. Check the opposite desk after walking
  * up to it on arrival, without buying the return or changing the purse. */
 final class AtlasSmokeMarchRide implements AtlasSmokeRegional {
-    private final int from,to,metres,pictureAt;
+    private final int from,to,metres,pictureAt,before,fare,after;
+    private final String family;
     private final CoachMotion.Line line;
     private final List<String> shots;
     AtlasSmokeMarchRide(boolean wheat){
-        from=wheat?115:135;
-        to=wheat?123:136;
-        metres=wheat?1573:1658;
-        pictureAt=wheat?860:1440;
+        this(wheat?115:135,wheat?123:136,wheat?1573:1658,wheat?860:1440,6,3,
+                wheat?"regional_wheat_":"regional_copper_","MARCH_");
+    }
+    AtlasSmokeMarchRide(int from,int to,int metres,int pictureAt,int before,int fare,String prefix,String family){
+        this.from=from;this.to=to;this.metres=metres;this.pictureAt=pictureAt;
+        this.before=before;this.fare=fare;this.after=before-fare;this.family=family;
         line=CoachMotion.route(from,to);
         check(line!=null&&round(line.length())==metres,"missing surveyed road "+from);
-        String prefix=wheat?"regional_wheat_":"regional_copper_";
         shots=List.of(prefix+"board",prefix+"ride",prefix+"arrive");
     }
     @Override public List<String> frames(){return shots;}
     private String ticket(int cash){
-        return " from="+from+" to="+to+" fare=3 silver="+cash+" metres="+metres;
+        return " from="+from+" to="+to+" fare="+fare+" silver="+cash+" metres="+metres;
     }
 
     private UUID visitor;
@@ -61,7 +63,7 @@ final class AtlasSmokeMarchRide implements AtlasSmokeRegional {
                 hypot(car.getX()-at.x(),car.getZ()-at.z())<.002&&abs(car.remaining()-(line.length()-d))<.51,
                 "left road at "+d+" feet="+p.position());
         if(++ticks%400==0||car.waiting()&&ticks%40==0)
-            log("MARCH_STEP from="+from+" at="+d+" waiting="+car.waiting()+" feet="+p.position());
+            log(family+"STEP from="+from+" at="+d+" waiting="+car.waiting()+" feet="+p.position());
         progress=d;
     }
     @Override public void sample(ServerPlayer p){
@@ -80,19 +82,19 @@ final class AtlasSmokeMarchRide implements AtlasSmokeRegional {
                 var stop=CoachMotion.station(to,from);
                 check(stride<.7&&abs(progress-line.length())<.002&&hypot(p.getX()-stop.x(),p.getZ()-stop.z())<.1,
                         "short trip "+progress+" feet="+p.position());
-                log("MARCH_DISTANCE"+ticket(3)+" ticks="+ticks+" peak="+peak+" feet="+p.position());
+                log(family+"DISTANCE"+ticket(after)+" ticks="+ticks+" peak="+peak+" feet="+p.position());
                 arrived=true;
             }
         }
         var book=VoyageBook.get(p.serverLevel());
-        check(!book.locked()&&book.coins(visitor)==(coach==null?6:3),"wrong purse "+book.coins(visitor));
+        check(!book.locked()&&book.coins(visitor)==(coach==null?before:after),"wrong purse "+book.coins(visitor));
         previous=p.position();
     }
     @Override public void verify(ServerPlayer p){
         check(bought&&arrived&&returnSeen&&ticks*CoachMotion.STRIDE>=line.length()&&peak>.45&&
                 coach.isRemoved()&&p.serverLevel().getEntity(coach.getUUID())==null&&!p.isPassenger()&&p.onGround()&&
-                VoyageBook.get(p.serverLevel()).coins(visitor)==3,"incomplete coach ride");
-        log("MARCH_RIDE_OK"+ticket(3)+" active=false return=true ghost=false fixture=false ticks="+ticks);
+                VoyageBook.get(p.serverLevel()).coins(visitor)==after,"incomplete coach ride");
+        log(family+"RIDE_OK"+ticket(after)+" active=false return="+(after>=fare)+" ghost=false fixture=false ticks="+ticks);
     }
 
     private enum Step { FIND,DESK,BOARD,ROAD,ARRIVE,LAND,RETURN,QUOTE,CLOSE }
@@ -122,12 +124,12 @@ final class AtlasSmokeMarchRide implements AtlasSmokeRegional {
     private void desk(WaystationClient.Desk ui,int a,int b,int cash){
         var o=ui.offer;
         check(o.actor()==actor&&o.npc().equals(ui.actor.getUUID())&&ui.actor.identity().equals(Waystation.id(a,b))&&
-                o.from()==a&&o.to()==b&&o.cash()==cash&&o.fare()==3&&!o.owned()&&!o.busy()&&
+                o.from()==a&&o.to()==b&&o.cash()==cash&&o.fare()==fare&&!o.owned()&&!o.busy()&&
                 ui.board.here()!=null&&ui.board.here().dir()==CoachMotion.direction(a,b),"wrong offer "+o);
         var ride=ui.ride();
-        check(ride!=null&&ride.active&&ride.visible&&ride.getX()>=0&&ride.getY()>=0&&
+        check(ride!=null&&ride.active==(cash>=fare)&&ride.visible&&ride.getX()>=0&&ride.getY()>=0&&
                 ride.getX()+ride.getWidth()<=ui.width&&ride.getY()+ride.getHeight()<=ui.height&&
-                ui.getChildAt(ride.getX()+ride.getWidth()/2,ride.getY()+ride.getHeight()/2).orElse(null)==ride,
+                (!ride.active||ui.getChildAt(ride.getX()+ride.getWidth()/2,ride.getY()+ride.getHeight()/2).orElse(null)==ride),
                 "covered ticket button");
     }
     private static void view(Minecraft mc,float yaw,float pitch){
@@ -146,10 +148,10 @@ final class AtlasSmokeMarchRide implements AtlasSmokeRegional {
             case FIND->{if(age>5&&talk(mc,from,to))next();}
             case DESK->{
                 if(ui==null)break;
-                desk(ui,from,to,6);
+                desk(ui,from,to,before);
                 if(!photo.test(mc,shots.get(0)))break;
                 bought=true;
-                log("MARCH_TICKET"+ticket(6));
+                log(family+"TICKET"+ticket(before));
                 press(ui,ui.ride());
                 next();
             }
@@ -186,7 +188,7 @@ final class AtlasSmokeMarchRide implements AtlasSmokeRegional {
             case RETURN->{if(talk(mc,to,from))next();}
             case QUOTE->{
                 if(ui==null)break;
-                desk(ui,to,from,3);
+                desk(ui,to,from,after);
                 ui.onClose();returnSeen=true;next();
             }
             case CLOSE->{return age>=12&&mc.screen==null&&!p.isPassenger();}

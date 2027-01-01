@@ -32,7 +32,7 @@ final class AtlasSmokeRyeRun {
 
     static FirstStop doorstep(String name){
         return switch(name){
-            case "regional_wheat","regional_seed" -> FirstStop.WHEAT;
+            case "regional_wheat","regional_seed",AtlasSmokePreflight.SEED_RELAY -> FirstStop.WHEAT;
             case "regional_copper","regional_pad" -> FirstStop.COPPER;
             default -> AtlasSmokePreflight.reed(name)?FirstStop.REED:null;
         };
@@ -56,13 +56,13 @@ final class AtlasSmokeRyeRun {
         var ground=AtlasSmokeField.ground(level,p.getX(),p.getZ());
         check(ground.clear()&&!ground.wet()&&Math.abs(ground.y()-view.y())<.001,"unsafe spawn "+ground);
         log((AtlasSmokePreflight.rye(view.name())?"ESCORT":"REGIONAL")+"_SPAWN route="+view.name()+" original="+p.position()+" initialYaw="+p.getYRot()+" mode="+p.gameMode.getGameModeForPlayer()+" ground="+ground.block());
-        if(!view.name().equals(AtlasSmokePreflight.EARN_HOME))level.setDayTime(view.time());
+        if(!AtlasSmokePreflight.naturalClock(view.name()))level.setDayTime(view.time());
         return new Mark(view,p.position(),ground,false);
     }
     AtlasSmokeRyeRun(ServerPlayer p,Mark mark,Path save,String scratch,long seed){
         checkOrigin(p,mark.view());
         check(!p.serverLevel().isRaining()&&!p.serverLevel().isThundering()&&
-                p.serverLevel().getDayTime()==(mark.view().name().equals(AtlasSmokePreflight.EARN_HOME)?
+                p.serverLevel().getDayTime()==(AtlasSmokePreflight.naturalClock(mark.view().name())?
                         p.serverLevel().getGameTime():mark.view().time())&&
                 Math.abs(Mth.wrapDegrees(p.getYRot()-mark.view().yaw()))<.5,"expected clear morning and preset yaw");
         player=p.getUUID();
@@ -73,6 +73,7 @@ final class AtlasSmokeRyeRun {
         regional=switch(route){
             case "regional_wheat","regional_copper" -> new AtlasSmokeSoutheast(p,route.equals("regional_wheat"));
             case "regional_seed","regional_pad" -> new AtlasSmokeMarchParcel(p,route.equals("regional_seed"));
+            case AtlasSmokePreflight.SEED_RELAY -> new AtlasSmokeSeedRelay(p,save,scratch,seed);
             case "regional_house" -> new AtlasSmokeHouse(p,save,scratch,seed);
             case "regional_house_legacy" -> new AtlasSmokeHouseLegacy(p,save,scratch,seed);
             case AtlasSmokePreflight.EARN_HOME -> new AtlasSmokeHouse(p,save,scratch,seed,true);
@@ -142,7 +143,7 @@ final class AtlasSmokeRyeRun {
     void fallen(ServerPlayer p,RoadFighter f){if(guard!=null)guard.fallen(p,f);else if(driver!=null)driver.fallen(p,f);}
     boolean atServerEnd(){return regional instanceof AtlasSmokeTracks||regional instanceof AtlasSmokeWarning||regional instanceof AtlasSmokeEastCoach||regional instanceof AtlasSmokeFront||regional instanceof AtlasSmokeFrontBows||
             regional instanceof AtlasSmokeFrontCaptain||regional instanceof AtlasSmokeFrontMuster||regional instanceof AtlasSmokeHarbourSkiff||regional instanceof AtlasSmokeSoutheast||
-            regional instanceof AtlasSmokeMarchParcel||regional instanceof AtlasSmokeLakeTrial;}
+            regional instanceof AtlasSmokeMarchParcel||regional instanceof AtlasSmokeSeedRelay||regional instanceof AtlasSmokeLakeTrial;}
     void sample(ServerPlayer p){
         if(fault!=null||!player.equals(p.getUUID()))return;
         try{if(regional!=null)regional.sample(p);else if(lane!=null)lane.sample(p);else if(guard!=null)guard.sample(p);else driver.sample(p);}

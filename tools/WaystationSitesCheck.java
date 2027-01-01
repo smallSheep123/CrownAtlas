@@ -102,13 +102,16 @@ public final class WaystationSitesCheck {
         if(next<0){
             check(transfer==null&&hint==null,"invented transfer");return;
         }
+        // Sandford's public street turns south at the crossing.
+        int other=from==134?(gate==Routes.W?Routes.S:Routes.W):(gate+2)%4;
         check(transfer!=null&&transfer==board.rows().get(1)&&transfer.from()==from&&transfer.to()==next&&
-                transfer.dir()==(gate+2)%4&&shared.stream().anyMatch(s->s==transfer),"wrong transfer");
+                transfer.dir()==other&&shared.stream().anyMatch(s->s==transfer),"wrong transfer");
         var a=local.stop();var b=transfer.stop();
         var gap=hypot(a.x()-b.x(),a.z()-b.z());
         check(gap>150&&gap<510&&DX[gate]*(a.x()-b.x())+DZ[gate]*(a.z()-b.z())>100,"bad guide "+gap);
-        check(hint!=null&&hint.equals(from==1?Waystation.msg(key):Waystation.msg(key,Waystation.town(next))),
-                "wrong transfer advice "+from+" -> "+to);
+        var expected=key.equals("coach.relay")?Waystation.msg(key,Waystation.msg("roads."+RegionalRoads.direction(other)),
+                Waystation.town(next),Waystation.fare(from,next)):from==1?Waystation.msg(key):Waystation.msg(key,Waystation.town(next));
+        check(hint!=null&&hint.equals(expected),"wrong transfer advice "+from+" -> "+to);
         System.out.printf("WAYSTATION_CHANGE from=%d here=%d gate=%d next=%d other=%d metres=%.2f%n",
                 from,to,gate,next,transfer.dir(),gap);
     }
@@ -121,16 +124,29 @@ public final class WaystationSitesCheck {
         check(Waystation.fare(0,3)==1&&Waystation.fare(3,0)==1&&Waystation.fare(3,158)==2&&
                 Waystation.fare(158,3)==2&&Waystation.fare(0,158)==0,"east fare and no direct shortcut");
         station(2,1,Routes.S,-1,null);station(78,5,Routes.E,-1,null);
-        station(115,123,Routes.E,-1,null);station(123,115,Routes.W,-1,null);
-        station(135,136,Routes.S,-1,null);station(136,135,Routes.N,-1,null);
+        station(115,123,Routes.E,-1,null);station(136,135,Routes.N,-1,null);
+        station(123,115,Routes.W,134,"coach.relay");station(123,134,Routes.E,115,"coach.relay");
+        station(134,123,Routes.W,135,"coach.relay");station(134,135,Routes.S,123,"coach.relay");
+        station(135,134,Routes.N,136,"coach.relay");station(135,136,Routes.S,134,"coach.relay");
         check(Waystation.fare(115,123)==3&&Waystation.fare(123,115)==3&&
                 Waystation.fare(135,136)==3&&Waystation.fare(136,135)==3,"two separate local returns");
+        check(Waystation.fare(123,134)==3&&Waystation.fare(134,123)==3&&
+                Waystation.fare(134,135)==4&&Waystation.fare(135,134)==4,"separate relay fares");
+        for(int from:new int[]{123,135}){
+            var total=Waystation.Board.at(from,134).onward();
+            check(Waystation.msg("coach.via",7,Waystation.town(134),Waystation.town(from==123?135:123)).equals(total)
+                    &&Waystation.Board.at(134,from).onward()==null,"show the onward cost before Sandford");
+        }
+        int[] towns={115,123,134,135,136};
+        for(int i=0;i<towns.length;i++)for(int j=0;j<towns.length;j++)if(Math.abs(i-j)!=1)
+            check(Waystation.fare(towns[i],towns[j])==0&&Waystation.Board.at(towns[i],towns[j]).here()==null,
+                    "no through ticket");
         for(var t:Atlas.graph.towns){
             var seller=Waystation.Board.at(t.id(),-1);
-            check(seller.here()==null&&seller.transfer()==null&&seller.advice()==null&&
+            check(seller.here()==null&&seller.transfer()==null&&seller.advice()==null&&seller.onward()==null&&
                     seller.rows().equals(CoachMotion.services(t.id())),"map seller claimed a stand "+t);
         }
-        for(int id:new int[]{1,3,5})check(Waystation.Board.at(id,77).here()==null&&
+        for(int id:new int[]{1,3,5,123,134,135})check(Waystation.Board.at(id,77).here()==null&&
                 Waystation.Board.at(id,77).transfer()==null,"unknown coach filled in");
     }
     public static void main(String... args){

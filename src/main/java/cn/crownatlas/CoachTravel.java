@@ -3,8 +3,12 @@ package cn.crownatlas;
 import java.util.function.BiConsumer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.entity.MobSpawnType;
+import net.minecraft.world.entity.monster.Enemy;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.entity.living.LivingChangeTargetEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.registries.DeferredRegister;
@@ -24,6 +28,25 @@ final class CoachTravel {
     static void register(IEventBus bus){
         TYPES.register(bus);
         MinecraftForge.EVENT_BUS.addListener(CoachTravel::leaving);
+        MinecraftForge.EVENT_BUS.addListener(CoachTravel::passing);
+    }
+    // Scope the courtesy to ordinary wild monsters. Forge saves the spawn
+    // reason, but a legacy chunk can lack it. Preserve named or persistent
+    // actors and explicit patrol, spawner, structure and scripted encounters.
+    static boolean wild(Mob m){
+        if(!(m instanceof Enemy)||m.getType().getCategory()!=MobCategory.MONSTER||
+                m.hasCustomName()||m.isPersistenceRequired())return false;
+        var key=ForgeRegistries.ENTITY_TYPES.getKey(m.getType());
+        if(key==null||!key.getNamespace().equals("minecraft"))return false;
+        var cause=m.getSpawnType();
+        return cause==MobSpawnType.NATURAL||cause==null;
+    }
+    private static void passing(LivingChangeTargetEvent event){
+        if(event.getNewTarget() instanceof ServerPlayer p&&p.getVehicle() instanceof CoachEntity coach&&
+                coach.getFirstPassenger()==p&&coach.isAlive()&&p.isAlive()&&
+                p.serverLevel().getChunkSource().getGenerator() instanceof MapGenerator&&
+                event.getEntity() instanceof Mob mob&&mob.level()==p.level()&&wild(mob))
+            event.setCanceled(true);
     }
     // Forge posts this before the player and RootVehicle are saved. The
     // traveller dismounts at the road they reached. There is no ghost mount.
@@ -53,6 +76,11 @@ final class CoachTravel {
             return null;
         }
         coach.booked(listener);
+        // A target acquired before boarding receives no new change event.
+        // Check loaded neighbours once. Do not remove mobs, intercept damage
+        // or recall projectiles already in flight.
+        for(var mob:level.getEntitiesOfClass(Mob.class,p.getBoundingBox().inflate(64),
+                m->m.getTarget()==p&&wild(m)))mob.setTarget(null);
         return coach;
     }
     static boolean cancel(ServerPlayer p){

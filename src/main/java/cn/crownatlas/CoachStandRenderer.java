@@ -9,7 +9,7 @@ import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.core.BlockPos;
-import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.phys.AABB;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
@@ -22,11 +22,11 @@ import net.minecraftforge.fml.common.Mod;
 @Mod.EventBusSubscriber(modid="crownatlas",value=Dist.CLIENT)
 public final class CoachStandRenderer {
     private CoachStandRenderer(){}
-    private record Post(String id,BlockPos foot,AABB bounds,AABB search,CoachStand stand){
+    private record Post(String id,BlockPos foot,AABB bounds,AABB search,CoachStand stand,Block ground){
         static Post of(CoachStand s){
             BlockPos p=new BlockPos(s.x(),s.y(),s.z());
             AABB box=new AABB(p).expandTowards(0,2,0);
-            return new Post(Waystation.id(s.from(),s.to()),p,box,box.inflate(7,3,7),s);
+            return new Post(Waystation.id(s.from(),s.to()),p,box,box.inflate(7,3,7),s,Surface.coachGround(s));
         }
         float rotation(){
             // The original north-road signs follow the gate. The west
@@ -43,12 +43,15 @@ public final class CoachStandRenderer {
         }
         boolean clear(ClientLevel world){
             var chunk=WetRoadClient.loaded(world,foot.getX(),foot.getZ());
-            if(chunk==null||!chunk.getBlockState(foot.below()).is(stand.turf()?Blocks.GRASS_BLOCK:Blocks.COBBLESTONE))return false;
+            if(chunk==null||!chunk.getBlockState(foot.below()).is(ground))return false;
             return chunk.getBlockState(foot).isAir()&&chunk.getBlockState(foot.above()).isAir()&&
                     chunk.getBlockState(foot.above(2)).isAir();
         }
     }
-    private static final List<Post> POSTS=CoachStand.ALL.stream().map(Post::of).toList();
+    // Resolve the surveyed ground only once a world and player are present.
+    private static final class Signs {
+        static final List<Post> POSTS=CoachStand.ALL.stream().map(Post::of).toList();
+    }
     private static final MultiBufferSource.BufferSource MODELS=MultiBufferSource.immediate(new BufferBuilder(65536));
     private static Post active;
     private static int actor;
@@ -65,7 +68,7 @@ public final class CoachStandRenderer {
         if(attended(level)&&active.foot.closerToCenterThan(p.position(),60))return;
         active=null;
         if(p.tickCount%10!=0)return;
-        for(var post:POSTS){
+        for(var post:Signs.POSTS){
             if(!post.foot.closerToCenterThan(p.position(),60)||!post.clear(level))continue;
             // Only search a single local box while waiting for the clerk's
             // first tracking packet. Thereafter a single id lookup suffices.

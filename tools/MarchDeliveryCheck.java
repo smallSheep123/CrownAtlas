@@ -94,6 +94,39 @@ public final class MarchDeliveryCheck {
         act(b,other.driver,DAY*4+4,DELIVER);
         check(reload(save(b)).coins(A)==k.pay+other.pay,"two different markets");
     }
+    private static VoyageBook ticket(VoyageBook b,int from,int to,long left)throws IOException{
+        int fare=Waystation.fare(from,to);
+        check(fare>0&&b.coins(A)>=fare&&Waystation.Board.at(from,to).here()!=null,"missing or unaffordable seat");
+        var held=b.parcels.ticket(A);
+        b.credit(A,-fare);
+        b=reload(save(b));
+        check(b.coins(A)==left&&java.util.Objects.equals(held,b.parcels.ticket(A)),"seat changed cargo or charged twice");
+        return b;
+    }
+    private static void relay()throws IOException{
+        var b=new VoyageBook();
+        act(b,SEED.stall,1,TAKE);
+        b=ticket(b,115,123,3);
+        // The second driver in Goldvale may sell a ticket, never sign for
+        // the seeds. A detour leaves their original receipt outstanding.
+        var seed=ask(b,SEED.driver,2);
+        var detour=ticket(reload(save(b)),123,134,0);
+        check(ask(detour,Waystation.id(134,123),3)==null&&RoadLoad.parcels(detour,A)==SEED.grams,
+                "detour lost or handed in seeds");
+        for(int[] pair:new int[][]{{123,134},{134,123},{134,135},{135,134}}){
+            var id=Waystation.id(pair[0],pair[1]);
+            check(ask(b,id,2)==null&&!b.parcels.commit(b,A,id,true,2,seed),"wrong relay driver");
+        }
+        act(b,SEED.driver,3,DELIVER);
+        check(b.coins(A)==10,"Goldvale earnings");
+        b=ticket(b,123,134,7);
+        b=ticket(b,134,135,3);
+        act(b,PAD.stall,DAY+4,TAKE);
+        check(ask(b,Waystation.id(135,134),DAY+4)==null,"wrong gate at Copperbell");
+        b=ticket(b,135,136,0);
+        act(b,PAD.driver,DAY+5,DELIVER);
+        check(reload(save(b)).coins(A)==8&&!b.parcels.carrying(A),"no grant needed between capitals");
+    }
     private static void conflicts()throws IOException{
         var b=new VoyageBook();
         var vessel=new ShipRecord(6);
@@ -184,7 +217,7 @@ public final class MarchDeliveryCheck {
         check(trail.delivery(k,(int)end.x(),(int)end.z())==null,"driver reached");
     }
     public static void main(String[] args)throws IOException{
-        journey(SEED,PAD);journey(PAD,SEED);conflicts();nested();directions(SEED);directions(PAD);
+        journey(SEED,PAD);journey(PAD,SEED);relay();conflicts();nested();directions(SEED);directions(PAD);
         System.out.println("MARCH_DELIVERY_OK checks="+checks+" reloads="+reloads+" fares=3+3 seed=7 pad=8");
     }
 }

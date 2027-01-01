@@ -133,13 +133,49 @@ public final class CoachMotionCheck {
         var gate=CoachMotion.route(3,158).at(3,160);
         require(hypot(gate.x()-1110.5,gate.z()-41.5)<1,"toll junction");
     }
+    private static void street(int x,int z,int endX,int endZ){
+        require(x==endX||z==endZ,"not a straight street");
+        double last=Double.NaN;
+        while(true){
+            var c=cell(x,z);
+            double top=c.y()+(c.step()?1.5:1);
+            require(clear(c,x,z)&&!c.water()&&!c.span()&&(Double.isNaN(last)||abs(top-last)<=.501),
+                    "transfer on foot "+x+","+z);
+            if(x==endX&&z==endZ)return;
+            last=top;
+            x+=Integer.signum(endX-x);
+            z+=Integer.signum(endZ-z);
+        }
+    }
+    private static void relay(){
+        for(int[] pair:new int[][]{{115,123},{123,115},{123,134},{134,123},{134,135},{135,134},{135,136},{136,135}}){
+            int from=pair[0],to=pair[1];
+            require(CoachMotion.services(from).size()==(from==115||from==136?1:2),"wrong service count "+from);
+            require((RealmAtlas.of(from)!=RealmAtlas.of(to))==(from==123&&to==134||from==134&&to==123),
+                    "wrong border crossing");
+            boarding(from,to);
+        }
+        var goldWest=CoachMotion.station(123,115);var goldEast=CoachMotion.station(123,134);
+        var sandWest=CoachMotion.station(134,123);var sandSouth=CoachMotion.station(134,135);
+        var turn=Atlas.graph.towns.get(134);
+        require(goldWest.z()==goldEast.z()&&goldEast.x()-goldWest.x()==240&&sandWest.z()==turn.z()+.5&&
+                sandSouth.x()==turn.x()+.5&&sandSouth.x()-sandWest.x()==120&&sandSouth.z()-sandWest.z()==120,
+                "walk to the other stand");
+        street((int)goldWest.x(),(int)goldWest.z(),(int)goldEast.x(),(int)goldEast.z());
+        street((int)sandWest.x(),(int)sandWest.z(),turn.x(),turn.z());
+        street(turn.x(),turn.z(),(int)sandSouth.x(),(int)sandSouth.z());
+        // Never extend the boarding apron into the guard rail of the bridge.
+        var copper=CoachMotion.station(135,134);
+        require(copper.z()>10641&&copper.z()<10644&&cell((int)copper.x(),10637).span(),"north bridge abutment");
+    }
     public static void main(String[] args){
-        require(CoachMotion.services().size()==16&&CoachMotion.services(0).size()==3&&
+        require(CoachMotion.services().size()==20&&CoachMotion.services(0).size()==3&&
                 CoachMotion.services(1).size()==2&&CoachMotion.services(5).size()==2&&
                 CoachMotion.services(3).size()==2&&CoachMotion.services(158).size()==1&&
                 CoachMotion.services(78).size()==1&&CoachMotion.services(-1).isEmpty(),"route directory");
         for(int[] pair:new int[][]{{0,1,Routes.N,606},{1,2,Routes.N,560},{0,5,Routes.W,644},{5,78,Routes.W,2009},
-                {0,3,Routes.E,521},{3,158,Routes.E,1100},{115,123,Routes.E,1573},{135,136,Routes.S,1658}}){
+                {0,3,Routes.E,521},{3,158,Routes.E,1100},{115,123,Routes.E,1573},{135,136,Routes.S,1658},
+                {123,134,Routes.E,2370},{134,135,Routes.S,2641}}){
             int a=pair[0],b=pair[1],dir=pair[2];
             var road=RegionalRoads.at(a,dir);
             require(road!=null&&road.to()==b&&CoachMotion.direction(a,b)==dir&&
@@ -150,11 +186,7 @@ public final class CoachMotionCheck {
             inspect(a,b);inspect(b,a);
         }
         reed();
-        for(int[] pair:new int[][]{{115,123},{123,115},{135,136},{136,135}}){
-            int from=pair[0],to=pair[1];
-            require(CoachMotion.services(from).size()==1&&RealmAtlas.of(from)==RealmAtlas.of(to),"local service only");
-            boarding(from,to);
-        }
+        relay();
         for(int[] pair:new int[][]{{0,0},{1,1},{0,2},{2,0},{-1,0},{2,3},{3,2},{0,78},{78,0},{0,158},{158,0},{5,6},{5,4},{77,78},{115,135},{135,115},{0,115},{135,0},{Integer.MAX_VALUE,0}})
             require(CoachMotion.station(pair[0],pair[1])==null&&CoachMotion.metres(pair[0],pair[1])==0&&
                     CoachMotion.direction(pair[0],pair[1])==-1,"unsupported line");

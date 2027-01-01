@@ -208,7 +208,7 @@ public final class AtlasSmoke {
             log("PRESET confirmed="+presetKey+" class="+generator.getName());
             if(plan.size()!=1||!AtlasSmokeCoastal.matches(plan.get(0))&&!AtlasSmokeBerth.matches(plan.get(0))&&
                     !plan.get(0).name().equals("bill_salt")&&!plan.get(0).name().equals("berth_block")&&
-                    !plan.get(0).name().equals(AtlasSmokePreflight.EARN_HOME))AtlasSmokeField.configure(p);
+                    !AtlasSmokePreflight.naturalClock(plan.get(0).name()))AtlasSmokeField.configure(p);
             if(plan.size()==1&&plan.get(0).trek()){
                 trek=new AtlasSmokeTrek(p);
                 return null;
@@ -541,7 +541,7 @@ public final class AtlasSmoke {
         }
         long sun=Math.floorMod(mc.level.getDayTime(),24000L);
         // The frozen-time packet encodes 0 ticks as -1, which becomes 1 on the client.
-        boolean sky=mark.view().name().equals(AtlasSmokePreflight.EARN_HOME)?
+        boolean sky=AtlasSmokePreflight.naturalClock(mark.view().name())?
                 mc.level.getDayTime()==mc.level.getGameTime():sun==mark.view().time()||mark.view().time()==0&&sun==1;
         boolean full=loaded==expected&&expected>0&&effective>=distance;
         if(age%240==0)log("WAIT view="+mark.view().name()+" t="+age+" xyz="+p.position()+" grounded="+p.onGround()+
@@ -675,6 +675,7 @@ public final class AtlasSmoke {
     private void tick() throws IOException {
         age++;total++;
         check(age<(mark!=null&&(AtlasSmokeVoyage.matches(mark.view())||AtlasSmokeCoastalPay.matches(mark.view()))?160000:ryeStart&&stage==Stage.SETTLE?(plan.get(0).name().equals("regional_estate")?30000:
+                plan.get(0).name().equals(AtlasSmokePreflight.SEED_RELAY)?36000:
                 plan.get(0).name().equals(AtlasSmokePreflight.EARN_HOME)||plan.get(0).name().equals("regional_skiff_island")||plan.get(0).name().equals("regional_front_captain")||plan.get(0).name().equals("regional_lake_wings")?24000:16400):stage==Stage.TREK||crossing!=null?18000:7200)+(stage==Stage.SETTLE?settled:0),"timeout "+stage+" row="+index+" screen="+mc.screen);
         if(stage==Stage.DRAIN){
             if(departing.isAlive()||mc.getSingleplayerServer()!=null||mc.level!=null||

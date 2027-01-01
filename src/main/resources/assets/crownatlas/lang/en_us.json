@@ -48,6 +48,8 @@
   "journey.crownatlas.lake.wingB": "Green Glen",
   "journey.crownatlas.lake.wingC": "Bluebell",
   "journey.crownatlas.lake.haltWing": "Route blocked ahead. Clear it and resume",
+  "journey.crownatlas.coach.relay": "Transfer at the %s exit for the coach to %s, fare %s silver.",
+  "journey.crownatlas.coach.marchChain": "Coaches from Wheatsheaf to Copperbell transfer in stages via Goldvale and Sandford.",
   "generator.crownatlas.wheat": "Wheatplain Federation · Sheaf City",
   "generator.crownatlas.wheat.info": "Spawn outside Sheaf City's East Gate, looking west toward Three-Pavilion Forekeep. A driver outside heads to Goldgrain Manor; the grain market lies within the city.",
   "generator.crownatlas.copper": "Copperridge Duchy · Copperbell City",

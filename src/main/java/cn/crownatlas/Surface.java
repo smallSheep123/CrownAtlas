@@ -6,6 +6,11 @@ import static cn.crownatlas.Relief.*;
 import static cn.crownatlas.Routes.*;
 
 final class Surface {
+    // A natural shoulder can be grass at Greenfield or red rock at
+    // Sandford. The driver's gaze and the visible marker share one test.
+    static Block coachGround(CoachStand post){
+        return post.unpaved()?skin(Atlas.at(post.x(),post.z()),post.x(),post.z()):COBBLESTONE;
+    }
     static Block skin(Atlas.Cell c,int x,int z) {
         return skin(c,x,z,c.reserved());
     }

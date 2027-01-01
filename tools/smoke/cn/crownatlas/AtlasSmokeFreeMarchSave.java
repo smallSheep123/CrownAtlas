@@ -27,11 +27,11 @@ import static cn.crownatlas.EscortLedger.*;
 /** Reopen only the marked solo QA world. No editing of the ledger or
  * player data. Compare the HOME roster and the camp before and after login. */
 final class AtlasSmokeFreeMarchSave {
-    enum Stop { HOME, OUTSIDE, GREY_POST, GRAIN, SERVICE, BOWS, LAKE, ISLAND, MUSTER, WINGS, CAPTAIN, TRACKS, WARNING }
+    enum Stop { HOME, OUTSIDE, GREY_POST, GRAIN, SERVICE, BOWS, LAKE, ISLAND, MUSTER, WINGS, CAPTAIN, TRACKS, WARNING, RELAY }
     private enum Step { STILL, TITLE, LOGIN, DONE }
     private final Path save,marker;
     private final String scratch,token;
-    private final boolean outside,grain,service,bows,lake,island,muster,wings,captain,tracks;
+    private final boolean outside,grain,service,bows,lake,island,muster,wings,captain,tracks,relay;
     private CompoundTag warning;
     private final String label;
     private final long seed;
@@ -56,6 +56,7 @@ final class AtlasSmokeFreeMarchSave {
         island=stop==Stop.ISLAND;
         wings=stop==Stop.WINGS;
         lake=stop==Stop.LAKE||wings;
+        relay=stop==Stop.RELAY;
         bows=stop==Stop.BOWS;
         muster=stop==Stop.MUSTER;
         captain=stop==Stop.CAPTAIN;
@@ -63,13 +64,13 @@ final class AtlasSmokeFreeMarchSave {
         // At the live post, save as soon as we have stopped. Keep both
         // independent client/server position checks before disconnecting.
         stillTicks=stop==Stop.GREY_POST?2:8;
-        label=stop==Stop.WARNING?"WARNING_":tracks?"TRACKS_":captain?"CAPTAIN_":muster?"MUSTER_":island?"ISLE_":lake?"LAKE_":bows?"BOW_":service?"SERVICE_":grain?"GRAIN_":stop==Stop.GREY_POST?"HUNT_POST_":outside?"FREE_MARCH_OUTSIDE_":"FREE_MARCH_";
+        label=stop==Stop.WARNING?"WARNING_":tracks?"TRACKS_":captain?"CAPTAIN_":muster?"MUSTER_":island?"ISLE_":relay?"RELAY_":lake?"LAKE_":bows?"BOW_":service?"SERVICE_":grain?"GRAIN_":stop==Stop.GREY_POST?"HUNT_POST_":outside?"FREE_MARCH_OUTSIDE_":"FREE_MARCH_";
         var s=mc.getSingleplayerServer();
         check(Boolean.getBoolean("atlas.smoke")&&s!=null&&mc.player!=null&&mc.isLocalServer()
                 &&mc.getCurrentServer()==null&&mc.player.isAlive(),"not a local QA trip");
         owner=mc.player.getUUID();
         old=s.getRunningThread();
-        marker=save.resolve(stop==Stop.WARNING?".atlas-warning":tracks?".atlas-tracks":captain?".atlas-captain":muster?".atlas-muster":island?".atlas-island":lake?".atlas-lake":bows?".atlas-bows":service?".atlas-service":grain?".atlas-grain":stop==Stop.GREY_POST?".atlas-hunt-post":outside?".atlas-march-outside":".atlas-march-home");
+        marker=save.resolve(stop==Stop.WARNING?".atlas-warning":tracks?".atlas-tracks":captain?".atlas-captain":muster?".atlas-muster":island?".atlas-island":relay?".atlas-relay":lake?".atlas-lake":bows?".atlas-bows":service?".atlas-service":grain?".atlas-grain":stop==Stop.GREY_POST?".atlas-hunt-post":outside?".atlas-march-outside":".atlas-march-home");
         token=scratch+" "+owner+" "+UUID.randomUUID();
     }
 
@@ -89,7 +90,7 @@ final class AtlasSmokeFreeMarchSave {
         var p=s.getPlayerList().getPlayer(owner);
         check(p!=null&&p.isAlive()&&s.isSingleplayerOwner(p.getGameProfile())&&s.getPlayerCount()==1
                 &&p.serverLevel()==s.overworld()&&s.overworld().getChunkSource().getGenerator() instanceof MapGenerator g
-                &&g.start==(service?FirstStop.REED:FirstStop.MAIN)&&s.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize().equals(save)
+                &&g.start==(relay?FirstStop.WHEAT:service?FirstStop.REED:FirstStop.MAIN)&&s.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize().equals(save)
                 &&s.getWorldData().getLevelName().equals(scratch)&&s.overworld().getSeed()==seed
                 &&(s.getRunningThread()!=old)==back&&p.onGround()&&!p.isPassenger()&&!p.getAbilities().flying,"wrong march host");
         return p;
@@ -109,6 +110,12 @@ final class AtlasSmokeFreeMarchSave {
     }
     private record Snapshot(CompoundTag roster,long silver,CompoundTag camp,
                             List<Freight.Bale> hand,List<Freight.Bale> panniers){}
+    private Snapshot relayAccount(VoyageBook b){
+        AtlasSmokeSeedRelay.receipt(b,owner,7);
+        var receipts=new CompoundTag();
+        b.parcels.wrap(receipts);
+        return new Snapshot(receipts,b.coins(owner),new CompoundTag(),List.of(),List.of());
+    }
     private Snapshot observed(VoyageBook b,RoadCamp camp){
         var c=b.escorts.live(owner);
         if(tracks){
@@ -144,6 +151,17 @@ final class AtlasSmokeFreeMarchSave {
             var p=host(s,back);
             var l=p.serverLevel();
             var b=VoyageBook.get(l);
+            if(relay){
+                var stop=CoachMotion.station(134,123);
+                check(p.position().distanceToSqr(feet)<.04&&p.getInventory().isEmpty()&&
+                        p.position().distanceToSqr(stop.x(),stop.y(),stop.z())<36&&
+                        l.getEntitiesOfClass(CoachEntity.class,p.getBoundingBox().inflate(42)).isEmpty(),
+                        "wrong interchange, passenger or abandoned coach");
+                var snapshot=relayAccount(b);
+                if(back)check(snapshot.equals(before),"receipt or wallet changed on login");
+                else before=snapshot;
+                return true;
+            }
             if(lake){
                 var trip=LakeLaunch.get(l);
                 check(!trip.locked()&&trip.convoy()==wings&&trip.state()==LakeLaunch.State.STOPPED&&trip.owns(owner)&&
@@ -269,6 +287,11 @@ final class AtlasSmokeFreeMarchSave {
             check(!disk.locked()&&disk.coins(owner)==before.silver()&&AtlasSmokeSkiffIsland.sheets(disk.charts(owner)),
                     "missing island road sheets in saved ledger");
             log("ISLE_DISK world="+scratch+" sheets=2 silver="+before.silver());
+            return;
+        }
+        if(relay){
+            check(relayAccount(VoyageBook.read(raw)).equals(before),"missing saved seed receipt or second fare");
+            log("RELAY_DISK world="+scratch+" silver=7 grams=0 settled=true feet="+feet);
             return;
         }
         var file=save.resolve("data/crownatlas_green_picket.dat");

@@ -215,7 +215,7 @@ final class CounterShift {
         var s=counter.sign;
         if(s!=null&&(current==0||current==1)){
             var p=new BlockPos(s.x(),s.y(),s.z());
-            if(level.getChunkSource().hasChunk(s.x()>>4,s.z()>>4)&&level.getBlockState(p.below()).is(s.turf()?Blocks.GRASS_BLOCK:Blocks.COBBLESTONE)
+            if(level.getChunkSource().hasChunk(s.x()>>4,s.z()>>4)&&level.getBlockState(p.below()).is(Surface.coachGround(s))
                     &&level.isEmptyBlock(p)&&level.isEmptyBlock(p.above())&&level.isEmptyBlock(p.above(2)))
                 return Vec3.atCenterOf(p.above());
         }

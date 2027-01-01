@@ -4,6 +4,8 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.Util;
 import net.minecraft.core.*;
+import net.minecraft.util.random.WeightedRandomList;
+import net.minecraft.world.entity.MobCategory;
 import net.minecraft.server.level.WorldGenRegion;
 import net.minecraft.world.level.*;
 import net.minecraft.world.level.biome.*;
@@ -43,6 +45,14 @@ public final class MapGenerator extends ChunkGenerator {
     @Override public void buildSurface(WorldGenRegion r,StructureManager m,RandomState a,ChunkAccess c){}
     @Override public void applyBiomeDecoration(WorldGenLevel l,ChunkAccess c,StructureManager m){}
     @Override public void spawnOriginalMobs(WorldGenRegion r){}
+    private static final WeightedRandomList<MobSpawnSettings.SpawnerData> WATCHED=WeightedRandomList.create();
+    @Override public WeightedRandomList<MobSpawnSettings.SpawnerData> getMobsAt(
+            Holder<Biome> biome,StructureManager structures,MobCategory kind,BlockPos pos){
+        // Stop the ambient roll *before* a monster appears at the night coach.
+        // Wanderers, existing attackers and encounters still use normal combat.
+        if(kind==MobCategory.MONSTER&&WatchGround.patrolled(pos.getX(),pos.getY(),pos.getZ()))return WATCHED;
+        return super.getMobsAt(biome,structures,kind,pos);
+    }
     @Override public int getBaseHeight(int x,int z,Heightmap.Types type,LevelHeightAccessor level,RandomState state) {
         var c=Atlas.at(x,z);
         int y=c.y()+((c.road()||c.spur())&&c.grade()>=.5?1:0);

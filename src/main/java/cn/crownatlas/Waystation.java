@@ -42,12 +42,24 @@ final class Waystation {
             return new Board(null,lines);
         }
         CoachMotion.Service transfer(){
-            if(here==null||rows.size()!=2||here.from()!=1&&here.from()!=5&&here.from()!=3)return null;
+            if(here==null||rows.size()!=2)return null;
             return rows.get(1);
+        }
+        // Quote the connecting leg before a rider with one fare left
+        // reaches Sandford. This is information only, never a through ticket.
+        Component onward(){
+            if(here==null||here.to()!=134)return null;
+            var change=at(here.to(),here.from()).transfer();
+            if(change==null)return null;
+            int total=fare(here.from(),here.to())+fare(change.from(),change.to());
+            return msg("coach.via",total,town(here.to()),town(change.to()));
         }
         Component advice(){
             var next=transfer();
             if(next==null)return null;
+            if(next.from()==123||next.from()==134||next.from()==135)
+                return msg("coach.relay",msg("roads."+RegionalRoads.direction(next.dir())),
+                        town(next.to()),fare(next.from(),next.to()));
             if(here.from()==3)return msg("coach.changeReed",town(next.to()));
             return switch(next.dir()){
                 case Routes.N->msg("coach.nextNorth");
@@ -71,7 +83,12 @@ final class Waystation {
     private static SimpleChannel wire;
     static Component msg(String key,Object... args){return Component.translatable("journey.crownatlas."+key,args);}
     static Component town(int id){return Component.translatable("chart.crownatlas.site."+id);}
-    static int fare(int from,int to){return (CoachMotion.metres(from,to)+599)/600;}
+    static int fare(int from,int to){
+        // Only the two long legs through Sandford share the relay rate.
+        // Return services use the same survey and the same tariff.
+        int unit=from==134||to==134?800:600;
+        return (CoachMotion.metres(from,to)+unit-1)/unit;
+    }
     static boolean gateLine(int from,int to){return from==3&&to==158||from==158&&to==3;}
     // Always begin with the public fare. A ticket cannot compound a previous
     // concession, and a stale truce on the last server tick grants nothing.

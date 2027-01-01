@@ -48,6 +48,8 @@
   "journey.crownatlas.lake.wingB": "翠谷号",
   "journey.crownatlas.lake.wingC": "蓝钟花号",
   "journey.crownatlas.lake.haltWing": "前方航道受阻，清障后手动继续",
+  "journey.crownatlas.coach.relay": "请去%s出口换乘前往%s的马车，票价%s银。",
+  "journey.crownatlas.coach.marchChain": "从麦束城经金谷庄、砂岩渡到铜铃城需分段换乘。",
   "generator.crownatlas.wheat": "麦原联邦·麦束城",
   "generator.crownatlas.wheat.info": "生于麦束城东门外，西望三阁前堡。门外车夫发往金谷庄，入城可达粮市。",
   "generator.crownatlas.copper": "铜岭公国·铜铃城",

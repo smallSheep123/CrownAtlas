@@ -49,6 +49,7 @@ public final class WaystationClient {
         int y=top;
         Component guidance;
         if(desk!=null&&desk.transfer!=null)guidance=desk.transfer;
+        else if(id==115||id==123||id==134||id==135)guidance=msg("coach.marchChain");
         else if(id==0&&desk!=null&&desk.offer.to()>0){
             int via=desk.offer.to(),end=via==5?78:2;
             // The second driver quotes the gate crossing on arrival.
@@ -88,7 +89,7 @@ public final class WaystationClient {
         if(desk!=null){
             y+=step*lines.size();
             if(y+10<=bottom){
-                var tip=desk.offer.gateFare()?msg("coach.gateFare"):!lines.isEmpty()?msg("coach.locate"):
+                var tip=desk.onward!=null?desk.onward:desk.offer.gateFare()?msg("coach.gateFare"):!lines.isEmpty()?msg("coach.locate"):
                         ChartClient.roads().bought(id)?msg("roads.pick"):msg("roads.learn");
                 line(g,f,tip,x,y+1,width,INK);
             }
@@ -110,7 +111,7 @@ public final class WaystationClient {
         final Wayfarer actor;
         final Offer offer;
         final Board board;
-        final Component transfer;
+        final Component transfer,onward;
         private Button ticket,chart,places,parcel;
         Button parcelButton(){return parcel;}
         private int left,top,w,h,age;
@@ -119,7 +120,7 @@ public final class WaystationClient {
         Button places(){return places;}
         Button place(Place destination){return nearby.get(destination);}
         private Place[] suggestions(){
-            // The two local drivers also know who has a parcel to send.
+            // Both gates at Copperbell know the local felt maker.
             if(offer.from()==115)return new Place[]{Place.SEED};
             if(offer.from()==135)return new Place[]{Place.PAD};
             if(offer.to()>=0)return new Place[0];
@@ -216,6 +217,7 @@ public final class WaystationClient {
             super(board.here()==null?msg("roads.where",town(offer.from())):
                     town(offer.from()).copy().append("   ").append(gate(board.here())));
             this.actor=actor;this.offer=offer;this.board=board;this.transfer=board.advice();
+            onward=board.onward();
         }
         Button ride(){return ticket;}
         Button map(){return chart;}
@@ -258,6 +260,7 @@ public final class WaystationClient {
                 ticket=addRenderableWidget(new TravellerClient.Reply(left+8+unit,y,unit-3,label,b->buy(true)));
                 ticket.active=!offer.busy()&&offer.cash()>=offer.fare();
                 var terms=msg(offer.busy()?"coach.busy":offer.cash()<offer.fare()?"coach.funds":"coach.terms");
+                if(onward!=null)terms=onward.copy().append("\n").append(terms);
                 ticket.setTooltip(Tooltip.create(offer.gateFare()?msg("coach.gateFare").copy().append("\n").append(terms):terms));
             }
             int extra=left+8+unit*(columns-2);

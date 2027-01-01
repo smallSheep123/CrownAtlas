@@ -201,6 +201,55 @@ function Assert-SurveyMuster {
         throw 'Missing personal call, amended refusal, independent report or same-world return'
     }
 }
+function Assert-SurveySeedRelay {
+    param([string[]]$Section)
+    $seats=@($Section -cmatch '^\[ATLAS\] COACH_SEAT ')
+    $watch=@($Section -cmatch '^\[ATLAS\] COACH_WATCH ')
+    if ($seats.Count -ne 6 -or $watch.Count -ne 2 -or
+        @($Section -cmatch '^\[ATLAS\] COACH_(DAMAGE|TARGET) ').Count -gt 0 -or
+        $watch[0] -cnotmatch '^\[ATLAS\] COACH_WATCH stop=134 day=\d+ damage=0.0 spawning=true monsters=0$' -or
+        $watch[1] -cnotmatch '^\[ATLAS\] COACH_WATCH stop=135 day=(\d+) damage=0.0 spawning=true monsters=0$' -or
+        [long]$Matches[1] -lt 17500) {throw 'Unverified settlements or passenger damage'}
+    $stops=115,123,134,135
+    $last=0
+    for($i=0;$i -lt 6;$i++){
+        $j=$i -shr 1
+        $state=if($i%2){'off'}else{'on'}
+        if($seats[$i] -cnotmatch "^\[ATLAS\] COACH_SEAT $state from=$($stops[$j]) to=$($stops[$j+1]) day=(\d+) hp=20\.0 food=\d+ totalDamage=0\.0 blocked=(\d+) acquired=0$" -or
+            [long]$Matches[1] -le $last) {throw "Missing survival seat or non-monotonic time at $i"}
+        $last=[long]$Matches[1]
+    }
+    $events=@($Section -cmatch '^\[ATLAS\] (PARCEL_OK|RELAY_(GUIDE|CROSS|TICKET|DISTANCE|RIDE_OK|DISK|LOGIN|SHORT|PAD)|REGIONAL_SEED_RELAY_OK) ')
+    if ($events.Count -ne 16 -or $events[0] -cnotmatch '^\[ATLAS\] PARCEL_OK kind=SEED ' -or
+        $events[6] -cnotmatch '^\[ATLAS\] RELAY_DISK world=(AtlasQA-[a-f0-9-]{36}) silver=7 grams=0 settled=true feet=') {
+        throw 'Missing delivered seed receipt or save at the ferry'
+    }
+    $world=$Matches[1]
+    if ($events[7] -cnotmatch "^\[ATLAS\] RELAY_LOGIN world=$world silver=7 feet=") {throw 'Wrong passenger save or purse'}
+    foreach ($leg in 0,1) {
+        if ($leg -eq 0) {
+            $i=1;$road='from=123 to=134';$before=10;$after=7;$fare=3;$metres=2370;$back='true'
+        } else {
+            $i=8;$road='from=134 to=135';$before=7;$after=3;$fare=4;$metres=2641;$back='false'
+        }
+        $ticket="$road fare=$fare"
+        $paid="$ticket silver=$after metres=$metres"
+        if ($events[$i] -cne "[ATLAS] RELAY_GUIDE $road silver=$before map=false" -or
+            $events[$i+1] -cnotmatch "^\[ATLAS\] RELAY_CROSS $road silver=$before feet=" -or
+            $events[$i+2] -cne "[ATLAS] RELAY_TICKET $ticket silver=$before metres=$metres" -or
+            $events[$i+3] -cnotmatch "^\[ATLAS\] RELAY_DISTANCE $paid ticks=(\d+) peak=" -or
+            [int]$Matches[1] -lt (2*$metres-1) -or
+            $events[$i+4] -cne "[ATLAS] RELAY_RIDE_OK $paid active=false return=$back ghost=false fixture=false ticks=$($Matches[1])") {
+            throw "Invalid transfer, fare, travel time or return offer at $road"
+        }
+    }
+    if ($events[13] -cne '[ATLAS] RELAY_SHORT from=135 to=134 fare=4 silver=3 ride=false guide=136' -or
+        $events[14] -cnotmatch '^\[ATLAS\] RELAY_PAD silver=3 map=false target=' -or
+        $events[15] -cnotmatch '^\[ATLAS\] REGIONAL_SEED_RELAY_OK legs=3 metres=6584 paid=10 earned=7 silver=3 grams=0 reload=true map=false fixture=false natural=true walked=\[([\d.]+), ([\d.]+), ([\d.]+)\] dayTime=(\d+) feet=' -or
+        [double]$Matches[1] -le 225 -or [double]$Matches[2] -le 225 -or [double]$Matches[3] -le 160 -or [long]$Matches[4] -le 13000) {
+        throw 'Missing north gate directions, unavailable return fare or walk to the felt counter'
+    }
+}
 function Assert-SurveyRegional {
     param([string]$Name,[string[]]$Section,[string]$Folder,[bool]$Multi)
     $dir=Get-Item -LiteralPath "$Folder/screenshots"
@@ -776,14 +825,22 @@ function Assert-SurveyRegional {
             @($Section -cmatch '^\[ATLAS\] PATROL_FIGHT ').Count -lt 1 -or
             @($Section -cmatch '^\[ATLAS\] PATROL_VERDICT ').Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] REGIONAL_RELIEF_OK ').Count -ne 1) {throw 'Missing roadside patrol or outcome'}
-    } elseif ($Name -in 'regional_seed','regional_pad') {
-        if ($Name -ceq 'regional_seed') {
+    } elseif ($Name -in 'regional_seed','regional_pad','regional_seed_relay') {
+        $relay=$Name -ceq 'regional_seed_relay'
+        if ($Name -ceq 'regional_seed' -or $relay) {
             $preset='wheat';$kind='SEED';$town=115;$to=123;$metres=1573;$pay=7;$grams=6000
         } else {
             $preset='copper';$kind='PAD';$town=135;$to=136;$metres=1658;$pay=8;$grams=4000
         }
         $labels='ask','take','return','loaded','board','ride','arrive','deliver','receipt'
-        $sequence=($labels | ForEach-Object {"${Name}_$_"}) -join ','
+        $first=if ($relay) {'regional_seed'} else {$Name}
+        $sequence=($labels | ForEach-Object {"${first}_$_"}) -join ','
+        if ($relay) {
+            $sequence+=',regional_relay_east_guide,regional_relay_east_board,regional_relay_east_ride,regional_relay_east_arrive'
+            $sequence+=',regional_relay_south_guide,regional_relay_south_board,regional_relay_south_ride,regional_relay_south_arrive'
+            $sequence+=',regional_relay_short,regional_relay_ask,regional_relay_stall'
+            Assert-SurveySeedRelay -Section $Section
+        }
         $leg="from=$town to=$to fare=3"
         $events=@($Section -cmatch '^\[ATLAS\] (PARCEL_(ASK|CHANGE|ARRIVE|OK)|MARCH_(TICKET|DISTANCE|RIDE_OK)) ')
         if (($order -join ',') -cne $sequence -or
@@ -1571,7 +1628,7 @@ try {
     $regional+='regional_front','regional_front_join','regional_front_food','regional_front_service'
     $regional+='regional_front_pass','regional_front_fare'
     $regional+='regional_harbour_skiff','regional_skiff_island'
-    $regional+='regional_wheat','regional_copper','regional_seed','regional_pad'
+    $regional+='regional_wheat','regional_copper','regional_seed','regional_pad','regional_seed_relay'
     $regional+='regional_front_bows','regional_front_muster','regional_front_captain'
     $regional+='regional_lake_trial','regional_lake_wings'
     $regional+='regional_warning','regional_tracks_report'

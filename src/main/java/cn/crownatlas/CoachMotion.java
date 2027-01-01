@@ -33,8 +33,11 @@ final class CoachMotion {
                 // gate at Reed Bay is the last dry stand before the marsh.
                 survey(0,Routes.E,3,Routes.CART,85,0),
                 survey(3,Routes.E,158,Routes.KING,46,20),
-                // Two local returns. Neither court has a through coach.
+                // Four separate legs. Passengers change stands on foot.
                 survey(115,Routes.E,123,Routes.KING,24,16),
+                survey(123,Routes.E,134,Routes.CART,16,16),
+                // Copper's north apron ends five metres before the bridge.
+                survey(134,Routes.S,135,Routes.KING,16,10),
                 // Copper's south wall is 41 m inside the survey edge.
                 // Board on the dry apron 19 m beyond it, before the bridge.
                 survey(135,Routes.S,136,Routes.KING,-22,10)
