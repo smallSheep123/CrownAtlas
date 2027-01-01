@@ -1278,6 +1278,32 @@ function Assert-SurveyCapeBow {
         throw 'Wrong counter, duplicate purchase, incorrect pack or interrupted boarding'
     }
 }
+function Assert-SurveyCapeShoot {
+    param([string[]]$Section,[string[]]$Order)
+    Assert-SurveyCapeBow $Section $Order[0..5] 'regional_cape_shoot'
+    $frames=foreach($n in 'sail','west','one','still','back','east','both','clear','dock'){"regional_shoot_$n"}
+    $events=@($Section -cmatch '^\[ATLAS\] (SHOOT_(TARGET|FILE|BACK)|REGIONAL_SHOOT_OK) ')
+    $arrows=@($Section -cmatch '^\[ATLAS\] SHOOT_ARROW ')
+    if($Order.Count -ne 15 -or ($Order[6..14] -join ',') -cne ($frames -join ',') -or
+        $events.Count -ne 5 -or $arrows.Count -lt 2 -or $arrows.Count -gt 12 -or
+        @($Section -cmatch '^\[ATLAS\] SHOOT_DRAW ').Count -ne $arrows.Count -or
+        $events[0] -cnotmatch '^\[ATLAS\] SHOOT_TARGET lane=1 tick=(\d+) wear=(\d+) marks=1 ship=([a-f0-9-]{36})$'){
+        throw 'Expected moving western mark from a purchased bow'
+    }
+    $west=[int]$Matches[1];$used=[int]$Matches[2];$id=$Matches[3]
+    if($west -lt 512 -or $used -lt 1 -or $arrows.Count -le $used -or
+        @($Section -cmatch "^\[ATLAS\] CAPE_KIT_STALL ship=$id ").Count -ne 1 -or
+        $events[1] -cne "[ATLAS] SHOOT_FILE marks=1 wear=$used arrows=$(12-$used)" -or
+        $events[2] -cnotmatch "^\[ATLAS\] SHOOT_BACK tick=(\d+) marks=1 wear=$used ship=$id$"){
+        throw 'Missing first score after closing the world'
+    }
+    $anchor=[int]$Matches[1];$total=$arrows.Count
+    if($anchor -le $west -or $events[3] -cnotmatch "^\[ATLAS\] SHOOT_TARGET lane=2 tick=(\d+) wear=$total marks=3 ship=$id$" -or
+        [int]$Matches[1] -le $anchor -or [int]$Matches[1] -ge 912 -or
+        $events[4] -cne "[ATLAS] REGIONAL_SHOOT_OK ship=$id arrows=$total left=$(12-$total) marks=3 moving=true reload=true dock=true silver=2"){
+        throw 'Expected a moving eastern mark before disbanding and returning'
+    }
+}
 function Assert-SurveyDelta {
     param([string[]]$Section,[string[]]$Order,[bool]$Up)
     $direction=if($Up){'up'}else{'down'}
@@ -2252,6 +2278,8 @@ function Assert-SurveyRegional {
             $rows[5] -cnotmatch "^\[ATLAS\] REGIONAL_WATER_GUIDE_OK m=2 toggles=2 cash=6 fog=true pinned=false moved=false ship=$ship feet=") {
             throw 'Missing packet timetable, hidden terminal or unchanged return'
         }
+    } elseif ($Name -ceq 'regional_cape_shoot') {
+        Assert-SurveyCapeShoot $Section $order
     } elseif ($Name -ceq 'regional_cape_bow') {
         Assert-SurveyCapeBow $Section $order
     } elseif ($Name -ceq 'regional_cape_beacon') {
@@ -3087,7 +3115,7 @@ try {
     $regional+='regional_rally','regional_rally_relay'
     $regional+='regional_delta_down','regional_delta_up'
     $regional+='regional_fen_skiff'
-    $regional+='regional_cape_beacon','regional_cape_wings','regional_cape_bow'
+    $regional+='regional_cape_beacon','regional_cape_wings','regional_cape_bow','regional_cape_shoot'
     $regional+='regional_packet_call'
     $regional+='regional_abbey_bow'
     $regional+='regional_abbey_range'

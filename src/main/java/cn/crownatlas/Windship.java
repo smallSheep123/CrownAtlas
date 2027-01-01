@@ -34,6 +34,7 @@ public final class Windship extends Entity {
     // boat changes the serial only at mooring, departure and anchor changes.
     private static final EntityDataAccessor<Integer> LAKE=SynchedEntityData.defineId(Windship.class,EntityDataSerializers.INT);
     private static final EntityDataAccessor<Byte> LINE=SynchedEntityData.defineId(Windship.class,EntityDataSerializers.BYTE);
+    private static final EntityDataAccessor<Byte> TARGET=SynchedEntityData.defineId(Windship.class,EntityDataSerializers.BYTE);
     private static final EntityDataAccessor<Byte> BED=SynchedEntityData.defineId(Windship.class,EntityDataSerializers.BYTE);
     private final DeckParts deck;
     final ShipAir air=new ShipAir();
@@ -72,6 +73,7 @@ public final class Windship extends Entity {
         entityData.define(LAKE,0);
         entityData.define(BED,(byte)0);
         entityData.define(LINE,(byte)0);
+        entityData.define(TARGET,(byte)0);
     }
     @Override public void setId(int id){
         super.setId(id);
@@ -131,6 +133,10 @@ public final class Windship extends Entity {
     boolean river(){return lake()&&(entityData.get(LINE)==2||
             entityData.get(LINE)==0&&LakeFerry.riverDistrict(getX(),getZ()));}
     boolean wing(){return lakeToken()<0;}
+    int targetBoard(){return entityData.get(TARGET);}
+    void setTargetBoard(int mark){
+        if(mark!=targetBoard())entityData.set(TARGET,(byte)mark);
+    }
     int wingLane(){return wing()?-lakeToken()-1:-1;}
     boolean lakeUnderWay(){return lake()&&!entityData.get(ANCHOR);}
     boolean longReach(){return lake()&&entityData.get(BED)!=0;}

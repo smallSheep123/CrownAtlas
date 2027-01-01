@@ -82,6 +82,7 @@ final class LakeWings {
                 ship.presentWing(lane,pose,trip.sailing());
                 level.addFreshEntity(ship);
             }else ship.presentWing(lane,pose,trip.sailing());
+            CapeRange.present(trip,p,ship,lane);
         }
     }
     void hold(ServerLevel level,LakeLaunch trip){

@@ -51,7 +51,7 @@ final class Travellers {
                     .sized(1.3964844f,1.6f).clientTrackingRange(6).updateInterval(2).noSave().noSummon()
                     .build("crownatlas:pack_mule"));
     private record AtForge(int id,UUID uuid,int session){}
-    private static final String VERSION="27";
+    private static final String VERSION="28";
     private static final SimpleChannel WIRE=NetworkRegistry.newSimpleChannel(
             ResourceLocation.tryParse("crownatlas:journey"),()->VERSION,VERSION::equals,VERSION::equals);
     record Hello(int id,UUID uuid,int session,WhiteSailRelay.Offer offer,PackWork.Offer pack,Rations.Offer ration,
@@ -60,6 +60,7 @@ final class Travellers {
 
     static void register(IEventBus bus){
         TYPES.register(bus);
+        CapeRange.register();
         bus.addListener(Travellers::attributes);
         MinecraftForge.EVENT_BUS.addListener(Travellers::endTick);
         WIRE.registerMessage(0,Hello.class,(msg,buf)->{
@@ -153,6 +154,7 @@ final class Travellers {
             SandBattle.tick(level);
             SandColors.notice(level);
             LakeFerry.tick(level);
+            CapeRange.tick(level);
         }
     }
 }

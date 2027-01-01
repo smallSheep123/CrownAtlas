@@ -156,6 +156,13 @@ final class AtlasSmokeFreeMarchSave {
         a.offshore=true;
         return a;
     }
+    private int capeWear;
+    static AtlasSmokeFreeMarchSave atCapeRange(Minecraft mc,Path save,String scratch,long seed,int used){
+        var a=atCapeWings(mc,save,scratch,seed);
+        check(used>0&&used<12,"invalid first leg");
+        a.capeWear=used;
+        return a;
+    }
     private boolean riverLeg(LakeLaunch t){
         if(offshore)return t.offshore()&&t.upstream()&&t.tick()>=CapeConvoy.FORM&&t.tick()<CapeConvoy.BREAK;
         if(delta==null)return !south||!t.upstream();
@@ -471,6 +478,7 @@ final class AtlasSmokeFreeMarchSave {
                 return;
             }
             if(offshore){
+                if(capeWear!=0)AtlasSmokeCapeShoot.disk(player,owner,capeWear);
                 check(data.getInt("v")==7&&data.getInt("wings")==3&&data.equals(before.roster())&&
                         owner.equals(data.getCompound("deck").getUUID("who"))&&world.getLong("DayTime")==world.getLong("Time"),
                         "changed cape drill in flight");

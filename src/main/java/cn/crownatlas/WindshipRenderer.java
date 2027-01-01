@@ -81,6 +81,8 @@ public final class WindshipRenderer extends EntityRenderer<Windship> {
             draw(out,stack,light,WHEEL);
             stack.popPose();
         }
+        if(ship.targetBoard()!=0&&ship.wingLane()>0&&lod==0)
+            CapeTargetRenderer.draw(ship,stack,buffers,light);
         stack.popPose();
         super.render(ship,ignoredYaw,partial,stack,buffers,light);
     }
