@@ -26,16 +26,38 @@ final class InnLocker {
     // Keep the first inn's v1 tag exactly in place. No fallback or migration
     // between towns, including when one inn's tag is missing or unreadable.
     enum Site {
-        GREEN(KEY),REED("crownatlas:inn_locker/reed");
-        private final String key;
-        Site(String key){this.key=key;}
+        GREEN(KEY,"title",ACTOR),REED("crownatlas:inn_locker/reed","reedTitle",REED_ACTOR),
+        WHEAT("crownatlas:inn_locker/wheat","wheatTitle",115,123),
+        COPPER("crownatlas:inn_locker/copper","copperTitle",135,136);
+        final String key,title,actor;
+        final int town,to;
+        Site(String key,String title,String actor){this(key,title,actor,-1,-1);}
+        Site(String key,String title,int town,int to){this(key,title,"coach/"+town+"/"+to,town,to);}
+        Site(String key,String title,String actor,int town,int to){
+            this.key=key;this.title=title;this.actor=actor;this.town=town;this.to=to;
+        }
+        boolean station(){return to>=0;}
     }
     static Site site(String actor){
-        return ACTOR.equals(actor)?Site.GREEN:REED_ACTOR.equals(actor)?Site.REED:null;
+        for(var site:Site.values())if(site.actor.equals(actor))return site;
+        return null;
+    }
+    static Site station(int town){
+        for(var site:Site.values())if(site.station()&&site.town==town)return site;
+        return null;
     }
     static boolean open(Wayfarer keeper){
         var site=site(keeper.identity());
-        return site==Site.GREEN||site==Site.REED&&HouseholdPlan.daytime(keeper.level().getDayTime());
+        return site!=null&&(site!=Site.REED||HouseholdPlan.daytime(keeper.level().getDayTime()));
+    }
+    // Only the exact departure serves this bag. The other gate and the
+    // map seller can point there, never transact or select a different site.
+    static boolean atDesk(ServerPlayer p,Wayfarer keeper){
+        var site=site(keeper.identity());
+        if(site==null)return false;
+        if(!site.station())return HouseholdLife.atInn(p.serverLevel(),keeper);
+        return !p.isPassenger()&&!p.isSleeping()&&keeper.role()==Wayfarer.Role.COURIER&&
+                p.serverLevel().getEntity(keeper.getUUID())==keeper&&Waystation.driver(p,keeper);
     }
 
     /** First release accepts vanilla objects, including marked gear. A
@@ -125,7 +147,7 @@ final class InnLocker {
                 p.isCreative()||p.isSpectator()||p.containerMenu!=p.inventoryMenu||
                 !p.inventoryMenu.getCarried().isEmpty()||slot<0||slot>=(deposit?36:SLOTS))return "invalid";
         var site=site(keeper.identity());
-        if(site==null||!keeper.speakingTo(p)||!HouseholdLife.atInn(p.serverLevel(),keeper))return "invalid";
+        if(site==null||!keeper.speakingTo(p)||!atDesk(p,keeper))return "invalid";
         var box=read(p,site);
         if(box==null)return "locked";
         var inventory=p.getInventory();

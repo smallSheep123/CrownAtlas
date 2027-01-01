@@ -75,7 +75,7 @@ final class InnWire {
                 !w.isAlive()||w.isSleeping()||
                 !w.speakingTo(p)||w.conversation()!=c.session||p.distanceToSqr(w)>36||!w.hasLineOfSight(p))return;
         var site=InnLocker.site(w.identity());
-        if(site==null||!HouseholdLife.atInn(p.serverLevel(),w))return;
+        if(site==null||!InnLocker.atDesk(p,w))return;
         var previous=w.innOffer;
         if(c.slot==BACK){w.innOffer=null;return;}
         // Let an already open transaction finish if dusk falls mid-conversation.

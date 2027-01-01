@@ -123,7 +123,9 @@ public final class WaystationClient {
         final Board board;
         final Component transfer,onward;
         final Component budget,grain;
-        private Button ticket,chart,places,parcel,news,wool;
+        final InnPanel locker;
+        private Button ticket,chart,places,parcel,news,wool,baggage;
+        Button baggageButton(){return baggage;}
         Button parcelButton(){return parcel;}
         Button newsButton(){return news;}
         Button woolButton(){return wool;}
@@ -232,6 +234,7 @@ public final class WaystationClient {
                     offer.from()==107?coachName(107):
                     town(offer.from()).copy().append("   ").append(gate(board.here())));
             this.actor=actor;this.offer=offer;this.board=board;
+            locker=new InnPanel(actor,offer.session(),this::rebuildWidgets);
             // The other gate can cost less by the time we get there.
             // Only our own ticket quotes an immediately payable fare.
             var next=board.advice();var total=board.onward();
@@ -255,7 +258,8 @@ public final class WaystationClient {
         @Override protected void init(){
             w=min(386,width-10);h=min(212,height-10);left=(width-w)/2;top=(height-h)/2;
             guides.clear();nearby.clear();
-            ticket=chart=places=parcel=news=wool=null;
+            ticket=chart=places=parcel=news=wool=baggage=null;
+            if(locker.page()!=null)return;
             var options=suggestions();
             if(browsing&&options.length>0){
                 int gap=min(26,(h-79)/options.length);
@@ -266,6 +270,26 @@ public final class WaystationClient {
                 places=addRenderableWidget(new TravellerClient.Reply(left+8,top+h-24,w/2-11,msg("find.back"),b->browse(false)));
                 addRenderableWidget(new TravellerClient.Reply(left+w/2+3,top+h-24,w/2-11,EscortWire.msg("close"),b->onClose()));
                 return;
+            }
+            var store=InnLocker.station(offer.from());
+            if(store!=null){
+                for(var route:board.rows())if(route.to()==store.to){
+                    boolean here=route==board.here()&&store.actor.equals(actor.identity());
+                    var label=msg(here?"inn.keep":"inn.find");
+                    var note=here?msg("inn.stationHint"):msg("inn.way",coachName(store.to));
+                    int room=min(w/3,max(60,font.width(label)+14));
+                    int right=left+w-20-font.width(msg("roads.balance",offer.cash()));
+                    baggage=addRenderableWidget(new TravellerClient.Reply(right-room,top+3,room,label,b->{
+                        if(sent||actor.isRemoved()||!actor.isAlive())return;
+                        if(here){b.active=false;locker.open();return;}
+                        minecraft.player.displayClientMessage(note,false);
+                        if(ChartClient.guide()!=route)ChartClient.guide(route);
+                        onClose();
+                    }));
+                    baggage.active=!locker.waiting();
+                    baggage.setTooltip(Tooltip.create(note));
+                    break;
+                }
             }
             int step=spacing(offer.from(),top+29,top+h-52);
             int row=stationY(offer.from(),top+29,step);
@@ -325,7 +349,17 @@ public final class WaystationClient {
             }
             addRenderableWidget(new TravellerClient.Reply(left+w-6-unit,y,unit-3,EscortWire.msg("close"),b->onClose()));
         }
+        @Override public boolean mouseClicked(double mx,double my,int button){
+            return locker.click(width,height,mx,my,button)||locker.waiting()||super.mouseClicked(mx,my,button);
+        }
+        @Override public boolean keyPressed(int key,int scan,int mods){
+            if(locker.page()!=null&&key==org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE){
+                locker.back();return true;
+            }
+            return super.keyPressed(key,scan,mods);
+        }
         @Override public void tick(){
+            locker.tick(minecraft);
             var p=minecraft.player;
             if(p==null||!actor.isAlive()||actor.level()!=p.level()||actor.isRemoved()||!p.isAlive()||
                     p.distanceToSqr(actor)>25||++age>840)onClose();
@@ -336,13 +370,18 @@ public final class WaystationClient {
         @Override public boolean isPauseScreen(){return false;}
         @Override public void render(GuiGraphics g,int mx,int my,float dt){
             renderBackground(g);
+            if(locker.page()!=null){
+                locker.render(g,font,width,height,mx,my);
+                return;
+            }
             g.fill(left-1,top-1,left+w+1,top+h+1,0xff22180f);
             g.fill(left,top,left+w,top+h,0xffbd995f);
             g.fill(left+2,top+2,left+w-2,top+h-2,0xff342519);
             g.fill(left+4,top+22,left+w-4,top+h-28,0xffead5a7);
             var balance=msg("roads.balance",offer.cash());
             int right=left+w-11-font.width(balance);
-            line(g,font,browsing?msg("find.title"):getTitle(),left+11,top+8,right-left-16,GOLD);
+            int edge=baggage==null?right:baggage.getX();
+            line(g,font,browsing?msg("find.title"):getTitle(),left+11,top+8,edge-left-16,GOLD);
             g.drawString(font,balance,right,top+8,GOLD,false);
             if(!browsing)directions(g,font,offer.from(),left+13,top+29,w-26,top+h-52,this);
             var detail=browsing?msg("find.hint"):offer.to()<0?msg("roads.learn"):offer.busy()?msg("coach.busy"):

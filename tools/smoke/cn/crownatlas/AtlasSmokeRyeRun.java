@@ -32,8 +32,9 @@ final class AtlasSmokeRyeRun {
 
     static FirstStop doorstep(String name){
         return switch(name){
-            case "regional_wheat","regional_seed",AtlasSmokePreflight.SEED_RELAY,AtlasSmokePreflight.SAND_NEWS -> FirstStop.WHEAT;
-            case "regional_copper","regional_pad" -> FirstStop.COPPER;
+            case "regional_wheat","regional_seed",AtlasSmokePreflight.SEED_RELAY,AtlasSmokePreflight.SAND_NEWS,
+                    AtlasSmokePreflight.CAPITAL_LOCKER -> FirstStop.WHEAT;
+            case "regional_copper","regional_pad",AtlasSmokePreflight.COPPER_LOCKER -> FirstStop.COPPER;
             case AtlasSmokePreflight.SOUTH_PACKET,AtlasSmokePreflight.SOUTH_RETURN,AtlasSmokePreflight.SOUTH_WINGS -> FirstStop.SOUTHBAY;
             case AtlasSmokePreflight.SAND_FIELD,AtlasSmokePreflight.SAND_JOIN,AtlasSmokePreflight.SAND_HIRE,
                     AtlasSmokePreflight.SAND_RESERVE,AtlasSmokePreflight.SAND_FLANK,AtlasSmokePreflight.ABBEY_BOW,AtlasSmokePreflight.ABBEY_RANGE,AtlasSmokePreflight.STALK,AtlasSmokePreflight.FLEECE,
@@ -170,6 +171,8 @@ final class AtlasSmokeRyeRun {
             case "regional_inn" -> new AtlasSmokeInn(p);
             case "regional_locker","regional_reed_locker" -> new AtlasSmokeLocker(p,save,scratch,seed,
                     route.equals("regional_reed_locker"));
+            case AtlasSmokePreflight.CAPITAL_LOCKER -> new AtlasSmokeLocker(p,save,scratch,seed,InnLocker.Site.WHEAT);
+            case AtlasSmokePreflight.COPPER_LOCKER -> new AtlasSmokeLocker(p,save,scratch,seed,InnLocker.Site.COPPER);
             case "regional_reeve" -> new AtlasSmokeReeve(p);
             case "regional_village" -> new AtlasSmokeVillage(p,save,scratch);
             case "regional_bridge" -> new AtlasSmokeBridgeTrip(p);

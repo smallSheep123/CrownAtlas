@@ -63,6 +63,8 @@ public final class SurveyInputCheck {
             reject(()->AtlasSmokeViews.parse(List.of(journey.replace("64.5","-115.5"))),"skipped first job");
         }
         for(var journey:List.of("regional_wheat 7746.5 107 8782.5 90 0 morning HUD 0 32",
+                "regional_capital_locker 7746.5 107 8782.5 90 0 morning HUD 0 32",
+                "regional_copper_locker 12047.5 82 10956.5 180 0 morning HUD 0 32",
                 "regional_sand_news 7746.5 107 8782.5 90 0 morning HUD 0 32",
                 "regional_copper 12047.5 82 10956.5 180 0 morning HUD 0 32",
                 "regional_sand_field 11721.5 71 8124.5 0 0 morning HUD 0 32",
@@ -111,6 +113,11 @@ public final class SurveyInputCheck {
                 throw new AssertionError("wrong Sandford clock or area "+name);
         reject(()->AtlasSmokeViews.parse(List.of("regional_sand_news 11721.5 71 8124.5 0 0 morning HUD 0 32")),"skip distant report");
         if(!AtlasSmokePreflight.naturalClock("regional_packet_call"))throw new AssertionError("packet clock");
+        for(var name:List.of("regional_capital_locker","regional_copper_locker")){
+            if(!AtlasSmokePreflight.naturalClock(name))throw new AssertionError("changed capital clock "+name);
+            String other=name.equals("regional_capital_locker")?" 12047.5 82 10956.5 180":" 7746.5 107 8782.5 90";
+            reject(()->AtlasSmokeViews.parse(List.of(name+other+" 0 morning HUD 0 32")),"swapped locker origin");
+        }
         if(!AtlasSmokePreflight.naturalClock("regional_fen_skiff")||!AtlasSmokePreflight.reed("regional_fen_skiff"))
             throw new AssertionError("wrong west fen origin or time");
         reject(()->AtlasSmokeViews.parse(List.of("regional_fen_skiff 556.5 64.5 72.5 110 0 morning HUD 0 32")),"start at raft");

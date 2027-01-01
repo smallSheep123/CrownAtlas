@@ -2270,6 +2270,21 @@ function Assert-SurveyRegional {
         if (($order -join ',') -cne ('regional_reeve_'+($frames -join ',regional_reeve_')) -or
             @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_reeve .* mode=SURVIVAL ').Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] REGIONAL_REEVE_OK office=true sight=true worked=true grain=true ledger=true back=true silver=6 ').Count -ne 1) {throw 'Incomplete reeve visit or map evidence'}
+    } elseif ($Name -in 'regional_capital_locker','regional_copper_locker') {
+        $frames='greet','heavy','stored','directions','rejoin','full','returned'
+        if ($Name -ceq 'regional_capital_locker') {$here='WHEAT';$away='COPPER'} else {$here='COPPER';$away='WHEAT'}
+        $preset=$here.ToLowerInvariant()
+        $events=@($Section -cmatch '^\[ATLAS\] (LOCKER_(FIXTURE|DISK|LOGIN)|CAPITAL_SPLIT|REGIONAL_CAPITAL_LOCKER_OK) ')
+        if (($order -join ',') -cne ($Name+'_'+($frames -join (','+$Name+'_'))) -or
+            @($Section -cmatch "^\[ATLAS\] PRESET confirmed=crownatlas:$preset ").Count -ne 1 -or
+            @($Section -cmatch "^\[ATLAS\] REGIONAL_SPAWN route=$Name .* mode=SURVIVAL ").Count -ne 1 -or
+            $events.Count -ne 5 -or
+            $events[0] -cne "[ATLAS] LOCKER_FIXTURE localQA=true grams=35600 damage=17 ingots=34 local=$here away=$away" -or
+            $events[1] -cne '[ATLAS] CAPITAL_SPLIT iron=34/33/34 grams=34000/33000/34000' -or
+            $events[2] -cnotmatch " LOCKER_DISK world=AtlasQA-[a-f0-9-]{36} packSword=0 local=$here away=$away feet=" -or
+            $events[3] -cnotmatch ' LOCKER_LOGIN grams=34000 stored=1 fillers=35 feet=' -or
+            $events[4] -cnotmatch " REGIONAL_CAPITAL_LOCKER_OK local=$here away=$away grams=35600/34000/35600 directions=true rejoin=true full=true sword=1 silver=6 walked=([\d.]+)$" -or
+            [double]$Matches[1] -le 12) {throw 'Incomplete station storage, split, return, full pack refusal or other-town isolation'}
     } elseif ($Name -eq 'regional_reed_locker') {
         $frames='map','greet','heavy','stored','directions','rejoin','full','returned'
         if (($order -join ',') -cne ('regional_reed_locker_'+($frames -join ',regional_reed_locker_')) -or
@@ -3397,7 +3412,7 @@ try {
     $regional+='regional_escort_passing'
     $regional+='regional_saddle','regional_saddlebags','regional_land','regional_iron','regional_order','regional_estate','regional_works','regional_relief','regional_bridge','regional_home','regional_grain'
     $regional+='regional_vault','regional_vault_guard','regional_vault_watch','regional_vault_reply','regional_asking','regional_house','regional_house_display','regional_house_legacy','regional_house_earned','regional_house_estate','regional_east_coach','regional_locker','regional_reeve','regional_skiff'
-    $regional+='regional_reed_locker'
+    $regional+='regional_reed_locker','regional_capital_locker','regional_copper_locker'
     $regional+='regional_front','regional_front_join','regional_front_food','regional_front_service','regional_front_pay','regional_front_post'
     $regional+='regional_front_pass','regional_front_fare'
     $regional+='regional_harbour_skiff','regional_skiff_island'

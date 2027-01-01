@@ -1,5 +1,6 @@
 package cn.crownatlas;
 
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
@@ -11,8 +12,51 @@ final class InnPanel {
     private static final int WIDTH=314,HEIGHT=206,LEFT=124,RIGHT=304,PITCH=20;
     private static final int GOLD=0xfff2cd8c,INK=0xffeee1c7,QUIET=0xffbbbcae,
             GOOD=0xffa4d6b1,WARN=0xffffad83,RULE=0xff745e3e;
-    private Wayfarer host;
-    void host(Wayfarer actor){host=actor;}
+    // Share the same one-use exchange between innkeepers and coachmen.
+    // Back resumes the existing conversation, not a new offer/session.
+    private final Wayfarer host;
+    private final int session;
+    private final Runnable rebuild;
+    private InnWire.View page;
+    private int request,wait;
+    InnPanel(Wayfarer host,int session,Runnable rebuild){
+        this.host=host;this.session=session;this.rebuild=rebuild;
+    }
+    boolean waiting(){return wait>0;}
+    InnWire.View page(){return page;}
+    void receive(InnWire.View view){
+        if(!waiting()||view.request()!=request||view.actor()!=host.getId()||
+                !view.npc().equals(host.getUUID())||view.session()!=session)return;
+        wait=0;page=view;
+        rebuild.run();
+    }
+    void tick(Minecraft mc){
+        if(wait>0&&--wait==0){
+            back();
+            if(mc.player!=null)mc.player.displayClientMessage(text("timeout"),true);
+        }
+    }
+    void back(){
+        InnWire.send(host,session,++request,page,-2,false);
+        wait=0;page=null;
+        rebuild.run();
+    }
+    void open(){
+        if(page==null&&!waiting()&&InnLocker.site(host.identity())!=null){
+            wait=100;
+            InnWire.send(host,session,++request,null,-1,false);
+        }
+    }
+    boolean click(int width,int height,double mx,double my,int button){
+        if(page==null)return false;
+        int slot=hit(width,height,mx,my);
+        if(slot==-1||button!=0&&button!=1)return true;
+        if(slot==-2){back();return true;}
+        if(waiting()||(slot<36?page.pack().get(slot):page.slots().get(slot-36)).isEmpty())return true;
+        wait=100;
+        InnWire.send(host,session,++request,page,slot,button==1);
+        return true;
+    }
 
     private record Layout(int x,int y,float scale){
         static Layout of(int width,int height){
@@ -61,7 +105,6 @@ final class InnPanel {
     private void portrait(GuiGraphics g,Font f,int mx,int my){
         g.fillGradient(4,4,114,HEIGHT-4,0xff4d534a,0xff222320);
         g.fill(114,4,115,HEIGHT-4,RULE);
-        if(host==null)return;
         InventoryScreen.renderEntityInInventoryFollowsMouse(g,59,175,70,
                 Math.max(-20,Math.min(20,59-mx)),Math.max(-11,Math.min(11,63-my)),host);
         g.fill(4,181,114,HEIGHT-4,0xff22231f);
@@ -77,7 +120,9 @@ final class InnPanel {
         g.renderItem(item,x+2,y+2);
         g.renderItemDecorations(f,item,x+2,y+2);
     }
-    void render(GuiGraphics g,Font f,int width,int height,int mx,int my,InnWire.View view,boolean pending){
+    void render(GuiGraphics g,Font f,int width,int height,int mx,int my){
+        var view=page;
+        boolean pending=waiting();
         var box=Layout.of(width,height);
         int hover=hit(width,height,mx,my);
         g.fillGradient(0,0,width,height,0x10090a09,0x8b0e100f);
@@ -96,7 +141,8 @@ final class InnPanel {
             if(hover==i)focus=item;
             cell(g,f,item,i,!pending&&hover==i);
         }
-        label(g,f,text(host!=null&&InnLocker.REED_ACTOR.equals(host.identity())?"reedTitle":"title"),LEFT,8,112,GOLD);
+        var site=InnLocker.site(host.identity());
+        if(site!=null)label(g,f,text(site.title),LEFT,8,112,GOLD);
         right(g,f,text("free",free),8,65,free==0?WARN:GOOD);
         label(g,f,text("pack"),LEFT,48,47,INK);
         var load=new RoadLoad.View(view.grams());
@@ -112,8 +158,9 @@ final class InnPanel {
         right(g,f,text("slow",load.slowPercent()),150,64,load.slowPercent()>0?WARN:GOOD);
         g.fill(LEFT,162,RIGHT,163,RULE);
         String status=pending?"pending":view.status();
+        if(status.equals("ok")&&site!=null&&site.station())status="stationOk";
         if(!status.isEmpty())label(g,f,text(status),LEFT,167,RIGHT-LEFT,
-                pending?GOLD:status.equals("ok")?GOOD:WARN);
+                pending?GOLD:view.status().equals("ok")?GOOD:WARN);
         label(g,f,text("hint"),LEFT,186,left(-2)-LEFT-3,QUIET);
         boolean back=hover==-2;
         g.fill(left(-2),top(-2),RIGHT,top(-2)+18,back?GOLD:RULE);

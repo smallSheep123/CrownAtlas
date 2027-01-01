@@ -58,7 +58,9 @@ public final class TravellerClient {
     static Component text(String key){return Component.translatable("journey.crownatlas."+key);}
 
     static void inn(InnWire.View view){
-        if(Minecraft.getInstance().screen instanceof Conversation ui)ui.receiveInn(view);
+        var screen=Minecraft.getInstance().screen;
+        if(screen instanceof Conversation ui)ui.locker.receive(view);
+        else if(screen instanceof WaystationClient.Desk desk)desk.locker.receive(view);
     }
     static void grain(GrainDesk.Page page){
         if(Minecraft.getInstance().screen instanceof Conversation ui)ui.receiveOrder(page);
@@ -260,39 +262,13 @@ public final class TravellerClient {
         // Keep this conversation alive while the player is looking through
         // the stored items. Only leaving this screen says goodbye.
         private Button inn,directions;
-        private InnPanel locker;
-        private InnWire.View innPage;
-        private int request,waitInn;
+        private final InnPanel locker;
         Button innButton(){return inn;}
         Button innDirections(){return directions;}
-        InnWire.View innView(){return innPage;}
-        boolean innWaiting(){return waitInn>0;}
-        private void receiveInn(InnWire.View view){
-            if(!innWaiting()||view.request()!=request||view.actor()!=actor.getId()||
-                    !view.npc().equals(actor.getUUID())||view.session()!=session)return;
-            waitInn=0;
-            if(locker==null){locker=new InnPanel();locker.host(actor);}
-            innPage=view;
-            rebuildWidgets();
-        }
-        void innClick(int slot,boolean single){
-            if(InnLocker.site(actor.identity())==null||slot< -2||slot>=45)return;
-            if(slot==-2){
-                InnWire.send(actor,session,++request,innPage,-2,false);
-                waitInn=0;innPage=null;rebuildWidgets();
-                return;
-            }
-            if(innWaiting()||(slot==-1)!=(innPage==null))return;
-            if(slot>=0&&(slot<36?innPage.pack().get(slot):innPage.slots().get(slot-36)).isEmpty())return;
-            waitInn=100;
-            if(inn!=null)inn.active=false;
-            InnWire.send(actor,session,++request,innPage,slot,single);
-        }
+        InnWire.View innView(){return locker.page();}
+        boolean innWaiting(){return locker.waiting();}
         @Override public boolean mouseClicked(double mx,double my,int button){
-            if(innPage==null)return super.mouseClicked(mx,my,button);
-            int slot=locker.hit(width,height,mx,my);
-            if(slot!=-1&&(button==0||button==1))innClick(slot,button==1);
-            return true;
+            return locker.click(width,height,mx,my,button)||super.mouseClicked(mx,my,button);
         }
         @Override public boolean keyPressed(int key,int scan,int mods){
             if(news!=null&&leaf>0&&key==org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE){
@@ -300,8 +276,8 @@ public final class TravellerClient {
                 else leaf(0);
                 return true;
             }
-            if(innPage!=null&&key==org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE){
-                innClick(-2,false);
+            if(innView()!=null&&key==org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE){
+                locker.back();
                 return true;
             }
             return super.keyPressed(key,scan,mods);
@@ -325,6 +301,7 @@ public final class TravellerClient {
             this.bridge=bridge;
             this.actor=actor;
             this.session=session;
+            locker=new InnPanel(actor,session,this::rebuildWidgets);
             this.offer=offer;
             this.escort=escort;
             this.ration=ration;
@@ -383,13 +360,10 @@ public final class TravellerClient {
         }
         @Override public void tick(){
             if(orderWait>0&&--orderWait==0)leaf(0);
-            if(waitInn>0&&--waitInn==0){
-                innClick(-2,false);
-                if(minecraft.player!=null)minecraft.player.displayClientMessage(text("inn.timeout"),true);
-            }
+            locker.tick(minecraft);
             if(askedPrices>0&&--askedPrices==0||counter!=null&&counter.tick())reflow=true;
             if(askedWorks>0&&--askedWorks==0)reflow=true;
-            if(InnLocker.REED_ACTOR.equals(actor.identity())&&innPage==null&&!innWaiting()&&
+            if(InnLocker.REED_ACTOR.equals(actor.identity())&&innView()==null&&!innWaiting()&&
                     (inn!=null)!=InnLocker.open(actor)){
                 if(asked==null)saying=InnLocker.open(actor)?"greet":"night";
                 reflow=true;
@@ -404,7 +378,7 @@ public final class TravellerClient {
         }
         @Override protected void init(){
             inn=null;directions=null;
-            if(innPage!=null)return;
+            if(innView()!=null)return;
             if(counter!=null){
                 w=Math.min(452,width-14);
                 portrait=Math.min(131,Math.max(68,w-295));
@@ -538,7 +512,9 @@ public final class TravellerClient {
             }
             if(host){
                 optionTop-=22;
-                inn=addRenderableWidget(new Reply(a,optionTop,available,text("inn.ask"),b->innClick(-1,false)));
+                inn=addRenderableWidget(new Reply(a,optionTop,available,text("inn.ask"),b->{
+                    b.active=false;locker.open();
+                }));
                 inn.active=!innWaiting();
             }
             if(!answered)directions=choice(ask,"talk",a,questionY,available);
@@ -598,8 +574,8 @@ public final class TravellerClient {
             return true;
         }
         @Override public void render(GuiGraphics g,int mouseX,int mouseY,float delta){
-            if(innPage!=null){
-                locker.render(g,font,width,height,mouseX,mouseY,innPage,innWaiting());
+            if(innView()!=null){
+                locker.render(g,font,width,height,mouseX,mouseY);
                 return;
             }
             g.fillGradient(0,0,width,height,0x10090a09,0x8b0e100f);
