@@ -19,6 +19,7 @@ import static java.lang.Math.*;
  * own neither entities nor chunk tickets. */
 final class RoadWatch {
     private static final int NEAR=76,AWAY=96;
+    private static final int LOGIN_TICKS=50,SIGHTING_TICKS=80;
     // One authority for both sides. Until a previously posted picket
     // disappears, the distant battle must not inflict a second set of hits.
     static boolean local(double distanceSquared,boolean posted){
@@ -31,7 +32,7 @@ final class RoadWatch {
     private final BridgePatrol patrol=new BridgePatrol(this);
     private RoadCamp camp;
     private UUID run,owner,engaged;
-    private long alarm,retry;
+    private long alarm,retry,regroupUntil;
     private static final Point FRONT=new Point(89.5,85,5.5,103);
     static Point post(int i){return i==GUARDS?FRONT:slot(i);}
     boolean posted(RoadFighter f){return f.raider()&&watch[f.slot()-GUARDS]==f;}
@@ -84,6 +85,24 @@ final class RoadWatch {
     static boolean exposed(double x,double z){
         return x>=84&&x<=113&&z>=(x>102.5?3:-1.5)&&z<=21;
     }
+    // Only first contact changes. A nearer sentry can alert the next one
+    // in this very tick. Cover and sight are checked against the real bodies.
+    static boolean notices(double x,double z,double rangeSq,boolean escort,boolean quiet,boolean alerted){
+        double reach=quiet&&!alerted?12:RoadMelee.PURSUIT;
+        return rangeSq>=0&&rangeSq<=reach*reach&&(alerted||!escort&&exposed(x,z));
+    }
+    // Keep the original contact range during the login window in materialise
+    // and while surviving combatants return from an interrupted escort.
+    static boolean settled(int playerTicks,long now,long regroupUntil){
+        return playerTicks>LOGIN_TICKS&&now>=regroupUntil;
+    }
+    private static boolean quietOnFoot(ServerPlayer p,VoyageBook book,FreeMarch free){
+        if(!p.isShiftKeyDown()||!p.isCrouching()||!p.onGround()||p.isPassenger()||
+                p.isSprinting()||p.isUsingItem()||p.swinging||p.isSleeping()||p.isFallFlying()||
+                p.getAbilities().flying||p.isInWaterOrBubble()||p.isInLava())return false;
+        var owner=p.getUUID();
+        return !book.locked()&&!book.assigned(p)&&!owner.equals(book.packWork.helper())&&!free.travelling(owner);
+    }
     void ring(long now){if(run!=null)alarm=Math.max(alarm,now+100);}
     private void retire(){
         flank.reset();
@@ -91,7 +110,7 @@ final class RoadWatch {
             var body=watch[j];watch[j]=null;home[j]=null;
             if(body!=null&&!body.isRemoved())body.discard();
         }
-        owner=run=null;alarm=retry=0;
+        owner=run=null;alarm=retry=regroupUntil=0;
     }
     void tick(ServerLevel l,VoyageBook book,FreeMarch free){
         if(!RoadCamp.single(l)){
@@ -130,6 +149,7 @@ final class RoadWatch {
             owner=p.getUUID();run=active?c.run:UUID.randomUUID();
         }
         boolean tryPosts=now>=retry;
+        boolean quiet=!active&&settled(p.tickCount,now,regroupUntil)&&quietOnFoot(p,book,free);
         int visible=0;
         for(int j=0;j<watch.length;j++){
             int i=GUARDS+j;
@@ -142,11 +162,10 @@ final class RoadWatch {
             if(f==null&&tryPosts)watch[j]=f=materialise(p,i);
             if(f==null)continue;
             double range=f.distanceToSqr(p);
-            boolean hostile=!p.isCreative()&&range<=RoadMelee.PURSUIT*RoadMelee.PURSUIT&&
+            boolean hostile=!p.isCreative()&&notices(p.getX(),p.getZ(),range,active,quiet,now<alarm)&&
                     p.distanceToSqr(home[j])<=24*24&&
-                    (now<alarm||!active&&exposed(p.getX(),p.getZ()))&&
                     RoadFooting.loaded(l,f.position(),p.position(),1)&&f.hasLineOfSight(p);
-            if(hostile)alarm=now+80;
+            if(hostile)alarm=now+SIGHTING_TICKS;
             var target=free.target(p,f,hostile);
             if(target==null)target=patrol.challenge(f,now);
             f.order(p,home[j],target,false);
@@ -167,7 +186,7 @@ final class RoadWatch {
             if(feet==null)continue;
             // Reconstruct previously present residents on login; never
             // materialise a new man beside a traveller looking down the road.
-            if(p.distanceToSqr(feet)<25||p.tickCount>50&&p.distanceToSqr(feet)<24*24&&
+            if(p.distanceToSqr(feet)<25||p.tickCount>LOGIN_TICKS&&p.distanceToSqr(feet)<24*24&&
                     StreetLifeGround.visible(l,feet))continue;
             var f=RoadFighter.spawn(l,run,owner,slot,true,feet,post.yaw(),camp.hp(slot));
             if(f==null)continue;
@@ -223,6 +242,8 @@ final class RoadWatch {
             var at=post(f.slot());
             watch[j]=f;home[j]=new Vec3(at.x(),at.y(),at.z());
             owner=f.owner();run=old;herd[GUARDS+j]=null;
+            // Use one sighting interval without raising an alarm outside the lane.
+            regroupUntil=f.level().getGameTime()+SIGHTING_TICKS;
         }
         engaged=null;
     }
@@ -242,6 +263,6 @@ final class RoadWatch {
         }
         // A sentry drawing on a watchman must not turn on a bystander
         // just for hearing the shot. Retain genuine player aggro.
-        if(playerBlow)alarm=now+80;
+        if(playerBlow)alarm=now+SIGHTING_TICKS;
     }
 }
