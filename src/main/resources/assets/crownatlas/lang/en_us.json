@@ -1,4 +1,10 @@
 {
+  "journey.crownatlas.west.flag.hint": "When an allied banner-bearer is wounded, sneak and right-click him empty-handed to take the banner.",
+  "journey.crownatlas.west.flag.fall": "Colored dust marks where the bearer fell. Reach it within 6s and sneak empty-handed for 0.5s to recover the banner.",
+  "journey.crownatlas.west.flag.taken": "Banner secured. Stand up within 8s and right-click an allied footman empty-handed to pass it on.",
+  "journey.crownatlas.west.flag.wrong": "Cannot hand off to officers, archers, or the former bearer. Choose an allied footman still in the fight.",
+  "journey.crownatlas.west.flag.raised": "Banner handed off. A new bearer raises the colors.",
+  "journey.crownatlas.west.flag.lost": "Too late or out of the fight—the chance to save the banner is lost.",
   "journey.crownatlas.west.wing.hint": "To suggest splitting the squad, stand upright before the fork and speak to the officer empty-handed.",
   "journey.crownatlas.west.wing.offer": "I can send three from the rear over the north slope, leaving us three short in front. Sneak and right-click me before the fork to confirm.",
   "journey.crownatlas.west.wing.sent": "You three in the rear, take the north slope and charge down once you hear fighting.",

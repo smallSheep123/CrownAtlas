@@ -124,12 +124,19 @@ final class WestColumn implements LineCommand {
                 w==null?20:w.hp(i),w==null?null:w.effort(i),this,w==null?0:w.spent(i));
         if(f==null)return false;
         if(i%6==0||i%6==3)f.gear(1);
-        var name=SandColors.name(side);
-        f.setCustomName(captain(i)?msg("captain",name):standard(i)?msg("banner",name):
-                SandFront.bow(i)?SandColors.msg(side==1?"wheatBow":"copperBow"):msg("rearguard",name));
+        men[i]=f;
+        refreshRole(i,l.getGameTime());
         if(captain(i))f.setCustomNameVisible(true);
-        men[i]=f;count++;addedThisTick++;
+        count++;addedThisTick++;
         return true;
+    }
+    void refreshRole(int i,long now){
+        if(!inCompany(i)||men[i]==null)return;
+        int side=SandFront.side(i);
+        var name=SandColors.name(side);
+        boolean flag=c.fight()==null?standard(i):c.fight().displays(i,now);
+        men[i].setCustomName(captain(i)?msg("captain",name):flag?msg("banner",name):
+                SandFront.bow(i)?SandColors.msg(side==1?"wheatBow":"copperBow"):msg("rearguard",name));
     }
     private boolean restore(ServerLevel l,int i,Vec3 at){
         // Re-enter a real roster close to its last feet. The witness,

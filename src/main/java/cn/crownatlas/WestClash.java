@@ -48,6 +48,43 @@ final class WestClash {
     }
     boolean reunited(){return wing()&&entered==7;}
 
+    private WestFlag flag;
+    WestFlag flag(){return flag;}
+    int flagSource(){return WestFlag.original(chosen);}
+    // Keep the original morale calculation until the second living soldier
+    // accepts the flag. Merely carrying it cannot save a broken formation.
+    int bearer(int faction){
+        return faction==chosen&&flag!=null&&flag.raised()!=0?flag.next():WestFlag.original(faction);
+    }
+    boolean carries(UUID who,long now){
+        return flag!=null&&flag.carrying(now)&&permits(who,now);
+    }
+    boolean displays(int i,long now){
+        return i==bearer(side(i))&&(side(i)!=chosen||!carries(helper,now));
+    }
+    boolean fall(int i,Vec3 at,long now){
+        if(flag!=null||i!=flagSource()||hp(i)!=0||!permits(helper,now)||
+                !WestMelee.inside(at))return false;
+        flag=new WestFlag(now,at,0,0,-1);
+        return true;
+    }
+    boolean relieve(UUID who,int i,long now){
+        if(flag!=null||!permits(who,now)||i!=flagSource()||hp(i)<=0||hp(i)>=20)return false;
+        flag=new WestFlag(now,null,now,0,-1);
+        return true;
+    }
+    boolean recover(UUID who,long from,long now){
+        if(flag==null||!permits(who,now)||!flag.onGround(now)||!flag.onGround(from)||
+                now-from!=WestFlag.HOLD-1)return false;
+        flag=new WestFlag(flag.start(),flag.drop(),now,0,-1);
+        return true;
+    }
+    boolean pass(UUID who,int i,long now){
+        if(!carries(who,now)||!WestFlag.footman(chosen,i)||!arrived(i)||hp(i)<=0)return false;
+        flag=new WestFlag(flag.start(),flag.drop(),flag.taken(),now,i);
+        return true;
+    }
+
     WestClash(UUID batch,long started){
         this.batch=batch;opened=started+MUSTER;
         Arrays.fill(hp,20);
@@ -203,6 +240,7 @@ final class WestClash {
         t.putLong("open",opened);t.putInt("period",rounds);t.putBoolean("seen",local);
         t.putBoolean("pact",pact);t.putLong("settled",ended);
         if(wing()){t.putLong("wingAt",dispatched);t.putInt("wingMask",entered);}
+        if(flag!=null)t.put("flag",flag.save());
         if(withdrawing!=0)t.putInt("fall",withdrawing);
         if(helper!=null){
             t.putUUID("helper",helper);t.putLong("at",pledged);
@@ -252,6 +290,8 @@ final class WestClash {
                 require(life>0&&WestMelee.inside(r.feet[i])&&r.effort(i)!=null&&(n>0||r.bars[i][4]==0));
             }
         }
+        // Load the banner after its roster but before validating the rout.
+        if(t.contains("flag"))r.flag=WestFlag.read(t.getCompound("flag"),r,r.chosen,r.pledged);
         // Older victories, ties and agreements never become retreats.
         if(t.contains("fall")){
             r.withdrawing=t.getInt("fall");

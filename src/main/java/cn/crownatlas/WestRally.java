@@ -14,7 +14,7 @@ final class WestRally {
         int losing=west<east?1:2,men=Math.min(west,east),gap=Math.abs(west-east);
         if(men<=2)return losing;
         if(men>5||gap<2)return 0;
-        int captain=losing==1?0:3,banner=losing==1?1:5;
+        int captain=losing==1?0:3,banner=fight.bearer(losing);
         if(fight.hp(captain)>0)return 0;
         return men<=3||gap>=3&&fight.hp(banner)<=0?losing:0;
     }

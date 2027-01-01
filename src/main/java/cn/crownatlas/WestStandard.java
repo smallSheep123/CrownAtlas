@@ -55,7 +55,7 @@ final class WestStandard extends RenderLayer<RoadFighter,RoadFighterRenderer.Bod
     static boolean bearer(int banner,int slot,Component name){
         // Every file repeats its six slots. The synced role, not the slot
         // alone, singles out the first file. Never consult a localized name.
-        return (banner==3&&slot==1||banner==4&&slot==5)&&name!=null&&
+        return (banner==3&&(slot==0||slot==1)||banner==4&&(slot==3||slot==5))&&name!=null&&
                 name.getContents() instanceof TranslatableContents t&&t.getKey().equals("journey.crownatlas.west.banner");
     }
     static void mount(PoseStack stack,Quaternionf rotation,float lean){

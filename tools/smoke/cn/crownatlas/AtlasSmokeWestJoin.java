@@ -34,7 +34,7 @@ import static cn.crownatlas.WestRoute.*;
 
 /** Only the same two fixtures already exercised separately at Sandford:
  * advance the fresh world's game clock once and, only for the sword test,
- * supply one worn iron sword. The northern file is watched empty-handed.
+ * supply one worn iron sword. The northern file and standard both use empty hands.
  * Never set the sun, the march, hostility, stamina, injury or a destination. */
 @Mod.EventBusSubscriber(modid="crownatlas",value=Dist.CLIENT)
 public final class AtlasSmokeWestJoin implements AtlasSmokeRegional {
@@ -68,6 +68,7 @@ public final class AtlasSmokeWestJoin implements AtlasSmokeRegional {
     private long clicked=-1,swung=-100;
     private boolean writing,fullBar,paidBar;
     private final AtlasSmokeWestWing wing;
+    private AtlasSmokeWestFlag flag;
 
     AtlasSmokeWestJoin(ServerPlayer p,Path save,String scratch,long seed){
         this(p,save,scratch,seed,false);
@@ -77,7 +78,14 @@ public final class AtlasSmokeWestJoin implements AtlasSmokeRegional {
         this.save=save;this.scratch=scratch;this.seed=seed;
         wing=north?new AtlasSmokeWestWing(this,walk):null;
     }
-    @Override public List<String> frames(){return wing==null?FRAMES:AtlasSmokeWestWing.FRAMES;}
+    static AtlasSmokeWestJoin flag(ServerPlayer p,Path save,String scratch,long seed){
+        var route=new AtlasSmokeWestJoin(p,save,scratch,seed);
+        route.flag=new AtlasSmokeWestFlag(route,route.walk);
+        return route;
+    }
+    @Override public List<String> frames(){
+        return flag!=null?AtlasSmokeWestFlag.FRAMES:wing!=null?AtlasSmokeWestWing.FRAMES:FRAMES;
+    }
 
     private void prepare(ServerPlayer p,WestCampaign c){
         var server=level.getServer();var root=server.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize();
@@ -99,7 +107,7 @@ public final class AtlasSmokeWestJoin implements AtlasSmokeRegional {
         tick=level.getGameTime();
         check(tick==first+SKIP&&level.getDayTime()==first,"fixture changed the sun");
         log("WEST_JOIN_FIXTURE world="+scratch+" before="+first+" skip=12000 sun="+first+" muster=16000 silver=6");
-        if(wing==null){
+        if(wing==null&&flag==null){
             var sword=new ItemStack(Items.IRON_SWORD);
             wear=sword.getMaxDamage()-30;
             sword.setDamageValue(wear);bag.setItem(1,sword);bag.setChanged();p.inventoryMenu.broadcastChanges();
@@ -111,6 +119,7 @@ public final class AtlasSmokeWestJoin implements AtlasSmokeRegional {
     @SubscribeEvent public static void message(ClientChatReceivedEvent.System e){
         var a=active.get();
         if(a==null||e.isCanceled()||!(e.getMessage().getContents() instanceof TranslatableContents t))return;
+        if(a.flag!=null)a.flag.notice(t.getKey());
         switch(t.getKey()){
             case "journey.crownatlas.west.deploy" -> a.deployed++;
             case "journey.crownatlas.west.count" -> a.count++;
@@ -128,6 +137,7 @@ public final class AtlasSmokeWestJoin implements AtlasSmokeRegional {
         var a=active.get();
         if(a==null||!(e.getEntity() instanceof ServerPlayer p)||p.serverLevel()!=a.level||!a.owner.equals(p.getUUID()))return;
         var c=WestCampaign.get(a.level);
+        if(a.flag!=null&&a.joined&&c.phase()==Phase.WAR){a.flag.inspect(p,c,e);return;}
         var f=c.scene.fighter(0);
         int before=a.clicks;
         if(a.batch==null||!a.batch.equals(c.batch())||c.phase()!=Phase.MARCH||f==null||e.getTarget()!=f||
@@ -237,6 +247,7 @@ public final class AtlasSmokeWestJoin implements AtlasSmokeRegional {
             return;
         }
         if(wing!=null)return;
+        if(flag!=null){flag.observe(p,c,w,now,ids);return;}
         if(now==OPEN){
             check(c.phase()==Phase.WAR&&c.scene.attended(batch)&&joined&&armed&&w.permits(owner,now)&&
                     WestMelee.inside(p.position())&&w.alive(1)==12&&w.alive(2)==12,"missed real contact");
@@ -275,7 +286,7 @@ public final class AtlasSmokeWestJoin implements AtlasSmokeRegional {
         if(!fixture){prepare(p,c);return;}
         long now=level.getGameTime();
         var blade=p.getInventory().getItem(1);
-        check(now-level.getDayTime()==SKIP&&now==tick+1&&(wing!=null?p.getInventory().isEmpty():
+        check(now-level.getDayTime()==SKIP&&now==tick+1&&(wing!=null||flag!=null?p.getInventory().isEmpty():
                 blade.is(Items.IRON_SWORD)&&blade.getDamageValue()>=wear&&p.getInventory().countItem(Items.IRON_SWORD)==1),
                 "changed clock or kit at "+now);
         crouched=p.isShiftKeyDown();armed=p.getMainHandItem().is(Items.IRON_SWORD);
@@ -358,6 +369,7 @@ public final class AtlasSmokeWestJoin implements AtlasSmokeRegional {
         if(++age%300==0)log("WEST_JOIN_WALK step="+step+" at="+tick+" feet="+p.position()+
                 " spoke="+contact+" joined="+joined+" sword="+armed+" meter="+RoadPulse.meter()+" inputs="+inputs);
         check(age<3000&&tick<OPEN+1850,"stalled "+step+" at="+tick+" feet="+p.position());
+        if(flag!=null&&step==Step.ARM)return flag.drive(mc,shot,tick,crouched);
         boolean aim;
         switch(step){
             case NORTH->{if(go(mc,11721.5,7996.5))next(Step.WEST);}
@@ -422,6 +434,13 @@ public final class AtlasSmokeWestJoin implements AtlasSmokeRegional {
         active.clear();
         var c=WestCampaign.get(level);var w=c.fight();
         var restored=WestCampaign.read(c.save(new CompoundTag()));
+        if(flag!=null){
+            check(fault==null&&clicks==2&&contact&&joined&&!quit&&left==0&&invited==1&&sworn==1&&
+                    attacks==0&&inputs==0&&!armed&&p.getInventory().isEmpty()&&p.isAlive()&&
+                    VoyageBook.get(level).coins(owner)==6&&!restored.locked()&&restored.met(owner)&&
+                    batch.equals(restored.batch()),"lost the unarmed standard rescue");
+            flag.verify(p,w,restored);return;
+        }
         if(wing!=null){
             check(fault==null&&clicks==4&&contact&&joined&&!quit&&left==0&&invited==1&&sworn==1&&
                     attacks==0&&inputs==0&&!armed&&p.getInventory().isEmpty()&&p.getHealth()==20&&

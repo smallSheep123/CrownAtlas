@@ -1,4 +1,10 @@
 {
+  "journey.crownatlas.west.flag.hint": "本方旗手负伤时，可潜行空手右击他接过军旗。",
+  "journey.crownatlas.west.flag.fall": "旗手倒下处有彩尘标示，6秒内赶到并空手潜行半秒即可拾旗。",
+  "journey.crownatlas.west.flag.taken": "已接过军旗。请在8秒内起身，空手右击本方普通步兵交旗。",
+  "journey.crownatlas.west.flag.wrong": "不可交予军官、弓手或原旗手，仅可交给仍在交战的本方步兵。",
+  "journey.crownatlas.west.flag.raised": "军旗已交接，新旗手重新举旗。",
+  "journey.crownatlas.west.flag.lost": "错失时机或脱离战局，未能救回军旗。",
   "journey.crownatlas.west.wing.hint": "若想建议分兵，在到岔口前站直身子，空手再去问军官。",
   "journey.crownatlas.west.wing.offer": "我可以拨后队三人绕北坡包抄，但正面就少三把手。真要这么办，过岔口前潜行右击我。",
   "journey.crownatlas.west.wing.sent": "后队那三个，改走北坡，听见交手声再压下来。",

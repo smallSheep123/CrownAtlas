@@ -30,11 +30,13 @@ final class WestOnsite implements View {
     private long wingUntil;
     private long through;
     private WestArrows.Offer arrows;
+    private final WestFlagRescue flags;
     WestOnsite(WestCampaign campaign,WestColumn line){
-        this.c=campaign;this.line=line;reset();
+        this.c=campaign;this.line=line;flags=new WestFlagRescue(c,line);reset();
     }
     void reset(){
         live=finished=false;offer=wingOfficer=-1;witness=null;arrows=null;
+        flags.reset();
         Arrays.fill(posts,null);
         Arrays.fill(foes,NONE);
         releases.clear();
@@ -50,6 +52,7 @@ final class WestOnsite implements View {
             }else arrows=WestArrows.inspect(p,c,i,now,arrows);
             return;
         }
+        if(live&&flags.inspect(p,i,now))return;
         if(!WestColumn.captain(i)){p.sendSystemMessage(msg("line"));return;}
         int side=SandFront.side(i);
         c.meet(who);
@@ -117,7 +120,10 @@ final class WestOnsite implements View {
     void report(RoadFighter f){
         if(c.phase()!=Phase.WAR||!line.belongs(f))return;
         var w=c.fight();
-        if(w.updated(f.sandIndex(),f.getHealth(),f.arrowsSpent(),f.position(),f.effort()))c.setDirty();
+        if(w.updated(f.sandIndex(),f.getHealth(),f.arrowsSpent(),f.position(),f.effort())){
+            if(live&&f.getHealth()==0)w.fall(f.sandIndex(),f.position(),f.level().getGameTime());
+            c.setDirty();
+        }
     }
     private LivingEntity actor(int i){return i==PLAYER?witness:line.fighter(i);}
     @Override public Vec3 feet(int i){
@@ -142,6 +148,7 @@ final class WestOnsite implements View {
     void outside(ServerPlayer p){
         var w=c.fight();
         if(w!=null&&p.distanceToSqr(WestRoute.CENTER)>70*70&&w.withdraw(p.getUUID())){
+            flags.tick(p,p.level().getGameTime(),false);
             c.setDirty();p.sendSystemMessage(msg("quit"));
         }
     }
@@ -150,6 +157,7 @@ final class WestOnsite implements View {
         long elapsed=now-w.opened();
         witness=p;
         live=full&&w.ended()==0&&elapsed>=0;
+        flags.tick(p,now,live);
         for(int i=0;i<COUNT;i++){
             var f=line.fighter(i);
             if(f==null)continue;
