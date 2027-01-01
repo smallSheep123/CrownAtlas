@@ -26,6 +26,7 @@ final class ReedPatrolMarch {
     private final long[] cursors={-1,-1,-1};
     private boolean waiting,contact,behind;
     private int settled;
+    private long nextOrder;
 
     ReedPatrolMarch(ReedPatrol saved){roster=saved;}
     private static class Road {
@@ -46,6 +47,17 @@ final class ReedPatrolMarch {
         if(p.x<Road.EAST.x()-10||p.x>1120)return false;
         var centre=Road.LINE.at(3,p.x-Road.EAST.x());
         return abs(centre.z()-p.z)<=16&&abs(p.y-Atlas.at((int)floor(centre.x()),(int)floor(centre.z())).y())<10;
+    }
+    // The king's road here runs almost east-west. The short paved spur
+    // to the tax gate runs north-south. Keep both desks and the handover
+    // radius clear, even though a marching captain may walk through them.
+    static Vec3 across(Vec3 p){
+        if(!path(p))return null;
+        if(abs(p.x-1109.5)<=2.25&&p.z>=44&&p.z<=69)
+            return new Vec3(ReedOrder.GAP,0,0);
+        if(p.x<Road.EAST.x()+18||p.x>1112)return null;
+        var road=Road.LINE.at(3,p.x-Road.EAST.x());
+        return abs(road.z()-p.z)<=2.25?new Vec3(0,0,ReedOrder.GAP):null;
     }
     private static boolean onFoot(ServerPlayer p){
         return !p.isPassenger()&&!p.isSleeping()&&!p.isFallFlying()&&!p.getAbilities().flying&&
@@ -84,6 +96,7 @@ final class ReedPatrolMarch {
         bind(a);bind(b);
         trail.mark(p.position());
         p.displayClientMessage(msg("patrol.go"),false);
+        p.displayClientMessage(msg("patrol.order.hint"),false);
         return true;
     }
     boolean give(ServerPlayer p,ReedFront f,int side){
@@ -152,6 +165,50 @@ final class ReedPatrolMarch {
     private boolean gathered(ServerPlayer p){
         return (roster.hp(0)<=0||close(p,0,12))&&(roster.hp(1)<=0||close(p,1,12));
     }
+    private ReedOrder shoulders(ServerPlayer p){
+        var at=p.position();
+        var offset=across(at);
+        if(offset==null||!gathered(p))return null;
+        var l=p.serverLevel();
+        var a=ground(l,at.subtract(offset));var b=ground(l,at.add(offset));
+        if(a==null||b==null||abs(a.y-b.y)>1.01||!path(a)||!path(b)||across(a.lerp(b,.5))==null)return null;
+        for(var point:new Vec3[]{a,b}){
+            var box=RoadCompany.FIGHTER.get().getDimensions().makeBoundingBox(point);
+            if(!l.getEntitiesOfClass(LivingEntity.class,box,
+                    e->e!=units[0]&&e!=units[1]&&e.isAlive()&&!e.isSpectator()).isEmpty())return null;
+        }
+        return new ReedOrder(a,b);
+    }
+    void direct(ServerPlayer p,RoadFighter f){
+        int i=f.slot();
+        var l=p.serverLevel();
+        long now=l.getGameTime();
+        if(i<0||i>1||units[i]!=f||!close(p,i,3.25)||!roster.owner().equals(p.getUUID())||
+                f.detailSide()!=roster.side()||!p.getMainHandItem().isEmpty()||!p.onGround()||!onFoot(p)||
+                !p.hasLineOfSight(f)||!RoadCamp.single(l)||l.getEntity(f.getUUID())!=f||
+                ReedGateDesk.occupied(p,VoyageBook.get(l))||now<nextOrder)return;
+        var front=ReedFront.get(l);
+        if(!roster.inService(front)||!front.mayPatrol(p.getUUID(),roster.batch(),roster.side(),
+                RoadFighter.id(l,roster.run(),0),RoadFighter.id(l,roster.run(),1)))return;
+        nextOrder=now+8;
+        boolean hold=p.isShiftKeyDown();
+        if(hold==(roster.order()!=null)){
+            p.displayClientMessage(msg(hold?"patrol.order.held":"patrol.order.hint"),true);
+            return;
+        }
+        ReedOrder post=hold?shoulders(p):null;
+        if(hold&&post==null){
+            p.displayClientMessage(msg("patrol.order.blocked"),true);
+            return;
+        }
+        if(!roster.direct(front,f.run(),p.getUUID(),i,post))return;
+        // No follower should retrace the captain's solo baiting loop.
+        // A rescued courier, if present, retains its own lead on the way out.
+        cursors[0]=cursors[1]=-1;
+        if(!hold){trail.clear();trail.mark(p.position());cursors[RUNNER]=-1;}
+        waiting=false;settled=0;
+        p.displayClientMessage(msg(hold?"patrol.order.held":"patrol.order.follow"),false);
+    }
     void rescue(ServerPlayer p,RoadFighter f){
         if(f.slot()!=RUNNER||units[RUNNER]!=f||!close(p,RUNNER,3.25)||!p.getMainHandItem().isEmpty()||
                 !p.onGround()||!onFoot(p)||!p.hasLineOfSight(f)||!roster.inService(ReedFront.get(p.serverLevel())))return;
@@ -218,10 +275,16 @@ final class ReedPatrolMarch {
             r.order(p,r.position(),target,false);
         }else contact=false;
         int offset=VoyageBook.get(p.serverLevel()).march.free.present();
+        var post=roster.order();
         for(int i=0;i<2;i++){
             var g=units[i];
             if(g==null||!g.isAlive())continue;
             boolean hurt=g.getHealth()<=4;
+            if(post!=null){
+                boolean intercept=!hurt&&r!=null&&post.covers(i,g.position(),r.position())&&sees(g,r,16);
+                g.order(p,post.post(i),intercept?r:null,hurt);
+                continue;
+            }
             boolean fight=contact&&!hurt&&sees(g,r,16);
             int rank=offset+(i==1&&roster.hp(0)>0?1:0);
             var mark=paused?null:trail.lead(rank,cursors[i],g.position());
@@ -248,16 +311,17 @@ final class ReedPatrolMarch {
         if(!p.isAlive()){finish(p,false);return;}
         prepare(p,0,now);prepare(p,1,now);prepare(p,BANDIT,now);prepare(p,RUNNER,now);
         if(roster.hp(0)==0&&roster.hp(1)==0){finish(p,false);return;}
-        boolean pause=!onFoot(p)||roster.hp(0)>0&&!close(p,0,30)||roster.hp(1)>0&&!close(p,1,30);
+        boolean holding=roster.order()!=null;
+        boolean pause=!onFoot(p)||!holding&&(roster.hp(0)>0&&!close(p,0,30)||roster.hp(1)>0&&!close(p,1,30));
         if(waiting!=pause){
             waiting=pause;
             trail.clear();Arrays.fill(cursors,-1);
-            p.displayClientMessage(msg(pause?"patrol.wait":"patrol.back"),true);
+            if(!holding)p.displayClientMessage(msg(pause?"patrol.wait":"patrol.back"),true);
         }
         if(!pause&&p.onGround())trail.mark(p.position());
         orders(p,pause);
         var end=Road.EAST;
-        if(!pause&&!contact&&p.onGround()&&abs(p.getY()-end.y())<2&&
+        if(!holding&&!pause&&!contact&&p.onGround()&&abs(p.getY()-end.y())<2&&
                 hypot(p.getX()-end.x(),p.getZ()-end.z())<5&&gathered(p)){
             if(roster.helping()&&(!close(p,RUNNER,16)||!arrived(units[RUNNER].position()))){
                 if(++settled==60&&!behind)p.displayClientMessage(msg("patrol.rescue.wait"),false);

@@ -123,6 +123,11 @@ final class AtlasSmokeFreeMarchSave {
     private AtlasSmokeStalk stalk;
     private AtlasSmokeFleece fleece;
     private boolean aid,marching;
+    private AtlasSmokePatrolOrder patrolOrder;
+    static AtlasSmokeFreeMarchSave patrol(Minecraft mc,Path save,String scratch,long seed,AtlasSmokePatrolOrder route){
+        var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.DETAIL);
+        trip.patrolOrder=Objects.requireNonNull(route);return trip;
+    }
     static AtlasSmokeFreeMarchSave marching(Minecraft mc,Path save,String scratch,long seed){
         var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.SAND);
         trip.marching=true;return trip;
@@ -399,6 +404,7 @@ final class AtlasSmokeFreeMarchSave {
                 // Survivors can still be leaving the arch when the player exits.
                 // Only the front ledger persists. Do not treat the guards as a party.
                 var data=ReedFront.get(l).save(new CompoundTag());
+                if(patrolOrder!=null)patrolOrder.checkpoint(ReedFront.get(l),ReedPatrol.get(l));
                 if(pay)check(b.payments.paid(owner,ReedFront.get(l).batch()),"lost the earned gate receipt");
                 if(post)AtlasSmokeFrontPost.receipt(b,ReedFront.get(l),owner);
                 if(back&&bows)checkBows(ReedFront.read(data));
@@ -587,6 +593,12 @@ final class AtlasSmokeFreeMarchSave {
                         "changed commission on disk");
                 var raw=NbtIo.readCompressed(save.resolve("data/crownatlas_reed_patrol.dat").toFile()).getCompound("data");
                 var r=ReedPatrol.read(raw);
+                if(patrolOrder!=null){
+                    patrolOrder.checkpoint(f,r);
+                    check(player.getList("Inventory",Tag.TAG_COMPOUND).isEmpty(),"unexpected patrol equipment");
+                    log("ORDER_DISK world="+scratch+" batch="+f.batch()+" run="+r.run()+" sentries=2 raider=20");
+                    return;
+                }
                 check(r.inService(f)&&owner.equals(r.owner())&&r.hp(3)==0&&r.hp(0)+r.hp(1)>0,
                         "missing file, revived sentry or empty patrol");
                 log("DETAIL_DISK world="+scratch+" batch="+f.batch()+" run="+r.run()+" hp="+r.hp(0)+","+r.hp(1)+" raider=0");

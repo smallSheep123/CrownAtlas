@@ -36,6 +36,7 @@ final class ReedPatrol extends SavedData {
     private int side;
     private State state=State.NONE;
     private Rescue rescue=Rescue.ABSENT;
+    private ReedOrder order;
     private CompoundTag damaged;
     final ReedPatrolMarch march=new ReedPatrolMarch(this);
 
@@ -51,6 +52,7 @@ final class ReedPatrol extends SavedData {
     int side(){return side;}
     boolean locked(){return damaged!=null;}
     boolean active(){return state==State.OUT;}
+    ReedOrder order(){return order;}
     Rescue rescue(){return rescue;}
     boolean helping(){return rescue==Rescue.ESCORT;}
     float hp(int i){return hp[i];}
@@ -78,7 +80,7 @@ final class ReedPatrol extends SavedData {
         if(!available(battle)||front==null||!front.mayPatrol(who,battle,banner,first,second)||
                 !local(a)||!local(b)||!FreeMarchTrail.apart(a,b))return false;
         owner=who;side=banner;batch=battle;run=identity(batch,owner,side);state=State.OUT;
-        rescue=Rescue.WAITING;feet[RUNNER]=null;
+        rescue=Rescue.WAITING;feet[RUNNER]=null;order=null;
         for(int i:SLOTS){
             hp[i]=RoadFighter.HEALTH;feet[i]=i==0?a:i==1?b:null;
             effort[i]=new RoadReserve(run,i).save();
@@ -90,6 +92,13 @@ final class ReedPatrol extends SavedData {
         var s=front.service(owner,side);
         return s.rank()==ReedService.Rank.CAPTAIN&&s.banner()==side&&s.mayBack()&&!s.muster().held();
     }
+    // Explicit hold or explicit recall, never a toggle. Duplicate packets
+    // cannot move an existing watch or reissue the same two footmen.
+    boolean direct(ReedFront front,UUID id,UUID who,int slot,ReedOrder next){
+        if(front==null||!inService(front)||!run.equals(id)||!owner.equals(who)||
+                slot<0||slot>1||hp[slot]<=0||(order==null)==(next==null))return false;
+        order=next;setDirty();return true;
+    }
     // Only the scene that currently owns the body can call this. Never
     // recreate a casualty or heal from a stale pre-unload snapshot.
     boolean remember(UUID id,int slot,Vec3 at,float health,RoadReserve bar){
@@ -98,6 +107,7 @@ final class ReedPatrol extends SavedData {
         var point=local(at)?at:feet[slot];
         if(point==null||health==hp[slot]&&point.equals(feet[slot])&&Arrays.equals(effort[slot],next))return false;
         hp[slot]=health;feet[slot]=point;effort[slot]=next;
+        if(hp[0]+hp[1]==0)order=null;
         setDirty();return true;
     }
     boolean track(UUID id,Vec3 point){
@@ -118,6 +128,7 @@ final class ReedPatrol extends SavedData {
     boolean end(UUID id,boolean returned,boolean escorted){
         if(!active()||!run.equals(id))return false;
         state=returned&&(hp[0]>0||hp[1]>0)?State.HOME:State.ENDED;
+        order=null;
         if(helping())rescue=escorted&&state==State.HOME&&ReedPatrolMarch.arrived(feet[RUNNER])?Rescue.SAFE:Rescue.LOST;
         else if(rescue!=Rescue.ABSENT)rescue=Rescue.PASSED;
         setDirty();return true;
@@ -127,6 +138,7 @@ final class ReedPatrol extends SavedData {
         if(state==State.NONE)return t;
         t.putInt("v",1);t.putUUID("batch",batch);t.putUUID("captain",owner);
         t.putInt("side",side);t.putString("state",state.name());
+        if(order!=null)t.put("watch",order.write());
         if(rescue!=Rescue.ABSENT){
             var row=new CompoundTag();
             row.putString("state",rescue.name());
@@ -165,6 +177,10 @@ final class ReedPatrol extends SavedData {
                 }else require(i==BANDIT&&p.hp[i]==RoadFighter.HEALTH);
             }
             require(p.state!=State.HOME||p.hp[0]>0||p.hp[1]>0);
+            if(t.contains("watch")){
+                require(p.active()&&p.hp[0]+p.hp[1]>0);
+                p.order=ReedOrder.read(t.getCompound("watch"));
+            }
             if(t.contains("runner")){
                 var row=t.getCompound("runner");
                 p.rescue=Rescue.valueOf(row.getString("state"));

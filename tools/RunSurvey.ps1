@@ -384,6 +384,43 @@ function Assert-SurveySandNews {
     }
 }
 
+function Assert-SurveyPatrolOrder {
+    param([string[]]$Section,[string[]]$Order)
+    $frames=foreach($name in 'terms','issue','file','held','away','return','fight','reform','follow','home'){"regional_patrol_order_$name"}
+    $rows=@($Section -cmatch '^\[ATLAS\] (ORDER_(PAPERS|ISSUE|BANDIT|HOLD|STAND|DISK|BACK|LURE|INTERCEPT|CLEAR|FOLLOW|HOME)|DETAIL_LOGIN|REGIONAL_PATROL_ORDER_OK) ')
+    if (($Order -join ',') -cne ($frames -join ',') -or $rows.Count -ne 14 -or
+        @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:reed ').Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_patrol_order .* mode=SURVIVAL ').Count -ne 1 -or
+        $rows[0] -cnotmatch ' ORDER_PAPERS batch=([a-f0-9-]{36}) at=(\d+) fixture=priorRank merit=2 active=false supply=0 silver=6$'){
+        throw 'Missing the isolated Reed Bay papers or ten patrol frames'
+    }
+    $batch=$Matches[1];$start=[long]$Matches[2]
+    if ($rows[1] -cnotmatch " ORDER_ISSUE batch=$batch run=([a-f0-9-]{36}) at=(\d+) men=2 silver=6$"){
+        throw 'The player did not take two footmen at the real post'
+    }
+    $run=$Matches[1];$at=[long]$Matches[2]
+    if ($run -ceq $batch -or $at -le ($start+3000) -or
+        $rows[2] -cnotmatch " ORDER_BANDIT run=$run gap=([\d.]+) hp=20$" -or [double]$Matches[1] -le 32 -or
+        $rows[3] -cnotmatch " ORDER_HOLD run=$run mid=\(.+\) gap=([\d.]+) crouch=true$" -or [double]$Matches[1] -le 12 -or
+        $rows[4] -cnotmatch " ORDER_STAND run=$run ticks=(\d+) sentries=2$" -or [int]$Matches[1] -lt 16 -or
+        $rows[5] -cnotmatch " ORDER_DISK world=(AtlasQA-[a-f0-9-]{36}) batch=$batch run=$run sentries=2 raider=20$"){
+        throw 'No real wait, watch, enemy or persistent post before reload'
+    }
+    $world=$Matches[1]
+    if ($rows[6] -cnotmatch " DETAIL_LOGIN world=$world silver=6 feet=" -or
+        $rows[7] -cne "[ATLAS] ORDER_BACK run=$run uuid=2 feet=2 raider=20" -or
+        $rows[8] -cnotmatch " ORDER_LURE run=$run gap=([\d.]+) stationed=2$" -or [double]$Matches[1] -ge 9.25 -or
+        $rows[9] -cnotmatch " ORDER_INTERCEPT run=$run sally=([\d.]+) enemy=([\d.]+)$" -or
+        [double]$Matches[1] -le .6 -or [double]$Matches[2] -ge 20 -or
+        $rows[10] -cnotmatch " ORDER_CLEAR run=$run hp=[\d.]+,[\d.]+ enemy=0$" -or
+        $rows[11] -cne "[ATLAS] ORDER_FOLLOW run=$run shift=false issued=1 recalled=1"){
+        throw 'Changed detail or missing real intercept and recall'
+    }
+    if ($rows[12] -cnotmatch " ORDER_HOME run=$run living=[12] first=[\d.]+ second=[\d.]+ follow=([\d.]+) silver=6$" -or
+        [double]$Matches[1] -le 73 -or
+        $rows[13] -cnotmatch " REGIONAL_PATROL_ORDER_OK batch=$batch run=$run owner=true prior=2 posted=true returned=true clicks=2 orders=2 silver=6 natural=true walked=([\d.]+)$" -or
+        [double]$Matches[1] -le 560){throw 'No actual return march or changed captain, clock or purse'}
+}
 function Assert-SurveySandMarch {
     param([string[]]$Section,[string[]]$Order)
     $frames=foreach($name in 'north','south','return','advance','ranks','clash'){"regional_sand_march_$name"}
@@ -2036,6 +2073,8 @@ function Assert-SurveyRegional {
         Assert-SurveySandField $Section $order
     } elseif ($Name -ceq 'regional_sand_march') {
         Assert-SurveySandMarch $Section $order
+    } elseif ($Name -ceq 'regional_patrol_order') {
+        Assert-SurveyPatrolOrder $Section $order
     } elseif ($Name -ceq 'regional_sand_aid') {
         Assert-SurveySandAid $Section $order
     } elseif ($Name -ceq 'regional_front_field') {
@@ -3454,6 +3493,7 @@ try {
     $regional+='regional_sand_reserve','regional_sand_news'
     $regional+='regional_sand_flank'
     $regional+='regional_sand_aid'
+    $regional+='regional_patrol_order'
     $regional+='regional_sand_march'
     $regional+='regional_lake_trial','regional_lake_wings','regional_south_packet','regional_south_return','regional_south_wings','regional_spindle_down','regional_spindle_up','regional_spindle_rest','regional_water_guide'
     $regional+='regional_spindle_coach'

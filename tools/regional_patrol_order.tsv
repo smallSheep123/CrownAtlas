@@ -1,0 +1,3 @@
+# New Reed Bay world. Prior service only. No existing patrol, command or supply.
+# Walk to the toll arch. Wait for the real truce. Sign for both men, post, rejoin and recall.
+regional_patrol_order 746.5 70 42.5 110 0 morning HUD 0 32
