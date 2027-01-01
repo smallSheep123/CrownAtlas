@@ -80,7 +80,7 @@ final class Waystation {
         if(!gateLine(from,to)||base<=1||front==null||front.locked()||!Freight.carrier(who)||
                 front.phase()!=Phase.TRUCE||front.remaining(now)==0)return base;
         var service=front.service(who,front.owner());
-        return service.rank()==ReedService.Rank.REGULAR&&!service.muster().held()&&service.banner()==front.owner()?base-1:base;
+        return service.rank().regular()&&!service.muster().held()&&service.banner()==front.owner()?base-1:base;
     }
     private static int quote(ServerPlayer p,int from,int to){
         var level=p.serverLevel();

@@ -28,7 +28,7 @@ final class ReedFront extends SavedData {
     private static final int[] SLOTS={0,1,3,5};
     private static final int[] REINFORCED={0,1,3,5,2,4};
     private final int[] spent=new int[6];
-    private UUID caller;
+    private UUID caller,commander;
     private final float[] life=new float[6];
     private final Vec3[] feet=new Vec3[6];
     private final long[][] reserve=new long[6][];
@@ -74,7 +74,7 @@ final class ReedFront extends SavedData {
         if(locked()||bows()||phase()!=Phase.STANDOFF||!batch.equals(id)||now<opened||now>=opened+MUSTER||
                 !mayBack(who,side)||sideOf(who)!=side)return false;
         var s=rolls.get(who);
-        return s!=null&&!s.muster().held()&&s.rank()==ReedService.Rank.REGULAR&&s.banner()==side;
+        return s!=null&&!s.muster().held()&&s.rank().regular()&&s.banner()==side;
     }
     boolean callBows(UUID who,UUID id,int side,long now){
         if(!canCall(who,id,side,now))return false;
@@ -106,7 +106,8 @@ final class ReedFront extends SavedData {
     }
     int allegiance(UUID who){return who==null?0:volunteers.getOrDefault(who,0);}
     record Service(int banner,ReedService.Rank rank,int merit,boolean pending,boolean won,
-                   boolean mayBack,boolean mayEnlist,boolean mayRetire,boolean mayPromote,ReedMuster.View muster){}
+                   boolean mayBack,boolean mayEnlist,boolean mayRetire,boolean mayPromote,ReedMuster.View muster,
+                   boolean mayCommission,int orderSide){}
     ReedMuster.View muster(UUID who){
         var s=who==null?null:rolls.get(who);
         return s==null?ReedMuster.NONE:s.muster();
@@ -152,7 +153,8 @@ final class ReedFront extends SavedData {
         return new Service(s==null?0:s.banner(),s==null?ReedService.Rank.CIVILIAN:s.rank(),
                 s==null?0:s.merit(),s!=null&&s.pending()!=null,s!=null&&s.won(batch),
                 support,register,support&&serving&&phase()==Phase.TRUCE,
-                support&&serving&&phase()!=Phase.WAR&&s.canPromote(),muster(who));
+                support&&serving&&phase()!=Phase.WAR&&s.canPromote(),muster(who),
+                support&&serving&&phase()!=Phase.WAR&&s.canCommission(),orderSide());
     }
     boolean enlist(UUID who,int side){
         if(!service(who,side).mayEnlist())return false;
@@ -168,6 +170,30 @@ final class ReedFront extends SavedData {
     boolean promote(UUID who,int side){
         if(!service(who,side).mayPromote()||!rolls.get(who).promote(side))return false;
         setDirty();return true;
+    }
+    boolean commission(UUID who,int side){
+        return service(who,side).mayCommission()&&changed(rolls.get(who).commission(side));
+    }
+    int orderSide(){return commander==null?0:rolls.get(commander).banner();}
+    boolean mayOrder(UUID who,UUID id,int side,long now){
+        if(commander!=null||phase()!=Phase.STANDOFF||!batch.equals(id)||!mayBack(who,side)||
+                now<opened||remaining(now)<ReedCommand.DRESS||sideOf(who)!=side)return false;
+        var s=rolls.get(who);
+        return s!=null&&s.rank()==ReedService.Rank.CAPTAIN&&s.banner()==side&&!s.muster().held();
+    }
+    boolean massWest(UUID who,UUID id,int side,long now,UUID west,UUID east){
+        if(!mayOrder(who,id,side,now)||!rolls.get(who).directs(side,west,east))return false;
+        commander=who;
+        setDirty();
+        return true;
+    }
+    // Time and casualties belong to the current battle, not to a fresh
+    // entity. Reloading cannot grant a second opening attack.
+    int priority(int slot,long now){
+        if(commander==null||phase()!=Phase.WAR||side(slot)!=orderSide()||
+                now<opened+MUSTER||now>=opened+MUSTER+ReedCommand.OPENING)return -1;
+        int side=side(slot),target=ReedCommand.west(3-side);
+        return hp(ReedCommand.west(side))>0&&hp(ReedCommand.east(side))>0&&hp(target)>0?target:-1;
     }
     boolean witness(UUID who,UUID id,int slot,float before,float after){
         var s=rolls.get(who);
@@ -246,7 +272,7 @@ final class ReedFront extends SavedData {
     private void open(long at,int defender){
         opened=at;owner=defender;attacker=3-defender;
         rounds=held=supplied=0;observed=false;
-        caller=null;life[2]=life[4]=0;Arrays.fill(spent,0);
+        caller=commander=null;life[2]=life[4]=0;Arrays.fill(spent,0);
         Arrays.fill(feet,null);Arrays.fill(reserve,null);
         volunteers.clear();
         for(int slot:SLOTS)life[slot]=20;
@@ -277,6 +303,7 @@ final class ReedFront extends SavedData {
     }
     private void close(long at,int holder){
         int left=red(),right=bay();
+        commander=null;
         observed=false;
         Arrays.fill(feet,null);Arrays.fill(reserve,null);
         held=left>0&&right>0?holder:0;
@@ -342,7 +369,7 @@ final class ReedFront extends SavedData {
 
     @Override public CompoundTag save(CompoundTag t){
         if(locked())return damaged.copy();
-        t.putInt("v",bows()?3:rolls.isEmpty()?1:2);t.putString("phase",phase().name());
+        t.putInt("v",commander!=null?4:bows()?3:rolls.isEmpty()?1:2);t.putString("phase",phase().name());
         if(conflict==null)return t;
         t.putUUID("world",world);t.putUUID("batch",batch);
         t.putLong("opened",opened);t.putLong("tick",conflict.tick());
@@ -350,6 +377,7 @@ final class ReedFront extends SavedData {
         t.putInt("rounds",rounds);t.putInt("held",held);
         if(observed)t.putBoolean("observed",true);
         if(supplied!=0)t.putInt("supplied",supplied);
+        if(commander!=null)t.putUUID("commander",commander);
         if(bows()){
             t.putUUID("caller",caller);
             t.putInt("spent2",spent[2]);t.putInt("spent4",spent[4]);
@@ -449,6 +477,13 @@ final class ReedFront extends SavedData {
             var s=rolls.get(caller);
             require(s!=null&&s.couldHaveCalled(batch)&&
                     (phase==Phase.TRUCE||Math.abs(allegiance(caller))==s.banner()));
+        }
+        if(t.hasUUID("commander")){
+            commander=t.getUUID("commander");
+            var s=rolls.get(commander);
+            require((phase==Phase.STANDOFF||phase==Phase.WAR)&&s!=null&&
+                    s.rank()==ReedService.Rank.CAPTAIN&&!s.muster().held()&&
+                    Math.abs(allegiance(commander))==s.banner());
         }
     }
     static ReedFront read(CompoundTag t){

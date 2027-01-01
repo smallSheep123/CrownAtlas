@@ -126,7 +126,7 @@ final class ReedGate {
     }
     private Vec3 findFooting(ServerPlayer p,int slot,Vec3[] assigned,boolean called){
         var level=p.serverLevel();
-        var home=muster(slot,front.owner());
+        var home=ReedCommand.target(slot,front.owner(),front.orderSide());
         boolean defending=ReedFront.formationSide(slot)==front.owner();
         var saved=front.last(slot);
         var body=RoadCompany.FIGHTER.get().getDimensions();
@@ -176,6 +176,14 @@ final class ReedGate {
         }
         guards[2]=red;guards[4]=bay;return true;
     }
+    boolean massWest(ServerPlayer p,UUID id,int side){
+        var l=p.serverLevel();
+        if(!ready||!assembled(l,p)||!p.getUUID().equals(witness)||!batch.equals(id)||
+                !front.mayOrder(witness,id,side,l.getGameTime()))return false;
+        var lead=guards[ReedCommand.west(side)];var rear=guards[ReedCommand.east(side)];
+        if(!ReedCommand.clear(l,front.owner(),side,lead,rear))return false;
+        return front.massWest(witness,id,side,l.getGameTime(),lead.getUUID(),rear.getUUID());
+    }
     private void admit(ServerPlayer p,long now){
         if(now<retry)return;
         // Decide the entire formation before the first spawn packet.
@@ -206,7 +214,7 @@ final class ReedGate {
         }
         return holder;
     }
-    private LivingEntity enemy(ServerPlayer player,RoadFighter self){
+    private LivingEntity enemy(ServerPlayer player,RoadFighter self,long now){
         if(!inside(self.position()))return null;
         LivingEntity best=null;
         double limit=RoadMelee.PURSUIT*RoadMelee.PURSUIT;
@@ -217,6 +225,14 @@ final class ReedGate {
             if(d>=limit||!RoadFooting.loaded(player.serverLevel(),self.position(),foe.position(),1)
                     ||!self.hasLineOfSight(foe))continue;
             best=foe;limit=d;
+        }
+        int target=front.priority(self.slot(),now);
+        if(target>=0){
+            var flank=guards[target];
+            if(flank!=null&&flank!=best&&flank.isAlive()&&hostile(self,flank)&&
+                    ReedCommand.prefer(limit,self.distanceToSqr(flank))&&
+                    RoadFooting.loaded(player.serverLevel(),self.position(),flank.position(),1)&&
+                    self.hasLineOfSight(flank))return flank;
         }
         // First volley down the open centre. If a fighter closes, prefer the
         // immediate threat. The archer still tests the whole arc before firing.
@@ -230,13 +246,25 @@ final class ReedGate {
     }
     private void orders(ServerPlayer p,long now){
         boolean fighting=front.phase()==Phase.WAR;
+        int deployed=front.orderSide();
         for(int slot:SLOTS){
             var f=guards[slot];
             if(f==null||!f.isAlive())continue;
             f.gateEnemy(!p.isCreative()&&front.opposing(batch,slot,witness));
-            var post=muster(slot,front.owner());
+            var post=ReedCommand.target(slot,front.owner(),deployed);
+            boolean moving=!fighting&&deployed!=0&&ReedFront.side(slot)==deployed;
+            if(moving&&slot==ReedCommand.east(deployed)){
+                int lead=ReedCommand.west(deployed);
+                if(guards[lead].distanceToSqr(ReedCommand.target(lead,front.owner(),deployed))>.5*.5)
+                    post=muster(slot,front.owner());
+            }
             var goal=fighting&&!f.getMainHandItem().is(Items.BOW)?new Vec3(post.x,post.y,Yard.ARCH.z):post;
-            f.order(p,goal,fighting?enemy(p,f):null,false);
+            f.order(p,goal,fighting?enemy(p,f,now):null,false);
+            if(moving&&f.distanceToSqr(goal)<.5*.5){
+                float yaw=deployed==front.owner()?180:0;
+                f.setYRot(net.minecraft.util.Mth.approachDegrees(f.getYRot(),yaw,24));
+                f.setYHeadRot(f.getYRot());
+            }
             if(fighting&&f.isAlive()&&now%10==0)report(f);
         }
     }

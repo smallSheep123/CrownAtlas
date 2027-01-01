@@ -27,11 +27,11 @@ import static cn.crownatlas.EscortLedger.*;
 /** Reopen only the marked solo QA world. No editing of the ledger or
  * player data. Compare the HOME roster and the camp before and after login. */
 final class AtlasSmokeFreeMarchSave {
-    enum Stop { HOME, OUTSIDE, GREY_POST, GRAIN, SERVICE, BOWS, LAKE, ISLAND, MUSTER, WINGS }
+    enum Stop { HOME, OUTSIDE, GREY_POST, GRAIN, SERVICE, BOWS, LAKE, ISLAND, MUSTER, WINGS, CAPTAIN }
     private enum Step { STILL, TITLE, LOGIN, DONE }
     private final Path save,marker;
     private final String scratch,token;
-    private final boolean outside,grain,service,bows,lake,island,muster,wings;
+    private final boolean outside,grain,service,bows,lake,island,muster,wings,captain;
     private final String label;
     private final long seed;
     private final UUID owner;
@@ -56,17 +56,18 @@ final class AtlasSmokeFreeMarchSave {
         lake=stop==Stop.LAKE||wings;
         bows=stop==Stop.BOWS;
         muster=stop==Stop.MUSTER;
-        service=stop==Stop.SERVICE||bows||muster;
+        captain=stop==Stop.CAPTAIN;
+        service=stop==Stop.SERVICE||bows||muster||captain;
         // At the live post, save as soon as we have stopped. Keep both
         // independent client/server position checks before disconnecting.
         stillTicks=stop==Stop.GREY_POST?2:8;
-        label=muster?"MUSTER_":island?"ISLE_":lake?"LAKE_":bows?"BOW_":service?"SERVICE_":grain?"GRAIN_":stop==Stop.GREY_POST?"HUNT_POST_":outside?"FREE_MARCH_OUTSIDE_":"FREE_MARCH_";
+        label=captain?"CAPTAIN_":muster?"MUSTER_":island?"ISLE_":lake?"LAKE_":bows?"BOW_":service?"SERVICE_":grain?"GRAIN_":stop==Stop.GREY_POST?"HUNT_POST_":outside?"FREE_MARCH_OUTSIDE_":"FREE_MARCH_";
         var s=mc.getSingleplayerServer();
         check(Boolean.getBoolean("atlas.smoke")&&s!=null&&mc.player!=null&&mc.isLocalServer()
                 &&mc.getCurrentServer()==null&&mc.player.isAlive(),"not a local QA trip");
         owner=mc.player.getUUID();
         old=s.getRunningThread();
-        marker=save.resolve(muster?".atlas-muster":island?".atlas-island":lake?".atlas-lake":bows?".atlas-bows":service?".atlas-service":grain?".atlas-grain":stop==Stop.GREY_POST?".atlas-hunt-post":outside?".atlas-march-outside":".atlas-march-home");
+        marker=save.resolve(captain?".atlas-captain":muster?".atlas-muster":island?".atlas-island":lake?".atlas-lake":bows?".atlas-bows":service?".atlas-service":grain?".atlas-grain":stop==Stop.GREY_POST?".atlas-hunt-post":outside?".atlas-march-outside":".atlas-march-home");
         token=scratch+" "+owner+" "+UUID.randomUUID();
     }
 
@@ -139,7 +140,9 @@ final class AtlasSmokeFreeMarchSave {
                 if(back)check(trip.ship().equals(before.roster().getUUID("ship"))&&
                         trip.tick()==before.roster().getInt("tick")&&b.coins(owner)==before.silver(),"launch changed during login");
                 else before=new Snapshot(trip.save(new CompoundTag()),b.coins(owner),new CompoundTag(),List.of(),List.of());
-            }else if(island){
+                return true;
+            }
+            if(island){
                 check(p.position().distanceToSqr(feet)<.04&&p.getInventory().isEmpty()&&!b.locked()&&
                         b.escorts.live(owner)==null&&AtlasSmokeSkiffIsland.sheets(b.charts(owner))&&
                         (!back||b.coins(owner)==before.silver()),"lost lookout charts, cash or position");
@@ -211,6 +214,14 @@ final class AtlasSmokeFreeMarchSave {
             var data=NbtIo.readCompressed(save.resolve("data/crownatlas_reed_front.dat").toFile()).getCompound("data");
             var f=ReedFront.read(data);
             var record=f.service(owner,1);
+            if(captain){
+                check(data.equals(before.roster())&&!f.locked()&&f.phase()==cn.crownatlas.conflict.Conflict.Phase.STANDOFF&&
+                        f.allegiance(owner)==-1&&f.orderSide()==1&&f.bows()&&f.red()==3&&f.bay()==3&&
+                        f.arrows(1)==8&&f.arrows(2)==8&&record.rank()==ReedService.Rank.CAPTAIN&&
+                        record.merit()==2&&!record.pending()&&!record.won(),"changed order or roster on disk");
+                log("CAPTAIN_DISK world="+scratch+" batch="+f.batch()+" order=1 ranks=6 arrows=8,8 merit=2");
+                return;
+            }
             if(muster){
                 checkMuster(f);
                 log("MUSTER_DISK world="+scratch+" batch="+f.batch()+" rank=RECRUIT reports=1 merit=0");

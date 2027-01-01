@@ -29,7 +29,7 @@ import net.minecraftforge.network.simple.SimpleChannel;
  * the area, and no money, food amount or faction id comes from the client. */
 final class ReedGateDesk {
     private ReedGateDesk(){}
-    private static final String VERSION="4";
+    private static final String VERSION="5";
     private static final Map<ServerPlayer,Pending> open=new WeakHashMap<>();
     private static final Map<ServerPlayer,Sight> seen=new WeakHashMap<>();
     private static SimpleChannel wire;
@@ -37,8 +37,8 @@ final class ReedGateDesk {
     private record Sight(UUID batch,Phase phase,boolean atFork,boolean atYard){}
     private record Pending(Page page,BlockPos post,long foodRevision,long until){}
     private record Choice(long token,Action action){}
-    enum Action {BACK,REFRESH,JOIN,LEAVE,SUPPLY,ENLIST,RETIRE,PROMOTE,BOWS,SIGN,REPORT,DECLINE,REVIEW}
-    enum Notice {NONE,STALE,BUSY,NOFOOD,RESTORED}
+    enum Action {BACK,REFRESH,JOIN,LEAVE,SUPPLY,ENLIST,RETIRE,PROMOTE,BOWS,SIGN,REPORT,DECLINE,REVIEW,CAPTAIN,WEST}
+    enum Notice {NONE,STALE,BUSY,NOFOOD,RESTORED,GRANTED,BLOCKED}
     record Page(long token,long previous,UUID batch,Phase phase,int side,int owner,int attacker,
                 int red,int bay,int allegiance,int supplied,int food,int ticks,boolean active,Notice notice,
                 ReedFront.Service service,boolean bows,int redArrows,int bayArrows){
@@ -55,6 +55,7 @@ final class ReedGateDesk {
             b.writeBoolean(service.pending()).writeBoolean(service.won()).writeBoolean(service.mayBack())
                     .writeBoolean(service.mayEnlist()).writeBoolean(service.mayRetire()).writeBoolean(service.mayPromote());
             service.muster().write(b);
+            b.writeBoolean(service.mayCommission()).writeByte(service.orderSide());
             b.writeBoolean(bows).writeByte(redArrows).writeByte(bayArrows);
         }
         static Page read(FriendlyByteBuf b){
@@ -63,7 +64,7 @@ final class ReedGateDesk {
                     b.readByte(),b.readByte(),b.readVarInt(),b.readBoolean(),b.readEnum(Notice.class),
                     new ReedFront.Service(b.readByte(),b.readEnum(ReedService.Rank.class),b.readVarInt(),
                             b.readBoolean(),b.readBoolean(),b.readBoolean(),b.readBoolean(),b.readBoolean(),b.readBoolean(),
-                            ReedMuster.View.read(b)),
+                            ReedMuster.View.read(b),b.readBoolean(),b.readByte()),
                     b.readBoolean(),b.readUnsignedByte(),b.readUnsignedByte());
         }
         boolean joinable(){
@@ -73,12 +74,16 @@ final class ReedGateDesk {
         boolean maySupply(){return active&&service.mayBack()&&phase==Phase.STANDOFF&&allegiance==0&&supplied==0;}
         boolean mayCall(){
             return active&&!bows&&phase==Phase.STANDOFF&&ticks>0&&allegiance==side&&service.mayBack()&&
-                    service.banner()==side&&service.rank()==ReedService.Rank.REGULAR&&!service.muster().held();
+                    service.banner()==side&&service.rank().regular()&&!service.muster().held();
         }
         boolean permits(Action action){
             if(!active||service.banner()!=side)return false;
             var view=service.muster();
             return switch(action){
+                case CAPTAIN->service.mayCommission()&&phase!=Phase.WAR&&!view.held();
+                case WEST->service.rank()==ReedService.Rank.CAPTAIN&&service.mayBack()&&
+                        phase==Phase.STANDOFF&&allegiance==side&&service.orderSide()==0&&
+                        ticks>=ReedCommand.DRESS&&!view.held();
                 case SIGN->view.stage()==ReedMuster.Stage.UNSIGNED&&phase!=Phase.WAR;
                 case REVIEW->view.held();
                 case REPORT->view.canReport()&&phase==Phase.STANDOFF&&ticks>0;
@@ -182,6 +187,9 @@ final class ReedGateDesk {
                 case ENLIST->old.service.mayEnlist()&&f.enlist(id,old.side)?Notice.NONE:Notice.STALE;
                 case RETIRE->old.service.mayRetire()&&f.retire(id,old.side)?Notice.NONE:Notice.STALE;
                 case PROMOTE->old.service.mayPromote()&&f.promote(id,old.side)?Notice.NONE:Notice.STALE;
+                case CAPTAIN->old.permits(Action.CAPTAIN)&&f.commission(id,old.side)?Notice.GRANTED:Notice.STALE;
+                case WEST->!old.permits(Action.WEST)||!f.mayOrder(id,old.batch,old.side,l.getGameTime())?
+                        Notice.STALE:f.scene.massWest(p,old.batch,old.side)?Notice.NONE:Notice.BLOCKED;
                 case BOWS->old.mayCall()&&f.scene.callBows(p,old.batch,old.side)?Notice.NONE:Notice.STALE;
                 case SIGN,REVIEW,REPORT,DECLINE->old.permits(choice.action)&&
                         f.reply(id,old.batch,old.side,l.getGameTime(),choice.action)?

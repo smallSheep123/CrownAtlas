@@ -1,5 +1,8 @@
 package cn.crownatlas;
 
+import cn.crownatlas.service.ServiceRecord;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -11,7 +14,10 @@ import net.minecraft.nbt.Tag;
  * the front owns the actual battle. Neither a visit nor a temporary alliance
  * is an enlistment. Only the owning server may supply these facts. */
 final class ReedService {
-    enum Rank { CIVILIAN, RECRUIT, REGULAR, RETIRED }
+    enum Rank {
+        CIVILIAN, RECRUIT, REGULAR, RETIRED, CAPTAIN;
+        boolean regular(){return this==REGULAR||this==CAPTAIN;}
+    }
     static final int PROMOTION=1;
     private final UUID player;
     // One receipt per battle in which this soldier actually fought.
@@ -20,6 +26,8 @@ final class ReedService {
     private int banner;
     private boolean serving,promoted;
     private UUID pending,retiredAt;
+    private UUID regularWin;
+    private boolean captain;
     // A v1 soldier was never shown call-up terms. Only a new signature
     // by that soldier, at the right post, can bind their existing career.
     ReedMuster duty;
@@ -46,7 +54,7 @@ final class ReedService {
         duty=new ReedMuster(0);
         return true;
     }
-    Rank rank(){return banner==0?Rank.CIVILIAN:!serving?Rank.RETIRED:promoted?Rank.REGULAR:Rank.RECRUIT;}
+    Rank rank(){return banner==0?Rank.CIVILIAN:!serving?Rank.RETIRED:captain?Rank.CAPTAIN:promoted?Rank.REGULAR:Rank.RECRUIT;}
     int merit(){
         int count=0;
         for(int result:results.values())if(result==banner)count++;
@@ -73,7 +81,7 @@ final class ReedService {
     }
     boolean enlist(UUID batch,int side,int allegiance,boolean atWar){
         if(serving||atWar||!mayBack(batch,side)||allegiance!=0&&allegiance!=side&&allegiance!=-side)return false;
-        if(banner!=side)promoted=false;
+        if(banner!=side){promoted=captain=false;regularWin=null;}
         banner=side;serving=true;retiredAt=null;
         duty=new ReedMuster(duty==null?0:duty.view().reports());
         return true;
@@ -89,6 +97,27 @@ final class ReedService {
         if(side!=banner||!canPromote())return false;
         promoted=true;
         return true;
+    }
+    boolean canCommission(){
+        return rank()==Rank.REGULAR&&regularWin!=null&&merit()>=2&&!muster().held();
+    }
+    boolean commission(int side){
+        if(side!=banner||!canCommission())return false;
+        captain=true;
+        return true;
+    }
+    // Snapshot pc-b's public roster only at issue. The career and real
+    // battle results remain in this file. Never manufacture an Award or
+    // retain entity UUIDs across an unload and reassembly of the guards.
+    boolean directs(int side,UUID first,UUID second){
+        if(rank()!=Rank.CAPTAIN||side!=banner||muster().held()||!valid(first)||!valid(second)||
+                first.equals(second)||first.equals(player)||second.equals(player))return false;
+        var wins=new HashSet<String>();
+        results.forEach((id,credit)->{if(credit==side)wins.add(id.toString());});
+        var prior=new ServiceRecord(player,regularWin,0,ServiceRecord.Role.VETERAN,wins.size(),wins,0,List.of());
+        var leader=prior.apply(regularWin,1,new ServiceRecord.Offer(2,true,2,captain));
+        var assigned=leader.apply(regularWin,2,new ServiceRecord.Roster(List.of(first,second)));
+        return assigned.canDirect(first)&&assigned.canDirect(second);
     }
 
     /** Called after a verified player hit against a hostile, living guard
@@ -112,13 +141,20 @@ final class ReedService {
     boolean settle(UUID batch,int owner){
         if(pending==null||!pending.equals(batch)||!side(owner))return false;
         results.put(batch,owner==banner?banner:-banner);
+        // No inference from a legacy win count. It cannot tell us which
+        // rank the player held at the time they entered that battle.
+        if(owner==banner&&promoted&&regularWin==null)regularWin=batch;
         pending=null;
         return true;
     }
 
     CompoundTag save(){
         var t=new CompoundTag();
-        t.putInt("v",duty==null?1:2);t.putUUID("player",player);t.putInt("banner",banner);
+        t.putInt("v",regularWin!=null?3:duty==null?1:2);t.putUUID("player",player);t.putInt("banner",banner);
+        if(regularWin!=null){
+            t.putUUID("regularWin",regularWin);
+            t.putBoolean("captain",captain);
+        }
         if(duty!=null)t.put("muster",duty.save(banner));
         t.putBoolean("serving",serving);t.putBoolean("promoted",promoted);
         if(retiredAt!=null)t.putUUID("retiredAt",retiredAt);
@@ -154,6 +190,11 @@ final class ReedService {
                 (s.serving?s.retiredAt==null:s.mayBack(s.retiredAt,s.banner)));
         require(s.pending==null||s.serving&&valid(s.pending)&&!s.results.containsKey(s.pending));
         require(!s.promoted||s.merit()>0);
+        if(t.hasUUID("regularWin")){
+            s.regularWin=t.getUUID("regularWin");
+            s.captain=t.getBoolean("captain");
+            require(s.promoted&&s.merit()>=2&&s.results.getOrDefault(s.regularWin,0)==s.banner);
+        }
         require(t.equals(s.save()));
         return s;
     }

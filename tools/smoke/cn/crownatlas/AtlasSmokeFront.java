@@ -574,7 +574,6 @@ public final class AtlasSmokeFront implements AtlasSmokeRegional {
     // Remain at the arch with the Red Ridge guards. Only a visible enemy
     // actually under the crosshair can be struck, at normal fist cooldown.
     private void defend(Minecraft mc,BiPredicate<Minecraft,String> shot){
-        var p=mc.player;
         if(phase==Phase.STANDOFF){
             if(mc.level.getEntity(actors[3]) instanceof RoadFighter f)
                 walk.face(mc,f.getX(),f.getY()+1.2,f.getZ());
@@ -588,29 +587,35 @@ public final class AtlasSmokeFront implements AtlasSmokeRegional {
             if(photo(mc,shot,"result",face&&announced==1))move(Step.ARCH);
             return;
         }
+        if(fightAtArch(mc,actors,struck,age>=cooldown)){swings++;cooldown=age+10;}
+    }
+    // Same survival controls for both earned victories. No target or damage
+    // is sent unless the player's actual crosshair and fist cooldown agree.
+    boolean fightAtArch(Minecraft mc,int[] actors,boolean struck,boolean rested){
+        var p=mc.player;
         if(p.getHealth()<=11&&struck){
             if(!go(mc,1109.5,88.5)&&mc.options.keyUp.isDown())mc.options.keySprint.setDown(true);
-            return;
+            return false;
         }
         RoadFighter foe=null;
         for(int slot:SLOTS)if(mc.level.getEntity(actors[slot]) instanceof RoadFighter f&&f.isAlive()&&
                 f.gateSide()==2&&f.visibleEnemy()&&p.hasLineOfSight(f)&&
                 (foe==null||p.distanceToSqr(f)<p.distanceToSqr(foe)))foe=f;
         if(foe==null||struck&&!ReedGate.occupies(p.position())&&p.distanceToSqr(foe)>9){
-            go(mc,1109.5,75.5);return;
+            go(mc,1109.5,75.5);return false;
         }
         double d=p.distanceToSqr(foe);
         if(d>9){
             if(!struck||ReedGate.occupies(foe.position()))walk.go(mc,foe.getX(),foe.getZ(),2.6);
             else walk.face(mc,foe.getX(),foe.getY()+1.2,foe.getZ());
-            return;
+            return false;
         }
         boolean facing=walk.face(mc,foe.getX(),foe.getY()+1.2,foe.getZ());
         if(facing&&d<2.38*2.38&&p.getZ()<78&&p.getZ()>72)mc.options.keyDown.setDown(true);
-        if(!facing||age<cooldown||foe.hurtTime>0||p.getAttackStrengthScale(.5f)<.97||
-                !(mc.hitResult instanceof EntityHitResult hit)||hit.getEntity()!=foe)return;
-        swings++;cooldown=age+10;
+        if(!facing||!rested||foe.hurtTime>0||p.getAttackStrengthScale(.5f)<.97||
+                !(mc.hitResult instanceof EntityHitResult hit)||hit.getEntity()!=foe)return false;
         mc.gameMode.attack(p,foe);p.swing(InteractionHand.MAIN_HAND);
+        return true;
     }
     @Override public boolean drive(Minecraft mc,BiPredicate<Minecraft,String> shot){
         walk.stop(mc);mc.options.keyJump.setDown(false);mc.options.keySprint.setDown(false);
