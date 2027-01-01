@@ -1,4 +1,8 @@
 {
+  "journey.crownatlas.march.canvas": "Roll of Canvas",
+  "journey.crownatlas.march.canvasHint": "Arrived at White Sail, ask the west-stop Reed Bay driver for a deposit-free freight order.",
+  "journey.crownatlas.march.canvasOffer": "Carry %1$s to %2$s and hand it to the Wheatsheaf driver for %3$s silver, no deposit or time limit, takes one berth at 4 kg, returnable to the issuing driver, once per day on completion.",
+  "journey.crownatlas.march.canvasCarry": "Carrying %1$s to the Wheatsheaf driver at %2$s for %3$s silver, or return it at White Sail west stop.",
   "journey.crownatlas.beacon.title": "Cape Watch",
   "journey.crownatlas.beacon.ascend": "Sea Lookout",
   "journey.crownatlas.beacon.desk": "Coast Chart",

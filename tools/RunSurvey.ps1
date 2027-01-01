@@ -1009,6 +1009,50 @@ function Assert-SurveyDelta {
         throw 'Incomplete delta journey or repeated leg'
     }
 }
+function Assert-SurveyCanvas {
+    param([string]$Name,[string[]]$Section,[string[]]$Order)
+    $drop=$Name -ceq 'regional_canvas_drop'
+    $frames=if($drop){'quay','deliver','duplicate','board','ride','arrive'}else{
+        'desk','road','reed','change','alley','ticket','coast','harbour','take','return','again','pack'
+    }
+    $expected=@($frames | ForEach-Object {"$($Name)_$_"})
+    if (($Order -join ',') -cne ($expected -join ',') -or
+        @($Section -cmatch "^\[ATLAS\] REGIONAL_SPAWN route=$Name .* mode=SURVIVAL ").Count -ne 1){
+        throw 'Missing canvas handoff frames or original survival spawn'
+    }
+    $rows=@($Section -cmatch '^\[ATLAS\] (EAST_TICKET|EAST_LAND|REGIONAL_EAST_COACH_OK|SPINDLE_WALK_OK|CANVAS_(FIXTURE|CHANGE|WALK|PAID|TICKET|DISTANCE|RIDE_OK)|REGIONAL_CANVAS_OK) ')
+    if(!$drop){
+        if($rows.Count -ne 9 -or
+                $rows[0] -cnotmatch '^\[ATLAS\] EAST_TICKET from=0 to=3 price=1 purse=6( |$)' -or
+                $rows[1] -cnotmatch '^\[ATLAS\] EAST_LAND town=3 silver=5( |$)' -or
+                $rows[2] -cnotmatch '^\[ATLAS\] EAST_TICKET from=3 to=158 price=2 purse=5( |$)' -or
+                $rows[3] -cnotmatch '^\[ATLAS\] EAST_LAND town=158 silver=3( |$)' -or
+                $rows[4] -cnotmatch '^\[ATLAS\] REGIONAL_EAST_COACH_OK rides=2 arrivals=2 silver=3 fares=1,2 guide=true alley=true fixture=false ghost=false reset=false ' -or
+                $rows[5] -cne '[ATLAS] CANVAS_CHANGE actor=coach/158/3 n=1 grams=4000 silver=3' -or
+                $rows[6] -cne '[ATLAS] CANVAS_CHANGE actor=coach/158/3 n=2 grams=0 silver=3' -or
+                $rows[7] -cne '[ATLAS] CANVAS_CHANGE actor=coach/158/3 n=3 grams=4000 silver=3' -or
+                $rows[8] -cne '[ATLAS] REGIONAL_CANVAS_OK drop=false fixture=false silver=3 grams=4000 actions=3 crossing=false'){
+            throw 'Expected two actual fares and one outstanding roll after a free return'
+        }
+        return
+    }
+    $fare='from=107 to=115 fare=4 silver=4 metres=2372'
+    if($rows.Count -ne 9 -or @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:spindle ').Count -ne 1 -or
+            $rows[0] -cne '[ATLAS] CANVAS_FIXTURE destination=107 fares=1,2 silver=3 grams=4000 crossing=false' -or
+            $rows[1] -cnotmatch '^\[ATLAS\] SPINDLE_WALK_OK toPier=false signs=9 metres=' -or
+            $rows[2] -cnotmatch '^\[ATLAS\] CANVAS_WALK metres=([\d.]+) silver=3 grams=4000$' -or
+            [double]$Matches[1] -le 330 -or [double]$Matches[1] -ge 360 -or
+            $rows[3] -cne '[ATLAS] CANVAS_CHANGE actor=coach/107/115 n=1 grams=0 silver=8' -or
+            $rows[4] -cne '[ATLAS] CANVAS_PAID silver=8 repeat=false coach=true' -or
+            $rows[5] -cne '[ATLAS] CANVAS_TICKET from=107 to=115 fare=4 silver=8 metres=2372' -or
+            $rows[6] -cnotmatch "^\[ATLAS\] CANVAS_DISTANCE $fare ticks=(\d+) peak=[\d.]+ feet=" -or
+            [int]$Matches[1] -lt 4744){throw 'Missing declared destination fixture, payment, slope or real seat'}
+    $ticks=$Matches[1]
+    if($rows[7] -cne "[ATLAS] CANVAS_RIDE_OK $fare active=false return=true ghost=false fixture=false ticks=$ticks" -or
+            $rows[8] -cne '[ATLAS] REGIONAL_CANVAS_OK drop=true fixture=true silver=4 grams=0 actions=1 crossing=false'){
+        throw 'Missing completed paid ride or incorrect balance after handover'
+    }
+}
 function Assert-SurveyRegional {
     param([string]$Name,[string[]]$Section,[string]$Folder,[bool]$Multi)
     $dir=Get-Item -LiteralPath "$Folder/screenshots"
@@ -1728,6 +1772,8 @@ function Assert-SurveyRegional {
             @($Section -cmatch "^\[ATLAS\] MARCH_RIDE_OK $leg silver=3 metres=$metres active=false return=true( |$)").Count -ne 1) {
             throw "Missing fresh start, paid journey or return quote at $Name"
         }
+    } elseif ($Name -in 'regional_canvas_take','regional_canvas_drop') {
+        Assert-SurveyCanvas $Name $Section $order
     } elseif ($Name -ceq 'regional_spindle_coach') {
         $frames='quay','fork','board','ride','arrive','desk','guide'
         $expected=@($frames | ForEach-Object {"regional_spindle_coach_$_"})
@@ -2571,6 +2617,7 @@ try {
     $regional+='regional_sand_reserve'
     $regional+='regional_lake_trial','regional_lake_wings','regional_south_packet','regional_south_return','regional_south_wings','regional_spindle_down','regional_spindle_up','regional_spindle_rest','regional_water_guide'
     $regional+='regional_spindle_coach'
+    $regional+='regional_canvas_take','regional_canvas_drop'
     $regional+='regional_delta_down','regional_delta_up'
     $regional+='regional_cape_beacon'
     $regional+='regional_packet_call'

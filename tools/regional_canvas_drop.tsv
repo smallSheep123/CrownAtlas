@@ -1,0 +1,3 @@
+# Isolated destination test only. Fixture: fare debits and a valid held
+# parcel on the original Spindle spawn. Does not demonstrate lake travel.
+regional_canvas_drop 5370.5 66 8528.5 -90 0 morning HUD 0 32

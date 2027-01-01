@@ -89,6 +89,14 @@ public final class WaystationClient {
         if(count==0){line(g,f,msg("roads.noRoad"),x,y,width,INK);y+=step;}
         if(desk!=null){
             y+=step*lines.size();
+            var cargo=desk.offer.parcel();
+            if(id==158&&cargo!=null&&cargo.ticket().kind()==MarchDelivery.Kind.CANVAS&&cargo.action().enabled()){
+                for(var part:f.split(cargo.note(),width)){
+                    if(y+f.lineHeight+1>bottom)break;
+                    g.drawString(f,part,x,y+1,GREEN,false);
+                    y+=f.lineHeight+1;
+                }
+            }
             if(y+10<=bottom){
                 var tip=desk.onward!=null?desk.onward:desk.offer.sandFare()?msg("sand.fare"):
                         desk.offer.gateFare()?msg("coach.gateFare"):!lines.isEmpty()?msg("coach.locate"):

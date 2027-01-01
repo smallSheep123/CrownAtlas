@@ -14,15 +14,22 @@ final class MarchDelivery {
     private static final int VERSION=18;
     private static final long DAY=24000;
     enum Kind {
-        SEED("seed",115,123,7,6000), PAD("pad",135,136,8,4000);
+        SEED("seed",115,123,7,6000), PAD("pad",135,136,8,4000),
+        CANVAS("canvas",158,107,5,4000,"coach/158/3","coach/107/115");
         final String key,stall,driver;
         final int city,destination,pay,grams;
         Kind(String key,int city,int destination,int pay,int grams){
+            this(key,city,destination,pay,grams,"stall/"+city+"/0","coach/"+destination+"/"+city);
+        }
+        Kind(String key,int city,int destination,int pay,int grams,String stall,String driver){
             this.key=key;this.city=city;this.destination=destination;this.pay=pay;this.grams=grams;
-            stall="stall/"+city+"/0";driver="coach/"+destination+"/"+city;
+            this.stall=stall;this.driver=driver;
         }
         static Kind seller(String id){
-            return SEED.stall.equals(id)?SEED:PAD.stall.equals(id)?PAD:null;
+            return SEED.stall.equals(id)?SEED:PAD.stall.equals(id)?PAD:CANVAS.stall.equals(id)?CANVAS:null;
+        }
+        static boolean coach(String id){
+            return SEED.driver.equals(id)||PAD.driver.equals(id)||CANVAS.stall.equals(id)||CANVAS.driver.equals(id);
         }
     }
     enum Action {
@@ -36,10 +43,10 @@ final class MarchDelivery {
         }
     }
     record Quote(UUID owner,long revision,long day,Ticket ticket,Action action){}
-    private record Record(long revision,long seed,long pad,long issued,Ticket held){
-        long last(Kind kind){return kind==Kind.SEED?seed:pad;}
+    private record Record(long revision,long seed,long pad,long canvas,long issued,Ticket held){
+        long last(Kind kind){return switch(kind){case SEED->seed;case PAD->pad;case CANVAS->canvas;};}
     }
-    private static final Record EMPTY=new Record(0,-1,-1,-1,null);
+    private static final Record EMPTY=new Record(0,-1,-1,-1,-1,null);
     private final Map<UUID,Record> rows=new TreeMap<>();
     Ticket ticket(UUID who){return who==null?null:rows.getOrDefault(who,EMPTY).held;}
     boolean carrying(UUID who){return ticket(who)!=null;}
@@ -76,6 +83,7 @@ final class MarchDelivery {
         var after=new Record(old.revision+1,
                 paid&&seen.ticket.kind==Kind.SEED?seen.day:old.seed,
                 paid&&seen.ticket.kind==Kind.PAD?seen.day:old.pad,
+                paid&&seen.ticket.kind==Kind.CANVAS?seen.day:old.canvas,
                 take?seen.day:-1,take?seen.ticket:null);
         // Even a player's first no-deposit job opens their own purse.
         b.credit(who,paid?seen.ticket.pay:0);
@@ -88,6 +96,9 @@ final class MarchDelivery {
         data.putUUID("player",who);
         data.putLong("revision",row.revision);
         data.putLong("seed",row.seed);data.putLong("pad",row.pad);
+        // Keep old v18 rows byte-for-byte compatible until this route is
+        // used. Older readers reject an unfamiliar kind or extra paid day.
+        if(row.canvas>=0)data.putLong("canvas",row.canvas);
         if(row.held!=null){
             data.putLong("issued",row.issued);
             data.putString("kind",row.held.kind.key);data.putInt("pay",row.held.pay);
@@ -114,19 +125,22 @@ final class MarchDelivery {
             var a=(CompoundTag)v;
             var who=a.getUUID("player");
             long rev=a.getLong("revision"),seed=a.getLong("seed"),pad=a.getLong("pad");
+            long canvas=a.contains("canvas")?a.getLong("canvas"):-1;
             Ticket held=null;
             if((rev&1)!=0){
                 var kind=switch(a.getString("kind")){
                     case "seed"->Kind.SEED;
                     case "pad"->Kind.PAD;
+                    case "canvas"->Kind.CANVAS;
                     default->throw invalid();
                 };
                 held=new Ticket(kind,a.getInt("pay"));
             }
-            var row=new Record(rev,seed,pad,held==null?-1:a.getLong("issued"),held);
+            var row=new Record(rev,seed,pad,canvas,held==null?-1:a.getLong("issued"),held);
             if(!Freight.carrier(who)||rev<1||rev==Long.MAX_VALUE||seed< -1||pad< -1||
                     seed>Long.MAX_VALUE/DAY||pad>Long.MAX_VALUE/DAY||
-                    rev/2<(seed>=0?1:0)+(pad>=0?1:0)||
+                    canvas< -1||canvas>Long.MAX_VALUE/DAY||
+                    rev/2<(seed>=0?1:0)+(pad>=0?1:0)+(canvas>=0?1:0)||
                     held!=null&&(row.issued<=row.last(held.kind)||row.issued>Long.MAX_VALUE/DAY)||
                     !a.equals(write(who,row))||rows.put(who,row)!=null)throw invalid();
         }

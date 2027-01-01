@@ -1,0 +1,3 @@
+# New main village. Pay both actual fares and request, return and
+# re-accept canvas from White Sail's westbound coachman.
+regional_canvas_take 0.5 84 64.5 180 0 morning HUD 0 32

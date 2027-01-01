@@ -47,6 +47,11 @@ public final class PostDirectionsCheck {
     public static void main(String... args){
         check(PostDirections.Place.values().length==10,"destinations are a closed list");
         for(var k:MarchDelivery.Kind.values()){
+            if(MarchDelivery.Kind.coach(k.stall)){
+                check(k==MarchDelivery.Kind.CANVAS&&Waystation.id(158,3).equals(k.stall)&&
+                        Waystation.Board.at(158,3).here()!=null,"canvas at White Sail coach");
+                continue;
+            }
             var seller=CounterFolk.member(k.stall);
             var stand=CounterRoute.at(seller).stops()[seller.counter()];
             destination(k==MarchDelivery.Kind.SEED?SEED:PAD,k.key,stand.x(),stand.y(),stand.z());

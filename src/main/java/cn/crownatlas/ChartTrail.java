@@ -7,7 +7,9 @@ import static java.lang.Math.*;
 /** Local road directions for an already confirmed capital pin. The pointer
  * follows bends, the sign names the next junction, and the pin never moves. */
 final class ChartTrail {
-    record Step(int goal,int next,int metres,int total,BlockPos pointer){}
+    record Step(int goal,int next,int metres,int total,BlockPos pointer,boolean coach){
+        Step(int goal,int next,int metres,int total,BlockPos pointer){this(goal,next,metres,total,pointer,false);}
+    }
     private record Visit(int stop,int distance){}
     private static final int REACH=32,ARRIVAL=10,AHEAD=24;
     private static final class Network {
@@ -65,10 +67,39 @@ final class ChartTrail {
     Step delivery(MarchDelivery.Kind parcel,int x,int z){
         if(parcel==kind&&localX==x&&localZ==z)return local;
         kind=parcel;localX=x;localZ=z;
+        if(parcel==MarchDelivery.Kind.CANVAS)return local=landing(x,z);
         var desk=CoachMotion.station(parcel.destination,parcel.city);
         int dir=CoachMotion.direction(parcel.city,parcel.destination);
         var road=RegionalRoads.at(parcel.city,dir);
         return local=road==null||desk==null?null:locate(x,z,List.of(road),desk);
+    }
+    // No road crosses the lake. Show only the last public walk, following
+    // the jetty west, the winding hillside north and the paved apron west.
+    private static Step landing(int x,int z){
+        int root=SpindleLanding.ROOT,jetty=SpindleLanding.Z;
+        int fx=SpindleLanding.FORK_X,fz=SpindleLanding.FORK_Z;
+        if(z<fz-40||z>jetty+5||x<fx-60||x>SpindleLanding.X+2)return null;
+        var desk=CoachMotion.station(107,115);
+        if(desk==null)return null;
+        var stop=BlockPos.containing(desk.x(),0,desk.z());
+        double road=hypot(fx-stop.getX(),fz-stop.getZ());
+        double left;
+        BlockPos point;
+        if(x>root+2&&abs(z-jetty)<=3){
+            left=hypot(x-root,z-jetty)+jetty-fz+road;
+            point=new BlockPos(root,0,jetty);
+        }else if(z>fz+3){
+            if(z>jetty||abs(x-SpindleLanding.centre(z))>8)return null;
+            int aim=max(fz,z-16);
+            point=new BlockPos(SpindleLanding.centre(aim),0,aim);
+            left=hypot(point.getX()-x,z-aim)+aim-fz+road;
+        }else{
+            left=hypot(x-stop.getX(),z-stop.getZ());
+            if(left<6||left+hypot(x-fx,z-fz)>road+12)return null;
+            point=stop;
+        }
+        int gap=(int)round(left);
+        return new Step(107,107,gap,gap,point,true);
     }
     // Snap only close to a surveyed street. In open country the ordinary
     // bearing to the capital takes over until the traveller finds a road.

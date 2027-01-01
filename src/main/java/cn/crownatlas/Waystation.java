@@ -277,7 +277,9 @@ final class Waystation {
             var vehicle=CoachTravel.board(p,a.from,a.to,(r,end)->{
                 switch(end){
                     case ARRIVED->{
-                        tell(r,"coach.arrived",coachName(a.to));
+                        var parcel=a.to==158?book.parcels.quote(book,r.getUUID(),MarchDelivery.Kind.CANVAS.stall,true,l.getDayTime()):null;
+                        if(parcel!=null&&parcel.action()==MarchDelivery.Action.TAKE)tell(r,"march.canvasHint");
+                        else tell(r,"coach.arrived",coachName(a.to));
                         if(a.to==107)tell(r,"coach.spindleWalk");
                         var advice=Board.at(a.to,a.from).advice();
                         if(advice!=null)r.displayClientMessage(advice,false);

@@ -1,4 +1,8 @@
 {
+  "journey.crownatlas.march.canvas": "一卷帆布",
+  "journey.crownatlas.march.canvasHint": "已抵白帆港，可在西站返苇湾车夫处领一份免押运单。",
+  "journey.crownatlas.march.canvasOffer": "代运%1$s至%2$s，亲交往麦束城车夫领%3$s银，免押金无期限，占一席重四千克，原车夫可退，交妥当日不可再领。",
+  "journey.crownatlas.march.canvasCarry": "正携%1$s往%2$s交往麦束城车夫领%3$s银，也可回白帆港西站退单。",
   "journey.crownatlas.beacon.title": "海岬望哨",
   "journey.crownatlas.beacon.ascend": "登台望海",
   "journey.crownatlas.beacon.desk": "西渡沿岸图",

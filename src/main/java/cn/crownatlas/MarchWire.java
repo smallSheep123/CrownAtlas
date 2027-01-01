@@ -26,7 +26,11 @@ final class MarchWire {
     static Ticket get(FriendlyByteBuf b){return new Ticket(b.readEnum(Kind.class),b.readVarInt());}
     static Component msg(String key,Object... args){return Waystation.msg("march."+key,args);}
     static Component carry(Ticket t){
-        return msg("carry",msg(t.kind().key),Waystation.town(t.kind().destination),t.pay());
+        return terms(t,false);
+    }
+    private static Component terms(Ticket t,boolean offer){
+        var key=t.kind()==Kind.CANVAS?(offer?"canvasOffer":"canvasCarry"):(offer?"offer":"carry");
+        return msg(key,msg(t.kind().key),Waystation.coachName(t.kind().destination),t.pay());
     }
     record Offer(Ticket ticket,Action action,long token){
         Offer {
@@ -38,7 +42,7 @@ final class MarchWire {
         static Offer read(FriendlyByteBuf b){return new Offer(get(b),b.readEnum(Action.class),b.readVarLong());}
         Component note(){
             return switch(action){
-                case TAKE->msg("offer",msg(ticket.kind().key),Waystation.town(ticket.kind().destination),ticket.pay());
+                case TAKE->terms(ticket,true);
                 case RETURN->carry(ticket);
                 case CLOSED->RationWire.msg("closed");
                 case DONE->msg("done");
@@ -74,8 +78,8 @@ final class MarchWire {
     }
     static Offer view(ServerPlayer p,Wayfarer w){
         var id=w.identity();
-        boolean driver=Kind.seller(id)==null;
-        if(driver&&!Kind.SEED.driver.equals(id)&&!Kind.PAD.driver.equals(id))return null;
+        boolean driver=Kind.coach(id);
+        if(!driver&&Kind.seller(id)==null)return null;
         if(!present(p,w,driver))return null;
         var level=p.serverLevel();
         var b=VoyageBook.get(level);
@@ -92,7 +96,9 @@ final class MarchWire {
         pending.remove(p);
         Waystation.release(p);
         var level=p.serverLevel();var b=VoyageBook.get(level);
-        boolean driver=a.quote.action()==Action.DELIVER;
+        // White Sail's coachman is the *sender*. Both ends must still be
+        // standing at their assigned coach, including a returned roll.
+        boolean driver=Kind.coach(a.identity);
         if(!(level.getEntity(a.actor) instanceof Wayfarer w)||!w.getUUID().equals(a.npc)||
                 !a.identity.equals(w.identity())||w.conversation()!=a.session||!w.speakingTo(p)){
             p.displayClientMessage(msg("stale"),true);

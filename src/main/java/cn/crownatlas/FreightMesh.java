@@ -208,7 +208,7 @@ final class FreightMesh {
                     block(FLAX,HONEY,s*1.31,5.07+i*1.94,7.5,1.57,1.29,.18);
             }
         }else{
-            // Rolled felt, two leather straps and a copper buckle on each.
+            // Rolled felt or sailcloth, two leather straps and a copper buckle on each.
             hoop(FLAX,cord,ring(-9.1,7.2,0,6.91,6.64,true),ring(9.1,7.2,0,6.91,6.64,true),true,true);
             for(int s:new int[]{-1,1}){
                 double x=s*5.6;
@@ -259,7 +259,9 @@ final class FreightMesh {
     private static final Face[][][] PARCELS=new Face[2][MarchDelivery.Kind.values().length][];
     static{
         for(int lod=0;lod<2;lod++)for(var kind:MarchDelivery.Kind.values())
-            PARCELS[lod][kind.ordinal()]=new FreightMesh(kind==MarchDelivery.Kind.SEED?Freight.Cord.GREEN:Freight.Cord.RED,lod==1).dispatch(kind);
+            PARCELS[lod][kind.ordinal()]=new FreightMesh(switch(kind){
+                case SEED->Freight.Cord.GREEN;case PAD->Freight.Cord.RED;case CANVAS->Freight.Cord.BLUE;
+            },lod==1).dispatch(kind);
     }
     static Face[] parcel(MarchDelivery.Kind kind,boolean far){return PARCELS[far?1:0][kind.ordinal()];}
     static Face[] lot(int stamp,int slot,boolean far){

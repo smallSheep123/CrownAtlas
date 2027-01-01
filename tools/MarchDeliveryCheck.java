@@ -127,6 +127,73 @@ public final class MarchDeliveryCheck {
         act(b,PAD.driver,DAY+5,DELIVER);
         check(reload(save(b)).coins(A)==8&&!b.parcels.carrying(A),"no grant needed between capitals");
     }
+    private static void canvas()throws IOException{
+        var b=ticket(ticket(new VoyageBook(),0,3,5),3,158,3);
+        check(Kind.coach(CANVAS.stall)&&Kind.coach(CANVAS.driver)&&!Kind.coach(SEED.stall)&&
+                CANVAS.stall.equals(Waystation.id(158,3))&&CANVAS.driver.equals(Waystation.id(107,115)),
+                "wrong coach assignment");
+        check(Waystation.fare(107,115)==4&&ask(b,CANVAS.driver,90)==null,"ticket unaffordable without delivery");
+        act(b,CANVAS.stall,100,TAKE);
+        var held=save(b);
+        check(held.getInt("version")==18&&RoadLoad.parcels(b,A)==4000&&SaddleFreight.handSlots(b,A)==1&&
+                b.coins(A)==3&&ask(b,SEED.stall,101).action()==BUSY,"no deposit, no second job");
+        var stale=ask(b,CANVAS.driver,104);
+        act(b,CANVAS.stall,105,RETURN);
+        check(!b.parcels.carrying(A)&&b.coins(A)==3&&ask(b,CANVAS.driver,106)==null,"unpaid return");
+        act(b,CANVAS.stall,107,TAKE);
+        check(!b.parcels.commit(b,A,CANVAS.driver,true,110,stale),"stale receipt after return");
+        b=reload(save(b));
+        for(String wrong:new String[]{"roads/107","roads/158","stall/158/0","coach/3/158","coach/115/107",SEED.driver,PAD.driver}){
+            var q=ask(b,CANVAS.driver,111);
+            check(ask(b,wrong,111)==null&&!b.parcels.commit(b,A,wrong,true,111,q),"wrong destination "+wrong);
+        }
+        act(b,CANVAS.driver,DAY*3+70,DELIVER);
+        var paid=save(b);
+        check(paid.getInt("version")==18&&paid.getList("marchParcels",Tag.TAG_COMPOUND)
+                .getCompound(0).getLong("canvas")==3,"paid day");
+        b=reload(paid);
+        check(b.coins(A)==8&&ask(b,CANVAS.driver,DAY*3+71)==null&&ask(b,CANVAS.stall,DAY*3+71).action()==DONE&&
+                ask(b,CANVAS.stall,0).action()==DONE&&ask(b,CANVAS.stall,DAY*4).action()==TAKE,"one paid delivery per day");
+        b=ticket(b,107,115,4);
+        act(b,SEED.stall,DAY*3+300,TAKE);
+        b=reload(save(b));
+        check(b.parcels.ticket(A).kind()==SEED&&b.coins(A)==4&&b.coins(B)==6,"same purse into Wheat");
+        act(b,SEED.driver,DAY*3+400,DELIVER);
+        check(reload(save(b)).coins(A)==11&&ask(b,CANVAS.stall,DAY*3+600).action()==DONE,"prior route retained");
+        var legacy=new VoyageBook();
+        act(legacy,PAD.stall,1,TAKE);
+        var old=save(legacy);
+        check(!old.getList("marchParcels",Tag.TAG_COMPOUND).getCompound(0).contains("canvas")&&
+                reload(old).parcels.ticket(A).kind()==PAD,"unchanged legacy encoding");
+        for(int n=0;n<4;n++){
+            var bad=(n==0?held:paid).copy();
+            var r=bad.getList("marchParcels",Tag.TAG_COMPOUND).getCompound(0);
+            switch(n){
+                case 0->r.putLong("canvas",0);
+                case 1->r.putInt("canvas",3);
+                case 2->r.putLong("canvas",Long.MAX_VALUE);
+                case 3->r.putLong("canvas",-1);
+            }
+            var closed=VoyageBook.read(bad.copy());
+            check(closed.locked()&&save(closed).equals(bad)&&ask(closed,CANVAS.stall,0)==null,"preserve damaged canvas "+n);
+        }
+    }
+    private static void landing(){
+        var trail=new ChartTrail();
+        check(trail.delivery(CANVAS,2046,38)==null&&trail.delivery(CANVAS,3650,3200)==null,"no path across water");
+        var pier=trail.delivery(CANVAS,SpindleLanding.X,SpindleLanding.Z);
+        check(pier.coach()&&pier.pointer().getX()==SpindleLanding.ROOT&&pier.next()==107,"turn west on the jetty");
+        for(int z=SpindleLanding.Z;z>SpindleLanding.FORK_Z+3;z--){
+            int x=SpindleLanding.centre(z);
+            var s=trail.delivery(CANVAS,x,z);
+            check(s!=null&&s.coach()&&s.next()==107&&s.pointer().getZ()<z&&
+                    s.pointer().getX()==SpindleLanding.centre(s.pointer().getZ()),"follow slope "+z);
+        }
+        var last=trail.delivery(CANVAS,SpindleLanding.FORK_X,SpindleLanding.FORK_Z);
+        var stop=CoachMotion.station(107,115);
+        check(last.pointer().getX()==(int)stop.x()&&last.pointer().getZ()==(int)stop.z()&&
+                trail.delivery(CANVAS,(int)stop.x(),(int)stop.z())==null,"stop at the stand");
+    }
     private static void conflicts()throws IOException{
         var b=new VoyageBook();
         var vessel=new ShipRecord(6);
@@ -218,6 +285,7 @@ public final class MarchDeliveryCheck {
     }
     public static void main(String[] args)throws IOException{
         journey(SEED,PAD);journey(PAD,SEED);relay();conflicts();nested();directions(SEED);directions(PAD);
-        System.out.println("MARCH_DELIVERY_OK checks="+checks+" reloads="+reloads+" fares=3+3 seed=7 pad=8");
+        canvas();landing();
+        System.out.println("MARCH_DELIVERY_OK checks="+checks+" reloads="+reloads+" fares=3+3 seed=7 pad=8 canvas=5");
     }
 }
