@@ -16,7 +16,7 @@ import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.event.level.ExplosionEvent;
 import net.minecraftforge.event.level.PistonEvent;
 
-/** Only the marked chamber, steps and three abbey trail details.
+/** Only the marked chamber, steps, quarry and three abbey trail details.
  * Old terrain retains its normal building rules without a local seal. */
 final class ReedVaultProtection {
     private ReedVaultProtection() {}
@@ -33,6 +33,7 @@ final class ReedVaultProtection {
 
     private static boolean guarded(LevelAccessor level, BlockPos pos) {
         if (!(level instanceof ServerLevel server)) return false;
+        if (QuarryPit.contains(pos)) return Quarry.generated(server);
         var anchor = AbbeyTrail.part(pos);
         return anchor != null ? AbbeyTrail.generated(server, anchor)
                 : ReedVault.protectedBlock(pos) && ReedChamber.generated(server);
@@ -82,7 +83,8 @@ final class ReedVaultProtection {
     private static void piston(PistonEvent.Pre event) {
         if (!(event.getLevel() instanceof ServerLevel level)
                 || !ReedVault.SIGNATURE.closerThan(event.getPos(), 32)
-                && !AbbeyTrail.nearPiston(event.getPos())) return;
+                && !AbbeyTrail.nearPiston(event.getPos())
+                && !QuarryPit.CART.closerThan(event.getPos(), 34)) return;
         if (guarded(level, event.getFaceOffsetPos())) {
             event.setCanceled(true);
             return;

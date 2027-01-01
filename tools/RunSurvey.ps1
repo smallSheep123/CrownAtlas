@@ -1777,6 +1777,36 @@ function Assert-SurveyFenWatch {
         throw 'Missing same-world scope use, empty cask, east arch or dry hut landing'
     }
 }
+function Assert-SurveyQuarry {
+    param($Section,$Order)
+    $frames=foreach($n in 'road','gate','cart','return','open','helm','empty','north'){"regional_quarry_$n"}
+    $rows=@($Section -cmatch '^\[ATLAS\] (QUARRY_(FOUND|GATE|PUSH|(LOAD|HELM)_(DISK|LOGIN)|TAKE|WEAR|EMPTY|EXIT)|REGIONAL_QUARRY_OK) ')
+    if (($Order -join ',') -cne ($frames -join ',') -or
+        @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:copper ').Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_quarry .* mode=SURVIVAL ').Count -ne 1 -or
+        $rows.Count -ne 14 -or
+        $rows[0] -cnotmatch ' QUARRY_FOUND south=true locked=true stock=1 feet=' -or
+        $rows[1] -cnotmatch ' QUARRY_GATE blocked=true through=false stock=1$' -or
+        $rows[2] -cnotmatch ' QUARRY_PUSH stage=1 x=12053 open=false stock=1$' -or
+        $rows[3] -cnotmatch ' QUARRY_LOAD_DISK world=(AtlasQA-[a-f0-9-]{36}) owner=([a-f0-9-]{36}) stage=1 helmet=0 feet=') {
+        throw 'Missing the Copper departure, closed mine gate or first saved load'
+    }
+    $world=$Matches[1]
+    $owner=$Matches[2]
+    if ($rows[4] -cnotmatch " QUARRY_LOAD_LOGIN world=$world silver=6 feet=" -or
+        $rows[5] -cnotmatch ' QUARRY_PUSH stage=2 x=12051 open=false stock=1$' -or
+        $rows[6] -cnotmatch ' QUARRY_PUSH stage=3 x=12049 open=true stock=1$' -or
+        $rows[7] -cnotmatch ' QUARRY_TAKE helmet=1 empty=true$' -or
+        $rows[8] -cnotmatch ' QUARRY_WEAR head=true armor=2 grams=2500$' -or
+        $rows[9] -cnotmatch " QUARRY_HELM_DISK world=$world owner=$owner stage=3 helmet=1 feet=" -or
+        $rows[10] -cnotmatch " QUARRY_HELM_LOGIN world=$world silver=6 feet=" -or
+        $rows[11] -cnotmatch ' QUARRY_EMPTY second=true helmet=1$' -or
+        $rows[12] -cnotmatch ' QUARRY_EXIT north=true feet=' -or
+        $rows[13] -cnotmatch ' REGIONAL_QUARRY_OK reloads=2 pushes=3 helmet=1 empty=true north=true silver=6 fixture=false walked=([0-9]+(?:\.[0-9]+)?)$' -or
+        [double]$Matches[1] -le 209 -or [double]$Matches[1] -ge 270) {
+        throw 'Missing the counterweight, worn helmet, same-world empty barrel or north exit'
+    }
+}
 function Assert-SurveyRegional {
     param([string]$Name,[string[]]$Section,[string]$Folder,[bool]$Multi)
     $dir=Get-Item -LiteralPath "$Folder/screenshots"
@@ -2609,6 +2639,8 @@ function Assert-SurveyRegional {
             $events[7] -cnotmatch "^\[ATLAS\] REGIONAL_BEACON_OK flights=4 chart=116 clicks=2 rejoin=true remoteFog=true silver=6 items=0 ship=$ship walked=") {
             throw 'Lost the western chart, original packet or return walk'
         }
+    } elseif ($Name -ceq 'regional_quarry') {
+        Assert-SurveyQuarry $Section $order
     } elseif ($Name -ceq 'regional_fen_watch' -or $Name -ceq 'regional_fen_signal') {
         Assert-SurveyFenWatch $Section $order ($Name -ceq 'regional_fen_signal')
     } elseif ($Name -ceq 'regional_fen_skiff') {
@@ -3417,6 +3449,7 @@ try {
     $regional+='regional_front_pass','regional_front_fare'
     $regional+='regional_harbour_skiff','regional_skiff_island'
     $regional+='regional_wheat','regional_copper','regional_seed','regional_pad','regional_seed_relay'
+    $regional+='regional_quarry'
     $regional+='regional_front_bows','regional_front_muster','regional_front_captain','regional_front_patrol','regional_front_rescue','regional_front_field','regional_sand_field','regional_sand_join','regional_sand_hire'
     $regional+='regional_sand_reserve','regional_sand_news'
     $regional+='regional_sand_flank'

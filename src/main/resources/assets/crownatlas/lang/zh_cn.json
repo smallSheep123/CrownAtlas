@@ -2826,5 +2826,13 @@
   "journey.crownatlas.land.handoff": "到站下马，空手潜行右键马，点驿运",
   "journey.crownatlas.coach.changeReed": "在苇湾穿过街道，换乘去%s的车。",
   "journey.crownatlas.coach.eastChange": "苇湾有去青禾村和白帆港的车，换车另买票。",
+  "journey.crownatlas.quarry.name": "旧采石坑",
+  "journey.crownatlas.quarry.cart": "空手推铜车",
+  "journey.crownatlas.quarry.exit": "北侧出口",
+  "journey.crownatlas.quarry.helm": "木桶藏铁盔",
+  "journey.crownatlas.quarry.push": "铜车尚未抵尽，还需继续向前推动。",
+  "journey.crownatlas.quarry.jam": "前方轨道受阻，铜车无法继续通行。",
+  "journey.crownatlas.quarry.open": "北侧木门已抬起，桶内铁盔可取用。",
+  "journey.crownatlas.quarry.locked": "北门紧闭，将铜车推至轨道尽头方可开启。",
   "journey.crownatlas.coach.eastBack": "从白帆港先到苇湾，再换车回青禾村。"
 }

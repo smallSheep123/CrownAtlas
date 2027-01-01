@@ -34,7 +34,7 @@ final class AtlasSmokeRyeRun {
         return switch(name){
             case "regional_wheat","regional_seed",AtlasSmokePreflight.SEED_RELAY,AtlasSmokePreflight.SAND_NEWS,
                     AtlasSmokePreflight.CAPITAL_LOCKER -> FirstStop.WHEAT;
-            case "regional_copper","regional_pad",AtlasSmokePreflight.COPPER_LOCKER -> FirstStop.COPPER;
+            case "regional_copper","regional_pad",AtlasSmokePreflight.COPPER_LOCKER,AtlasSmokePreflight.QUARRY -> FirstStop.COPPER;
             case AtlasSmokePreflight.SOUTH_PACKET,AtlasSmokePreflight.SOUTH_RETURN,AtlasSmokePreflight.SOUTH_WINGS -> FirstStop.SOUTHBAY;
             case AtlasSmokePreflight.SAND_FIELD,AtlasSmokePreflight.SAND_JOIN,AtlasSmokePreflight.SAND_HIRE,
                     AtlasSmokePreflight.SAND_RESERVE,AtlasSmokePreflight.SAND_FLANK,AtlasSmokePreflight.ABBEY_BOW,AtlasSmokePreflight.ABBEY_RANGE,AtlasSmokePreflight.STALK,AtlasSmokePreflight.FLEECE,
@@ -128,6 +128,7 @@ final class AtlasSmokeRyeRun {
             case "regional_skiff" -> new AtlasSmokeSkiff(p);
             case "regional_harbour_skiff" -> new AtlasSmokeHarbourSkiff(p);
             case AtlasSmokePreflight.FEN -> new AtlasSmokeFenSkiff(p,save,scratch,seed);
+            case AtlasSmokePreflight.QUARRY -> new AtlasSmokeQuarry(p,save,scratch,seed);
             case AtlasSmokePreflight.FEN_WATCH -> new AtlasSmokeFenWatch(p,save,scratch,seed);
             case AtlasSmokePreflight.FEN_SIGNAL -> new AtlasSmokeFenWatch(p,save,scratch,seed,new AtlasSmokeFenSignal());
             case "regional_skiff_island" -> new AtlasSmokeHarbourSkiff(p,new AtlasSmokeSkiffIsland(save,scratch,seed));

@@ -2826,5 +2826,13 @@
   "journey.crownatlas.land.handoff": "Dismount on arrival, sneak-right-click horse empty-handed, pick Haulage",
   "journey.crownatlas.coach.changeReed": "Cross the street in Reed Bay to catch the coach for %s.",
   "journey.crownatlas.coach.eastChange": "Coaches to Greenfields and White Sail depart from Reed Bay. Transfers need a new ticket.",
+  "journey.crownatlas.quarry.name": "Old Quarry",
+  "journey.crownatlas.quarry.cart": "Push Empty",
+  "journey.crownatlas.quarry.exit": "North Exit",
+  "journey.crownatlas.quarry.helm": "Helm in Cask",
+  "journey.crownatlas.quarry.push": "The copper cart has not reached the end yet, keep pushing forward.",
+  "journey.crownatlas.quarry.jam": "The track ahead is blocked, the copper cart cannot move on.",
+  "journey.crownatlas.quarry.open": "The north gate has lifted, you may take the iron helm from the barrel.",
+  "journey.crownatlas.quarry.locked": "The north gate stays shut until the copper cart reaches the end of the track.",
   "journey.crownatlas.coach.eastBack": "Ride from White Sail to Reed Bay, then transfer for Greenfields."
 }
