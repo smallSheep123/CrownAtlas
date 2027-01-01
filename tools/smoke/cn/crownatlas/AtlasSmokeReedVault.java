@@ -11,6 +11,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.client.event.ClientChatReceivedEvent;
+import net.minecraftforge.client.event.InputEvent.InteractionKeyMappingTriggered;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickBlock;
 import net.minecraftforge.eventbus.api.EventPriority;
@@ -68,7 +69,8 @@ final class AtlasSmokeReedVault implements AtlasSmokeRegional {
     private volatile int clicks;
     private volatile boolean wet,first,dry,claimed,shortcut,exited,reopened,retried;
     private volatile Vec3 saved;
-    private Vec3 last;
+    private volatile Vec3 last;
+    private int coastTicks;
     private ListTag inventory;
     private int still,after;
     private double distance;
@@ -121,8 +123,11 @@ final class AtlasSmokeReedVault implements AtlasSmokeRegional {
         var state=l.getBlockState(at);
         return state.is(Blocks.LEVER)&&state.getValue(LeverBlock.POWERED)==powered;
     }
+    private static boolean loaded(Level level,BlockPos at){
+        return level.getChunkSource().hasChunk(at.getX()>>4,at.getZ()>>4);
+    }
     private static boolean all(Level l,List<BlockPos> points,Block type){
-        for(var at:points)if(!l.hasChunkAt(at)||!l.getBlockState(at).is(type))return false;
+        for(var at:points)if(!loaded(l,at)||!l.getBlockState(at).is(type))return false;
         return !points.isEmpty();
     }
     private static boolean wetRoom(Level l,boolean west){
@@ -141,10 +146,11 @@ final class AtlasSmokeReedVault implements AtlasSmokeRegional {
         check(owner.equals(p.getUUID())&&p.isAlive()&&!p.getAbilities().mayfly&&!p.isPassenger()&&
                 !p.isInWaterOrBubble()&&!p.isInWall(),"unsafe vault walk "+p.position());
         var delta=p.position().subtract(last);
-        check(delta.horizontalDistance()<1.4&&abs(delta.y)<1.4,"vault jump "+last+" -> "+p.position());
+        check(delta.horizontalDistance()<1.4&&abs(delta.y)<1.4,"vault jump "+last+" -> "+p.position()+
+                " serverTick="+p.tickCount+" step="+step);
         distance+=delta.horizontalDistance();last=p.position();
         if(!wet&&last.z<115)return;
-        if(!l.hasChunkAt(RELIC)||!l.hasChunkAt(WEST))return;
+        if(!loaded(l,RELIC)||!loaded(l,WEST))return;
         // Observe the generated room and the actual reward. No dependence
         // on how the server stores sluice progress or records claimants.
         boolean arrived=step.ordinal()>=Step.BACK.ordinal();
@@ -153,7 +159,13 @@ final class AtlasSmokeReedVault implements AtlasSmokeRegional {
                     l.getBlockState(RELIC).is(Blocks.LODESTONE),"vault not pristine at first sight");
             wet=true;log("VAULT_WATER wet=true cells="+WATER.size()+" gate=closed at="+last);
         }
-        if(dry)inventory=watch.sample(p,inventory,arrived);
+        if(dry){
+            boolean leaving=guard!=null&&guard.probing&&!guard.escaped;
+            if(leaving)guard.observeWest(p);
+            // The ordinary noncombat route must never cross x=740. Only this
+            // empty-handed retreat probe can enter, under its stricter checks.
+            if(!leaving||last.x>=740)inventory=watch.sample(p,inventory,arrived);
+        }
         if(guard!=null&&step==Step.WEST_USE){guard.sample(p);return;}
         if(!first&&clicks==1&&wetRoom(l,true)){
             first=true;log("VAULT_WEST wet=true gate=closed");
@@ -307,7 +319,10 @@ final class AtlasSmokeReedVault implements AtlasSmokeRegional {
     }
     @Override public boolean drive(Minecraft mc,BiPredicate<Minecraft,String> capture){
         walk.stop(mc);mc.options.keyJump.setDown(false);
-        if(guard!=null&&guard.failure!=null)throw new IllegalStateException(guard.failure);
+        if(guard!=null&&guard.failure!=null){
+            if(guard.trial==Trial.HOLD)mc.options.keyUse.setDown(false);
+            throw new IllegalStateException(guard.failure);
+        }
         check(++age<2200,"vault timeout "+step+" screen="+mc.screen);
         if(step==Step.SAVE||step==Step.TITLE||step==Step.LOGIN){
             try{reload(mc);}catch(IOException e){throw new UncheckedIOException(e);}
@@ -344,6 +359,20 @@ final class AtlasSmokeReedVault implements AtlasSmokeRegional {
             case DONE->{return age>=6;}
             default->throw new IllegalStateException("unexpected reload state");
         }
+        // Only ease off the test driver's forward key when several walking
+        // inputs are still ahead of the local server. Keep every END sample
+        // and the original bounds, including any motion while coasting.
+        if(mc.options.keyUp.isDown()&&mc.player.onGround()){
+            Vec3 end=last;
+            double lead=mc.player.position().subtract(end).horizontalDistance();
+            if(lead>.75){
+                mc.options.keyUp.setDown(false);
+                mc.options.keyJump.setDown(false);
+                if(++coastTicks<=5||coastTicks%40==0)
+                    log("VAULT_COAST ticks="+coastTicks+" step="+step+" lead="+lead+
+                            " client="+mc.player.position()+" server="+end);
+            }
+        }
         return false;
     }
     @Override public void verify(ServerPlayer p){
@@ -358,7 +387,7 @@ final class AtlasSmokeReedVault implements AtlasSmokeRegional {
     }
 
     // Only the reverse route owns a full-pack fixture and lever listeners.
-    private enum Trial { RIM,EAST,FIRST,BACK,WEST,LOW,REOPEN,HIGH,SURFACE,LAND,REENTER,AT_WEST,
+    private enum Trial { RIM,EAST,HOLD,FIRST,BACK,WEST,LOW,REOPEN,HIGH,SURFACE,LAND,REENTER,AT_WEST,
         RECLOSE,SECOND,CROSS,ALTAR,
         PACK,FULL,REFUSED,TAKE,PAID }
     private final class Reverse {
@@ -366,28 +395,62 @@ final class AtlasSmokeReedVault implements AtlasSmokeRegional {
         private final double[][] back={{738.5,122.5},{738.5,118.5},{739.5,118.5}};
         private final List<BlockPos> targets=List.of(EAST,WEST,WEST,WEST,RELIC,RELIC,RETURN,RELIC);
         private final int[] revision={0,1,2,3,4,4,5,6,6};
+        private final Consumer<InteractionKeyMappingTriggered> held=this::key;
         private final Consumer<RightClickBlock> before=e->packet(e,false);
         private final Consumer<RightClickBlock> result=e->packet(e,true);
         private final Consumer<ClientChatReceivedEvent.System> feedback=this::message;
         private volatile Trial trial=Trial.RIM;
         private volatile int received,handled,notices;
         private volatile boolean drained,reflood,armed,packed,space;
+        private volatile boolean probing,windup,escaped;
+        private boolean recalled;
+        private int body=-1,quiet;
+        private long edge=-1;
         private volatile boolean dryExit,dryReturn;
         private int upRows,downRows;
         private volatile String failure;
-        private int delay;
+        private int delay,presses,canceled;
         private RightClickBlock seen;
         private long lastTick=-1;
 
         Reverse(){
             var bus=MinecraftForge.EVENT_BUS;
+            bus.addListener(EventPriority.LOWEST,true,InteractionKeyMappingTriggered.class,held);
             bus.addListener(EventPriority.HIGHEST,false,RightClickBlock.class,before);
             bus.addListener(EventPriority.LOWEST,true,RightClickBlock.class,result);
             bus.addListener(EventPriority.LOWEST,false,ClientChatReceivedEvent.System.class,feedback);
         }
         void close(){
             var bus=MinecraftForge.EVENT_BUS;
-            bus.unregister(before);bus.unregister(result);bus.unregister(feedback);
+            bus.unregister(held);bus.unregister(before);bus.unregister(result);bus.unregister(feedback);
+        }
+        // Forge posts the real use input before this driver's client END tick.
+        // The first press and four automatic repeats all aim at the east lever.
+        private void key(InteractionKeyMappingTriggered e){
+            if(trial!=Trial.HOLD||!e.isUseItem())return;
+            var mc=Minecraft.getInstance();
+            boolean repeat=age!=0;
+            log("VAULT_GUARD_KEY tick="+(age+1)+" canceled="+e.isCanceled()+" swing="+e.shouldSwingHand());
+            if(e.getHand()!=InteractionHand.MAIN_HAND||e.getKeyMapping()!=mc.options.keyUse||
+                    !mc.options.keyUse.isDown()||!(mc.hitResult instanceof BlockHitResult hit)||
+                    hit.getType()!=HitResult.Type.BLOCK||!EAST.equals(hit.getBlockPos())||
+                    age!=4*(presses+canceled)||e.isCanceled()!=repeat||repeat&&e.shouldSwingHand()){
+                failure="unexpected east lever input at "+(age+1);return;
+            }
+            if(e.isCanceled())canceled++;else presses++;
+        }
+        private void hold(Minecraft mc){
+            if(age<=17){
+                check(mc.options.keyUse.isDown(),"east lever released early");
+                if(age==17)mc.options.keyUse.setDown(false);
+                return;
+            }
+            check(!mc.options.keyUse.isDown()&&presses==1&&canceled==4,"unverified held use");
+            if(!first||!eastOnly(mc.level))return;
+            check(clicks==1&&received==1&&handled==1,"duplicate held lever request");
+            log("VAULT_GUARD_HOLD ticks=17 presses="+presses+" canceled="+canceled+
+                    " requests="+received+" handled="+handled+" released=true");
+            next();
         }
         // One server-side event object must travel through the production HIGH
         // handler. A client click, an off-hand attempt or a timer cannot count.
@@ -476,6 +539,49 @@ final class AtlasSmokeReedVault implements AtlasSmokeRegional {
                     all(l,WATER,Blocks.WATER)&&all(l,GATE,Blocks.WAXED_OXIDIZED_CUT_COPPER)&&
                     all(l,SHORTCUT,Blocks.WAXED_OXIDIZED_CUT_COPPER);
         }
+        // After the westward photo, bring up a real attack and back out
+        // facing it. Do not turn the camera 180 degrees inside the windup.
+        private void withdraw(Minecraft mc){
+            probing=true;
+            // Aim at the guard, not at the spot underfoot. Coasting past a
+            // short waypoint must not turn the camera away from his sword.
+            if(!windup){walk.go(mc,737.5,126.5,2.30);return;}
+            walk.face(mc,737.5,61.25,126.5);
+            mc.options.keyDown.setDown(mc.player.getX()<741.32);
+        }
+        private void observeWest(ServerPlayer p){
+            var l=p.serverLevel();
+            var id=ReedWatch.id(l);
+            var bodies=l.getEntitiesOfClass(RoadFighter.class,new net.minecraft.world.phys.AABB(736,59,115,751,66,131));
+            var room=ReedChamberData.get(l).snapshot();
+            check(trial==Trial.ALTAR&&handled==4&&room!=null&&room.revision()==4&&room.receipt()==0&&
+                    room.lowWater()&&!room.doorOpen()&&p.getInventory().isEmpty()&&p.getX()>=737&&
+                    p.getZ()>=125&&p.getZ()<128&&abs(p.getY()-60)<.1&&bodies.size()==1,"left unarmed probe");
+            var f=bodies.get(0);
+            if(body==-1)body=f.getId();
+            check(l.getEntity(id)==f&&body==f.getId()&&owner.equals(f.owner())&&f.slot()==3&&f.isAlive()&&
+                    f.getMainHandItem().is(Items.STONE_SWORD)&&f.getHealth()==20&&ReedWatch.health(l)==20&&
+                    f.getX()<741&&!f.swinging,"guard changed, struck or pursued across the aisle");
+            long t=l.getGameTime();
+            if(!windup){
+                if(p.getX()>=740||f.pose()!=cn.crownatlas.combat.Duelist.Pose.WINDUP)return;
+                check(p.hasLineOfSight(f)&&f.hasLineOfSight(p),"unseen windup");
+                log("VAULT_GUARD_WINDUP id="+id+" t="+t+" span="+f.windupTicks()+" guard="+f.position()+" feet="+last);
+                windup=true;
+            }
+            if(edge<0){
+                if(p.getX()<741)return;
+                edge=t;
+                log("VAULT_GUARD_RETREAT id="+id+" t="+t+" guard="+f.position()+" feet="+last);
+            }
+            if(f.retreating())recalled=true;
+            if(t<=edge)return; // Level END can run after the player's crossing tick.
+            check(p.getX()>=741&&f.pose()==cn.crownatlas.combat.Duelist.Pose.OPEN,"pursuit outside challenge");
+            if(++quiet<41||f.retreating()||f.distanceToSqr(737.5,60,126.5)>.16)return;
+            check(recalled,"no order to disengage");
+            log("VAULT_GUARD_CLEAR id="+id+" t="+t+" quiet="+quiet+" recalled=true hp=20 guard="+f.position()+" feet="+last);
+            escaped=true;
+        }
         // Walk the same stair twice before the next lever click. Count the
         // eleven distinct stair rows under the server's measured path, not
         // the camera's aim or the number of client key presses.
@@ -558,7 +664,11 @@ final class AtlasSmokeReedVault implements AtlasSmokeRegional {
         void drive(Minecraft mc,BiPredicate<Minecraft,String> capture){
             switch(trial){
                 case RIM->go(mc,RIM);
-                case EAST->use(mc,EAST);
+                case EAST->{
+                    use(mc,EAST);
+                    if(trial==Trial.HOLD)mc.options.keyUse.setDown(true);
+                }
+                case HOLD->hold(mc);
                 case FIRST->shot(mc,capture,2,first&&eastOnly(mc.level)&&look(mc,EAST));
                 case BACK->go(mc,back);
                 case WEST->use(mc,WEST);
@@ -573,7 +683,10 @@ final class AtlasSmokeReedVault implements AtlasSmokeRegional {
                 case RECLOSE->use(mc,WEST);
                 case SECOND->shot(mc,capture,3,dry&&openRoom(mc.level,false)&&walk.face(mc,741.5,61,125));
                 case CROSS->go(mc,RIM);
-                case ALTAR->approach(mc,capture);
+                case ALTAR->{
+                    if(watch.seen&&!escaped)withdraw(mc);
+                    else {mc.options.keyDown.setDown(false);approach(mc,capture);}
+                }
                 case PACK->{
                     var p=mc.player;
                     if(!armed&&age>=12&&p.onGround()&&p.getDeltaMovement().horizontalDistance()<.005&&look(mc,RELIC)){
@@ -598,7 +711,7 @@ final class AtlasSmokeReedVault implements AtlasSmokeRegional {
         void verify(ServerPlayer p){
             close();
             var s=ReedChamberData.get(p.serverLevel()).snapshot();
-            check(failure==null&&received==8&&handled==8&&notices==8&&drained&&reflood&&dryExit&&dryReturn&&space&&
+            check(failure==null&&escaped&&received==8&&handled==8&&notices==8&&drained&&reflood&&dryExit&&dryReturn&&space&&
                     p.getInventory().countItem(Items.FLINT)==0&&s.revision()==6&&s.receipt()==5&&
                     owner.equals(s.claimant())&&s.doorOpen()&&s.lowWater(),"incomplete vault countertest "+failure);
             log("REGIONAL_VAULT_GUARD_OK wet=true dry=true claimed=true shortcut=true rejoin=true swords=1 clicks=8"+

@@ -101,6 +101,16 @@ function Assert-SurveyRegional {
                 @($Section -ceq '[ATLAS] VAULT_GUARD_REWARD id=reed_warden swords=1 receipt=5 remaining=0').Count -ne 1) {
                 throw 'Unverified high-water return, full pack or reward'
             }
+            $keys=@($Section -cmatch '^\[ATLAS\] VAULT_GUARD_KEY ')
+            if ($keys.Count -ne 5 -or $keys[0] -cne '[ATLAS] VAULT_GUARD_KEY tick=1 canceled=false swing=true' -or
+                @($Section -ceq '[ATLAS] VAULT_GUARD_HOLD ticks=17 presses=1 canceled=4 requests=1 handled=1 released=true').Count -ne 1) {
+                throw 'Missing continuous lever press or server receipt'
+            }
+            for ($i=1;$i -le 4;$i++) {
+                if ($keys[$i] -cne "[ATLAS] VAULT_GUARD_KEY tick=$($i*4+1) canceled=true swing=false") {
+                    throw "Unverified held lever repeat $i"
+                }
+            }
             $revision=0,1,2,3,4,4,5,6,6
             for ($i=0;$i -lt $actions.Count;$i++) {
                 if ($events[2*$i] -cnotmatch "^\[ATLAS\] VAULT_GUARD_REQUEST index=$($i+1) t=(\d+) target=(.+) revision=$($revision[$i]) ") {
@@ -122,6 +132,14 @@ function Assert-SurveyRegional {
             throw 'No west guard in view'
         }
         $id=$Matches[1]
+        if ($guard) {
+            $retreat=@($Section -cmatch '^\[ATLAS\] VAULT_GUARD_(WINDUP|RETREAT|CLEAR) ')
+            if ($retreat.Count -ne 3 -or
+                $retreat[0] -cnotmatch "^\[ATLAS\] VAULT_GUARD_WINDUP id=$id t=\d+ span=[1-9]\d* " -or
+                $retreat[1] -cnotmatch "^\[ATLAS\] VAULT_GUARD_RETREAT id=$id t=\d+ " -or
+                $retreat[2] -cnotmatch "^\[ATLAS\] VAULT_GUARD_CLEAR id=$id t=\d+ quiet=(\d+) recalled=true hp=20 " -or
+                [int]$Matches[1] -lt 41) {throw 'Unverified retreat or pursuit past the west aisle'}
+        }
         $receipt=if ($guard) {5} else {3}
         $hp=if ($duel) {0} else {20}
         $live=if ($duel) {0} else {1}
@@ -138,6 +156,19 @@ function Assert-SurveyRegional {
                 $proof[2] -cnotmatch "^\[ATLAS\] VAULT_WATCH_FALL id=$id hp=0 hits=$($hits.Count) wear=[1-9]\d* ")) -or
             (!$duel -and ($swings.Count -or @($Section -cmatch '^\[ATLAS\] VAULT_WATCH_COUNTER ').Count))) {
             throw 'West guard combat, bypass or save mismatch'
+        }
+        if ($duel) {
+            $answers=@($Section -cmatch '^\[ATLAS\] VAULT_WATCH_RELEASE t=\d+ raised=\d+ elapsed=10 span=10 ')
+            if (!$answers.Count) {throw 'Missing observed ten-tick guard response'}
+            foreach ($answer in $answers) {
+                if ($answer -cnotmatch ' t=(\d+) raised=(\d+) ' -or [long]$Matches[1]-[long]$Matches[2] -ne 10) {
+                    throw 'Incorrect west guard response interval'
+                }
+                $start=$Matches[2]
+                if (@($Section -cmatch "^\[ATLAS\] VAULT_WATCH_RAISE t=$start span=10 ").Count -ne 1) {
+                    throw 'Missing start of west guard response'
+                }
+            }
         }
         $previous=-10L
         for ($i=0;$i -lt $swings.Count;$i++) {
