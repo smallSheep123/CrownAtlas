@@ -49,6 +49,12 @@ public final class DeckReturn {
         var msg=arriving;
         if(msg==null)return;
         arriving=null;
+        if(msg.run()==BerthWire.RIVER){
+            p.displayClientMessage(SpindleRest.msg(msg.stop()==PassengerPlan.Stop.PORT?"edge":"wake",
+                    SailClient.Keys.BOARD.getTranslatedKeyMessage()),true);
+            p.displayClientMessage(BerthPassage.text("minutes",msg.ticks()/1200,msg.ticks()/20%60),false);
+            return;
+        }
         BerthWire.seen(msg);
         p.displayClientMessage(BerthPassage.text(switch(msg.stop()){
             case PORT -> "arrival";

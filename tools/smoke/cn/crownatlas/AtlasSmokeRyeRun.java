@@ -36,7 +36,7 @@ final class AtlasSmokeRyeRun {
             case "regional_copper","regional_pad" -> FirstStop.COPPER;
             case AtlasSmokePreflight.SOUTH_PACKET,AtlasSmokePreflight.SOUTH_RETURN,AtlasSmokePreflight.SOUTH_WINGS -> FirstStop.SOUTHBAY;
             case AtlasSmokePreflight.SAND_FIELD,AtlasSmokePreflight.SAND_JOIN,AtlasSmokePreflight.SAND_HIRE -> FirstStop.SANDFORD;
-            case AtlasSmokePreflight.SPINDLE_DOWN -> FirstStop.VINEYARD;
+            case AtlasSmokePreflight.SPINDLE_DOWN,AtlasSmokePreflight.SPINDLE_REST -> FirstStop.VINEYARD;
             case AtlasSmokePreflight.SPINDLE_UP -> FirstStop.SPINDLE;
             default -> AtlasSmokePreflight.reed(name)?FirstStop.REED:null;
         };
@@ -94,6 +94,7 @@ final class AtlasSmokeRyeRun {
             case "regional_lake_trial" -> new AtlasSmokeLakeTrial(p,save,scratch,seed);
             case "regional_lake_wings" -> new AtlasSmokeLakeTrial(p,save,scratch,seed,new AtlasSmokeLakeWings());
             case AtlasSmokePreflight.SOUTH_WINGS -> new AtlasSmokeSouthWings(p,save,scratch,seed);
+            case AtlasSmokePreflight.SPINDLE_REST -> new AtlasSmokeSpindleRest(p);
             case AtlasSmokePreflight.SPINDLE_UP,AtlasSmokePreflight.SPINDLE_DOWN ->
                     new AtlasSmokeSpindle(p,route.equals(AtlasSmokePreflight.SPINDLE_UP));
             case AtlasSmokePreflight.SOUTH_PACKET,AtlasSmokePreflight.SOUTH_RETURN ->
@@ -163,7 +164,7 @@ final class AtlasSmokeRyeRun {
             regional instanceof AtlasSmokeFrontPost||
             regional instanceof AtlasSmokeHarbourSkiff||regional instanceof AtlasSmokeSoutheast||
             regional instanceof AtlasSmokeMarchParcel||regional instanceof AtlasSmokeSeedRelay||regional instanceof AtlasSmokeLakeTrial||
-            regional instanceof AtlasSmokeSouthPacket||regional instanceof AtlasSmokeSouthWings||regional instanceof AtlasSmokeSpindle;}
+            regional instanceof AtlasSmokeSouthPacket||regional instanceof AtlasSmokeSouthWings||regional instanceof AtlasSmokeSpindle||regional instanceof AtlasSmokeSpindleRest;}
     void sample(ServerPlayer p){
         if(fault!=null||!player.equals(p.getUUID()))return;
         try{if(regional!=null)regional.sample(p);else if(lane!=null)lane.sample(p);else if(guard!=null)guard.sample(p);else driver.sample(p);}

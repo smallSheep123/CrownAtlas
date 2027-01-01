@@ -45,4 +45,12 @@ final class BerthWire {
                 p.getX(),p.getY(),p.getZ(),stop,ticks,hull.getId(),ship.course.x(),ship.course.z(),ship.course.yaw(),hull.openSide()));
     }
     static void seen(Dawn m){channel.sendToServer(new Seen(m.ship,m.run));}
+    // Voyage runs are non-negative. A river crossing never acknowledges
+    // somebody else's paid ocean passage or creates an ocean contract.
+    static final long RIVER=-77;
+    static void river(ServerPlayer p,Windship hull,boolean approach,int ticks){
+        channel.send(PacketDistributor.PLAYER.with(()->p),new Dawn(p.getUUID(),hull.getUUID(),RIVER,
+                p.getX(),p.getY(),p.getZ(),approach?PassengerPlan.Stop.PORT:PassengerPlan.Stop.SIGHT,
+                ticks,hull.getId(),hull.getX(),hull.getZ(),hull.getYRot(),0));
+    }
 }

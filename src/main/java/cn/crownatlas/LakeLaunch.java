@@ -25,6 +25,9 @@ final class LakeLaunch extends SavedData {
     private boolean spindle,fromSpindle;
     private State state=State.BERTH;
     private Deck deck;
+    // Ephemeral authority. Even a pause at the same tick, or reloading
+    // the same v5 save, requires a fresh choice from the passenger.
+    private Object restAnchor=new Object();
     private CompoundTag damaged;
 
     private LakeLaunch(UUID ship,boolean river){this.ship=ship;this.river=river;}
@@ -134,6 +137,25 @@ final class LakeLaunch extends SavedData {
         if(locked()||state!=State.STOPPED||!owns(who))return false;
         state=State.SAILING;setDirty();return true;
     }
+    SpindleRestPlan restPlan(UUID who){
+        if(locked()||!spindle||convoy||state!=State.STOPPED||!owns(who)||deck==null||
+                !deck.who.equals(who)||!onDeck(deck))return null;
+        return SpindleRestPlan.offer(ship,who,upstream,tick,restAnchor);
+    }
+    /** Project the existing footprint for physical checks before committing. */
+    Foot restFoot(UUID who,SpindleRestPlan plan){
+        if(plan==null||!plan.valid(this,who))return null;
+        var frame=plan.pose().frame();
+        return new Foot(frame.wx(deck.u,deck.v),deck.y,frame.wz(deck.u,deck.v));
+    }
+    /** Only after the server has checked the hull, guest and destination.
+     * No arrival, passenger transfer or restart is implied by resting. */
+    boolean rest(UUID who,SpindleRestPlan plan){
+        if(plan==null||!plan.valid(this,who))return false;
+        tick=plan.to();
+        restAnchor=new Object();
+        setDirty();return true;
+    }
     /** Commit exactly one clear physical step. The packet changes banks
      * only at the final tick, after checking the real landing. */
     boolean advance(UUID who){
@@ -161,6 +183,7 @@ final class LakeLaunch extends SavedData {
     /** Disconnect, or a blocked course. Keep the last local deck position. */
     boolean pause(UUID who){
         if(!sailing()||!owns(who))return false;
+        if(spindle)restAnchor=new Object();
         state=State.STOPPED;setDirty();return true;
     }
     /** A swimmer can return to this same hull but has no deck login privilege. */
@@ -194,7 +217,10 @@ final class LakeLaunch extends SavedData {
         var frame=pose().frame();
         var spot=new Deck(who,frame.u(wx,wz),y,frame.v(wx,wz));
         if(!onDeck(spot))return false;
-        if(!spot.equals(deck)){deck=spot;setDirty();}
+        if(!spot.equals(deck)){
+            if(spindle&&state==State.STOPPED)restAnchor=new Object();
+            deck=spot;setDirty();
+        }
         return true;
     }
     boolean clear(UUID who){

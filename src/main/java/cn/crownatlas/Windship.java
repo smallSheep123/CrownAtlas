@@ -33,6 +33,7 @@ public final class Windship extends Entity {
     // A zero value always denotes an ordinary coastal vessel. The trial
     // boat changes the serial only at mooring, departure and anchor changes.
     private static final EntityDataAccessor<Integer> LAKE=SynchedEntityData.defineId(Windship.class,EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Byte> BED=SynchedEntityData.defineId(Windship.class,EntityDataSerializers.BYTE);
     private final DeckParts deck;
     final ShipAir air=new ShipAir();
     MooringTarget mark;
@@ -68,6 +69,7 @@ public final class Windship extends Entity {
         entityData.define(DRIVE,(byte)0);
         entityData.define(ANCHOR,true);
         entityData.define(LAKE,0);
+        entityData.define(BED,(byte)0);
     }
     @Override public void setId(int id){
         super.setId(id);
@@ -125,6 +127,16 @@ public final class Windship extends Entity {
     boolean wing(){return lakeToken()<0;}
     int wingLane(){return wing()?-lakeToken()-1:-1;}
     boolean lakeUnderWay(){return lake()&&!entityData.get(ANCHOR);}
+    boolean longReach(){return lake()&&entityData.get(BED)!=0;}
+    boolean riverResting(){return longReach()&&entityData.get(BED)==3;}
+    boolean riverBed(){return longReach()&&entityData.get(BED)==2;}
+    void riverResting(boolean value){
+        if(riverResting()==value||wing()||!lake())return;
+        entityData.set(BED,(byte)(value?3:1));
+        // Retire both the request and cancellation tokens, even if the
+        // action left the pilot at anchor with the same passenger.
+        entityData.set(LAKE,((lakeToken()+4)&0x7ffffffc)|(lakeToken()&3));
+    }
     void presentWing(int lane,LakeCourse.Pose pose,boolean underway){
         if(lane<0||lane>=3)throw new IllegalArgumentException("wing lane");
         entityData.set(LAKE,-1-lane);
@@ -133,6 +145,9 @@ public final class Windship extends Entity {
     void presentLake(LakeLaunch trip){
         var pose=trip.pose();
         int mode=trip.docked()?1:trip.sailing()?2:3;
+        if(!trip.spindle()||trip.docked())entityData.set(BED,(byte)0);
+        else if(!riverResting())entityData.set(BED,(byte)(!trip.sailing()&&
+                SpindleRestPlan.target(trip.upstream(),trip.tick())>=0?2:1));
         if((lakeToken()&3)!=mode)entityData.set(LAKE,((lakeToken()+4)&0x7ffffffc)|mode);
         setLakePose(pose,trip.sailing(),trip.docked());
     }

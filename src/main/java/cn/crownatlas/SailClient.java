@@ -317,7 +317,9 @@ public final class SailClient {
         if(ship==null||p==null||!ship.lake()||ship.wing()||ship.isRemoved()||p.level()!=ship.level()||
                 !p.isAlive()||p.isSpectator()||p.isPassenger())return null;
         if(ship.aboard(p)){
+            if(ship.riverResting())return WAKE;
             if(ship.lakeUnderWay())return HOLD;
+            if(ship.riverBed()&&p.isShiftKeyDown()&&SpindleRest.atBed(ship,p.getX(),p.getZ()))return REST_EVENT;
             if(!ship.mooring())return RESUME;
             if(!p.isShiftKeyDown())return CAST;
             return vineyard(ship)?DOWNRIVER:offersEscort(ship)?DRILL:CAST;
@@ -406,11 +408,18 @@ public final class SailClient {
             if(lake==CAST&&vessel.river())key=vineyard(vessel)?"southbay":"vineyard";
             var board=Keys.BOARD.getTranslatedKeyMessage();
             var crouch=mc.options.keyShift.getTranslatedKeyMessage();
-            var line=lake==DOWNRIVER?Component.translatable("journey.crownatlas.lake.downChoice",crouch,board):
+            Component line=lake==DOWNRIVER?Component.translatable("journey.crownatlas.lake.downChoice",crouch,board):
                     lake==DRILL?Component.translatable("journey.crownatlas.lake.wingsReady",crouch,board):
                     Component.translatable("journey.crownatlas.lake."+key,board);
-            var choice=lake==CAST&&(offersEscort(vessel)||vineyard(vessel))?Component.translatable(
+            Component choice=lake==CAST&&(offersEscort(vessel)||vineyard(vessel))?Component.translatable(
                     "journey.crownatlas.lake."+(vineyard(vessel)?"downChoice":vessel.river()?"riverWings":"wings"),crouch,board):null;
+            if(lake==WAKE)line=SpindleRest.msg("wait",board);
+            else if(lake==REST_EVENT)line=SpindleRest.msg("rest",crouch,board);
+            else if(vessel.longReach()){
+                if(lake==HOLD)choice=SpindleRest.msg("guide",board);
+                else if(lake==RESUME)choice=!vessel.riverBed()?SpindleRest.msg("near"):
+                        SpindleRest.msg(SpindleRest.atBed(vessel,mc.player.getX(),mc.player.getZ())?"rest":"mat",crouch,board);
+            }
             int width=Math.max(mc.font.width(line),choice==null?0:mc.font.width(choice)),bottom=choice==null?23:35;
             g.fill(7,7,15+width,bottom,0xc1191b19);
             g.fill(7,bottom-1,15+width,bottom,0xffae8a53);

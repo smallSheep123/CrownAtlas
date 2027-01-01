@@ -467,6 +467,55 @@ function Assert-SurveyField {
         $events[-1] -cnotmatch "^\[ATLAS\] REGIONAL_FIELD_OK batch=$batch $result waves=4 ranks=12 joined=false neutral=true merit=0 notice=1 start=1 retreat=$leaving saved=true silver=6 hp=20 walked=([\d.]+)$" -or
         [double]$Matches[1] -le 31) {throw 'Field ownership, civilian status or casualties changed on reload'}
 }
+function Assert-SurveySpindleRest {
+    param([string[]]$Section,[string[]]$Order)
+    $frames='pier','cast','bed1','cancel','wait','wake1','arch1','bed2','wake2','arch2','quay','land'
+    $expected=@($frames | ForEach-Object {"regional_spindle_rest_$_"})
+    $r=@($Section -cmatch '^\[ATLAS\] (NAP_(PIER|KEY|HOLD|BED|CANCEL|WAKE|ARCH|BERTH)|REGIONAL_SPINDLE_REST_OK) ')
+    if(($Order -join ',') -cne ($expected -join ',') -or $r.Count -ne 21 -or
+        @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:vineyard ').Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_spindle_rest .* mode=SURVIVAL ').Count -ne 1 -or
+        $r[0] -cnotmatch '^\[ATLAS\] NAP_PIER ship=([a-f0-9-]{36}) silver=6 feet=') {throw 'River rest needs a fresh passenger and every view'}
+    $ship=$Matches[1]
+    if($r[1] -cne '[ATLAS] NAP_KEY n=1 order=DOWNRIVER tick=0'){throw 'Wrong route'}
+    $elapsed=0
+    for($i=0;$i -le 1;$i++){
+        $leg=$i+1
+        $a=(2,12)[$i]
+        $b=(8,15)[$i]
+        $key=(2,7)[$i]
+        $to=(8452,15571)[$i]
+        $arch=$to+240
+        if($r[$a] -cnotmatch "^\[ATLAS\] NAP_KEY n=$key order=HOLD tick=(\d+)$"){throw 'No real anchor order'}
+        $given=[int]$Matches[1]
+        if($r[$a+1] -cnotmatch "^\[ATLAS\] NAP_HOLD n=$leg tick=(\d+) outside=true feet="){throw 'Not anchored off the bed'}
+        $hold=[int]$Matches[1]
+        if($hold -lt $given -or $hold -gt $given+15 -or $hold -lt (80,8693)[$i] -or $to-$hold -lt 900 -or
+            $r[$a+2] -cnotmatch "^\[ATLAS\] NAP_BED n=$leg tick=$hold u=(-[\d.]+) v=(-[\d.]+)$" -or
+            [double]$Matches[1] -lt -3.2 -or [double]$Matches[1] -gt -2 -or
+            [double]$Matches[2] -lt -7.7 -or [double]$Matches[2] -gt -5.6){throw 'Invalid river anchorage or passenger missed the bedroll'}
+        if(!$i -and ($r[5] -cne "[ATLAS] NAP_KEY n=3 order=REST_EVENT tick=$hold" -or
+            $r[6] -cne "[ATLAS] NAP_KEY n=4 order=WAKE tick=$hold" -or
+            $r[7] -cnotmatch "^\[ATLAS\] NAP_CANCEL tick=$hold held=([1-9]\d*) elapsed=0 silver=6$")){
+            throw 'Cancelled preview consumed time, fare or moved the ship'
+        }
+        $skip=$to-$hold
+        $elapsed+=$skip
+        $request=(5,8)[$i]
+        if($r[$b] -cne "[ATLAS] NAP_KEY n=$request order=REST_EVENT tick=$hold" -or
+            $r[$b+1] -cnotmatch "^\[ATLAS\] NAP_WAKE n=$leg from=$hold to=$to held=(\d+) skipped=$skip elapsed=$elapsed feet=" -or
+            [long]$Matches[1] -lt 49 -or [long]$Matches[1] -gt 650 -or
+            $r[$b+2] -cne "[ATLAS] NAP_KEY n=$($request+1) order=RESUME tick=$to" -or
+            $r[$b+3] -cnotmatch "^\[ATLAS\] NAP_ARCH n=$leg tick=$arch deck=(\d+) feet=" -or
+            [int]$Matches[1] -lt 87){throw 'Invalid rest duration or missed the physical bridge'}
+    }
+    $physical=16522-$elapsed
+    if ($r[19] -cne "[ATLAS] NAP_BERTH ship=$ship tick=16522 physical=$physical elapsed=$elapsed v=5" -or
+        $r[20] -cnotmatch "^\[ATLAS\] REGIONAL_SPINDLE_REST_OK ship=$ship keys=9 cancelled=1 rests=2 arches=2 solo=true dry=true silver=6 tick=16522 physical=$physical elapsed=$elapsed clock=true feet="){
+        throw 'Lost ship, time or passenger on arrival'
+    }
+}
+
 function Assert-SurveySpindle {
     param([string[]]$Section,[string[]]$Order,[bool]$Upstream)
     $up=$Upstream.ToString().ToLowerInvariant()
@@ -1319,6 +1368,8 @@ function Assert-SurveyRegional {
             @($Section -cmatch "^\[ATLAS\] MARCH_RIDE_OK $leg silver=3 metres=$metres active=false return=true( |$)").Count -ne 1) {
             throw "Missing fresh start, paid journey or return quote at $Name"
         }
+    } elseif ($Name -ceq 'regional_spindle_rest') {
+        Assert-SurveySpindleRest $Section $order
     } elseif ($Name -ceq 'regional_spindle_up' -or $Name -ceq 'regional_spindle_down') {
         Assert-SurveySpindle $Section $order ($Name -ceq 'regional_spindle_up')
     } elseif ($Name -ceq 'regional_south_wings') {
@@ -2081,7 +2132,7 @@ try {
     $regional+='regional_harbour_skiff','regional_skiff_island'
     $regional+='regional_wheat','regional_copper','regional_seed','regional_pad','regional_seed_relay'
     $regional+='regional_front_bows','regional_front_muster','regional_front_captain','regional_front_field','regional_sand_field','regional_sand_join','regional_sand_hire'
-    $regional+='regional_lake_trial','regional_lake_wings','regional_south_packet','regional_south_return','regional_south_wings','regional_spindle_down','regional_spindle_up'
+    $regional+='regional_lake_trial','regional_lake_wings','regional_south_packet','regional_south_return','regional_south_wings','regional_spindle_down','regional_spindle_up','regional_spindle_rest'
     $regional+='regional_warning','regional_tracks_report'
     if ($Then -and ($Then -in $regional -or $Route -in $regional)) {throw 'Use -NextWorld for independent regional journeys'}
     if ($Then -and ($Then -in $rye -or $Route -in $rye)) {throw 'Use -NextWorld for independent escort worlds'}

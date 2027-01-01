@@ -28,6 +28,7 @@ final class LakeFerry {
     private static final class Visit {
         final ShipLine rope=new ShipLine();
         final LakeWings wings=new LakeWings();
+        final SpindleRest rest=new SpindleRest();
         boolean pier;
         Waiting waiting;
         long blocked;
@@ -84,6 +85,12 @@ final class LakeFerry {
         if(trip.locked()||!trip.ship().equals(ship.getUUID()))return;
         var id=p.getUUID();
         var v=visit(l);
+        if(op==SailOrder.WAKE){v.rest.cancel(p,ship);return;}
+        if(v.rest.busy())return;
+        if(op==SailOrder.REST_EVENT){
+            if(south&&trip.spindle()&&!v.rope.occupied())v.rest.ask(p,ship,trip);
+            return;
+        }
         if(op==SailOrder.RESCUE){
             if(!trip.sailing()&&(trip.owns(id)||trip.docked())&&nearWater(p,ship))v.rope.cast(p,ship);
             return;
@@ -134,6 +141,7 @@ final class LakeFerry {
         away.remove(l);
         var v=visits.get(l);
         if(v==null)return;
+        v.rest.release(l);
         v.waiting=null;v.rope.release();v.pier=false;
         var trip=trip(l);
         if(trip.locked()||!district(p))return;
@@ -226,6 +234,7 @@ final class LakeFerry {
             // Opening to LAN suspends this private service without pulling
             // a physical deck out from under anyone in the same tick.
             if(v!=null){
+                v.rest.release(l);
                 var trip=trip(l);
                 if(trip.sailing())trip.pause(trip.visitor());
                 if(!trip.locked()&&l.getEntity(trip.ship()) instanceof Windship ship&&ship.lake())
@@ -241,7 +250,10 @@ final class LakeFerry {
         // boat to the wrong bank. Existing mid-channel journeys still load.
         var trip=south&&v==null&&!riverPier(p,SEE)
                 ?LakeLaunch.savedSouth(l):trip(l);
-        if(trip==null||trip.locked())return;
+        if(trip==null||trip.locked()){
+            if(v!=null)v.rest.release(l);
+            return;
+        }
         var here=trip.pose();
         double d=p.distanceToSqr(here.x(),67,here.z());
         if(south){
@@ -256,6 +268,7 @@ final class LakeFerry {
         var actor=l.getEntity(trip.ship());
         guard(v,p,trip,actor);
         if(d>FADE*FADE){
+            v.rest.release(l);
             v.wings.clear(l);
             if(trip.owns(id))trip.stop(id);
             trip.clear(id);
@@ -270,6 +283,7 @@ final class LakeFerry {
             return;
         }
         if(actor==null){
+            v.rest.release(l);
             if(!p.isAlive()||p.isSpectator()||d>SEE*SEE||
                     trip.docked()&&!landing(l,trip)||!open(l,here)||
                     waterTraffic(l,here.frame(),null,p))return;
@@ -288,9 +302,11 @@ final class LakeFerry {
         if(byPier&&!v.pier)say(p,!south?"near":trip.atSpindle()?"nearSpindle":trip.atVineyard()?"nearVine":"nearBay");
         v.pier=byPier;
         if(v.rope.occupied())v.rope.tick(l,ship);
+        v.rest.tick(l,p,trip,ship);
         if(trip.sailing())sail(l,trip,v,ship,p);
         ship.presentLake(trip);
         v.wings.present(l,trip,p);
+        if(v.rest.busy())return;
         if(ship.aboard(p)&&!p.getAbilities().flying&&!p.isInWaterOrBubble()){
             trip.remember(id,p.getX(),p.getY(),p.getZ());
         }else if(trip.hasFoot()&&v.waiting==null)trip.clear(id);
