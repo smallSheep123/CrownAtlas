@@ -38,8 +38,19 @@ final class WestStandardCheck {
     }
     public static void main(String[] args) throws Exception {
         marks();
+        for(int i=-24000;i<48000;i++){
+            int day=floorMod(i,24000);boolean lit=day>=12500&&day<23000;
+            check(WestStandard.night(i,0,true)==lit&&!WestStandard.night(i,1,true)&&
+                    !WestStandard.night(i,0,false),"dusk or death");
+        }
+        for(int block=0;block<16;block++)for(int sky=0;sky<16;sky++)for(int floor=6;floor<=11;floor++){
+            int initial=net.minecraft.client.renderer.LightTexture.pack(block,sky);
+            check(WestStandard.raised(initial,floor)==net.minecraft.client.renderer.LightTexture.pack(max(block,floor),sky),
+                    "lamp darkened a brighter source or changed the sky");
+        }
         var silk=new Silk();var blade=new RoadBladePose();
         var stack=new PoseStack();var turn=new Quaternionf();var pt=new Vector3f();
+        double lampHead=100,lampFloor=100,vertical=1;
         double front=10,side=10,watch=10,neck=10,hem=10;
         int samples=0;
         for(var stance:Pose.values())for(int grain=0;grain<2;grain++)for(int tick=0;tick<4096;tick++){
@@ -67,6 +78,15 @@ final class WestStandardCheck {
                 m.transformPosition(0,-j/16f,0,pt);
                 if(pt.y<=0&&pt.y>=-.55f)neck=min(neck,hypot(pt.x,pt.z)*16-.62);
             }
+            stack.pushPose();
+            WestStandard.hang(stack,turn,blade.lean,blade.roll,tick*.6f,gait);
+            var lamp=stack.last().pose();
+            lamp.transformPosition(.5f,.315f,.5f,pt);
+            lampHead=min(lampHead,hypot(pt.x,pt.z)*16);
+            lampFloor=min(lampFloor,(24-blade.neckY)/16-pt.y);
+            lamp.transformDirection(0,1,0,pt);pt.normalize();
+            vertical=min(vertical,-pt.y);
+            stack.popPose();
             stack.mulPose(turn.rotationY(-.75f*blade.turn));
             for(int k=ROWS*STRIDE;k<SIZE;k++){
                 m.transformPosition(silk.x[k],silk.y[k],silk.z[k],pt);
@@ -74,6 +94,9 @@ final class WestStandardCheck {
             }
             samples++;
         }
+        System.out.printf(Locale.ROOT,"LAMP_MOUNT poses=%d radialPx=%.3f centreY=%.3f upright=%.4f%n",
+                samples,lampHead,lampFloor,vertical);
+        check(lampHead>9&&lampFloor>1.8&&vertical>.98,"hanging lantern intersects the wearer or tips");
         check(front>.55&&side>1.45&&watch>1.70,"edge-on on the march");
         check(neck>sqrt(2)*4.5&&hem>2,"shaft or hem too low");
         var still=new Silk();

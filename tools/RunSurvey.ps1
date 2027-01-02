@@ -1205,11 +1205,19 @@ function Assert-SurveyBend {
         [double]$Matches[3] -le 1.5){throw 'Walk, mule, centre clearance or persistence not proven'}
 }
 function Assert-SurveyWestPass {
-    param($Section,$Order)
-    $photos=foreach ($n in 'station','copper','wheat','officer','cross','clear') {"regional_west_pass_$n"}
+    param($Section,$Order,[switch]$Dusk)
+    $prefix=if ($Dusk) {'regional_west_lamp'} else {'regional_west_pass'}
+    $natural=if ($Dusk) {'false'} else {'true'}
+    $photos=foreach ($n in 'station','copper','wheat','officer','cross','clear') {"${prefix}_$n"}
+    if ($Dusk) {
+        $lights=@($Section -cmatch '^\[ATLAS\] WEST_LAMP ')
+        if ($lights.Count -ne 1 -or $lights[0] -cnotmatch '^\[ATLAS\] WEST_LAMP start=18000 sources=2 paired=(\d+) faces=([1-9]\d*)$' -or [int]$Matches[1] -lt 3) {
+            throw 'Two lit standards must pass together and reach the ground'
+        }
+    }
     $rows=@($Section -cmatch '^\[ATLAS\] (WEST_(VERGE|START|FULL|MET|CROSS)|REGIONAL_WEST_PASS_OK) ')
     if (($Order -join ',') -cne ($photos -join ',') -or $rows.Count -ne 6 -or
-        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_west_pass .* mode=SURVIVAL ').Count -ne 1 -or
+        @($Section -cmatch "^\[ATLAS\] REGIONAL_SPAWN route=$prefix .* mode=SURVIVAL ").Count -ne 1 -or
         $rows[0] -cnotmatch ' WEST_VERGE at=(\d+) north=true station=134 walked=([\d.]+) silver=6$' -or
         [int]$Matches[1] -ge 2400 -or [double]$Matches[2] -le 387 -or
         $rows[1] -cnotmatch ' WEST_START batch=([a-f0-9-]{36}) start=(2399|2400|2401) plan=PASS$') {
@@ -1231,7 +1239,7 @@ function Assert-SurveyWestPass {
         throw 'Interrupted, overlapping or obstructed passage'
     }
     $cross=[int]$Matches[1]
-    if ($rows[5] -cnotmatch " REGIONAL_WEST_PASS_OK batch=$batch view=(\d+) replied=1 copper=12 destination=123 elapsed=(\d+) centreSteps=(\d+) walked=([\d.]+) hp=20 silver=6 neutral=true natural=true$" -or
+    if ($rows[5] -cnotmatch " REGIONAL_WEST_PASS_OK batch=$batch view=(\d+) replied=1 copper=12 destination=123 elapsed=(\d+) centreSteps=(\d+) walked=([\d.]+) hp=20 silver=6 neutral=true natural=${natural}$" -or
         [int]$Matches[1] -lt 8 -or [int]$Matches[2] -le $cross -or [int]$Matches[2] -ge 1100 -or
         [int]$Matches[3] -lt 60 -or [double]$Matches[4] -le 419) {
         throw 'Missing an on-foot passage through the open road after both files crossed'
@@ -4049,6 +4057,8 @@ function Assert-SurveyRegional {
         & (Join-Path $PSScriptRoot 'AssertWestRider.ps1') -Section $Section -Order $order -Verge
     } elseif ($Name -cin 'regional_bend','regional_bend_warn') {
         Assert-SurveyBend $Name $Section $order
+    } elseif ($Name -ceq 'regional_west_lamp') {
+        Assert-SurveyWestPass $Section $order -Dusk
     } elseif ($Name -ceq 'regional_west_pass') {
         Assert-SurveyWestPass $Section $order
     } elseif ($Name -ceq 'regional_sand_march') {
@@ -5672,7 +5682,7 @@ try {
     $regional+='regional_sand_relief','regional_bench_line','regional_bench_host'
     $regional+='regional_arrow_exit'
     $regional+='regional_bend','regional_bend_warn'
-    $regional+='regional_west_pass','regional_west_detour','regional_west_rider','regional_west_horn','regional_west_scout','regional_west_camp','regional_west_yield','regional_west_relay'
+    $regional+='regional_west_lamp','regional_west_pass','regional_west_detour','regional_west_rider','regional_west_horn','regional_west_scout','regional_west_camp','regional_west_yield','regional_west_relay'
     $regional+='regional_stress_48','regional_stress_96'
     $regional+='regional_west_join','regional_west_wing','regional_west_flag','regional_west_relic','regional_west_transfer'
     $regional+='regional_west_dawn','regional_west_cross'

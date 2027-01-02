@@ -28,9 +28,12 @@ import static java.lang.Math.*;
 public final class AtlasSmokeWestPass implements AtlasSmokeRegional {
     private enum Step { NORTH, WEST, STATION, BEND, HILL, ROAD, SHOULDER, COPPER, WHEAT,
                         ASK, ANSWER, BACK, CROSS, WAIT, CENTER, THROUGH, CLEAR, DONE }
-    private static final String PREFIX="regional_west_pass_";
-    private static final List<String> FRAMES=List.of(PREFIX+"station",PREFIX+"copper",PREFIX+"wheat",
-            PREFIX+"officer",PREFIX+"cross",PREFIX+"clear");
+    private final List<String> frames;
+    private final boolean atNight;
+    private volatile int paired,lampPeak,litFaces;
+    private static List<String> frameNames(String prefix){
+        return List.of(prefix+"station",prefix+"copper",prefix+"wheat",prefix+"officer",prefix+"cross",prefix+"clear");
+    }
     private static final double X=11460.55,VERGE=8002.25;
     private static final int N=24;
     private static final AABB CUT=new AABB(11320,50,7980,11602,110,8020);
@@ -60,13 +63,15 @@ public final class AtlasSmokeWestPass implements AtlasSmokeRegional {
     private boolean writing;
     private boolean report;
 
-    AtlasSmokeWestPass(ServerPlayer p){
+    AtlasSmokeWestPass(ServerPlayer p,boolean atNight){
+        this.atNight=atNight;frames=frameNames(atNight?"regional_west_lamp_":"regional_west_pass_");
         who=p.getUUID();level=p.serverLevel();last=p.position();
+        check(level.getDayTime()==(atNight?18000:level.getGameTime()),"wrong starting light");
         check(p.distanceToSqr(11721.5,71,8124.5)<.01&&line!=null&&
                 level.getServer().getPlayerCount()==1,"not a fresh Sandford walk");
         active=this;
     }
-    @Override public List<String> frames(){return FRAMES;}
+    @Override public List<String> frames(){return frames;}
     static boolean details(TranslatableContents line,int side,int town){
         var args=line.getArgs();
         return args.length==3&&args[0] instanceof Component faction&&
@@ -186,7 +191,7 @@ public final class AtlasSmokeWestPass implements AtlasSmokeRegional {
                 p.gameMode.getGameModeForPlayer()==GameType.SURVIVAL&&!p.getAbilities().mayfly&&
                 !p.isPassenger()&&!p.isInWall()&&!p.isInWaterOrBubble()&&p.getInventory().isEmpty()&&
                 !b.locked()&&b.coins(who)==6&&b.escorts.live(who)==null&&b.contract(who)==null&&
-                stride<1.3&&clock==level.getDayTime()&&(now==0||clock==now+1),"civilian or clock changed "+clock);
+                stride<1.3&&(atNight?18000:clock)==level.getDayTime()&&(now==0||clock==now+1),"civilian or clock changed "+clock);
         now=clock;walked+=stride;last=p.position();
         if(!turn&&p.distanceToSqr(11721.5,p.getY(),7996.5)<1)turn=true;
         if(turn&&!station&&p.distanceToSqr(11601.5,71.5,7996.5)<1.45)station=true;
@@ -228,7 +233,7 @@ public final class AtlasSmokeWestPass implements AtlasSmokeRegional {
     private void next(Step value){step=value;age=0;}
     private boolean photo(Minecraft mc,BiPredicate<Minecraft,String> capture,int frame,boolean positioned){
         if(!writing&&!positioned)return false;
-        writing=!capture.test(mc,FRAMES.get(frame));
+        writing=!capture.test(mc,frames.get(frame));
         return !writing;
     }
     private RoadFighter leader(Minecraft mc,int i){
@@ -241,6 +246,12 @@ public final class AtlasSmokeWestPass implements AtlasSmokeRegional {
         if(mc.level==null||mc.player==null||mc.getOverlay()!=null)return false;
         var p=mc.player;
         walk.stop(mc);mc.options.keyJump.setDown(false);
+        if(atNight&&elapsed>=0){
+            int n=LanternGlow.sources(),faces=LanternGlow.faces();
+            check(n>=0&&n<=2&&faces<=n*Lamplight.CELLS,"unbounded standard lights");
+            lampPeak=max(lampPeak,n);litFaces=max(litFaces,faces);
+            if(n==2&&faces>0)paired++;
+        }
         check(mc.screen==null&&RoadPulse.meter()<0&&p.getInventory().isEmpty(),"unexpected menu, fight or equipment");
         if(++age%320==0)log("WEST_WALK step="+step+" elapsed="+elapsed+" feet="+p.position()+" passed="+passes);
         check(age<1600&&elapsed<1100,"west route stalled "+step+" at "+p.position()+" time="+elapsed);
@@ -305,7 +316,11 @@ public final class AtlasSmokeWestPass implements AtlasSmokeRegional {
         check(step==Step.DONE&&crossed&&clear&&answers==1&&report&&f.met(who)&&passes==144&&
                 midSteps>=60&&walked>419&&p.distanceToSqr(11440.58,p.getY(),7999.85)<1&&
                 f.phase()==WestCampaign.Phase.MARCH&&elapsed<WestRoute.duration(WestRoute.Plan.PASS),"short west walk");
+        if(atNight){
+            log("WEST_LAMP start=18000 sources="+lampPeak+" paired="+paired+" faces="+litFaces);
+            check(lampPeak==2&&paired>=3&&litFaces>0,"never saw two lit standards at night");
+        }
         log("REGIONAL_WEST_PASS_OK batch="+batch+" view="+view+" replied="+answers+" copper=12 destination=123 elapsed="+elapsed+
-                " centreSteps="+midSteps+" walked="+walked+" hp=20 silver=6 neutral=true natural=true");
+                " centreSteps="+midSteps+" walked="+walked+" hp=20 silver=6 neutral=true natural="+!atNight);
     }
 }

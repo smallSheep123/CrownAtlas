@@ -70,9 +70,12 @@ final class RoadLanternLayer extends RenderLayer<Wayfarer,WayfarerModel> {
             pose.mulPose(Axis.YP.rotation(.38f));
             pose.scale(.86f,.86f,.86f);
             pose.translate(-.5,-.935,-.5);
-            LanternGlow.grip(pose);
-            blocks.renderSingleBlock(LAMP,pose,buffers,LightTexture.pack(15,LightTexture.sky(light)),
-                    OverlayTexture.NO_OVERLAY,ModelData.EMPTY,null);
+            draw(blocks,pose,buffers,light);
         }finally{pose.popPose();}
+    }
+    static void draw(BlockRenderDispatcher blocks,PoseStack pose,MultiBufferSource buffers,int light){
+        LanternGlow.grip(pose);
+        blocks.renderSingleBlock(LAMP,pose,buffers,LightTexture.pack(15,LightTexture.sky(light)),
+                OverlayTexture.NO_OVERLAY,ModelData.EMPTY,null);
     }
 }

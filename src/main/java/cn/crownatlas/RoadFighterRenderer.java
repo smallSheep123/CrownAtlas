@@ -40,7 +40,7 @@ final class RoadFighterRenderer extends HumanoidMobRenderer<RoadFighter,RoadFigh
                 new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER_INNER_ARMOR)),
                 new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER_OUTER_ARMOR)),context.getModelManager()));
         addLayer(new ArmCloth(this));
-        addLayer(new WestStandard(this,ArmCloth.WOOL));
+        addLayer(new WestStandard(this,ArmCloth.WOOL,context.getBlockRenderDispatcher()));
     }
     @Override public ResourceLocation getTextureLocation(RoadFighter mob){return SKIN[ReedField.skin(mob.slot())];}
 

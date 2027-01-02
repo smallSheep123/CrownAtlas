@@ -102,6 +102,7 @@ public final class SurveyInputCheck {
                 "regional_west_yield 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_bend 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_bend_warn 11721.5 71 8124.5 0 0 morning HUD 0 32",
+                "regional_west_lamp 11721.5 71 8124.5 0 0 night HUD 0 32",
                 "regional_west_pass 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_west_relay 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_west_detour 11721.5 71 8124.5 0 0 morning HUD 0 32",
@@ -186,6 +187,9 @@ public final class SurveyInputCheck {
             reject(()->AtlasSmokeViews.parse(List.of(rye.replace("rye_safe",name))),"wrong preset "+name);
             reject(()->AtlasSmokeViews.parse(List.of(journey,rye)),"shared save "+name);
         }
+        if(AtlasSmokePreflight.naturalClock("regional_west_lamp")||!AtlasSmokePreflight.survival("regional_west_lamp"))
+            throw new AssertionError("lantern march clock");
+        reject(()->AtlasSmokeViews.parse(List.of("regional_west_lamp 11721.5 71 8124.5 0 0 morning HUD 0 32")),"early lantern");
         if(!AtlasSmokePreflight.naturalClock("regional_sheaf_mount"))throw new AssertionError("walking clock");
         if(!AtlasSmokePreflight.naturalClock("regional_sheaf_ride"))throw new AssertionError("natural ride clock");
         if(!AtlasSmokePreflight.naturalClock("regional_sheaf_arrows"))throw new AssertionError("arrow walk clock");
