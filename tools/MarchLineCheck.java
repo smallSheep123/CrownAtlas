@@ -10,7 +10,7 @@ import static java.lang.Math.abs;
  * and invalid input, both ends, reversal, parallel neighbours, and the two
  * survey roads in both directions. Pure arithmetic; no game is launched. */
 public final class MarchLineCheck {
-    private static int checks;
+    private static int checks,pitfalls;
     private static void check(boolean good,Object reason){checks++;if(!good)throw new AssertionError(reason);}
     private static void near(double a,double b,double eps,Object why){check(abs(a-b)<=eps,why+" "+a+" vs "+b);}
     private static List<Point> line(double...xz){
@@ -146,8 +146,58 @@ public final class MarchLineCheck {
         samples+=survey(east,"birch->lea",-88,-766,778,-747);
         samples+=survey(west,"lea->birch",778,-747,-88,-766);
 
-        System.out.printf("MARCH_LINE_OK checks=%d cached=%d samples=%d north=%.1f east=%.1f%n",
-                checks,MarchLine.cached(),samples,a.length,MarchLine.of(east).length);
+        // Projection contract (Codex review, round 1): a fold keeps the smaller
+        // mileage, a vertex projects to its own length and so to its outgoing
+        // segment, and every internal vertex of every directed exit does too.
+        var fold=new MarchLine(line(0,0,22,0,0,0));
+        near(fold.nearest(15,0),15,1e-9,"fold tie keeps smaller mileage");
+        check(fold.at(fold.nearest(15,0)).segment()==0,"fold tie stays on the first pass");
+        var turnV=new MarchLine(line(0,0,0.1,2.1,3,2.1));
+        near(turnV.nearest(0.1,2.1),turnV.vertexMetres(1),0,"vertex projects to its own length");
+        check(turnV.at(turnV.nearest(0.1,2.1)).segment()==1,"vertex takes outgoing segment");
+        near(fold.nearest(15,0.5),15,1e-9,"off-line point above the fold picks first pass");
+        int corners=projection();
+        check(corners>0,"no internal vertices scanned");
+        check(pitfalls>0,"naive length-minus-mileage never mis-segments; mirror rule undocumented");
+
+        System.out.printf("MARCH_LINE_OK checks=%d cached=%d samples=%d corners=%d naiveMisseg=%d north=%.1f east=%.1f%n",
+                checks,MarchLine.cached(),samples,corners,pitfalls,a.length,MarchLine.of(east).length);
+    }
+
+    /** Every internal vertex of every directed exit must project back onto its own
+     * length, hence its outgoing segment; the reverse line's vertex n-1-i is the
+     * same ground. Returns the number of internal vertices scanned. */
+    private static int projection(){
+        int directions=0,corners=0;
+        for(int town=0;town<Atlas.graph.towns.size();town++)for(int dir=0;dir<4;dir++){
+            var exit=RegionalRoads.at(town,dir);
+            if(exit==null)continue;
+            directions++;
+            var m=MarchLine.of(exit);
+            var reverse=MarchLine.of(RegionalRoads.at(exit.to(),exit.back()));
+            check(m.vertices()==reverse.vertices(),"opposite vertex count "+town+" "+dir);
+            near(reverse.length,m.length,1e-7,"opposite length "+town+" "+dir);
+            for(int i=1;i<m.vertices();i++){
+                double walked=m.vertexMetres(i);
+                var expected=m.at(walked);
+                var projected=m.at(m.nearest(expected.x(),expected.z()));
+                check(expected.segment()==projected.segment(),
+                        "projection at "+town+"->"+exit.to()+" vertex "+i+" expected seg "+expected.segment()+" got "+projected.segment());
+                // R1b rule: reverse vertex n-1-i is the same ground as forward vertex i.
+                // Index by vertex, not by segment: the last vertex has segment n-2 but
+                // index n-1. Never use length-minus-mileage, which can land a segment early.
+                int mirror=reverse.vertices()-1-i;
+                var known=reverse.at(reverse.vertexMetres(mirror));
+                int knownSegment=Math.min(mirror,reverse.vertices()-2);
+                check(known.segment()==knownSegment&&Math.hypot(known.x()-expected.x(),known.z()-expected.z())<1e-7,
+                        "mirrored vertex "+town+" "+dir+" i="+i+" fwd="+expected+" rev="+known);
+                // Diagnostic: how often the naive length-minus-mileage lands a segment early.
+                if(reverse.at(reverse.length-walked).segment()!=knownSegment)pitfalls++;
+                corners++;
+            }
+        }
+        check(directions>400,"directed exits scanned "+directions);
+        return corners;
     }
 
     /** Samples a real exit; every frame lies on its own polyline, and turning

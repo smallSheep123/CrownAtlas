@@ -105,7 +105,9 @@ public final class MarchLine {
         return lo;
     }
 
-    /** Mileage of the point on this line closest to (px,pz); ties pick the smaller mileage. */
+    /** Mileage of the point on this line closest to (px,pz). A vertex belongs to its
+     * outgoing segment, matching at(): the projection of an exact vertex returns that
+     * vertex's cumulative length, and on a fold or tie the smaller mileage wins. */
     public double nearest(double px,double pz){
         if(!Double.isFinite(px)||!Double.isFinite(pz))throw new IllegalArgumentException("bad point");
         int n=x.length;
@@ -115,8 +117,17 @@ public final class MarchLine {
             double ax=x[i],az=z[i],bx=x[i+1]-ax,bz=z[i+1]-az;
             double l2=bx*bx+bz*bz;
             double t=l2==0?0:Math.max(0,Math.min(1,((px-ax)*bx+(pz-az)*bz)/l2));
-            double dx=ax+bx*t-px,dz=az+bz*t-pz,d=dx*dx+dz*dz;
-            if(d<best){best=d;bestM=cum[i]+Math.sqrt(l2)*t;}
+            double dist=Math.hypot(ax+bx*t-px,az+bz*t-pz);
+            // A later segment replaces the incumbent only when it is closer by
+            // more than rounding noise; otherwise the earlier, smaller mileage stays.
+            double scale=Math.max(Math.max(Math.abs(px),Math.abs(pz)),
+                    Math.max(Math.max(Math.abs(ax),Math.abs(az)),Math.max(Math.abs(x[i+1]),Math.abs(z[i+1]))));
+            if(dist+8*Math.ulp(scale)<best){
+                best=dist;
+                // Read the cumulative table directly at the ends of a segment so
+                // the result is bit-identical to the vertex length at() searches on.
+                bestM=t>=1?cum[i+1]:t<=0?cum[i]:cum[i]+(cum[i+1]-cum[i])*t;
+            }
         }
         return bestM;
     }
