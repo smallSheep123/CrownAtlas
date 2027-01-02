@@ -4,6 +4,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.WeakHashMap;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageTypes;
@@ -64,6 +65,7 @@ public final class RoadVigor {
         bus.addListener(EventPriority.LOWEST,RoadVigor::arrow);
         bus.addListener(EventPriority.LOWEST,RoadVigor::damage);
         bus.addListener(RoadVigor::login);
+        bus.addListener(RoadVigor::respawn);
         bus.addListener(RoadVigor::logout);
         bus.addListener(RoadVigor::changedWorld);
     }
@@ -83,18 +85,44 @@ public final class RoadVigor {
                 p.serverLevel().getChunkSource().getGenerator() instanceof MapGenerator;
     }
     private static void login(PlayerEvent.PlayerLoggedInEvent e){
-        if(!(e.getEntity() instanceof ServerPlayer p)||!eligible(p))return;
-        var tag=profile(p,false);
-        // Resume incomplete recovery invisibly. No elapsed offline ticks.
-        if(tag==null||!tag.contains("field")||tag.getCompound("field").getInt("points")>=RoadEffort.RULES.capacity())return;
-        var bar=RoadEffort.field(p.getUUID(),tag,p.serverLevel().getGameTime());
+        if(e.getEntity() instanceof ServerPlayer p)recover(p);
+    }
+    private static void respawn(PlayerEvent.PlayerRespawnEvent e){
+        if(e.isEndConquered()||!(e.getEntity() instanceof ServerPlayer p))return;
+        // The replacement can reuse the dead body's entity ID. Remove the
+        // old weak key first. Only the copied personal reserve survives.
+        detach(p);
+        recover(p);
+    }
+    private static void recover(ServerPlayer p){
+        if(!eligible(p))return;
+        var bar=recover(p.getPersistentData(),p.getUUID(),p.serverLevel().getGameTime());
         if(bar!=null)active.put(p,new Session(p,null,bar,0));
+    }
+    // Recovery alone must never start a battle, repair a malformed record
+    // or credit time spent offline or on the death screen.
+    static RoadEffort recover(CompoundTag root,UUID owner,long now){
+        var tag=RoadEffort.profile(root,owner,false);
+        if(tag==null||!tag.contains("v",Tag.TAG_INT))return null;
+        var field=tag.getCompound("field");
+        if(!field.contains("points",Tag.TAG_INT)||!field.contains("delay",Tag.TAG_INT)||
+                !field.contains("steps",Tag.TAG_INT)||!field.contains("seq",Tag.TAG_LONG))return null;
+        if(field.contains("hit")&&(!field.contains("hit",Tag.TAG_BYTE)||
+                field.getByte("hit")<0||field.getByte("hit")>1))return null;
+        int points=field.getInt("points"),delay=field.getInt("delay"),steps=field.getInt("steps");
+        long seq=field.getLong("seq");
+        if(points<0||points>=RoadEffort.RULES.capacity()||delay<0||delay>RoadEffort.RULES.delay()||
+                steps<0||steps>=RoadEffort.RULES.swing()||seq<0||seq==Long.MAX_VALUE)return null;
+        return RoadEffort.field(owner,tag,now);
     }
     private static void logout(PlayerEvent.PlayerLoggedOutEvent e){
         if(e.getEntity() instanceof ServerPlayer p){active.remove(p);draws.remove(p);RoadSentry.forget(p);}
     }
     private static void changedWorld(PlayerEvent.PlayerChangedDimensionEvent e){
-        if(e.getEntity() instanceof ServerPlayer p){draws.remove(p);RoadSentry.forget(p);hide(p,active.remove(p));}
+        if(e.getEntity() instanceof ServerPlayer p)detach(p);
+    }
+    private static void detach(ServerPlayer p){
+        draws.remove(p);RoadSentry.forget(p);hide(p,active.remove(p));
     }
     private static void hide(ServerPlayer p,Session s){
         if(s!=null&&s.sent>=0&&!p.hasDisconnected()){
