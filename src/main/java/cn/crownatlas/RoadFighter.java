@@ -135,6 +135,7 @@ public final class RoadFighter extends PathfinderMob {
     private LastSight sight;
     RoadReserve effort(){return melee.effort;}
     int arrowsSpent(){return archer==null?0:archer.spent();}
+    int arrowLimit(){return archer==null?0:archer.limit();}
     void resumeQuiver(int count){archer.resume(count);}
     void catchUpWest(WestColumn line,float health,int shots){
         if(field!=line||line==null||!isAlive())return;
@@ -251,6 +252,8 @@ public final class RoadFighter extends PathfinderMob {
                 scene==null?slot==RoadArcher.SLOT:ReedFront.bowSlot(slot))){
             body.archer=new RoadArcher(body);
             if(patrolBow)body.archer.resume(spent,patrolSupply);
+            else if(field instanceof WestColumn column&&column.quiver(index)>EscortLedger.QUIVER)
+                body.archer.west(spent,column.quiver(index));
             else if(body.formed())body.resumeQuiver(spent);
         }
         return RoadCompany.add(level,body,id(level,run,slot),owner,feet,yaw,hp);

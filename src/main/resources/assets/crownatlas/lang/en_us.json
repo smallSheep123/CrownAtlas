@@ -1,4 +1,7 @@
 {
+  "journey.crownatlas.west.arrows.bound": "I'll take this bundle of arrows for %1$s. Next battle, every archer gets %2$s extra.",
+  "journey.crownatlas.west.arrows.quiver": "I shoot for %1$s. Got %2$s arrows left out of %3$s. Thanks to the last resupply, we can loose the first volley.",
+  "journey.crownatlas.west.arrows.volley": "%1$s's %2$s archers loosed the first volley.",
   "journey.crownatlas.west.scout.warn": "%1$s engages in %2$ss. Take the yellow-flag fork up the north slope to bypass.",
   "journey.crownatlas.west.scout.sight": "%1$s sighted, at least %2$s strong, %3$s blocks out, engaging in %4$ss.",
   "journey.crownatlas.west.scout.uncertain": "%1$s cannot make out their banners yet. %2$ss to contact. Try your spyglass.",

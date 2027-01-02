@@ -71,7 +71,9 @@ final class WestScout {
     }
     boolean ask(ServerPlayer p,WestCampaign c,RoadFighter f,long now){
         if(!scout(f)||!eligible(p,c,now))return false;
-        if(heard(p.getPersistentData(),c.batch()))p.sendSystemMessage(msg("hub"));
+        if(heard(p.getPersistentData(),c.batch())){
+            if(!WestArrows.quiver(p,c,f))p.sendSystemMessage(msg("hub"));
+        }
         else warn(p,c,f,now);
         return true;
     }

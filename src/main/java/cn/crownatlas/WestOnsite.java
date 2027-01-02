@@ -24,6 +24,7 @@ final class WestOnsite implements View {
     private final int[] foes=new int[COUNT];
     private final WeakHashMap<AbstractArrow,UUID> releases=new WeakHashMap<>();
     private boolean live,finished;
+    private int seenVolley;
     private final Vec3[] posts=new Vec3[COUNT];
     private ServerPlayer witness;
     private int offer=-1,wingOfficer=-1;
@@ -36,7 +37,7 @@ final class WestOnsite implements View {
         this.c=campaign;this.line=line;flags=new WestFlagRescue(c,line);reset();
     }
     void reset(){
-        live=finished=false;offer=wingOfficer=-1;witness=null;arrows=null;relic=null;
+        live=finished=false;seenVolley=0;offer=wingOfficer=-1;witness=null;arrows=null;relic=null;
         flags.reset();
         Arrays.fill(posts,null);
         Arrays.fill(foes,NONE);
@@ -58,7 +59,10 @@ final class WestOnsite implements View {
             return;
         }
         if(live&&flags.inspect(p,i,now))return;
-        if(!WestColumn.captain(i)){p.sendSystemMessage(msg("line"));return;}
+        if(!WestColumn.captain(i)){
+            if(!WestArrows.quiver(p,c,line.fighter(i)))p.sendSystemMessage(msg("line"));
+            return;
+        }
         int side=SandFront.side(i);
         c.meet(who);
         if(w.withdrawn(who)){p.sendSystemMessage(msg("quit"));return;}
@@ -130,6 +134,13 @@ final class WestOnsite implements View {
         if(w.updated(f.sandIndex(),f.getHealth(),f.arrowsSpent(),f.position(),f.effort())){
             if(live&&witness!=null&&SandFront.bow(f.sandIndex())&&(f.getHealth()==0||f.arrowsSpent()>prior))
                 w.relic.observe(w,witness,f);
+            if(live&&prior==0&&f.arrowsSpent()==1&&w.supplied(f.sandIndex())&&w.rounds()==0&&
+                    witness!=null&&witness.distanceToSqr(f)<=48*48&&witness.hasLineOfSight(f)&&
+                    witness.getLookAngle().dot(f.getEyePosition().subtract(witness.getEyePosition()).normalize())>.6){
+                boolean first=true;
+                for(int i=0;i<COUNT;i++)if(!w.supplied(i)&&w.spent(i)>0){first=false;break;}
+                if(first)seenVolley|=1<<f.sandIndex();
+            }
             if(live&&f.getHealth()==0)w.fall(f.sandIndex(),f.position(),f.level().getGameTime());
             c.setDirty();
         }
@@ -199,14 +210,19 @@ final class WestOnsite implements View {
                 f.holdSand(side==1?-90:90);
                 continue;
             }
-            boolean ranged=f.getMainHandItem().is(Items.BOW)&&w.spent(i)<EscortLedger.QUIVER;
+            boolean ranged=f.getMainHandItem().is(Items.BOW)&&w.spent(i)<w.limit(i);
+            boolean first=w.prepared(i);
             boolean held=f.pose()==Pose.WINDUP||f.pose()==Pose.GUARD||ranged&&f.isUsingItem();
-            int next=WestMelee.target(i,elapsed,ranged,foes[i],held,striker(f),this);
+            int next=WestMelee.target(i,elapsed,ranged,foes[i],held,striker(f),this,first);
             foes[i]=next;
             var enemy=next==NONE?null:actor(next);
-            f.order(p,goal(i,elapsed,ranged),enemy,false);
+            f.order(p,goal(i,elapsed,ranged,first),enemy,false);
             if((now+i)%10==0)report(f);
         }
+        // Only an actual observed release before the other side opened
+        // fire counts. No backlog upon returning or reloading the field.
+        if(live&&elapsed==WestClash.INTERVAL-1&&seenVolley!=0)
+            p.sendSystemMessage(msg("arrows.volley",SandColors.name(w.supply().side()),Integer.bitCount(seenVolley)));
         if(w.ended()!=0&&!finished){
             finished=true;releases.clear();
             p.sendSystemMessage(c.result());

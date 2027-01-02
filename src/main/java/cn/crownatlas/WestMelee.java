@@ -12,6 +12,7 @@ final class WestMelee {
     private static final Vec3 FIELD=WestRoute.CENTER;
     private static final Vec3[] LINE=new Vec3[PLAYER],PRESS=new Vec3[PLAYER],
             CONTACT=new Vec3[PLAYER],LOOSE=new Vec3[PLAYER],CLOSE=new Vec3[PLAYER];
+    private static final Vec3[] WAKE=new Vec3[PLAYER];
     private static final double CHASE=RoadMelee.PURSUIT*RoadMelee.PURSUIT;
     private static final double SELF=3.5*3.5;
     static {
@@ -28,6 +29,9 @@ final class WestMelee {
             LOOSE[i]=new Vec3(FIELD.x+bank*8,ground,start.z+2);
             CLOSE[i]=new Vec3(FIELD.x+bank*4,ground,start.z+2);
             if(SandFront.bow(i)){
+                // The opposing shield stops four metres beyond centre.
+                // Set up in the gap at ~14.6 m from him, within bow range.
+                WAKE[i]=new Vec3(FIELD.x+bank*10.5,ground,start.z+2);
                 // A spent bow joins on his own lane, never sharing a goal
                 // with the swordsman already occupying the second rank.
                 PRESS[i]=LOOSE[i];CONTACT[i]=CLOSE[i];
@@ -70,6 +74,10 @@ final class WestMelee {
         return advance(i,elapsed)?CONTACT[i]:PRESS[i];
     }
 
+    // Swing out into the firing lane first, never through friendly files.
+    static Vec3 goal(int i,long elapsed,boolean bow,boolean prepared){
+        return prepared&&bow&&SandFront.bow(i)&&elapsed>=0&&elapsed<76?WAKE[i]:goal(i,elapsed,bow);
+    }
     private static double distance(int i,int j,Vec3 from,View view){
         if(j<0||j>PLAYER||j!=PLAYER&&SandFront.side(j)==SandFront.side(i))return Double.POSITIVE_INFINITY;
         var at=view.feet(j);
@@ -101,14 +109,25 @@ final class WestMelee {
      * The caller verifies the batch, enrolment and the physical attack on
      * every impact. Six files can reconsider distant opponents per tick. */
     static int target(int i,long elapsed,boolean bow,int prior,boolean locked,int striker,View view){
+        return target(i,elapsed,bow,prior,locked,striker,view,false);
+    }
+    static int target(int i,long elapsed,boolean bow,int prior,boolean locked,int striker,View view,boolean prepared){
         if(!soldier(i)||elapsed<0||view==null)return NONE;
         Vec3 from=view.feet(i);
         if(!inside(from)||!interior(from))return NONE;
         boolean ranged=bow&&SandFront.bow(i);
         // Don't let an archer abandon the side-step to approach a body
         // through his own file. Anyone who rushes him still gets a response.
-        boolean ready=ranged?(elapsed>=100||elapsed>=60&&from.distanceToSqr(LOOSE[i])<2.25):advance(i,elapsed);
+        // Permission to look for the first shot, not permission to shoot.
+        // RoadArcher still checks draw time, reach, stamina and every leg.
+        boolean lane=prepared&&ranged&&elapsed>=36&&abs(from.z-LOOSE[i].z)<1;
+        boolean ready=ranged?(lane||elapsed>=100||elapsed>=60&&from.distanceToSqr(LOOSE[i])<2.25):advance(i,elapsed);
+        // The 19 m pursuit radius is NOT bow range. Acquiring a distant
+        // foe here used to stop the approach for the reaction time, then
+        // steer back across the file until within 14 m. Walk the surveyed
+        // lane until normal aim can start; keep a draw already in progress.
         double reach=ready?CHASE:ranged?6.25*6.25:4*4;
+        if(lane&&!locked&&elapsed<76)reach=15.5*15.5;
         if(distance(i,prior,from,view)>reach)prior=NONE;
         int blind=NONE,cover=NONE,probes=3;
         if(locked&&prior!=NONE){

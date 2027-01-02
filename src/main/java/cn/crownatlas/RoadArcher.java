@@ -48,6 +48,14 @@ final class RoadArcher {
         revision=(long)(body.getId()&Integer.MAX_VALUE)<<32;
     }
     int spent(){return spent;}
+    int limit(){return limit;}
+    // Unlike roadside resupply these arrows are already in the archer's
+    // pack when he marches out. Never treat this as a mid-fight refill.
+    void west(int used,int capacity){
+        if(capacity!=QUIVER+WestArrows.EXTRA||used<0||used>capacity||spent!=0||limit!=QUIVER||draw!=null)
+            throw new IllegalStateException("invalid issued quiver");
+        restore(used,capacity);
+    }
     // A round simulated while staging has no physical projectile. Keep
     // the original weapon instance, effort and shot sequence of this file.
     void accountRemote(int used){
@@ -60,7 +68,10 @@ final class RoadArcher {
     void resume(int used,int supplied){
         if(!ReedPatrol.validQuiver(used,supplied)||spent!=0||limit!=QUIVER||draw!=null)
             throw new IllegalStateException("invalid quiver");
-        spent=used;limit+=supplied;
+        restore(used,QUIVER+supplied);
+    }
+    private void restore(int used,int capacity){
+        spent=used;limit=capacity;
         if(used==limit||body.effort().keepBlade())equip(blade);
     }
     // Do not interrupt an existing draw, clear a missile in flight, cancel

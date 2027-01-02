@@ -13,12 +13,16 @@ import static cn.crownatlas.WestCampaign.msg;
 /** One bundle for the surviving western detachment, never for a passing
  * column. The offer dies with the scene; only the receipt joins the purse. */
 final class WestArrows {
-    static final int COUNT=12,PRICE=4;
+    static final int COUNT=12,PRICE=4,EXTRA=COUNT/(WestCampaign.COUNT/6);
     private static final int VERSION=24;
     private static final String KEY="westArrows",BEFORE="beforeWestArrows";
     private Receipt last;
 
-    private record Receipt(UUID owner,UUID field,UUID batch,long start,long end,long paid,int side,int index,
+    // A receipt without a matching in-transit entry in the campaign
+    // (including a legacy receipt) cannot generate a replacement bundle.
+    private long issued;
+    long issued(){return issued;}
+    record Receipt(UUID owner,UUID field,UUID batch,long start,long end,long paid,int side,int index,
                            WestCampaign.Early early){
         Receipt {
             if(!Freight.carrier(owner)||!Freight.carrier(field)||!Freight.carrier(batch)||
@@ -43,6 +47,31 @@ final class WestArrows {
             return r;
         }
     }
+    static boolean eligible(Receipt r,long target){
+        return r!=null&&target>r.paid()&&target>=r.end()+WestCampaign.CAMP&&
+                target<=Long.MAX_VALUE-WestCampaign.PERIOD;
+    }
+    // Called only at creation of a new battle, never on a live tick,
+    // a nearby body load, a return from remote combat or a plain crossing.
+    static void issue(VoyageBook b,WestCampaign c,Receipt cargo){
+        if(cargo==null||b==null||b.locked()||!cargo.field().equals(c.world())||
+                !cargo.equals(b.westArrows.last)||b.westArrows.issued!=0||
+                !eligible(cargo,c.started())||!c.fight().accept(cargo))return;
+        b.westArrows.issued=c.started();
+        b.setDirty();
+    }
+    static boolean supplied(VoyageBook b,WestCampaign c){
+        return !b.locked()&&!c.locked()&&c.fight()!=null&&b.westArrows.issued==c.started()&&
+                b.westArrows.last!=null&&b.westArrows.last.equals(c.fight().supply());
+    }
+    static boolean quiver(ServerPlayer p,WestCampaign c,RoadFighter f){
+        var w=c.fight();
+        if(w==null||c.phase()!=WestCampaign.Phase.MARCH||!w.prepared(f.sandIndex())||
+                !w.arrived(f.sandIndex())||!f.getMainHandItem().is(Items.BOW)||
+                !supplied(VoyageBook.get(p.serverLevel()),c)||f.arrowLimit()!=w.limit(f.sandIndex()))return false;
+        p.sendSystemMessage(msg("arrows.quiver",SandColors.name(w.supply().side()),f.arrowLimit()-f.arrowsSpent(),f.arrowLimit()));
+        return true;
+    }
     static boolean sold(VoyageBook b,WestCampaign c){
         var r=b.westArrows.last;
         return r!=null&&r.field.equals(c.world())&&r.batch.equals(c.batch());
@@ -66,7 +95,7 @@ final class WestArrows {
     record Take(int slot,int before,int amount){}
     record Offer(UUID owner,UUID batch,int index,int entity,long at,long cash,List<Take> lots){}
     static Offer quote(VoyageBook b,WestCampaign c,UUID owner,int i,int entity,long now,Stock stock){
-        if(!buyer(c,i,now)||b.locked()||!Freight.carrier(owner)||b.mounts.issued(owner)||
+        if(!buyer(c,i,now)||c.pending()!=null||b.locked()||!Freight.carrier(owner)||b.mounts.issued(owner)||
                 b.coins(owner)>Long.MAX_VALUE-PRICE)return null;
         var prior=b.westArrows.last;
         // A stale field snapshot cannot rotate the last receipt backwards.
@@ -90,6 +119,8 @@ final class WestArrows {
         for(var lot:offer.lots)stock.remove(lot.slot,lot.amount);
         b.credit(owner,PRICE);
         b.westArrows.last=receipt;
+        b.westArrows.issued=0;
+        c.ship(receipt);
         return true;
     }
 
@@ -147,14 +178,20 @@ final class WestArrows {
         }else if(sell(b,c,who,i,f.getId(),now,stock,old)){
             pack.setChanged();p.inventoryMenu.broadcastChanges();
             FreightWire.sync(p);
-            p.sendSystemMessage(msg("arrows.paid",COUNT,PRICE,b.coins(who)));
+            p.sendSystemMessage(msg("arrows.paid",COUNT,PRICE,b.coins(who)).copy().append(" ")
+                    .append(msg("arrows.bound",SandColors.name(c.fight().winner()),EXTRA)));
         }else p.sendSystemMessage(msg("arrows.again"));
         return null;
     }
 
     void wrap(CompoundTag t){
         if(last==null){t.remove(KEY);t.remove(BEFORE);return;}
-        t.putInt(BEFORE,t.getInt("version"));t.putInt("version",VERSION);t.put(KEY,last.write());
+        var receipt=last.write();
+        if(issued!=0){
+            receipt.putLong("issued",issued);
+            receipt.putUUID("recipient",WestCampaign.battleId(last.field(),issued));
+        }
+        t.putInt(BEFORE,t.getInt("version"));t.putInt("version",VERSION);t.put(KEY,receipt);
     }
     int unwrap(CompoundTag t,int version){
         if(version!=VERSION){
@@ -164,11 +201,21 @@ final class WestArrows {
         int old=t.getInt(BEFORE);
         if(!t.contains("version",Tag.TAG_INT)||!t.contains(BEFORE,Tag.TAG_INT)||old<1||old>=VERSION||
                 !t.contains(KEY,Tag.TAG_COMPOUND))throw invalid();
-        last=Receipt.read(t.getCompound(KEY));return old;
+        var raw=t.getCompound(KEY).copy();
+        issued=0;
+        if(raw.contains("issued")){
+            issued=raw.getLong("issued");
+            if(!raw.contains("issued",Tag.TAG_LONG)||!raw.hasUUID("recipient")||
+                    !raw.getUUID("recipient").equals(WestCampaign.battleId(raw.getUUID("field"),issued)))throw invalid();
+            raw.remove("issued");raw.remove("recipient");
+            last=Receipt.read(raw);
+            if(!eligible(last,issued))throw invalid();
+        }else last=Receipt.read(raw);
+        return old;
     }
     void verify(VoyageBook b){
         if(last!=null&&(!b.account(last.owner)||b.mounts.issued(last.owner)))throw invalid();
     }
-    void clear(){last=null;}
+    void clear(){last=null;issued=0;}
     private static IllegalArgumentException invalid(){return new IllegalArgumentException("invalid west column receipt");}
 }

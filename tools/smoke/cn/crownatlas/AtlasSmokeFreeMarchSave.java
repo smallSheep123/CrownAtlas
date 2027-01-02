@@ -96,6 +96,7 @@ final class AtlasSmokeFreeMarchSave {
     }
 
     private Path tripMarker(){
+        if(westVolley!=null)return save.resolve(".atlas-west-volley"); // the sale already owns .atlas-sand
         if(sheaf!=null)return save.resolve(".atlas-sheaf-mount");
         if(guide!=null)return save.resolve(".atlas-west-guide");
         if(relief!=null&&reliefEnd)return save.resolve(".atlas-relief-truce");
@@ -141,6 +142,12 @@ final class AtlasSmokeFreeMarchSave {
     static AtlasSmokeFreeMarchSave westPack(Minecraft mc,Path save,String scratch,long seed,AtlasSmokeWestPack test){
         var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.SAND);
         trip.westPack=Objects.requireNonNull(test);
+        return trip;
+    }
+    private AtlasSmokeWestVolley westVolley;
+    static AtlasSmokeFreeMarchSave westVolley(Minecraft mc,Path save,String scratch,long seed,AtlasSmokeWestVolley test){
+        var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.SAND);
+        trip.westVolley=Objects.requireNonNull(test);
         return trip;
     }
     private AtlasSmokeWestTrade westTrade;
@@ -507,10 +514,11 @@ final class AtlasSmokeFreeMarchSave {
                     else before=new Snapshot(proof,b.coins(owner),new CompoundTag(),List.of(),List.of());
                     return true;
                 }
-                if(westTrade!=null){
+                if(westTrade!=null||westVolley!=null){
                     check(p.position().distanceToSqr(feet)<.04&&p.getHealth()==20&&p.getInventory().isEmpty(),
                             "changed west trader");
-                    var proof=westTrade.snapshot(b,WestCampaign.get(l),l.getGameTime(),l.getDayTime());
+                    var proof=westVolley==null?westTrade.snapshot(b,WestCampaign.get(l),l.getGameTime(),l.getDayTime()):
+                            westVolley.snapshot(b,WestCampaign.get(l),l.getGameTime(),l.getDayTime());
                     if(back)check(before.roster().equals(proof),"different receipt on login");
                     else before=new Snapshot(proof,b.coins(owner),new CompoundTag(),List.of(),List.of());
                     return true;
@@ -774,13 +782,17 @@ final class AtlasSmokeFreeMarchSave {
                 log("WEST_PACK_DISK world="+scratch+" west="+west.getUUID("batch")+" silver="+before.silver());
                 return;
             }
-            if(westTrade!=null){
+            if(westTrade!=null||westVolley!=null){
                 var west=NbtIo.readCompressed(save.resolve("data/"+WestCampaign.KEY+".dat").toFile()).getCompound("data");
                 var account=NbtIo.readCompressed(save.resolve("data/crownatlas_voyages_v1.dat").toFile()).getCompound("data");
-                var proof=westTrade.snapshot(VoyageBook.read(account),WestCampaign.read(west),world.getLong("Time"),world.getLong("DayTime"));
+                var book=VoyageBook.read(account);var column=WestCampaign.read(west);
+                long now=world.getLong("Time"),sun=world.getLong("DayTime");
+                var proof=westVolley==null?westTrade.snapshot(book,column,now,sun):
+                        westVolley.snapshot(book,column,now,sun);
                 check(player.getList("Inventory",Tag.TAG_COMPOUND).isEmpty()&&player.getFloat("Health")==20&&
                         proof.equals(before.roster()),"different receipt, arrows or health on disk");
-                log("WEST_TRADE_DISK world="+scratch+" batch="+west.getUUID("batch")+" arrows=0 silver=9");
+                log((westVolley==null?"WEST_TRADE_DISK":"WEST_VOLLEY_DISK")+" world="+scratch+
+                        " batch="+west.getUUID("batch")+" arrows=0 silver=9");
                 return;
             }
             if(westRelay!=null){

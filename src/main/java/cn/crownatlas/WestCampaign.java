@@ -26,6 +26,11 @@ final class WestCampaign extends SavedData {
     private static final int SIGNAL=SandFront.MUSTER-WestClash.MUSTER;
     enum Phase { IDLE,MARCH,REST,WAR }
     private WestClash clash;
+    // A single consignment travels past ordinary timetable slots; the
+    // next actual field order retires it, even if one save was rolled back.
+    private WestArrows.Receipt pending;
+    WestArrows.Receipt pending(){return pending;}
+    void ship(WestArrows.Receipt receipt){pending=receipt;setDirty();}
     WestClash fight(){return clash;}
     // Only the initial muster can send a field order before the regular
     // road timetable begins. Keep its origin with the order and its receipt.
@@ -132,7 +137,7 @@ final class WestCampaign extends SavedData {
         }
         long now=l.getGameTime();
         var previous=c.fight();
-        c.step(now,ford);
+        c.step(now,ford,VoyageBook.get(l));
         if(previous!=c.fight()&&c.fight()!=null)WestTransfer.hint(p,ford,c);
         c.scene.update(l,p,now);
         if(now%WestRelay.PERIOD==0)c.relay.observe(p,c,now);
@@ -170,7 +175,8 @@ final class WestCampaign extends SavedData {
         clash=plan==Plan.BATTLE?new WestClash(batch,at):null;
         phase=Phase.MARCH;setDirty();
     }
-    void step(long now,SandFront f){
+    void step(long now,SandFront f){step(now,f,null);}
+    void step(long now,SandFront f,VoyageBook book){
         if(locked()||now<0||now<started||now>Long.MAX_VALUE-PERIOD||f==null||f.locked())return;
         long due=slot(now);
         // Orders leave the ford only after a real muster has begun. A
@@ -185,6 +191,8 @@ final class WestCampaign extends SavedData {
             if((first||called>=FIRST&&started<called&&now>=called&&now<called+200)&&
                     phase!=Phase.MARCH&&phase!=Phase.WAR&&scene.available(called)){
                 move(called,Plan.BATTLE);
+                WestArrows.issue(book,this,pending);
+                pending=null;
                 if(first)early=new Early(f.world(),f.batch());
             }
         }
@@ -223,6 +231,7 @@ final class WestCampaign extends SavedData {
         if(clash!=null)tag.put("clash",clash.save());
         if(early!=null)early.write(tag);
         if(guide!=null)tag.put("guide",guide.save());
+        if(pending!=null)tag.put("bundle",pending.write());
         return tag;
     }
     @Override public void save(java.io.File file){if(!locked())super.save(file);}
@@ -247,6 +256,15 @@ final class WestCampaign extends SavedData {
                 if(tag.contains("met")){
                     c.contact=tag.getUUID("met");
                     if(!valid(c.contact))throw new IllegalArgumentException();
+                }
+                if(tag.contains("bundle")){
+                    var r=WestArrows.Receipt.read(tag.getCompound("bundle"));
+                    if(!r.field().equals(c.world)||r.start()>c.started||
+                            (c.clash==null?c.started<=r.paid():!r.batch().equals(c.batch)||
+                             !java.util.Objects.equals(r.early(),c.early)||r.end()!=c.clash.ended()||
+                             c.clash.pact()||r.side()!=c.clash.winner()||c.clash.hp(r.index())<=0))
+                        throw new IllegalArgumentException("wrong arrow consignment");
+                    c.pending=r;
                 }
                 if(tag.contains("guide"))c.guide=WestGuide.read(tag.getCompound("guide"),c);
                 if(tag.contains("camp"))c.scene.camp.read(tag.getCompound("camp"));

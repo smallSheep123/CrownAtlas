@@ -34,6 +34,7 @@ final class WestColumn implements LineCommand {
         if(!camp.take(men,witness,signal,spoken))return false;
         count=0;clearLine();return true;
     }
+    int quiver(int i){return c.fight()==null?0:c.fight().limit(i);}
     boolean attended(UUID id){return batch!=null&&batch.equals(id)&&battle.attending();}
     @Override public boolean inCompany(int i){return i>=0&&i<COUNT;}
     RoadFighter fighter(int i){

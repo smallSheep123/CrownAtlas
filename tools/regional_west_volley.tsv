@@ -1,0 +1,3 @@
+# New Sandford save. Same real merchant route as west_trade including the first rejoin.
+# Isolated QA clocks only: +12000 on spawn, then skip the truce to 64250. Keep daylight, actors, gear and money untouched.
+regional_west_volley 11721.5 71 8124.5 0 0 morning HUD 0 32

@@ -936,12 +936,13 @@ function Assert-SurveySandRelief {
         [double]$Matches[1] -le 103 -or [double]$Matches[1] -ge 114){throw 'Wrong truce fare or observer state'}
 }
 function Assert-SurveyWestTrade {
-    param($Section,$Order)
+    param($Section,$Order,[switch]$Volley)
+    $route=if ($Volley) {'regional_west_volley'} else {'regional_west_trade'}
     $photos=foreach ($n in 'table','price','arrows','driver','news','camp','offer','paid','closed','return') {"regional_west_trade_$n"}
     $r=@($Section -cmatch '^\[ATLAS\] (WEST_TRADE_(FIXTURE|MUSTER|CALL|END|NEWS|UNIT|TOUCH|DISK)|SAND_LOGIN|REGIONAL_WEST_TRADE_OK) ')
     $shop=@($Section -cmatch '^\[ATLAS\] WEST_TRADE_SHOP ')
     if (($Order -join ',') -cne ($photos -join ',') -or $r.Count -ne 14 -or $shop.Count -ne 2 -or
-        @($Section -cmatch '^\[ATLAS\] REGIONAL_SPAWN route=regional_west_trade .* mode=SURVIVAL ').Count -ne 1 -or
+        @($Section -cmatch "^\[ATLAS\] REGIONAL_SPAWN route=$route .* mode=SURVIVAL ").Count -ne 1 -or
         $r[0] -cnotmatch ' WEST_TRADE_FIXTURE world=(AtlasQA-[a-f0-9-]{36}) before=(\d+) skip=12000 sun=(\d+) arrows=0 silver=6$' -or
         $Matches[2] -cne $Matches[3] -or [int]$Matches[2] -ge 400) {throw 'Wrong merchant start, gear or views'}
     $world=$Matches[1];$start=12000+[int]$Matches[2]
@@ -3957,6 +3958,12 @@ function Assert-SurveyRegional {
         Assert-SurveyBattleMark $Section $order
     } elseif ($Name -ceq 'regional_sand_field') {
         Assert-SurveySandField $Section $order
+    } elseif ($Name -ceq 'regional_west_volley') {
+        $sale=@($Section -cmatch '^\[ATLAS\] REGIONAL_WEST_TRADE_OK ')
+        if ($sale.Count -ne 1 -or $order.Count -ne 15) {throw 'Missing trade before resupply'}
+        $last=[array]::IndexOf($Section,$sale[0])
+        Assert-SurveyWestTrade $Section[0..$last] $order[0..9] -Volley
+        & (Join-Path $PSScriptRoot 'AssertWestVolley.ps1') -Section $Section -Order $order
     } elseif ($Name -ceq 'regional_west_trade') {
         Assert-SurveyWestTrade $Section $order
     } elseif ($Name -ceq 'regional_west_guide') {
@@ -5622,6 +5629,7 @@ try {
     $regional+='regional_west_dawn','regional_west_cross'
     $regional+='regional_west_pack','regional_west_post_road','regional_west_bearing'
     $regional+='regional_west_trade'
+    $regional+='regional_west_volley'
     $regional+='regional_west_guide'
     $regional+='regional_west_bypass'
     $regional+='regional_west_battle','regional_west_rally'

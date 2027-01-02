@@ -17,6 +17,17 @@ final class WestClash {
     static final int MUSTER=1000,LIMIT=1500,INTERVAL=100;
     private final UUID batch;
     private final long opened;
+    private WestArrows.Receipt supply;
+    WestArrows.Receipt supply(){return supply;}
+    boolean accept(WestArrows.Receipt r){
+        long started=opened-MUSTER;
+        if(supply!=null||startedFighting()||!WestArrows.eligible(r,started)||
+                !WestCampaign.battleId(r.field(),started).equals(batch))return false;
+        supply=r;return true;
+    }
+    boolean supplied(int i){return supply!=null&&bow(i)&&side(i)==supply.side();}
+    int limit(int i){return !bow(i)?0:EscortLedger.QUIVER+(supplied(i)?WestArrows.EXTRA:0);}
+    boolean prepared(int i){return supplied(i)&&spent[i]==0&&rounds==0&&hp[i]>0&&ended==0;}
     private final float[] hp=new float[COUNT];
     private final int[] spent=new int[COUNT];
     private final Vec3[] feet=new Vec3[COUNT];
@@ -141,7 +152,7 @@ final class WestClash {
     }
     boolean updated(int i,float health,int shots,Vec3 at,RoadReserve bar){
         if(hp(i)<=0||!arrived(i)||ended!=0||!Float.isFinite(health)||health<0||health>hp[i]||
-                shots<spent[i]||shots>spent[i]+1||shots>EscortLedger.QUIVER||!bow(i)&&shots!=0)return false;
+                shots<spent[i]||shots>spent[i]+1||shots>limit(i))return false;
         boolean diff=false;
         if(health<hp[i]||shots>spent[i]){
             hp[i]=health;spent[i]=shots;local=true;diff=true;
@@ -198,7 +209,10 @@ final class WestClash {
             if(hp[i]<=0||!arrived(i))continue;
             int target=next(i);
             if(target<0)continue;
-            boolean volley=bow(i)&&spent[i]<EscortLedger.QUIVER;
+            boolean volley=bow(i)&&spent[i]<limit(i);
+            // Only the first *entirely unattended* exchange can include
+            // the opening shot. A partially witnessed interval is skipped.
+            if(volley&&prepared(i)){spent[i]++;loss[target]+=force;}
             if(volley)spent[i]++;
             loss[target]+=i%3==0?force+1:volley?force:force-.5f;
         }
@@ -241,6 +255,7 @@ final class WestClash {
         var t=new CompoundTag();t.putInt("v",1);t.putUUID("batch",batch);
         t.putLong("open",opened);t.putInt("period",rounds);t.putBoolean("seen",local);
         t.putBoolean("pact",pact);t.putLong("settled",ended);
+        if(supply!=null)t.put("arrows",supply.write());
         if(wing()){t.putLong("wingAt",dispatched);t.putInt("wingMask",entered);}
         if(flag!=null)t.put("flag",flag.save());
         relic.save(t);
@@ -264,6 +279,7 @@ final class WestClash {
     private static void require(boolean ok){if(!ok)throw new IllegalArgumentException("west roster");}
     static WestClash read(UUID id,long start,CompoundTag t){
         var r=new WestClash(id,start);
+        if(t.contains("arrows"))require(r.accept(WestArrows.Receipt.read(t.getCompound("arrows"))));
         r.rounds=t.getInt("period");r.local=t.getBoolean("seen");
         r.ended=t.getLong("settled");r.pact=t.getBoolean("pact");
         require(r.rounds>=0&&r.rounds<=LIMIT/INTERVAL);
@@ -284,7 +300,7 @@ final class WestClash {
         var men=t.getList("men",Tag.TAG_COMPOUND);require(men.size()==COUNT);
         for(int i=0;i<COUNT;i++){
             var row=men.getCompound(i);float life=row.getFloat("hp");int n=row.getInt("spent");
-            require(Float.isFinite(life)&&life>=0&&life<=20&&n>=0&&n<=(bow(i)?EscortLedger.QUIVER:0));
+            require(Float.isFinite(life)&&life>=0&&life<=20&&n>=0&&n<=r.limit(i));
             require(r.arrived(i)||life==20&&n==0&&!row.contains("effort"));
             r.hp[i]=life;r.spent[i]=n;
             if(row.contains("effort")){
