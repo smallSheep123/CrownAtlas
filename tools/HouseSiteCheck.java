@@ -8,6 +8,7 @@ import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
@@ -84,6 +85,29 @@ public final class HouseSiteCheck {
         check(!grant(loaded, OWNER, carpet, aisle), "bed would cross the aisle");
         check(!grant(loaded, OWNER, carpet, HouseSite.door()), "entry not part of bay");
         check(loaded.snapshot().equals(house.snapshot()), "permissions mutated ownership");
+    }
+
+    private static void optionalChair() {
+        var id = ResourceLocation.tryParse("another_furniture:oak_chair");
+        check(HouseInterior.chair(id, false), "known single chair");
+        check(!HouseInterior.chair(id, true), "inventory in chair slot");
+        check(!HouseInterior.chair(null, false), "unregistered block");
+        for (var other : List.of("minecraft:oak_chair", "other:oak_chair",
+                "another_furniture:oak_chair_left", "another_furniture:spruce_chair",
+                "another_furniture:seat", "another_furniture:oak_drawer", "another_furniture:service_bell"))
+            check(!HouseInterior.chair(ResourceLocation.tryParse(other), false), "unverified furniture " + other);
+        var plan = HouseSite.plan();
+        var deed = HouseDeed.vacant(plan);
+        var bay = new BlockPos(-17, 83, 49);
+        check(!grant(deed, OWNER, bay), "chair before purchase");
+        check(deed.claim(deed.offer(OWNER), OWNER), "chair deed");
+        for (var house : List.of(deed, HouseDeed.restore(plan, deed.snapshot()))) {
+            check(grant(house, OWNER, bay) && !grant(house, OTHER, bay), "private chair");
+            check(!grant(house, OWNER, new BlockPos(0, 84, 62)), "chair in the road");
+            check(!grant(house, OWNER, new BlockPos(-14, 83, 47)), "chair in doorway");
+            check(!grant(house, OWNER, bay, bay.north(2)), "second write reaches aisle");
+            check(!grant(house, OWNER, bay, HouseSite.CHEST), "second write reaches storage");
+        }
     }
 
     private static void attachments() {
@@ -169,6 +193,7 @@ public final class HouseSiteCheck {
         alterations();
         boundary();
         fixtures();
+        optionalChair();
         attachments();
         System.out.println("HOUSE_SITE_OK checks=" + checks + " envelope=1170 shell=598 editable=72 storage=3 liveForge=false");
     }
