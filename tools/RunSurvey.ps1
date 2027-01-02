@@ -4007,6 +4007,8 @@ function Assert-SurveyRegional {
         Assert-SurveyBattleMark $Section $order
     } elseif ($Name -ceq 'regional_sand_field') {
         Assert-SurveySandField $Section $order
+    } elseif ($Name -ceq 'regional_bend_aid') {
+        & (Join-Path $PSScriptRoot 'AssertBendAid.ps1') -Section $Section -Order $order
     } elseif ($Name -ceq 'regional_west_volley') {
         $sale=@($Section -cmatch '^\[ATLAS\] REGIONAL_WEST_TRADE_OK ')
         if ($sale.Count -ne 1 -or $order.Count -ne 15) {throw 'Missing trade before resupply'}
@@ -5717,6 +5719,7 @@ try {
     $regional+='regional_west_pack','regional_west_post_road','regional_west_bearing'
     $regional+='regional_west_trade'
     $regional+='regional_west_volley'
+    $regional+='regional_bend_aid'
     $regional+='regional_west_guide'
     $regional+='regional_west_bypass'
     $regional+='regional_west_battle','regional_west_rally'

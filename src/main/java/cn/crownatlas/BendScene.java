@@ -7,6 +7,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 import static cn.crownatlas.BendJourney.*;
 import static cn.crownatlas.Waystation.msg;
@@ -20,7 +21,11 @@ final class BendScene implements LineCommand {
     private final long[] retry=new long[SIZE];
     private UUID observer,roster,offered;
     private long expires,speech;
-    private boolean hinted,announced,assembled;
+    private boolean hinted,announced,assembled,aidHint;
+    // Scope of exactly one direct, native hurt call. A refused hit never signs up.
+    private RoadFighter opening;
+    private int challenged=-1;
+    private long respondUntil;
     BendScene(BendJourney run){this.run=run;}
     static int banner(int i){return i<PACK?GUARD:RAID;}
     static boolean near(ServerPlayer p){
@@ -33,11 +38,35 @@ final class BendScene implements LineCommand {
         return inCompany(f.slot())&&bodies[f.slot()]==f&&run.batch().equals(f.run())&&
                 f.owner().equals(observer)&&run.hp(f.slot())>0;
     }
+    private boolean available(ServerPlayer p){
+        return p.getUUID().equals(observer)&&assembled&&BendAid.live(run,p.level().getGameTime())&&
+                BendAid.inside(p.position())&&BendAid.available(p);
+    }
+    boolean defending(ServerPlayer p){
+        return (opening!=null||BendAid.helped(p,run))&&available(p);
+    }
+    boolean begin(ServerPlayer p,RoadFighter f){
+        if(opening!=null||!available(p)||!belongs(f)||!RoadCompany.present(f,observer,p)||
+                !BendRoad.field(p.position())||!BendRoad.field(f.position()))return false;
+        var state=BendAid.state(p,run);
+        if(!BendAid.admits(state,f.slot(),BendAid.blade(p),BendAid.close(p,f)))return false;
+        if(state==BendAid.State.OPEN)opening=f;
+        return true;
+    }
+    void finish(ServerPlayer p,RoadFighter f,boolean hurt,float before){
+        boolean first=opening==f;opening=null;
+        if(!hurt||f.getHealth()>=before||!p.isAlive())return;
+        long now=p.level().getGameTime();
+        if(first&&BendAid.engage(p.getPersistentData(),p.getUUID(),run,now,true,before,f.getHealth()))
+            p.displayClientMessage(msg("bend.help"),false);
+        challenged=f.slot();respondUntil=now+70;
+    }
     @Override public boolean hostile(RoadFighter f,Entity target){
-        return assembled&&run.opened()>=0&&run.ended()<0&&f.level().getGameTime()<run.start()+LIMIT&&
-                target instanceof RoadFighter foe&&
-                belongs(f)&&belongs(foe)&&banner(f.slot())!=banner(foe.slot())&&
-                BendRoad.field(f.position())&&BendRoad.field(foe.position());
+        if(!assembled||!BendAid.live(run,f.level().getGameTime())||!belongs(f)||!BendRoad.field(f.position()))return false;
+        if(target instanceof ServerPlayer p)return f.slot()>PACK&&BendRoad.field(p.position())&&
+                (opening==f||BendAid.helped(p,run))&&available(p);
+        return target instanceof RoadFighter foe&&belongs(foe)&&banner(f.slot())!=banner(foe.slot())&&
+                BendRoad.field(foe.position());
     }
     @Override public void report(RoadFighter f){
         if(belongs(f))run.hit(f.slot(),f.getHealth(),f.level().getGameTime());
@@ -69,6 +98,15 @@ final class BendScene implements LineCommand {
     }
     private void signal(ServerPlayer p,long now){
         if(now%10!=0)return;
+        if(!aidHint&&assembled&&BendAid.live(run,now)&&BendAid.state(p,run)==BendAid.State.OPEN&&BendAid.available(p)){
+            for(int i=PACK+1;i<SIZE;i++){
+                var actor=bodies[i];
+                if(actor!=null&&actor.isAlive()&&p.distanceToSqr(actor)<=18*18&&p.hasLineOfSight(actor)&&
+                        p.getLookAngle().dot(actor.getEyePosition().subtract(p.getEyePosition()).normalize())>.5){
+                    aidHint=true;p.displayClientMessage(msg("bend.aid"),true);break;
+                }
+            }
+        }
         boolean hint=run.choice(now);
         if(hint?hinted:run.ended()<0||announced)return;
         for(int i=0;i<(hint?2:SIZE);i++){
@@ -89,7 +127,7 @@ final class BendScene implements LineCommand {
         if(observer==null)return;
         for(var mob:bodies)if(mob!=null&&!mob.isRemoved())mob.discard();
         Arrays.fill(bodies,null);Arrays.fill(retry,0);
-        observer=offered=null;assembled=false;
+        observer=offered=null;assembled=false;opening=null;challenged=-1;
     }
     private Mob stage(ServerLevel l,ServerPlayer p,int i,Vec3 pos){
         if(!l.isPositionEntityTicking(BlockPos.containing(pos)))return null;
@@ -153,13 +191,17 @@ final class BendScene implements LineCommand {
         for(int i=0;i<=PACK;i++)if(bodies[i]==null||BendRoad.mile(bodies[i].position())<1826)return false;
         return true;
     }
-    private RoadFighter foe(RoadFighter f){
+    private LivingEntity foe(RoadFighter f,ServerPlayer p,long now){
         RoadFighter nearest=null;
         double best=Double.MAX_VALUE;
         for(var member:bodies){
             if(!(member instanceof RoadFighter other)||!other.isAlive()||!hostile(f,other))continue;
             double d=f.distanceToSqr(other);
             if(d<best&&f.hasLineOfSight(other)){nearest=other;best=d;}
+        }
+        if(hostile(f,p)&&f.hasLineOfSight(p)){
+            double d=f.distanceToSqr(p);
+            if(d<best||f.slot()==challenged&&now<=respondUntil&&d<=9*9)return p;
         }
         return nearest;
     }
@@ -170,7 +212,7 @@ final class BendScene implements LineCommand {
         if(empty){
             if(run.batch()==null||!run.recent(PACK,now))run.away(now);
             if(!run.batch().equals(roster)){
-                roster=run.batch();hinted=announced=false;offered=null;
+                roster=run.batch();hinted=announced=aidHint=false;offered=null;challenged=-1;
                 Arrays.fill(retry,0);
             }
             observer=p.getUUID();
@@ -183,7 +225,9 @@ final class BendScene implements LineCommand {
         }
         assembled=true;
         for(int i=0;i<SIZE;i++)if(run.hp(i)>0&&(bodies[i]==null||!bodies[i].isAlive()))assembled=false;
+        if(BendAid.live(run,now)&&BendAid.helped(p,run))BendAid.withdraw(p,run);
         run.nearby(now,assembled&&contact(),assembled&&passed());
+        boolean defending=defending(p);
         for(int i=0;i<SIZE;i++){
             if(run.hp(i)<=0)continue;
             var body=bodies[i];
@@ -193,7 +237,8 @@ final class BendScene implements LineCommand {
                 mule.order(p,target,false);
                 run.record(i,mule.position(),null,now);
             }else if(body instanceof RoadFighter f){
-                f.order(p,target,foe(f),run.ended()>=0&&run.opened()>=0);
+                f.gateEnemy(defending&&i>PACK);
+                f.order(p,target,foe(f,p,now),run.ended()>=0&&run.opened()>=0);
                 run.record(i,f.position(),f.effort(),now);
             }
         }

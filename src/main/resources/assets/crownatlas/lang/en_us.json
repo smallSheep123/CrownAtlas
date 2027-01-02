@@ -1,4 +1,7 @@
 {
+  "journey.crownatlas.bend.aid": "Bandits are ambushing the caravan. Strike a bandit in melee with a sword to step in, or move along.",
+  "journey.crownatlas.bend.help": "You have joined the guards. Moving beyond 16 blocks from the skirmish ends your involvement.",
+  "journey.crownatlas.bend.out": "You left the skirmish and cannot rejoin this fight.",
   "journey.crownatlas.bend.guard": "Caravan Guard",
   "journey.crownatlas.bend.raider": "Road Raider",
   "journey.crownatlas.bend.hint": "Approach upright and empty-hand right-click the guard to warn of raiders.",

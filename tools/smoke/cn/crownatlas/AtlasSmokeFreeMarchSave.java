@@ -156,6 +156,12 @@ final class AtlasSmokeFreeMarchSave {
         trip.westVolley=Objects.requireNonNull(test);
         return trip;
     }
+    private AtlasSmokeBendAid bendAid;
+    static AtlasSmokeFreeMarchSave bendAid(Minecraft mc,Path save,String scratch,long seed,AtlasSmokeBendAid test){
+        var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.SAND);
+        trip.bendAid=Objects.requireNonNull(test);
+        return trip;
+    }
     private AtlasSmokeWestTrade westTrade;
     static AtlasSmokeFreeMarchSave westTrade(Minecraft mc,Path save,String scratch,long seed,AtlasSmokeWestTrade test){
         var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.SAND);
@@ -540,6 +546,14 @@ final class AtlasSmokeFreeMarchSave {
                     else before=new Snapshot(proof,b.coins(owner),new CompoundTag(),List.of(),List.of());
                     return true;
                 }
+                if(bendAid!=null){
+                    check(p.position().distanceToSqr(feet)<.04&&p.isAlive(),"changed position after withdrawal");
+                    var proof=bendAid.snapshot(BendJourney.get(l),p.getPersistentData(),b,p.getMainHandItem(),
+                            l.getGameTime(),l.getDayTime());
+                    if(back)check(before.roster().equals(proof),"changed outcome after withdrawal");
+                    else before=new Snapshot(proof,b.coins(owner),new CompoundTag(),List.of(),List.of());
+                    return true;
+                }
                 if(westTrade!=null||westVolley!=null){
                     check(p.position().distanceToSqr(feet)<.04&&p.getHealth()==20&&p.getInventory().isEmpty(),
                             "changed west trader");
@@ -814,6 +828,15 @@ final class AtlasSmokeFreeMarchSave {
                 check(player.getList("Inventory",Tag.TAG_COMPOUND).isEmpty()&&player.getFloat("Health")==20&&
                         proof.equals(before.roster()),"changed west pack tally, inventory or health on disk");
                 log("WEST_PACK_DISK world="+scratch+" west="+west.getUUID("batch")+" silver="+before.silver());
+                return;
+            }
+            if(bendAid!=null){
+                var data=NbtIo.readCompressed(save.resolve("data/"+BendJourney.KEY+".dat").toFile()).getCompound("data");
+                var account=NbtIo.readCompressed(save.resolve("data/crownatlas_voyages_v1.dat").toFile()).getCompound("data");
+                var proof=bendAid.disk(BendJourney.read(data),player,VoyageBook.read(account),world);
+                check(proof.equals(before.roster()),"different caravan, gear or choice on disk");
+                log("BEND_AID_DISK world="+scratch+" batch="+data.getUUID("batch")+" result="+data.getString("result")+
+                        " choice=OUT wear=1 silver=6");
                 return;
             }
             if(westTrade!=null||westVolley!=null){

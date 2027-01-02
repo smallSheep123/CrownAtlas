@@ -381,7 +381,7 @@ public final class RoadFighter extends PathfinderMob {
     @SubscribeEvent(priority=EventPriority.LOWEST)
     public static void mainTarget(AttackEntityEvent event){
         if(event.getTarget() instanceof RoadFighter f&&event.getEntity() instanceof ServerPlayer p&&
-                (f.raider()||f.formed())&&RoadCompany.hostile(f,p)){
+                (f.raider()||f.formed())&&(f.field instanceof BendScene||RoadCompany.hostile(f,p))){
             f.directBy=p.getUUID();
             f.directAt=f.level().getGameTime();
         }
@@ -393,13 +393,17 @@ public final class RoadFighter extends PathfinderMob {
     }
     @Override public boolean hurt(DamageSource source,float amount){
         Entity attacker=source.getEntity();
-        if(level().isClientSide||!(attacker instanceof RoadFighter||attacker instanceof ServerPlayer)||
-                !RoadCompany.hostile(this,attacker))return false;
+        if(level().isClientSide||!(attacker instanceof RoadFighter||attacker instanceof ServerPlayer))return false;
+        var bend=field instanceof BendScene b&&attacker instanceof ServerPlayer?b:null;
+        if(bend==null&&!RoadCompany.hostile(this,attacker))return false;
         long now=level().getGameTime();
         var who=attacker.getUUID();
         boolean primary=melee!=null&&(raider()||formed())&&!retreating()&&attacker instanceof ServerPlayer&&
                 directAt==now&&who.equals(directBy)&&source.getDirectEntity()==attacker&&
                 source.is(DamageTypes.PLAYER_ATTACK);
+        // Only an actual main target can be the first blow at the bend.
+        // No sweeping from a neutral, arrow, pet, reflection or allied hit.
+        if(bend!=null&&!primary)return false;
         boolean volley=field!=null&&attacker instanceof ServerPlayer&&source.is(DamageTypes.ARROW);
         if(volley&&field instanceof SandBattle&&!SandWages.inFlight((ServerPlayer)attacker,this,source))return false;
         if(volley&&field instanceof WestColumn west&&!west.battle.released((ServerPlayer)attacker,source))return false;
@@ -411,12 +415,14 @@ public final class RoadFighter extends PathfinderMob {
         if(primary)directAt=-1;
         double previous=leverage;
         float before=getHealth();
-        boolean hurt;
+        boolean hurt=false;
+        if(bend!=null&&!bend.begin((ServerPlayer)attacker,this))return false;
         try{
             leverage=factor;
             hurt=super.hurt(source,gate==null?amount:gate.incoming(this,amount));
         }finally{
             leverage=previous;
+            if(bend!=null)bend.finish((ServerPlayer)attacker,this,hurt,before);
         }
         boolean pressed=direct&&hurt&&isAlive()&&getHealth()<before;
         if(pressed)riposte.hit(now,who,held);

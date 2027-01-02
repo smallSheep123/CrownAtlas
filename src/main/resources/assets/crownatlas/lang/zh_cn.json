@@ -1,4 +1,7 @@
 {
+  "journey.crownatlas.bend.aid": "路遇山匪设伏，持剑近身砍中匪徒即可助战，亦可径直离开。",
+  "journey.crownatlas.bend.help": "你已出手协助护卫，离开交锋处超过16格即视为脱战。",
+  "journey.crownatlas.bend.out": "你已脱离交锋，本场无法再度助战。",
   "journey.crownatlas.bend.guard": "驮队护卫",
   "journey.crownatlas.bend.raider": "拦路山匪",
   "journey.crownatlas.bend.hint": "凑近站直，空手右击护卫，可提醒前路有山匪。",
