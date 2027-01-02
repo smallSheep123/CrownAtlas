@@ -162,6 +162,12 @@ final class AtlasSmokeFreeMarchSave {
         trip.westTrade=Objects.requireNonNull(test);
         return trip;
     }
+    private AtlasSmokeEastEffort effort;
+    static AtlasSmokeFreeMarchSave eastEffort(Minecraft mc,Path save,String scratch,long seed,AtlasSmokeEastEffort test){
+        var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.TRACKS);
+        trip.effort=Objects.requireNonNull(test);
+        return trip;
+    }
     private AtlasSmokeWestCamp westCamp;
     static AtlasSmokeFreeMarchSave westCamp(Minecraft mc,Path save,String scratch,long seed,AtlasSmokeWestCamp test){
         var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.SAND);
@@ -418,6 +424,12 @@ final class AtlasSmokeFreeMarchSave {
             var p=host(s,back);
             var l=p.serverLevel();
             var b=VoyageBook.get(l);
+            if(effort!=null){
+                check(p.position().distanceToSqr(feet)<.04,"moved during bow check");
+                effort.audit(p,back);
+                if(!back)before=new Snapshot(new CompoundTag(),b.coins(owner),new CompoundTag(),List.of(),List.of());
+                return true;
+            }
             if(sheaf!=null){
                 check(p.position().distanceToSqr(feet)<.04,"rider moved from parking");
                 sheaf.receipt(b,p);
@@ -919,6 +931,12 @@ final class AtlasSmokeFreeMarchSave {
         }
         if(tracks){
             // An untouched purse need not create a voyage file. Check the host's own receipt on disk.
+            if(effort!=null){
+                var data=NbtIo.readCompressed(save.resolve("data/crownatlas_green_picket.dat").toFile());
+                check(player.getList("Inventory",Tag.TAG_COMPOUND).isEmpty(),"unexpected weapons");
+                effort.onDisk(RoadCamp.read(data.getCompound("data")),world.getLong("Time"));
+                return;
+            }
             AtlasSmokeTracks.disk(player,owner);
             if(warning!=null){
                 var filed=NbtIo.readCompressed(save.resolve("data/"+BridgeWarning.KEY+".dat").toFile()).getCompound("data");
@@ -1203,7 +1221,7 @@ final class AtlasSmokeFreeMarchSave {
         if(mc.screen!=null||mc.getOverlay()!=null||!p.onGround()||p.getDeltaMovement().horizontalDistance()>.006){
             idle=0;return false;
         }
-        if(++idle<stillTicks)return false;
+        if(++idle<(effort!=null?2:stillTicks))return false;
         identify(mc,false);
         if(feet==null)feet=p.position();
         if(!inspect(s,false))return false;
