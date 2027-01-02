@@ -170,7 +170,7 @@
 
 先不花开局的六枚银币。找马丁独自护送粮队，岔路按 K 走林径，到桦林驿棚交货。拿到另外六枚银币后，回青禾北站旁的马厩。
 
-[**当前目标和双机分工**](docs/p3.md)　[早期验收路线](docs/next-journey.md)　[完整开发路线](docs/roadmap.md)
+[**当前开发顺序**](docs/roadmap.md)　[双机分工](docs/parallel.md)　[分项验收](docs/campaign-roadmap.md)　[P3 试玩路径](docs/p3.md)　[早期验收路线](docs/next-journey.md)
 
 从青禾村招人，走完一次押运，按 K 查看[护卫装备与个人资历](docs/free-company.md)。也可以独行，从青禾北门向北，跟着橙布进林，去[灰石堆](docs/grey-stones.md)找猎人。
 

@@ -10,19 +10,19 @@
 git clone https://github.com/smallSheep123/CrownAtlas.git
 Set-Location CrownAtlas
 git fetch origin
-git log -1 --oneline origin/pc-a/green-escort
+git log -1 --oneline origin/pc-a/green-inn
 ```
 
-将上一步 SHA 与 #103 标明的完整提交核对。确认一致后可在独立工作树进行复测。
+核对 #103 和[双机交接](docs/parallel.md)标明的完整代码提交。下面固定在 .184 可玩基线。复测后续候选时换成对应完整提交号，只有文档改动时不要改变游戏版本。
 
 ```powershell
-git worktree add --detach ../CrownAtlas-accept origin/pc-a/green-escort
+git worktree add --detach ../CrownAtlas-accept 7d43c789941ca7a70bd2ffa9b70768dd93bbcb71
 Set-Location ../CrownAtlas-accept
 git rev-parse HEAD
 .\gradlew.bat build
 ```
 
-若分支已向前移动，用任务中核准的完整提交号替换上面的远端分支。单纯复测只需在任务里给出证据。需要修复时认领问题、文件与预期结果，从该提交建立短分支。以下示例只涉及现有测试。
+单纯复测只需交接证据。需要修复时认领问题、文件与预期结果，从该提交建立短分支。以下示例只涉及现有测试。
 
 ```powershell
 git switch -c pc-b/escort-check
