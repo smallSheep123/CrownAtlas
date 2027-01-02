@@ -79,29 +79,38 @@ final class SandLens {
         return other.contains(eye)||other.clip(eye,target.body).isPresent()||
                 !target.exact&&other.clip(eye,target.axis).isPresent();
     }
-    private static boolean clear(ServerPlayer p,Vec3 eye,Vec3 at){
+    static boolean clear(ServerPlayer p,Vec3 eye,Vec3 at){
         var l=p.serverLevel();
         return ChartSight.loaded((x,z)->l.getChunkSource().getChunkNow(x,z)!=null,eye.x,eye.z,at.x,at.z)&&
                 l.clip(new ClipContext(eye,at,ClipContext.Block.OUTLINE,ClipContext.Fluid.ANY,p))
                         .getType()==HitResult.Type.MISS;
     }
 
-    static Sight sight(ServerPlayer p,Vec3 eye,int reach){
-        if(reach<8||reach>64||p.distanceToSqr(SandField.center())>128*128)return null;
+    static int range(ServerPlayer p,int reach){
         var level=p.serverLevel();
         int track=level.getServer().getScaledTrackingDistance(RoadCompany.FIGHTER.get().clientTrackingRange()*16);
-        reach=visibility(Math.min(track,reach),level.isNight(),level.isRaining(),level.isThundering());
-        if(reach<8)return null;
-        var front=SandFront.get(level);
+        return visibility(Math.min(track,reach),level.isNight(),level.isRaining(),level.isThundering());
+    }
+    static Sight sight(ServerPlayer p,Vec3 eye,int reach){
+        if(reach<8||reach>64||p.distanceToSqr(SandField.center())>128*128)return null;
+        var front=SandFront.get(p.serverLevel());
         if(!front.scene.active()||front.locked()||front.batch()==null||
                 front.phase()!=Phase.STANDOFF&&front.phase()!=Phase.WAR)return null;
+        var soldier=identify(p,eye,range(p,reach),front.scene::fighter);
+        return soldier==null?null:new Sight(soldier,front.phase());
+    }
+    // The same foreground and terrain rules apply to both formations.
+    // Match the actual body, never just a uniform or shared slot number.
+    static RoadFighter identify(ServerPlayer p,Vec3 eye,int reach,java.util.function.IntFunction<RoadFighter> line){
+        if(reach<8||reach>64)return null;
+        var level=p.serverLevel();
         var end=eye.add(p.getLookAngle().normalize().scale(reach));
         var bodies=level.getEntities(p,new AABB(eye,end).inflate(.6),e->e.isAlive()&&e.isPickable()&&
                 !e.isSpectator()&&!e.isInvisibleTo(p));
         Aim best=null;
         RoadFighter soldier=null;
         for(var body:bodies){
-            if(!(body instanceof RoadFighter f)||front.scene.fighter(f.sandIndex())!=f||
+            if(!(body instanceof RoadFighter f)||line.apply(f.sandIndex())!=f||
                     !p.getUUID().equals(f.owner())||f.gateSide()!=2+SandFront.side(f.sandIndex()))continue;
             var candidate=aim(eye,end,f.getBoundingBox());
             if(candidate!=null&&candidate.before(best)){best=candidate;soldier=f;}
@@ -110,6 +119,6 @@ final class SandLens {
                 !SurveyWalk.surveyed(p,soldier.position(),reach)||!p.hasLineOfSight(soldier)||
                 !clear(p,eye,best.body)||!best.exact&&!clear(p,eye,best.axis))return null;
         for(var other:bodies)if(other!=soldier&&obstructs(eye,best,other.getBoundingBox()))return null;
-        return new Sight(soldier,front.phase());
+        return soldier;
     }
 }

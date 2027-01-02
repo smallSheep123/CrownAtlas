@@ -138,6 +138,14 @@ public final class AtlasSmokeWestJoin implements AtlasSmokeRegional {
         switch(t.getKey()){
             case "journey.crownatlas.west.deploy" -> a.deployed++;
             case "journey.crownatlas.west.count" -> a.count++;
+            case "journey.crownatlas.west.scout.uncertain","journey.crownatlas.west.scout.opposite" -> {
+                var values=t.getArgs();
+                if(values.length!=(t.getKey().endsWith("uncertain")?2:3)||a.tick>=OPEN||
+                        values.length==3&&!values[1].toString().matches("[1-9]|1[0-2]")||
+                        !values[values.length-1].toString().matches("[1-9]|[1-4][0-9]|50"))
+                    a.fault="invalid pre-battle estimate";
+                else a.count++;
+            }
             case "journey.crownatlas.west.invite" -> a.invited++;
             case "journey.crownatlas.west.sworn" -> a.sworn++;
             case "journey.crownatlas.west.wing.offer" -> {if(a.wing!=null)a.wing.offers++;}

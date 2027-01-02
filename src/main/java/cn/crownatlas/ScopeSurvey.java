@@ -60,6 +60,11 @@ final class ScopeSurvey {
             }
             return false;
         }
+        var west=WestScout.sight(p,eye,reach,tick);
+        if(west!=null){
+            if(steady(west.face(),tick))p.displayClientMessage(west.reading(p,eye),true);
+            return false;
+        }
         var hit=firstSurface(p,map,eye,reach);
         if(!steady(hit,tick))return false;
         double dx=hit.getX()+.5-eye.x,dz=hit.getZ()+.5-eye.z;

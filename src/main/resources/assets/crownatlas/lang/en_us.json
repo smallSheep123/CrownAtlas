@@ -1,4 +1,8 @@
 {
+  "journey.crownatlas.west.scout.warn": "%1$s engages in %2$ss. Take the yellow-flag fork up the north slope to bypass.",
+  "journey.crownatlas.west.scout.sight": "%1$s sighted, at least %2$s strong, %3$s blocks out, engaging in %4$ss.",
+  "journey.crownatlas.west.scout.uncertain": "%1$s cannot make out their banners yet. %2$ss to contact. Try your spyglass.",
+  "journey.crownatlas.west.scout.opposite": "%1$s ahead, at least %2$s of them. %3$ss until we clash.",
   "journey.crownatlas.cairn.ask": "Ask the way to Sandford",
   "journey.crownatlas.cairn.tip": "Free directions work on horseback too. Press %1$s to open the map and click Stop Directions.",
   "journey.crownatlas.cairn.start": "Ride along the east road to West Pass, about %1$s blocks, then carry on to Sandford West Station. Press %2$s and click Stop Directions to cancel.",

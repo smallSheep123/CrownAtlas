@@ -1,4 +1,8 @@
 {
+  "journey.crownatlas.west.scout.warn": "%1$s约%2$s秒后接敌，过路可由黄旗岔口上北坡绕行。",
+  "journey.crownatlas.west.scout.sight": "目视%1$s，不少于%2$s人，距此%3$s格，约%4$s秒后开战。",
+  "journey.crownatlas.west.scout.uncertain": "%1$s尚未辨明对面旗号，约%2$s秒后交战，不妨举镜细看。",
+  "journey.crownatlas.west.scout.opposite": "对面是%1$s，至少%2$s人，还有%3$s秒就要接战了。",
   "journey.crownatlas.cairn.ask": "问路去砂岩渡",
   "journey.crownatlas.cairn.tip": "免费指路，骑马也能用，按 %1$s 打开地图，再点「停止指路」。",
   "journey.crownatlas.cairn.start": "顺着东路骑到西口大约 %1$s 格，再往前就是砂岩渡西站。按 %2$s 打开地图，再点「停止指路」。",

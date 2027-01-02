@@ -95,7 +95,7 @@ final class BattleSight {
     boolean reusable(Site site,long now,double px,double py,double pz,int radius){
         return current==site&&fresh(now,px,py,pz,radius);
     }
-    private static int estimate(int seen){return seen<5?seen:seen&~1;}
+    static int estimate(int seen){return seen<5?seen:seen&~1;}
     void record(Tally tally,long now,long dayTime,double px,double py,double pz,int radius){
         if(tally==null||now<0||dayTime<0||radius>64||!tally.site.contains(px,py,pz,radius)){clear();return;}
         if(tally.site!=current||now<sample||now-sample>PERIOD+1)clear();

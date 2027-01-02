@@ -75,9 +75,10 @@ final class WestOnsite implements View {
             return;
         }
         offer=-1;
-        if(c.phase()==Phase.MARCH)p.sendSystemMessage(msg("deploy",SandColors.name(side),COUNT/2,
-                    Waystation.town(side==1?134:123)));
-        p.sendSystemMessage(msg("count",SandColors.name(side),w.alive(side),w.alive(3-side)));
+        if(c.phase()==Phase.MARCH){
+            p.sendSystemMessage(msg("deploy",SandColors.name(side),COUNT/2,Waystation.town(side==1?134:123)));
+            p.sendSystemMessage(WestScout.report(p,c,side,now));
+        }else p.sendSystemMessage(msg("count",SandColors.name(side),w.alive(side),w.alive(3-side)));
         if(permitted&&!p.isShiftKeyDown()){
             offer=i;through=now+200;p.sendSystemMessage(msg("invite",SandColors.name(side)));
         }

@@ -20,6 +20,7 @@ final class WestColumn implements LineCommand {
     private int count,allowance,addedThisTick;
     private long spoken=-1;
     private WestGuide.Offer asked;
+    private final WestScout scout=new WestScout();
     private final WestTransfer transfer=new WestTransfer();
     private UUID witness,batch;
     final WestOnsite battle;
@@ -49,7 +50,7 @@ final class WestColumn implements LineCommand {
         spoken=now+8;
         int i=f.sandIndex();
         if(c.fight()!=null){
-            if(!transfer.inspect(c,p,f,now))battle.inspect(p,i,now);
+            if(!transfer.inspect(c,p,f,now)&&!scout.ask(p,c,f,now))battle.inspect(p,i,now);
             return;
         }
         if(patient(f)){
@@ -199,6 +200,7 @@ final class WestColumn implements LineCommand {
     void update(ServerLevel l,ServerPlayer p,long now){
         addedThisTick=0;
         updateLine(l,p,now);
+        if(c.phase()==Phase.MARCH&&c.fight()!=null&&now%WestScout.PERIOD==0)scout.watch(p,c,now);
         // The two armies get first claim on body slots and additions. The
         // north trail runs beyond the field's exit radius on either end.
         bypass.update(l,p,now,addedThisTick);
