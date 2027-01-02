@@ -101,6 +101,7 @@ final class LandCharter {
     private static boolean protectedAt(ServerLevel level,BlockPos pos,
                                        java.util.List<net.minecraftforge.common.util.BlockSnapshot> before){
         return protectedAt(pos)||FerryCharter.protects(level,pos,before)||CreekLanding.protects(level,pos,before)||
+                GoldStable.protects(level,pos,before)||
                 SpindleLanding.protects(level,pos,before)||
                 DeltaLanding.protects(level,pos,before)||LakeSpanLanding.protects(level,pos,before)||
                 BayKit.protects(level,pos,before)||

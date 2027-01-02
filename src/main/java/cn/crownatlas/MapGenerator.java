@@ -132,6 +132,7 @@ public final class MapGenerator extends ChunkGenerator {
             ReedLane.paint(p);
             RidgeRefuge.paint(p);
             PackWayhouse.paint(p);
+            GoldStable.paint(p);
             RedWorkshops.paint(p);
             LocalCraft.paint(p);
             WildReach.paint(p);
