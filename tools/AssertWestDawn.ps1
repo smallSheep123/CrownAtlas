@@ -1,6 +1,6 @@
-param([string[]]$Section,[string[]]$Order,[switch]$Bearing)
+param([string[]]$Section,[string[]]$Order,[switch]$Bearing,[switch]$Cross)
 $ErrorActionPreference='Stop'
-$route=if ($Bearing){'regional_west_bearing'}else{'regional_west_dawn'}
+$route=if ($Bearing){'regional_west_bearing'}elseif($Cross){'regional_west_cross'}else{'regional_west_dawn'}
 $labels=if ($Bearing){'pin','flags','map','ridge','ranks','clear','arrows','contact','rest'}
         else{'flags','ridge','ranks','arrows','contact','rest'}
 $photos=foreach($n in $labels){"$($route)_$n"}
@@ -29,18 +29,39 @@ $hint=@($Section -cmatch '^\[ATLAS\] WEST_DAWN_HINT ')
 if($hint.Count -ne 1 -or $hint[0] -cnotmatch ' westMetres=(\d+) seconds=(\d+)$' -or
     [int]$Matches[1] -lt 220 -or [int]$Matches[1] -gt 380 -or [int]$Matches[2] -lt 1 -or
     [int]$Matches[2] -gt 70){throw 'Missing visible directions to West Pass'}
+$boundary=$war+100
+$assembled=$boundary-($boundary%10)+5
 if($rows[3] -cnotmatch " WEST_DAWN_LINE west=$west at=(\d+) wheat=12 copper=12 walked=([0-9.]+)$" -or
-    [int]$Matches[1] -lt $issued -or [int]$Matches[1] -ge ($war+100) -or [double]$Matches[2] -le 300){
-    throw 'Failed to reach both companies on foot before the first exchange'}
+    [int]$Matches[1] -lt $issued -or [double]$Matches[2] -le 300 -or
+    (!$Cross -and [int]$Matches[1] -ge $boundary) -or ($Cross -and [int]$Matches[1] -ne $assembled)){
+    throw 'Failed to reach both companies in the requested interval'}
 if($rows[4] -cnotmatch " WEST_DAWN_END west=$west at=(\d+) side=[0-2] left=(\d+) arrows=(\d+) pierced=(\d+) melee=(\d+)$" -or
     [int]$Matches[1] -le $war -or [int]$Matches[1] -gt ($war+1500) -or [int]$Matches[2] -ge 24 -or
     [int]$Matches[3] -lt 2 -or [int]$Matches[4] -lt 1 -or [int]$Matches[4] -gt [int]$Matches[3] -or
     [int]$Matches[5] -lt 1){throw 'Missing local arrows, sword blows, casualties or result'}
 $ended=[int]$Matches[1]
+$liveShots=[int]$Matches[3]
 if($rows[5] -cnotmatch " REGIONAL_WEST_DAWN_OK ford=$ford west=$west at=(\d+) day=(\d+) walked=([0-9.]+) neutral=true items=0 silver=6$" -or
     $Matches[1] -ne $Matches[2] -or [int]$Matches[1] -le ($ended+24) -or [double]$Matches[3] -le 400){
     throw 'Neutral witness, clocks or inventory did not reconcile'}
 
+if ($Cross){
+    $r=@($Section -cmatch '^\[ATLAS\] (WEST_CROSS_\w+|REGIONAL_WEST_CROSS_OK) ')
+    $partial=4*($boundary%10)
+    if($r.Count -ne 4 -or $partial -lt 4 -or $partial -gt 20 -or
+        $r[0] -cnotmatch " WEST_CROSS_BEFORE at=$($boundary-1) bodies=$partial shield=(\d+) hp=20 archer=(\d+) spent=0$" -or
+        $Matches[1] -eq $Matches[2]){throw 'Missing partial formation before the first exchange'}
+    $shield=$Matches[1]
+    $archer=$Matches[2]
+    if($r[1] -cnotmatch " WEST_CROSS_ROUND at=$boundary shield=$shield hp=([\d.]+) archer=$archer spent=1 remote=8 physical=0$" -or
+        [double]$Matches[1] -le 0 -or [double]$Matches[1] -ge 20){throw 'No proven remote losses'}
+    if($r[2] -cnotmatch ' WEST_CROSS_SHOT at=(\d+) slot=(\d+) archer=(\d+) spent=2 remote=1 physical=1 effort=80$' -or
+        [int]$Matches[1] -le $assembled -or [int]$Matches[1] -ge $ended -or [int]$Matches[2] -ge $partial -or
+        ([int]$Matches[2]%6) -notin 2,4 -or ($Matches[2] -eq '2' -and $Matches[3] -ne $archer)){
+        throw 'No staged archer paid for a live shot'}
+    if($r[3] -cnotmatch " REGIONAL_WEST_CROSS_OK west=$west partial=$partial remote=8 physical=$liveShots paid=$liveShots sprintTicks=[1-9]\d*$"){
+        throw 'Missing local ammunition and payment evidence'}
+}
 if ($Bearing){
     $r=@($Section -cmatch '^\[ATLAS\] (BEARING_\w+|REGIONAL_WEST_BEARING_OK) ')
     if ($r.Count -ne 6 -or $r[0] -cnotmatch ' BEARING_PIN pin=(\d+) at=(\d+) order=false$' -or

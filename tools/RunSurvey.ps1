@@ -3893,6 +3893,8 @@ function Assert-SurveyRegional {
         & (Join-Path $PSScriptRoot 'AssertWestDawn.ps1') -Section $Section -Order $order -Bearing
     } elseif ($Name -ceq 'regional_west_dawn') {
         & (Join-Path $PSScriptRoot 'AssertWestDawn.ps1') -Section $Section -Order $order
+    } elseif ($Name -ceq 'regional_west_cross') {
+        & (Join-Path $PSScriptRoot 'AssertWestDawn.ps1') -Section $Section -Order $order -Cross
     } elseif ($Name -ceq 'regional_west_transfer') {
         & (Join-Path $PSScriptRoot 'AssertWestTransfer.ps1') -Section $Section -Order $order
     } elseif ($Name -ceq 'regional_west_wing') {
@@ -5496,7 +5498,7 @@ try {
     $regional+='regional_west_pass','regional_west_detour','regional_west_rider','regional_west_yield','regional_west_relay'
     $regional+='regional_stress_48','regional_stress_96'
     $regional+='regional_west_join','regional_west_wing','regional_west_flag','regional_west_relic','regional_west_transfer'
-    $regional+='regional_west_dawn'
+    $regional+='regional_west_dawn','regional_west_cross'
     $regional+='regional_west_pack','regional_west_post_road','regional_west_bearing'
     $regional+='regional_west_trade'
     $regional+='regional_west_guide'

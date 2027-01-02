@@ -136,6 +136,54 @@ public final class WestClashCheck {
         check(WestClash.read(c.batch(),c.started(),peace.save()).pact(),"durable treaty");
         check(!peace.advance(18900,false,false)&&peace.alive(1)+peace.alive(2)==24,"no late casualties");
     }
+    // Start at the same offset as a natural early battle. Save after each
+    // four-file batch, then after the first paid local shot and sword cut.
+    private static void crossing()throws IOException{
+        for(int offset=1;offset<=5;offset++){
+            var f=new SandFront();
+            var c=new WestCampaign(WORLD);
+            int start=180+offset,open=start+1400;
+            f.campaign(start,true,false,0);
+            f.campaign(start+400,false,false,0);c.step(start+400,f);
+            check(c.early()!=null&&c.fight().opened()==open,"early call");
+            f.campaign(open,false,false,0);c.step(open,f);
+            var remote=reload(c);
+            int boundary=open+WestClash.INTERVAL;
+            remote.step(boundary,f);
+            check(remote.fight().hp(0)<20&&remote.fight().hp(3)<20&&remote.fight().spent(2)==1,"first volley");
+            for(int j=0;j<COUNT/WestColumn.ADD_LIMIT;j++){
+                int now=boundary-offset+j;
+                c.step(now,f);
+                c=reload(c);
+                var w=c.fight();
+                if(now>=boundary)check(w.save().equals(remote.fight().save()),"one remote round per batch");
+                else check(w.rounds()==0&&w.spent(2)==0&&w.hp(0)==20,"no early debit");
+            }
+            var w=c.fight();
+            check(!w.updated(0,20,0,null,null)&&!w.updated(2,20,0,null,null),"no stale first file write");
+            int now=boundary+23;
+            w.advance(now,true,false);
+            for(int i:new int[]{0,2}){
+                var bar=RoadReserve.gate(SandFront.group(c.batch(),i),i);
+                bar.advance(now,false);
+                check(bar.commit(i==2)&&!bar.commit(i==2),"single paid action");
+                check(w.updated(i,w.hp(i),i==2?2:0,WestMelee.post(i),bar),"real action recorded");
+            }
+            c=reload(c);w=c.fight();
+            check(w.hp(0)==remote.fight().hp(0)&&w.spent(2)==2&&w.effort(0).recovering()&&
+                    !w.effort(2).canDraw(),"one debited volley, one shot, one cut");
+            for(int i:new int[]{0,2}){
+                var bar=w.effort(i);
+                bar.advance(now+1,false);
+                check(bar.points()==80&&bar.save()[2]==1&&!bar.commit(i==2),"no refund or immediate second action");
+            }
+            c.step(boundary+WestClash.INTERVAL,f);c=reload(c);
+            check(c.fight().hp(0)==w.hp(0)&&c.fight().spent(2)==2&&c.fight().rounds()==2,
+                    "leave during paid local round");
+            c.step(boundary+2*WestClash.INTERVAL,f);c=reload(c);
+            check(c.fight().spent(2)==3&&c.fight().rounds()==3,"remote resumes exactly once");
+        }
+    }
     private static void unattended(){
         var fate=new java.util.SplittableRandom(141);
         int[] wins=new int[3];
@@ -159,7 +207,7 @@ public final class WestClashCheck {
         System.out.println("WEST_UNATTENDED battles=2048 results="+java.util.Arrays.toString(wins)+" survivors="+survivors);
     }
     public static void main(String[] args)throws Exception{
-        remote();local();peace();unattended();
+        remote();local();peace();crossing();unattended();
         System.out.println("WEST_CLASH_OK checks="+checks+" invalid="+corruptions+" reloads="+returns);
     }
 }

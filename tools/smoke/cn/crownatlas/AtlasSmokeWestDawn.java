@@ -32,7 +32,8 @@ public final class AtlasSmokeWestDawn implements AtlasSmokeRegional {
     private static volatile WeakReference<AtlasSmokeWestDawn> active=new WeakReference<>(null);
     private static final List<String> FRAMES=List.of("flags","ridge","ranks","arrows","contact","rest")
             .stream().map(n->"regional_west_dawn_"+n).toList();
-    private enum Step { SOUTH,EAST,FLAGS,WEST,CLIMB,RIDGE,CROSS,RANKS,ARROWS,CONTACT,REST,DONE }
+    private enum Step { SOUTH,EAST,FLAGS,WEST,CLIMB,RIDGE,OUTER,STAGE,HOLD,CROSS,RANKS,ARROWS,CONTACT,REST,DONE }
+    private final AtlasSmokeWestCross cross;
     private final AtlasSmokeTrailWalk walk=new AtlasSmokeTrailWalk(false);
     private final ServerLevel level;
     private final UUID owner;
@@ -54,11 +55,14 @@ public final class AtlasSmokeWestDawn implements AtlasSmokeRegional {
     private int age;
     private boolean writing;
     private Step step=Step.SOUTH;
-    AtlasSmokeWestDawn(ServerPlayer p){
+    AtlasSmokeWestDawn(ServerPlayer p){this(p,null);}
+    AtlasSmokeWestDawn(ServerPlayer p,AtlasSmokeWestCross cross){
+        this.cross=cross;
         level=p.serverLevel();feet=p.position();owner=p.getUUID();
         active=new WeakReference<>(this);
     }
-    @Override public List<String> frames(){return FRAMES;}
+    @Override public List<String> frames(){return cross==null?FRAMES:
+            FRAMES.stream().map(n->n.replace("_dawn_","_cross_")).toList();}
 
     @SubscribeEvent public static void message(ClientChatReceivedEvent.System e){
         var a=active.get();
@@ -87,6 +91,7 @@ public final class AtlasSmokeWestDawn implements AtlasSmokeRegional {
         if(e.loadedFromDisk()||!SandFront.bow(f.sandIndex())||arrow.getDeltaMovement().length()<=.5||
                 !a.flights.add(arrow.getUUID()))a.problem="unpaid or repeated flight";
         a.arrows++;
+        if(a.cross!=null)a.cross.released(f);
     }
     @SubscribeEvent(priority=EventPriority.LOWEST)
     public static void hit(LivingDamageEvent e){
@@ -122,6 +127,7 @@ public final class AtlasSmokeWestDawn implements AtlasSmokeRegional {
         if(now<w.opened())check(c.phase()==Phase.MARCH,"premature fighting");
         if(now==w.opened())check(c.phase()==Phase.WAR&&f.phase()==cn.crownatlas.conflict.Conflict.Phase.WAR,
                 "not one shared declaration");
+        if(cross!=null)cross.track(p,c,now,arrows,blows.isEmpty(),losses);
         if(p.distanceToSqr(WestRoute.CENTER)>66*66)return;
         int count=0,paid=0;
         for(int i=0;i<WestCampaign.COUNT;i++){
@@ -136,7 +142,8 @@ public final class AtlasSmokeWestDawn implements AtlasSmokeRegional {
             count++;
         }
         if(joined==0&&count==WestCampaign.COUNT){
-            check(w.alive(1)==12&&w.alive(2)==12&&watch&&metres>300&&now<w.opened()+100,"missed both ranks");
+            check(w.alive(1)==12&&w.alive(2)==12&&watch&&metres>300&&
+                    (cross==null?now<w.opened()+100:cross.assembled(now,w)),"missed both ranks");
             joined=now;ready=true;
             log("WEST_DAWN_LINE west="+west+" at="+now+" wheat=12 copper=12 walked="+metres);
         }
@@ -153,7 +160,7 @@ public final class AtlasSmokeWestDawn implements AtlasSmokeRegional {
             check(Math.abs(w.hp(i)+losses[i]-20)<.01,"unseen blow at "+i);
             paid+=w.spent(i);
         }
-        check(paid==arrows,"phantom arrows");
+        check(paid==arrows+(cross==null?0:cross.remote()),"phantom arrows");
         if(closed==0&&w.ended()!=0){
             check(w.ended()==now&&c.phase()==Phase.REST&&struck==3&&arrows>0&&hit>0&&melee>0&&count<24,
                     "not a live two-way battle");
@@ -182,6 +189,7 @@ public final class AtlasSmokeWestDawn implements AtlasSmokeRegional {
         feet=p.position();metres+=stride;
         if(ford==null&&f.batch()!=null){
             ford=f.batch();muster=f.opened();
+            if(cross!=null)cross.muster(muster);
             check(muster==now&&now>first&&now-first<250&&feet.subtract(SandField.center()).horizontalDistance()<=88,
                     "not a first southbound muster");
             log("WEST_DAWN_MUSTER ford="+ford+" at="+muster+" walked="+metres);
@@ -203,7 +211,7 @@ public final class AtlasSmokeWestDawn implements AtlasSmokeRegional {
     private void next(Step s){age=0;step=s;}
     private boolean photo(Minecraft mc,BiPredicate<Minecraft,String> shot,String label,boolean ok){
         if(!writing&&!ok)return false;
-        writing=!shot.test(mc,"regional_west_dawn_"+label);return !writing;
+        writing=!shot.test(mc,(cross==null?"regional_west_dawn_":"regional_west_cross_")+label);return !writing;
     }
     private boolean ranks(Minecraft mc){
         if(!ready)return false;
@@ -223,7 +231,7 @@ public final class AtlasSmokeWestDawn implements AtlasSmokeRegional {
                 "stalled dawn route "+step+" "+mc.player.position());
         boolean aim;
         switch(step){
-            case SOUTH->{if(go(mc,11721.5,8209.5,false))next(Step.EAST);}
+            case SOUTH->{if((cross==null||cross.depart(tick))&&go(mc,11721.5,8209.5,false))next(Step.EAST);}
             case EAST->{if(go(mc,11742.5,8209.5,false))next(Step.FLAGS);}
             case FLAGS->{
                 aim=walk.face(mc,11765.5,69,8209.5);
@@ -235,8 +243,11 @@ public final class AtlasSmokeWestDawn implements AtlasSmokeRegional {
             }
             case WEST->{if(go(mc,11726.5,8209.5,false))next(Step.CLIMB);}
             case CLIMB->{if(go(mc,11588.5,8107.1,true))next(Step.RIDGE);}
-            case RIDGE->{if(photo(mc,shot,"ridge",walk.face(mc,11483.5,79,8029.1)))next(Step.CROSS);}
-            case CROSS->{if(go(mc,11483.5,8029.1,true))next(Step.RANKS);}
+            case RIDGE->{if(photo(mc,shot,"ridge",walk.face(mc,11483.5,79,8029.1)))next(cross==null?Step.CROSS:Step.OUTER);}
+            case OUTER->{if(go(mc,11536,8068,true))next(Step.STAGE);}
+            case STAGE->{if(tick>=muster+1401&&go(mc,11520.47,8056.56,false))next(Step.HOLD);}
+            case HOLD->{if(cross.approach(tick,muster,mc.player.position()))next(Step.CROSS);}
+            case CROSS->{if(go(mc,11483.5,8029.1,cross==null||ready))next(Step.RANKS);}
             case RANKS->{if(photo(mc,shot,"ranks",walk.face(mc,11460.5,79.5,8024.5)&&ranks(mc)))next(Step.ARROWS);}
             case ARROWS->{if(photo(mc,shot,"arrows",walk.face(mc,11454,79.7,8023)&&arrows>=2))next(Step.CONTACT);}
             case CONTACT->{if(photo(mc,shot,"contact",walk.face(mc,11457,79,8021)&&hit>0&&melee>0))next(Step.REST);}
@@ -249,6 +260,7 @@ public final class AtlasSmokeWestDawn implements AtlasSmokeRegional {
     @Override public void verify(ServerPlayer p){
         active.clear();
         var b=VoyageBook.get(level);
+        if(cross!=null)cross.finish(WestCampaign.get(level),arrows);
         check(step==Step.DONE&&ready&&hint==1&&reported==1&&closed>joined&&seen.size()==24&&flights.size()==arrows&&
                 !WestArrows.sold(b,WestCampaign.get(level))&&!b.wages.earned(owner,ford,1)&&!b.wages.earned(owner,ford,2)&&
                 !b.wages.earned(owner,west,1)&&!b.wages.earned(owner,west,2)&&metres>400&&

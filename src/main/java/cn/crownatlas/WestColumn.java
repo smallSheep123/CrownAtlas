@@ -174,7 +174,14 @@ final class WestColumn implements LineCommand {
                     !l.isPositionEntityTicking(f.blockPosition()))){
                 drop(i);next[i]=now+4;f=null;
             }
-            if(f!=null)continue;
+            if(f!=null){
+                // The first files can be present before all survivors fit.
+                // A remote round still owns that interval. Apply its losses
+                // before turn() can issue the first live order, even if
+                // this is the tick on which the last file arrives.
+                if(!battle.attending())f.catchUpWest(this,w.hp(i),w.spent(i));
+                continue;
+            }
             if(added>=ADD_LIMIT||allowance<=0||next[i]>now){full=false;continue;}
             var at=w.feet(i);
             // A battle resolved entirely out of sight has no saved feet.

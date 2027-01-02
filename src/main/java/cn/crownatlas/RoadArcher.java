@@ -48,6 +48,14 @@ final class RoadArcher {
         revision=(long)(body.getId()&Integer.MAX_VALUE)<<32;
     }
     int spent(){return spent;}
+    // A round simulated while staging has no physical projectile. Keep
+    // the original weapon instance, effort and shot sequence of this file.
+    void accountRemote(int used){
+        if(used<=spent||used>limit)return;
+        detach();
+        spent=used;
+        if(spent==limit)equip(blade);
+    }
     void resume(int used){resume(used,0);}
     void resume(int used,int supplied){
         if(!ReedPatrol.validQuiver(used,supplied)||spent!=0||limit!=QUIVER||draw!=null)

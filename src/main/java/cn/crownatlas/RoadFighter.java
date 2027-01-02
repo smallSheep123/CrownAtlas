@@ -138,6 +138,13 @@ public final class RoadFighter extends PathfinderMob {
     RoadReserve effort(){return melee.effort;}
     int arrowsSpent(){return archer==null?0:archer.spent();}
     void resumeQuiver(int count){archer.resume(count);}
+    void catchUpWest(WestColumn line,float health,int shots){
+        if(field!=line||line==null||!isAlive())return;
+        // Never heal or repay a swing, move the actor, or synthesize a
+        // second damage event for a casualty already in the roster.
+        if(health>0&&health<getHealth())setHealth(health);
+        if(archer!=null)archer.accountRemote(shots);
+    }
     private int started;
     private long last=-1;
 
