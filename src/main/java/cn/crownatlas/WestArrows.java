@@ -6,6 +6,7 @@ import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.animal.horse.Horse;
 import net.minecraft.world.item.Items;
 import static cn.crownatlas.WestCampaign.msg;
 
@@ -110,8 +111,19 @@ final class WestArrows {
         if(!buyer(c,i,now)||!available(p,c,now)||f==null||l.getEntity(f.getUUID())!=f||
                 c!=WestCampaign.get(l)||!c.scene.belongs(f)||!WestMelee.inside(f.position())||
                 !RoadCamp.single(l)||!RoadCompany.present(f,f.owner(),p)||p.distanceToSqr(f)>4.5*4.5||
-                !p.hasLineOfSight(f)||!p.getMainHandItem().isEmpty()||!p.onGround()||
-                p.isSleeping()||p.containerMenu!=p.inventoryMenu||ReedGateDesk.occupied(p,b)){
+                !p.hasLineOfSight(f)||!p.getMainHandItem().isEmpty()||
+                p.isSleeping()||p.containerMenu!=p.inventoryMenu||b.locked()||p.isCreative()){
+            p.sendSystemMessage(c.result());return null;
+        }
+        // A mounted traveller may ask a real survivor what the army needs.
+        // It is never a firm offer. Even an earlier quote expires on asking.
+        if(p.getVehicle() instanceof Horse h&&h.getControllingPassenger()==p&&
+                h.getUUID().equals(b.mounts.owned(p.getUUID()))&&SaddleYard.owned(p.getUUID(),h)){
+            p.sendSystemMessage(sold(b,c)?msg("arrows.done"):
+                    msg("arrows.rider",SandColors.name(SandFront.side(i)),COUNT,PRICE));
+            return null;
+        }
+        if(!p.onGround()||ReedGateDesk.occupied(p,b)){
             p.sendSystemMessage(c.result());return null;
         }
         if(sold(b,c)){p.sendSystemMessage(msg("arrows.done"));return null;}

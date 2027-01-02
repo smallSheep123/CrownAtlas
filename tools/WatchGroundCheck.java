@@ -11,6 +11,17 @@ public final class WatchGroundCheck {
         check(WatchGround.patrolled(12058,82,10642),"Copperbell fatal encounter");
         check(WatchGround.patrolled(12038,82,10813),"Copperbell felt counter");
         check(!WatchGround.patrolled(12058,20,10642),"underground of gate");
+        check(WatchGround.patrolled(11262,100,8016),"night rider above the western waymark");
+        check(!WatchGround.patrolled(11262,57,8016),"below the post road");
+        check(!WatchGround.eastPost(11262,100,8100),"off the road");
+        var east=CoachMotion.route(123,134);
+        for(int metres=0;metres<=east.length();metres++){
+            var p=east.at(123,metres);
+            int x=(int)Math.floor(p.x()),z=(int)Math.floor(p.z()),y=Atlas.at(x,z).y()+1;
+            check(WatchGround.patrolled(x,y,z),"night coach "+metres);
+            check(!WatchGround.eastPost(x,y-52,z),"deep "+metres);
+            check(!WatchGround.eastPost(x,y+55,z),"sky "+metres);
+        }
         for(var town:Atlas.graph.towns){
             check(WatchGround.patrolled(town.x(),town.y(),town.z()),"centre");
             for(int dir=0;dir<4;dir++){

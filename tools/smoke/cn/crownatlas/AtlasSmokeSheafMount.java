@@ -100,7 +100,7 @@ final class AtlasSmokeSheafMount implements AtlasSmokeRegional {
     private volatile boolean checked,cancelled,bought,paid,riding,down,restored;
     private Vec3 last,parked,previousHorse;
     private double crossed,travel;
-    private int ticks,age;
+    private int ticks,age,waiting;
     private CameraType camera;
     private AtlasSmokeFreeMarchSave reload;
 
@@ -174,6 +174,13 @@ final class AtlasSmokeSheafMount implements AtlasSmokeRegional {
         }
         check(deed.equals(horse)&&stock==null&&cancelled,"lost horse or duplicate display");
         var e=l.getEntity(deed);
+        // The local player may join before the entity section has loaded.
+        // Allow only this brief initial absence. No recreating the horse,
+        // no changing the deed, no exemption once we have seen it again.
+        if(now==Step.BACK&&!restored&&e==null&&++waiting<=120){
+            receipt(b,p);
+            return;
+        }
         check(e instanceof Horse,"horse missing "+now);
         var h=(Horse)e;
         check(h.isAlive()&&h.isSaddled()&&SaddleYard.owned(owner,h)&&!h.isInWall()&&!h.isInWaterOrBubble(),
@@ -195,6 +202,7 @@ final class AtlasSmokeSheafMount implements AtlasSmokeRegional {
             check(!p.isPassenger()&&!h.isVehicle()&&parked.distanceToSqr(h.position())<.25,
                     "horse moved or remounted on login");
             receipt(b,p);
+            if(!restored)log("SHEAF_ENTITY horse="+deed+" delayed="+waiting+" parked="+h.position());
             actor=h.getId();restored=true;return;
         }
         if(p.isPassenger()){

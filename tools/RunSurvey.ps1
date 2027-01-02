@@ -4583,8 +4583,13 @@ function Assert-SurveyRegional {
             @($Section -cmatch '^\[ATLAS\] REGIONAL_RELIEF_OK ').Count -ne 1) {throw 'Missing roadside patrol or outcome'}
     } elseif ($Name -ceq 'regional_sheaf_mount') {
         Assert-SheafMount -Section $Section -Order $order -Name $Name
-    } elseif ($Name -ceq 'regional_sheaf_arrows') {
-        Assert-SheafMount -Section $Section -Order $order -Name $Name -ArrowLabels @('regional_sheaf_arrows_quote','regional_sheaf_arrows_paid')
+    } elseif ($Name -in 'regional_sheaf_arrows','regional_sheaf_ride') {
+        $base=$order
+        if ($Name -ceq 'regional_sheaf_ride') {
+            & (Join-Path $PSScriptRoot 'AssertSheafRide.ps1') -Section $Section -Order $order
+            $base=$order[0..16]
+        }
+        Assert-SheafMount -Section $Section -Order $base -Name $Name -ArrowLabels @('regional_sheaf_arrows_quote','regional_sheaf_arrows_paid')
         $bundle=@($Section -cmatch '^\[ATLAS\] (SHEAF_SOLD|GOLD_ARROWS_\w+|SHEAF_DISK) ')
         if ($bundle.Count -ne 5 -or $bundle[0] -cnotmatch '^\[ATLAS\] SHEAF_SOLD horse=([a-f0-9-]{36}) ' -or
             $bundle[1] -cne '[ATLAS] GOLD_ARROWS_QUOTE driver=coach/123/134 silver=1 arrows=0 grams=0 cancelled=true refreshed=true' -or
@@ -5561,7 +5566,7 @@ try {
     $regional+='regional_front','regional_front_join','regional_front_food','regional_front_service','regional_front_pay','regional_front_post'
     $regional+='regional_front_pass','regional_front_fare'
     $regional+='regional_harbour_skiff','regional_skiff_island'
-    $regional+='regional_wheat','regional_copper','regional_seed','regional_pad','regional_seed_relay','regional_sheaf_mount','regional_sheaf_arrows'
+    $regional+='regional_wheat','regional_copper','regional_seed','regional_pad','regional_seed_relay','regional_sheaf_mount','regional_sheaf_arrows','regional_sheaf_ride'
     $regional+='regional_quarry'
     $regional+='regional_reed_appeal','regional_reed_mark'
     $regional+='regional_road_quiet','regional_brace'
