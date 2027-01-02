@@ -27,6 +27,9 @@ final class RoadWatch {
         return distanceSquared<=limit*limit;
     }
     private final RoadFighter[] watch=new RoadFighter[MULE-GUARDS];
+    // The line can retire all its bodies before an abandoned run closes.
+    // Keep only its world-free meters until the post takes its survivors back.
+    private RoadReserve[] fighting,roster;
     private final Vec3[] home=new Vec3[watch.length];
     private final RoadFlankOrders flank=new RoadFlankOrders();
     private final BridgePatrol patrol=new BridgePatrol(this);
@@ -115,6 +118,15 @@ final class RoadWatch {
                 (opening||p.distanceToSqr(f)<=24*24))return run;
         return null;
     }
+    private void engage(Company c){
+        engaged=c.run;
+        roster=c.effort;
+        fighting=java.util.Arrays.copyOfRange(roster,GUARDS,MULE);
+    }
+    private void disengage(){engaged=null;fighting=null;roster=null;}
+    private void rememberFight(){
+        for(int j=0;j<fighting.length;j++)camp.remember(GUARDS+j,fighting[j],engaged);
+    }
     private void retire(){
         flank.reset();
         for(int j=0;j<watch.length;j++){
@@ -129,7 +141,7 @@ final class RoadWatch {
         // Returning offline must not bind the public convoy to the private
         // patrol or post, even after combat while a delivery is still open.
         if(p==null||c!=null&&c.publicFight){
-            patrol.retire();retire();engaged=null;camp=null;
+            patrol.retire();retire();disengage();camp=null;
             return;
         }
         boolean active=c!=null&&c.active();
@@ -144,11 +156,12 @@ final class RoadWatch {
         if(active&&c.stage==Stage.FIGHT){
             if(!c.run.equals(engaged)){
                 camp.resume(c,now);
-                engaged=c.run;
+                engage(c);
             }
+            rememberFight();
             retire();return; // EscortMarch owns all combatants from this point.
         }
-        engaged=null;
+        disengage();
         if(active&&(c.stage==Stage.CLEAR||c.stage==Stage.ARRIVED))camp.resume(c,now);
         if(d>AWAY*AWAY){
             retire();
@@ -182,6 +195,7 @@ final class RoadWatch {
             var target=free.target(p,f,hostile);
             if(target==null)target=patrol.challenge(f,now);
             f.order(p,home[j],target,false);
+            camp.remember(i,f.effort());
             // A swordsman fencing a guard should finish his movement toward
             // that guard. Do not overwrite it with a flank around the player.
             if(target==p&&!active)visible|=1<<j;
@@ -201,7 +215,7 @@ final class RoadWatch {
             // materialise a new man beside a traveller looking down the road.
             if(p.distanceToSqr(feet)<25||p.tickCount>LOGIN_TICKS&&p.distanceToSqr(feet)<24*24&&
                     StreetLifeGround.visible(l,feet))continue;
-            var f=RoadFighter.spawn(l,run,owner,slot,true,feet,post.yaw(),camp.hp(slot));
+            var f=RoadFighter.spawn(l,run,owner,slot,true,feet,post.yaw(),camp.hp(slot),camp.effort(run,slot));
             if(f==null)continue;
             home[slot-GUARDS]=feet;
             f.atPost(this);
@@ -239,17 +253,24 @@ final class RoadWatch {
             c.effort[i]=f.effort();
             c.feet[i]=new Spot(f.getX(),f.getY(),f.getZ(),f.getYRot());
         }
-        engaged=c.run;
+        engage(c);
         retire();
     }
     void resume(RoadFighter f){
-        if(camp!=null&&f.run().equals(engaged))f.atPost(this);
+        if(camp!=null&&f.run().equals(engaged)){
+            // A hit can change weapons while another slot is still waiting
+            // for clear footing, before the first order of the rebuilt line.
+            roster[f.slot()]=f.effort();
+            fighting[f.slot()-GUARDS]=f.effort();
+            f.atPost(this);
+        }
     }
     // A cancelled contract retires its escorts but cannot dismiss a living
     // enemy from under the player's nose. Keep those bodies under the original
     // identity until they have gone out of range.
     void returnSurvivors(UUID old,LivingEntity[] herd){
         if(camp==null||!old.equals(engaged))return;
+        rememberFight();
         for(int j=0;j<watch.length;j++){
             if(!(herd[GUARDS+j] instanceof RoadFighter f)||!f.isAlive()||f.isRemoved()||
                     !old.equals(f.run())||camp.hp(f.slot())==0)continue;
@@ -259,7 +280,7 @@ final class RoadWatch {
             // Use one sighting interval without raising an alarm outside the lane.
             regroupUntil=f.level().getGameTime()+SIGHTING_TICKS;
         }
-        engaged=null;
+        disengage();
     }
     void report(RoadFighter f){reportBlow(f,false,null,0);}
     // Only hurt() supplies a positive 'before' for a verified player or
@@ -272,6 +293,7 @@ final class RoadWatch {
         float previous=camp.hp(f.slot());
         boolean playerBlow=!guardBlow&&f.getHealth()<previous;
         camp.report(f.slot(),f.getHealth(),f.arrowsSpent(),now);
+        camp.remember(f.slot(),f.effort(),engaged);
         if(before==previous&&before>f.getHealth()&&(attacker!=null||clearing)&&posted(f)&&engaged==null&&
                 f.run().equals(run)&&f.level() instanceof ServerLevel l&&RoadCamp.single(l)){
             var player=l.players().get(0);

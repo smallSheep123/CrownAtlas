@@ -10,6 +10,7 @@ import static cn.crownatlas.RoadEffort.RULES;
  * Shared by that slot's sword, bow and shield. No entity or world references. */
 final class RoadReserve {
     static final int RELOAD=23, BLADE=40, BRACE=60, RECOVERY=13;
+    private static final long MAX_RECEIPT=Long.MAX_VALUE/2;
     private CombatStamina bar;
     private final HashMap<UUID,Boolean> contacts=new HashMap<>();
     private boolean attached;
@@ -25,7 +26,10 @@ final class RoadReserve {
     int points(){return bar.points();}
     boolean tired(){return points()<RULES.swing();}
     boolean canRaise(){return guard==0;}
-    boolean canDraw(){return reload==0&&!keepBlade()&&!recovering()&&!tired();}
+    boolean matches(int slot,UUID run){
+        return bar.life()==slot+1&&(run==null||bar.actor().equals(run));
+    }
+    boolean canDraw(){return bar.processed()<MAX_RECEIPT&&reload==0&&!keepBlade()&&!recovering()&&!tired();}
     boolean keepBlade(){return blade>0;}
     boolean recovering(){return recovery>0;}
     void raise(){guard=BRACE;}
@@ -51,6 +55,8 @@ final class RoadReserve {
         if(recovery>0)recovery--;
     }
     private boolean pay(Use use){
+        // Even a failed attempt needs a receipt the next save can read.
+        if(bar.processed()>=MAX_RECEIPT)return false;
         var result=bar.attempt(new Attempt(bar.actor(),bar.life(),bar.processed()+1,bar.tick(),use));
         bar=result.after();
         return result.result()==Result.PAID;
@@ -88,7 +94,7 @@ final class RoadReserve {
     }
     private static RoadReserve restore(UUID run,int slot,long[] data,boolean gate,boolean archer){
         if(data.length!=7||data[0]<0||data[0]>RULES.capacity()||data[1]<0||data[1]>RULES.delay()||
-                data[2]<0||data[2]>Long.MAX_VALUE/2||data[3]<0||data[3]>BRACE||
+                data[2]<0||data[2]>MAX_RECEIPT||data[3]<0||data[3]>BRACE||
                 data[4]<0||data[4]>RELOAD||data[5]<0||data[5]>BLADE||data[6]<0||data[6]>RECOVERY||
                 !archer&&(data[4]!=0||data[5]!=0))
             throw new IllegalArgumentException("invalid road effort");

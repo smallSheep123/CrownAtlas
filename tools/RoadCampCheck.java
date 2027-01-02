@@ -131,6 +131,8 @@ public final class RoadCampCheck {
         alter.accept(tag);
         var camp=RoadCamp.read(tag);
         camp.report(4,0,0,10);
+        camp.remember(4,new RoadReserve(HOST,4));
+        check(camp.effort(HOST,4)==null&&!camp.isDirty(),"exposed a broken reserve");
         check(camp.count()==RoadCamp.BROKEN&&!camp.returnIfAway(999_999,true,false)&&save(camp).equals(tag),"damaged camp rewritten");
     }
     private static void casualties()throws Exception{
@@ -215,6 +217,231 @@ public final class RoadCampCheck {
             check(!ChartSight.loaded((x,z)->true,.5,45.5,at.x(),at.z()),"saw picket from Martin");
         }
     }
+    private static void reserves()throws Exception{
+        var camp=new RoadCamp();
+        var initial=save(camp);
+        var other=new UUID(81,13);
+        var bow=new RoadReserve(HOST,BOWMAN);
+        camp.remember(BOWMAN,bow);
+        check(!camp.isDirty()&&initial.equals(save(again(camp)))&&camp.effort(HOST,BOWMAN)==null,"rewrote old post");
+        bow.advance(982,false);
+        check(bow.commit(true)&&!bow.commit(true),"duplicate first release");
+        camp.report(BOWMAN,20,1,982);
+        camp.setDirty(false);
+        camp.remember(BOWMAN,bow);
+        check(camp.isDirty(),"shot not marked");
+        camp.setDirty(false);
+        camp.remember(BOWMAN,bow);
+        check(!camp.isDirty(),"unchanged post marked");
+        bow.advance(983,false);bow.advance(984,false);
+        check(Arrays.equals(save(camp).getLongArray("effort4"),new long[]{80,4,1,0,23,0,0}),"live alias");
+        camp.remember(BOWMAN,bow);
+        var data=save(camp);
+        var loaded=RoadCamp.read(data);
+        data.getLongArray("effort4")[0]=0;
+        long[] exit={80,2,1,0,21,0,0}; // First shot, two idle ticks, then save.
+        for(var old:new RoadCamp[]{camp,loaded,again(loaded)}){
+            var rebuilt=old.effort(other,BOWMAN);
+            rebuilt.advance(90_000,false);
+            rebuilt.advance(90_000,false);
+            check(Arrays.equals(rebuilt.save(),exit)&&old.arrows()==1&&old.hp(BOWMAN)==20,"free rest or NBT alias");
+            for(int step=1;step<=21;step++){
+                rebuilt.advance(90_000+step,false);
+                check(rebuilt.canDraw()==(step==21),"reload window "+step);
+                if(step==2||step==3||step==11||step==12)
+                    check(rebuilt.points()==(step==2?80:step==3?82:step==11?98:100),"idle point "+step);
+            }
+            check(Arrays.equals(save(old).getLongArray("effort4"),exit),"reused a live reserve");
+        }
+        bow.changeWeapon();
+        camp.remember(BOWMAN,bow);
+        var swordsman=new RoadReserve(HOST,3);
+        swordsman.advance(300,false);
+        check(swordsman.commit(false),"unpaid slash");
+        camp.remember(3,swordsman);
+        camp.remember(5,bow);
+        camp=again(camp);
+        var blade=camp.effort(other,BOWMAN);
+        var sword=camp.effort(other,3);
+        for(int step=0;step<=40;step++){
+            blade.advance(12_000+step,false);
+            sword.advance(12_000+step,false);
+            check(blade.keepBlade()==(step<40)&&blade.canDraw()==(step==40)&&sword.recovering()==(step<13),
+                    "switched or struck early "+step);
+        }
+        check(camp.effort(other,5)==null&&!camp.returnIfAway(99_999,true,false),"borrowed another slot");
+        camp.report(3,0,0,400);
+        camp.remember(3,swordsman);
+        check(!save(camp).contains("effort3")&&camp.effort(HOST,3)==null,"resurrected sword");
+        camp.report(5,0,0,400);
+        check(camp.patrol.deploy(new UUID(80,14),500,true),"patrol");
+        camp=again(camp);
+        check(save(camp).getInt("format")==2&&!camp.patrol.update(639,camp,false)&&camp.patrol.update(640,camp,false)
+                &&!camp.patrol.update(640,camp,false)&&camp.hp(4)==14&&camp.arrows()==1
+                &&Arrays.equals(camp.effort(other,4).save(),bow.save()),"remote injury changed reserve");
+        camp.rememberBand();
+        camp=again(camp);
+        check(save(camp).getInt("format")==3&&camp.patrol.update(789,camp,false)&&camp.hp(4)==2
+                &&camp.patrol.update(790,camp,false)&&camp.count()==0&&camp.arrows()==0
+                &&!save(camp).contains("effort4")&&camp.clearedAt(790),"remote death left a reserve");
+        check(camp.returnIfAway(48_790,true,false)&&again(camp).effort(other,4)==null,"replacement inherited fatigue");
+    }
+    private static void protectedPass()throws Exception{
+        var old=new RoadCamp();
+        var archer=RoadReserve.restore(HOST,4,new long[]{80,4,1,0,23,0,0});
+        old.remember(4,archer);
+        check(!old.isDirty(),"cooldown without an arrow");
+        old.report(4,8,1,3);
+        old.remember(4,archer);
+        var c=departed(new VoyageBook());
+        check(!old.deploy(c,false),"obstructed convoy forced a fight");
+        var copy=again(old);
+        copy.resume(c,50);
+        check(!copy.isDirty()&&copy.hp(4)==8&&copy.arrows()==1&&
+                Arrays.equals(copy.effort(HOST,4).save(),archer.save()),"bypass reset an opponent");
+        // A passage receipt stays with its run. Only a separate encounter
+        // can provide a real FIGHT roster for the mixed-save cases below.
+        var fight=departed(new VoyageBook());
+        var earlier=new RoadCamp();
+        earlier.report(4,12,0,1);
+        check(earlier.deploy(fight,true)&&fight.stage==Stage.FIGHT&&fight.hp[4]==12&&
+                fight.arrowsSpent==0,"second encounter");
+        fight.publicFight=true;
+        copy.resume(fight,51);
+        check(!copy.isDirty()&&save(copy).equals(save(old))&&fight.hp[4]==12,"public fight changed private post");
+        fight.publicFight=false;fight.woods=true;
+        copy.resume(fight,52);
+        check(!copy.isDirty()&&save(copy).equals(save(old))&&fight.hp[4]==12,"detour changed private post");
+        fight.woods=false;
+        for(long t=53;t<=54;t++){
+            copy.resume(fight,t);
+            check(fight.hp[3]==20&&fight.hp[4]==8&&fight.hp[5]==20&&fight.arrowsSpent==1&&
+                    fight.effort[4]==null&&!copy.isDirty()&&save(copy).equals(save(old)),
+                    "split post invented an order or lost a survivor");
+        }
+    }
+    private static void splitFight()throws Exception{
+        var camp=new RoadCamp();
+        var book=new VoyageBook();
+        var c=departed(book);
+        check(camp.deploy(c,true),"no encounter");
+        var empty=book.save(new CompoundTag());
+        var bow=c.effort[4]=new RoadReserve(c.run,4);
+        var blade=c.effort[3]=new RoadReserve(c.run,3);
+        var before=book.save(new CompoundTag());
+        bow.advance(101,false);blade.advance(101,false);
+        check(bow.commit(true)&&blade.commit(false),"missing paid actions");
+        camp.report(4,20,1,101);
+        camp.remember(4,bow,c.run);camp.remember(3,blade,c.run);
+        var newer=again(camp);
+        var missing=VoyageBook.read(empty).escorts.live(HOST);
+        check(missing.effort[4]==null,"unexpected meter on an old contract");
+        newer.resume(missing,102);
+        check(missing.arrowsSpent==1&&Arrays.equals(missing.effort[4].save(),bow.save()),"absent meter reset a shot");
+        var prior=VoyageBook.read(before.copy());
+        check(!prior.locked(),"older book rejected");
+        var restored=prior.escorts.live(HOST);
+        check(restored.arrowsSpent==0&&restored.effort[3].points()==100&&restored.effort[4].canDraw(),
+                "fixture already spent");
+        newer.resume(restored,102);
+        check(restored.arrowsSpent==1&&Arrays.equals(restored.effort[4].save(),bow.save())&&
+                Arrays.equals(restored.effort[3].save(),blade.save()),"older book erased payment");
+        restored.effort[4].advance(1000,false);
+        restored.effort[4].advance(1001,false);
+        newer.resume(restored,1002);
+        check(restored.effort[4].save()[4]==22,"equal receipt rewound an order");
+        newer.remember(4,restored.effort[4],restored.run);
+        check(again(newer).effort(HOST,4).save()[4]==22&&bow.save()[4]==23&&
+                !VoyageBook.read(prior.save(new CompoundTag())).locked(),"independent readback");
+        c.arrowsSpent=2;
+        for(int tick=102;tick<=124;tick++)bow.advance(tick,true);
+        check(bow.commit(true),"second shot not paid");
+        var later=VoyageBook.read(book.save(new CompoundTag())).escorts.live(HOST);
+        var oldPost=again(camp);
+        oldPost.resume(later,125);
+        check(later.arrowsSpent==2&&Arrays.equals(later.effort[4].save(),bow.save())&&oldPost.arrows()==2,
+                "old quiver reset a newer one");
+        var different=departed(new VoyageBook());
+        check(new RoadCamp().deploy(different,true)&&!c.run.equals(different.run),"new encounter");
+        different.effort[4]=new RoadReserve(different.run,4);
+        newer.resume(different,1003);
+        check(different.arrowsSpent==1&&different.effort[3]==null&&different.effort[4].canDraw(),
+                "borrowed action from another run");
+        var stale=save(newer);
+        newer.remember(5,blade,c.run);
+        newer.remember(3,blade,different.run);
+        check(stale.equals(save(newer)),"crossed identity");
+        newer.remember(3,blade);
+        check(!save(again(newer)).contains("effortFor3"),"free encounter claimed a run");
+        newer.report(4,0,1,1004);
+        check(!save(again(newer)).contains("effortFor4"),"dead receipt");
+    }
+    private static void splitHit()throws Exception{
+        var camp=new RoadCamp();
+        var book=new VoyageBook();
+        var c=departed(book);
+        check(camp.deploy(c,true),"hit outside the fight");
+        var bow=c.effort[4]=new RoadReserve(c.run,4);
+        var old=VoyageBook.read(book.save(new CompoundTag()));
+        var saved=old.escorts.live(HOST);
+        check(saved.hp[4]==20&&saved.effort[4].canDraw(),"old book already switched");
+        bow.changeWeapon();
+        camp.report(4,16,0,21);
+        camp.remember(4,bow,c.run);
+        camp=again(camp);
+        camp.resume(saved,22);
+        check(saved.hp[4]==16&&saved.effort[4].save()[5]==40&&!saved.effort[4].canDraw(),
+                "hit before the first payment lost the sword");
+        saved.effort[4].advance(22,false);
+        saved.effort[4].advance(23,false);
+        camp.resume(saved,24);
+        check(saved.effort[4].save()[5]==39&&!VoyageBook.read(old.save(new CompoundTag())).locked(),
+                "same wound restarted the timer");
+    }
+    private static void lastReceipt()throws Exception{
+        long limit=Long.MAX_VALUE/2;
+        for(int i=3;i<=4;i++){
+            var camp=new RoadCamp();
+            var live=RoadReserve.restore(HOST,i,new long[]{100,0,limit-1,0,0,0,0});
+            live.advance(17,false);
+            check(live.commit(i==4)&&live.points()==80&&live.save()[2]==limit,"lost last receipt");
+            if(i==4)camp.report(4,20,1,17);
+            camp.remember(i,live);
+            var last=again(camp).effort(HOST,i);
+            for(int t=20;t<=50;t++)last.advance(t,false);
+            var idle=last.save();
+            check(idle[0]==100&&idle[4]==0&&idle[6]==0&&!last.canDraw()&&!last.commit(i==4)&&
+                    last.shield(50,new UUID(9,10),5)==2&&Arrays.equals(last.save(),idle),"unreadable next receipt");
+            camp.remember(i,last);
+            check(Arrays.equals(again(camp).effort(HOST,i).save(),idle),"overflow on disk");
+        }
+    }
+    private static void badReserves()throws Exception{
+        long[] max={100,4,Long.MAX_VALUE/2,60,23,40,13};
+        var tag=save(new RoadCamp());
+        tag.putInt("spent",8);
+        tag.putLongArray("effort4",max.clone());
+        var old=again(RoadCamp.read(tag));
+        check(old.count()==3&&old.arrows()==8&&Arrays.equals(old.effort(HOST,4).save(),max),"maximum legal values");
+        for(int i=0;i<max.length;i++)for(long bad:new long[]{-1,max[i]+1}){
+            var row=max.clone();
+            row[i]=bad;
+            damaged(t->{t.putInt("spent",1);t.putLongArray("effort4",row);});
+        }
+        damaged(t->t.putUUID("effortFor3",HOST));
+        damaged(t->{t.putLongArray("effort3",new long[7]);t.putUUID("effortFor3",new UUID(0,0));});
+        damaged(t->{t.putLongArray("effort3",new long[7]);t.putLong("effortFor3",1);});
+        damaged(t->t.putLongArray("effort4",max));
+        damaged(t->t.putLongArray("effort4",new long[]{100,0,0,0,0,0,0}));
+        damaged(t->t.putString("effort4","unreadable"));
+        damaged(t->t.putLongArray("effort4",new long[6]));
+        damaged(t->t.putLongArray("effort4",new long[8]));
+        damaged(t->t.putLongArray("effort2",new long[7]));
+        damaged(t->t.putLongArray("effort6",new long[7]));
+        damaged(t->t.putLongArray("effort3",new long[]{80,4,1,0,0,40,0}));
+        damaged(t->{t.putInt("spent",1);t.putLongArray("effort5",max);});
+        damaged(t->{t.putFloat("guard1",0);t.putLongArray("effort4",new long[7]);});
+    }
     private static void failedRead()throws IOException{
         var dir=Files.createTempDirectory("picket-read-");
         var file=dir.resolve("crownatlas_green_picket.dat");
@@ -230,6 +457,18 @@ public final class RoadCampCheck {
                 check(Arrays.equals(bytes,Files.readAllBytes(file))&&RoadCamp.missing(file).count()==RoadCamp.BROKEN,
                         "overwrote unreadable camp");
             }
+            var corrupt=save(new RoadCamp());
+            corrupt.putLongArray("effort4",new long[]{80,4,1,0,24,0,0});
+            var contents=new CompoundTag();
+            contents.put("data",corrupt);
+            contents.putInt("DataVersion",3465);
+            NbtIo.writeCompressed(contents,file.toFile());
+            var original=Files.readAllBytes(file);
+            var broken=RoadCamp.read(NbtIo.readCompressed(file.toFile()).getCompound("data"));
+            broken.setDirty();
+            broken.save(file.toFile());
+            check(broken.count()==RoadCamp.BROKEN&&Arrays.equals(original,Files.readAllBytes(file)),
+                    "overwrote a damaged clock");
             var future=save(new RoadCamp());
             future.putInt("format",999);
             future.putString("unknown","keep");
@@ -251,6 +490,7 @@ public final class RoadCampCheck {
     }
     public static void main(String[] args)throws Exception{
         failedRead();
+        reserves();protectedPass();splitFight();splitHit();lastReceipt();badReserves();
         trail();encounters();oldJobs();casualties();riposte();forkReport();
         damaged(t->t.putInt("format",2));damaged(t->t.putBoolean("extra",false));
         damaged(t->t.remove("guard0"));damaged(t->t.putFloat("guard2",21));
