@@ -15,7 +15,7 @@ final class RoadMelee {
     final RoadReserve effort;
     private final Tactics tactics,stepTactics;
     private boolean stepping,answer;
-    private long caughtAt=-1;
+    private long caughtAt=-1,pressureSince=-1;
     private int span;
     private final int preparation;
     private Duelist mind=Duelist.idle();
@@ -74,7 +74,7 @@ final class RoadMelee {
         pose=next;end=until;
     }
     void disengage(){
-        quarry=null;
+        quarry=null;pressureSince=-1;
         change(Pose.OPEN,0);
         mind=Duelist.idle();
     }
@@ -118,6 +118,8 @@ final class RoadMelee {
         observed=now;
         if(enemy==null||enemy.distance()>PURSUIT)return waitForMove(now);
         quarry=enemy.cue().opponent();
+        if(!duel||!shield||!contact||!enemy.facing()||enemy.cue().pose()==Pose.GUARD)pressureSince=-1;
+        else if(pressureSince<0)pressureSince=now;
         boolean strike=pose==Pose.WINDUP&&now==attackAt;
         if(strike)change(Pose.RECOVERY,now+RoadReserve.RECOVERY);
         else if(now>=end)change(Pose.OPEN,0);
@@ -136,9 +138,14 @@ final class RoadMelee {
         if(riposte&&enemy.cue().pose()!=Pose.GUARD)
             read=new Sight(new Cue(quarry,Pose.RECOVERY,0),enemy.distance(),enemy.facing(),enemy.ways());
         var choice=mind.observe(now,opening?stepTactics:tactics,effort.points(),pose!=Pose.OPEN||effort.recovering(),Optional.of(read));
-        mind=choice.after();
-        if(strike)return new Act(pose,Intent.WAIT,effort.commit(false),true);
         var action=choice.intent();
+        // Only replace a legal, not yet committed counter. A guard uses its
+        // own cooldown, so retain the old blade clock as for a normal guard.
+        if(action==Intent.COUNTER&&effort.canRaise()&&RoadRiposte.sustained(now,pressureSince)){
+            action=Intent.GUARD;
+            mind=new Duelist(now,choice.after().memory(),mind.readyAt());
+        }else mind=choice.after();
+        if(strike)return new Act(pose,Intent.WAIT,effort.commit(false),true);
         boolean checked=false;
         if(pose==Pose.GUARD){
             if(!duel||!shield)return waitForMove(now);

@@ -18,6 +18,11 @@ final class RoadRiposte {
     boolean pressured(long now,UUID opponent){
         return rival!=null&&rival.equals(opponent)&&now>=contact&&now-contact<=MEMORY;
     }
+    // A single blow can produce at most MEMORY + 1 consecutive samples.
+    // A longer uninterrupted run means another real hit renewed the threat.
+    static boolean sustained(long now,long since){
+        return since>=0&&now-since>MEMORY;
+    }
     // Called only for a real hit. Canceled damage, sweeps on bystanders and
     // arrows must never prime the next defence.
     void hit(long now,UUID opponent,boolean held){

@@ -50,7 +50,7 @@ public final class AtlasSmokeIronDuel implements AtlasSmokeRegional {
     private static volatile WeakReference<AtlasSmokeIronDuel> active=new WeakReference<>(null);
     private static boolean listening;
     private static final int LIMIT=600;
-    private enum Style { PRESS, EVADE, SHIELD, PROBE, RUSH }
+    private enum Style { PRESS, EVADE, SHIELD, PROBE, RUSH, AGAIN, WAIT }
     private final Style style;
     private final UUID owner;
     private final ServerPlayer hero;
@@ -80,6 +80,16 @@ public final class AtlasSmokeIronDuel implements AtlasSmokeRegional {
     private boolean raise,walking,viewWritten,respawn;
     private volatile int reversals,guards;
     private double backMetres;
+    // PRESS retains its native .98 cooldown threshold (typically 12 ticks).
+    // Both repeat-guard samples add the same 13-tick floor: the follow-up
+    // then tests the middle of a shield hold, away from the 5/16 tick edges.
+    private static final int CADENCE=13;
+    private int nextCut,withheld,warmUse;
+    private boolean high;
+    private long first=-1,second=-1,warm=-1,lower=-1,landed=-1;
+    private Block secondBlock;
+    private boolean secondPaid;
+    private boolean repeat(){return style==Style.AGAIN||style==Style.WAIT;}
 
     AtlasSmokeIronDuel(ServerPlayer p,String route,Path save,String scratch,long seed){
         style=switch(route){
@@ -88,6 +98,8 @@ public final class AtlasSmokeIronDuel implements AtlasSmokeRegional {
             case AtlasSmokePreflight.DUEL_SHIELD->Style.SHIELD;
             case AtlasSmokePreflight.DUEL_PROBE->Style.PROBE;
             case AtlasSmokePreflight.DUEL_RUSH->Style.RUSH;
+            case AtlasSmokePreflight.DUEL_AGAIN->Style.AGAIN;
+            case AtlasSmokePreflight.DUEL_WAIT->Style.WAIT;
             default->throw new IllegalArgumentException("unknown duel");
         };
         frames=List.of(route+"_post",route+"_exchange",route+"_result");
@@ -108,6 +120,8 @@ public final class AtlasSmokeIronDuel implements AtlasSmokeRegional {
                 p.distanceToSqr(.5,84,64.5)<.01&&p.getInventory().isEmpty()&&!b.locked()&&
                 b.coins(owner)==6&&b.escorts.live(owner)==null&&RoadEffort.profile(p.getPersistentData(),owner,false)==null,
                 "not an isolated fresh duel world");
+        check(RoadTell.read(p,true)==OPEN,"empty hands drew a guard");
+        checkTells();
         // Fixture only: a post already down to one man before loading its
         // area, plus matching ordinary iron equipment. Never edit slot 3's
         // health, the player's health, clocks, AI orders or either reserve.
@@ -121,9 +135,29 @@ public final class AtlasSmokeIronDuel implements AtlasSmokeRegional {
         p.setItemSlot(EquipmentSlot.LEGS,new ItemStack(Items.IRON_LEGGINGS));
         p.setItemSlot(EquipmentSlot.FEET,new ItemStack(Items.IRON_BOOTS));
         p.getInventory().setChanged();p.inventoryMenu.broadcastChanges();
+        check(RoadTell.read(p,true)==WINDUP&&RoadTell.read(p,false)==OPEN,"drawn sword was not visible");
         listen();active=new WeakReference<>(this);
         log("DUEL_FIXTURE style="+style+" world="+scratch+" seed="+seed+" clock=natural normal=true left=3 absent=4,5"+
                 " kit=iron_sword,shield,iron_armor qa=true hp=20/20 silver=6");
+    }
+    private static void checkTells(){
+        var empty=ItemStack.EMPTY;
+        for(var item:List.of(Items.BREAD,Items.APPLE,Items.SHIELD,Items.BOW,Items.CROSSBOW,Items.ARROW,
+                Items.MAP,Items.OAK_LOG,Items.IRON_PICKAXE,Items.SPYGLASS)){
+            var stack=new ItemStack(item);
+            check(!RoadTell.melee(stack)&&RoadTell.weapon(stack,empty)==OPEN,"guarded an idle "+item);
+        }
+        for(var item:List.of(Items.WOODEN_SWORD,Items.IRON_SWORD,Items.IRON_AXE,Items.TRIDENT)){
+            var stack=new ItemStack(item);
+            check(RoadTell.melee(stack)&&RoadTell.weapon(stack,empty)==WINDUP,"missed weapon "+item);
+            check(RoadTell.weapon(stack,new ItemStack(Items.BREAD))==OPEN,"eating looked like a thrust");
+        }
+        var crossbow=new ItemStack(Items.CROSSBOW);
+        net.minecraft.world.item.CrossbowItem.setCharged(crossbow,true);
+        check(RoadTell.weapon(crossbow,empty)==WINDUP&&!RoadTell.melee(crossbow),"charged crossbow");
+        check(RoadTell.weapon(empty,new ItemStack(Items.BOW))==WINDUP,"drawn offhand bow");
+        check(RoadTell.weapon(empty,new ItemStack(Items.TRIDENT))==WINDUP,"readied trident");
+        log("ROAD_TELL_OK idle=10 weapons=4 eating=4 drawn=3");
     }
     @Override public List<String> frames(){return frames;}
     private static synchronized void listen(){
@@ -176,6 +210,7 @@ public final class AtlasSmokeIronDuel implements AtlasSmokeRegional {
         if(man)a.enemyBlocks++;else a.playerBlocks++;
         if(before.tick!=a.hero.level().getGameTime()||e.getBlockedDamage()<=0||!e.getEntity().isBlocking()||
                 man&&(a.preAttack==null||a.attackAt!=before.tick)){a.fault="not a live directed block";return;}
+        if(man&&a.second>=0&&a.lower<0&&a.secondBlock==null)a.secondBlock=before;
         var blade=man?a.preAttack:before.player;
         boolean clean=man&&blade.points==100&&blade.seq==0&&before.player.points==80&&before.player.seq==1&&
                 before.player.equals(u)&&before.soldier.points==100&&before.soldier.seq==0&&f.points==92&&f.seq==1;
@@ -208,7 +243,10 @@ public final class AtlasSmokeIronDuel implements AtlasSmokeRegional {
         if(a==null||a.result!=null||e.isCanceled()||e.getAmount()<=0||
                 e.getEntity()!=a.hero&&e.getEntity()!=a.foe)return;
         if(!a.pair(e.getEntity(),e.getSource().getDirectEntity())){a.fault="third party or terrain damage";return;}
-        if(e.getEntity()==a.foe)a.playerHits++;else a.enemyHits++;
+        if(e.getEntity()==a.foe){
+            a.playerHits++;
+            if(a.lower>=0&&a.landed<0)a.landed=a.hero.level().getGameTime();
+        }else a.enemyHits++;
         log("DUEL_CONTACT style="+a.style+" at="+a.hero.level().getGameTime()+" victim="+
                 (e.getEntity()==a.foe?"SENTRY":"PLAYER")+" eventAmount="+e.getAmount()+" before="+e.getEntity().getHealth());
     }
@@ -270,6 +308,49 @@ public final class AtlasSmokeIronDuel implements AtlasSmokeRegional {
         log("DUEL_READY style="+style+" slot=3 actor="+soldier+" kitMatched=true stamina=100/100 hp=20/20 armor=15/15");
         matched=true;fitted=true;
     }
+    private void observeShield(Reserve bar){
+        boolean up=foe.pose()==GUARD;
+        if(up&&!high&&second<0){
+            if(first<0)first=now;
+            else{
+                second=now;
+                check(second-first>=RoadReserve.BRACE&&playerHits>=2&&enemyBlocks==1&&debit,
+                        "no initial paid catch and sustained pressure");
+                log("DUEL_REARM style="+style+" first="+first+" second="+second+" hits="+playerHits+
+                        " cuts="+attempts+" cadence="+CADENCE);
+            }
+        }
+        high=up;
+        if(second<0||lower>=0)return;
+        if(up&&foe.isBlocking()&&warm<0){
+            warm=now;warmUse=foe.getTicksUsingItem();
+            check(warmUse>=5,"shield effective before vanilla warmup");
+        }
+        if(secondBlock!=null&&!secondPaid){
+            var before=secondBlock.soldier;
+            check(secondBlock.tick>=warm&&warm>=0&&now<=secondBlock.tick+1&&
+                    bar.points==before.points-8&&bar.seq==before.seq+1&&
+                    playerBar().equals(secondBlock.player),"second block was not charged exactly once");
+            secondPaid=true;
+            log("DUEL_IMPACT style="+style+" at="+secondBlock.tick+" sentry="+before.points+"/"+bar.points+
+                    " sentrySeq="+before.seq+"/"+bar.seq);
+        }
+        if(!up){
+            lower=now;
+            check(warm>second&&lower>warm,"missed shield startup");
+        }
+    }
+    private void proveResponse(){
+        check(lower>0&&viewWritten&&guards==0&&reversals==0,"no witnessed second guard");
+        if(style==Style.AGAIN){
+            check(secondPaid&&secondBlock.tick<lower&&withheld==0,"no second paid block under pressure");
+        }else{
+            check(!secondPaid&&withheld>0&&lower-second==16&&landed>=lower&&landed-lower<=20,
+                    "did not punish the dropped guard");
+        }
+        log("DUEL_RELEASE style="+style+" warm="+warm+" use="+warmUse+" lower="+lower+" withheld="+withheld+
+                " caught="+(secondPaid?secondBlock.tick:-1)+" landed="+landed);
+    }
     @Override public void sample(ServerPlayer p){
         if(result!=null)return;
         var l=p.serverLevel();var b=VoyageBook.get(l);
@@ -290,6 +371,7 @@ public final class AtlasSmokeIronDuel implements AtlasSmokeRegional {
         compare(p);
         if(!matched)return;
         var heroBar=playerBar();var enemyBar=soldierBar();
+        if(repeat())observeShield(enemyBar);
         if(opened<0){
             if(RoadEngagement.current(p,b,null)==null)return;
             check(p.getX()>=83&&walked>140&&p.distanceTo(foe)<10&&p.getHealth()==20&&foe.getHealth()==20&&
@@ -371,12 +453,19 @@ public final class AtlasSmokeIronDuel implements AtlasSmokeRegional {
         footwork(mc,advance,retreat);
         if(advance&&range>3.5&&p.horizontalCollision&&p.onGround())mc.options.keyJump.setDown(true);
         boolean attack=switch(style){
-            case PRESS,RUSH->true;
+            case PRESS,RUSH,AGAIN,WAIT->true;
             case EVADE,SHIELD->counter;
             case PROBE->cuts==0&&f.isBlocking();
         };
         if(!attack||!aim||p.isUsingItem()||p.isSprinting()||p.getAttackStrengthScale(.5f)<(style==Style.RUSH?.46f:.98f)||range>2.85||
                 !p.hasLineOfSight(f)||!(mc.hitResult instanceof EntityHitResult hit)||hit.getEntity()!=f)return;
+        if(repeat()){
+            // Only client-visible posture governs the input. The server
+            // counters above audit it after the fact and never steer play.
+            if(age<nextCut||cuts==0&&!f.isBlocking())return;
+            if(style==Style.WAIT&&cuts>=2&&f.pose()==GUARD){withheld++;return;}
+            nextCut=age+CADENCE;
+        }
         mc.gameMode.attack(p,f);p.swing(InteractionHand.MAIN_HAND);
         cuts++;openUntil=-1;
     }
@@ -419,7 +508,8 @@ public final class AtlasSmokeIronDuel implements AtlasSmokeRegional {
             return false;
         }
         play(mc,f);
-        if(framesDone==1&&(viewWritten||f.pose()==WINDUP||f.isBlocking()||cuts>0)){
+        if(framesDone==1&&(viewWritten||(repeat()?cuts>=2&&f.pose()==GUARD&&f.isBlocking():
+                f.pose()==WINDUP||f.isBlocking()||cuts>0))){
             viewWritten=true;photo(mc,take);
         }
         return false;
@@ -430,11 +520,12 @@ public final class AtlasSmokeIronDuel implements AtlasSmokeRegional {
                 framesDone==3&&attempts==cuts&&attempts>0&&elapsed>0&&elapsed<=LIMIT&&matched&&
                 heroDied==(respawn&&p!=hero)&&(!heroDied||p!=hero),"incomplete duel "+style+" fault="+fault);
         check(switch(style){
-            case PRESS,RUSH->guards==0&&reversals==0;
+            case PRESS,RUSH,AGAIN,WAIT->guards==0&&reversals==0;
             case EVADE->guards==0&&reversals>0&&backMetres>0;
             case SHIELD->guards>0&&reversals==0;
             case PROBE->guards==0&&reversals==0&&debit;
         },"missing fighting style "+style);
+        if(repeat())proveResponse();
         log("REGIONAL_DUEL_OK style="+style+" mode=survival roster=1 native=true outcome="+result+
                 " respawn="+respawn+" weapon=iron_sword");
     }

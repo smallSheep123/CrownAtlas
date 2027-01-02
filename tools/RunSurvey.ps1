@@ -3298,6 +3298,47 @@ function Assert-SurveyFenWatch {
         throw 'Missing same-world scope use, empty cask, east arch or dry hut landing'
     }
 }
+function Assert-SurveyRearm {
+    param([string[]]$Section,[string]$Style)
+    $r=@($Section -cmatch "^\[ATLAS\] DUEL_REARM style=$Style ")
+    $d=@($Section -cmatch "^\[ATLAS\] DUEL_RELEASE style=$Style ")
+    if ($r.Count -ne 1 -or $r[0] -cnotmatch ' first=(\d+) second=(\d+) hits=(\d+) cuts=(\d+) cadence=13$') {
+        throw 'Missing second raise'
+    }
+    $first=[long]$Matches[1];$up=[long]$Matches[2];$hits=[int]$Matches[3];$cuts=[int]$Matches[4]
+    if ($d.Count -ne 1 -or $d[0] -cnotmatch ' warm=(\d+) use=(?:[5-9]|\d{2}) lower=(\d+) withheld=(\d+) caught=(-?\d+) landed=(-?\d+)$') {
+        throw 'Missing shield response'
+    }
+    $warm=[long]$Matches[1];$down=[long]$Matches[2];$held=[int]$Matches[3]
+    $caught=[long]$Matches[4];$landed=[long]$Matches[5]
+    $prior=@($Section | Where-Object {
+        $_ -cmatch " DUEL_CONTACT style=$Style at=(\d+) victim=SENTRY " -and [long]$Matches[1] -lt $up
+    })
+    if ($up-$first -lt 60 -or $warm -le $up -or $down -le $warm -or $down-$up -gt 16 -or
+        $prior.Count -ne $hits -or $hits -lt 2 -or $cuts -lt $hits+1 -or
+        $prior[-1] -cnotmatch ' at=(\d+) ' -or $up-[long]$Matches[1] -gt 24 -or
+        @($Section -cmatch " DUEL_GUARD style=$Style .* defender=SENTRY .* clean=true$").Count -ne 1) {
+        throw 'Unproven shield cooldown, warm-up or prior pressure'
+    }
+    $during=@($Section | Where-Object {
+        $_ -cmatch " DUEL_CUT style=$Style at=(\d+) " -and [long]$Matches[1] -ge $up -and [long]$Matches[1] -lt $down
+    })
+    $paid=@($Section -cmatch "^\[ATLAS\] DUEL_IMPACT style=$Style ")
+    if ($Style -ceq 'AGAIN') {
+        if ($held -ne 0 -or $caught -lt $warm -or $caught -ge $down -or
+            @($during -cmatch " at=$caught ").Count -ne 1 -or
+            @($Section -cmatch " DUEL_GUARD style=AGAIN at=$caught defender=SENTRY ").Count -ne 1 -or
+            $paid.Count -ne 1 -or $paid[0] -cnotmatch " at=$caught sentry=(\d+)/(\d+) sentrySeq=(\d+)/(\d+)$" -or
+            [int]$Matches[1]-[int]$Matches[2] -ne 8 -or [int]$Matches[4]-[int]$Matches[3] -ne 1) {
+            throw 'No real second paid shield block'
+        }
+    } elseif ($held -lt 1 -or $caught -ne -1 -or $paid.Count -ne 0 -or $during.Count -ne 0 -or
+              $down-$up -ne 16 -or $landed -lt $down -or $landed-$down -gt 20 -or
+              @($Section -cmatch " DUEL_CUT style=WAIT at=$landed ").Count -ne 1 -or
+              @($Section -cmatch " DUEL_CONTACT style=WAIT at=$landed victim=SENTRY ").Count -ne 1) {
+        throw 'No clean delayed hit after the shield dropped'
+    }
+}
 function Assert-SurveyIronDuel {
     param($Section,$Order,[string]$Name)
     $style=switch($Name) {
@@ -3306,6 +3347,8 @@ function Assert-SurveyIronDuel {
         'regional_duel_shield' {'SHIELD'}
         'regional_duel_probe' {'PROBE'}
         'regional_duel_rush' {'RUSH'}
+        'regional_duel_again' {'AGAIN'}
+        'regional_duel_wait' {'WAIT'}
         default {throw 'Unrecognised iron duel'}
     }
     $rows=@($Section -cmatch '^\[ATLAS\] (DUEL_(FIXTURE|ATTRIBUTES|READY|BEGIN|RESULT)|REGIONAL_DUEL_OK) ')
@@ -3360,6 +3403,7 @@ function Assert-SurveyIronDuel {
     if (([int]$v.reversals -gt 0) -ne ($style -ceq 'EVADE') -or
         ([double]$v.retreat -gt 0) -ne ($style -ceq 'EVADE') -or
         ([int]$v.raises -gt 0) -ne ($style -ceq 'SHIELD')) {throw 'Did not play the selected style'}
+    if ($style -cin 'AGAIN','WAIT') {Assert-SurveyRearm $Section $style}
     if ($style -ceq 'PROBE') {
         $guards=@($Section -cmatch '^\[ATLAS\] DUEL_GUARD style=PROBE ')
         if ($v.clean -cne 'true' -or $guards.Count -ne 1 -or $v.cuts[0] -ne 1 -or
@@ -4642,7 +4686,7 @@ function Assert-SurveyRegional {
         Assert-SurveyBrace $Section $order
     } elseif ($Name -ceq 'regional_fork_blade') {
         Assert-SurveyForkBlade $Section $order
-    } elseif ($Name -cin 'regional_duel','regional_duel_evade','regional_duel_shield','regional_duel_probe','regional_duel_rush') {
+    } elseif ($Name -cin 'regional_duel','regional_duel_evade','regional_duel_shield','regional_duel_probe','regional_duel_rush','regional_duel_again','regional_duel_wait') {
         Assert-SurveyIronDuel $Section $order $Name
     } elseif ($Name -ceq 'regional_road_quiet') {
         Assert-SurveyRoadQuiet $Section $order
@@ -5475,7 +5519,8 @@ try {
     $regional+='regional_road_quiet','regional_brace'
     $regional+='regional_fork_blade'
     $regional+='regional_bounty'
-    $regional+='regional_duel','regional_duel_evade','regional_duel_shield','regional_duel_probe','regional_duel_rush'
+    $regional+='regional_duel','regional_duel_evade','regional_duel_shield','regional_duel_probe','regional_duel_rush','regional_duel_again','regional_duel_wait'
+    if ($Route -ceq 'regional_duel_again' -and !$NextWorld -and !$Film) {$NextWorld='regional_duel_wait'}
     # Three fresh worlds, with the normal seed. The fourth strict guard
     # probe is opt-in so older builds can still run the comparison.
     if ($Route -ceq 'regional_duel' -and !$NextWorld) {$NextWorld='regional_duel_evade,regional_duel_shield'}
@@ -5687,6 +5732,14 @@ try {
     }
     if ($Route -ceq 'regional_duel' -and 'regional_duel_evade' -cin $jobs -and 'regional_duel_shield' -cin $jobs) {
         Write-SurveyIronComparison $lines
+    }
+    if ('regional_duel_again' -cin $jobs -and 'regional_duel_wait' -cin $jobs) {
+        $kit=@($lines -cmatch '^\[ATLAS\] DUEL_ATTRIBUTES style=(AGAIN|WAIT) ' |
+            ForEach-Object {$_ -creplace '^.+ order=','order='} | Select-Object -Unique)
+        $seeds=@($lines -cmatch '^\[ATLAS\] DUEL_FIXTURE style=(AGAIN|WAIT) ' |
+            ForEach-Object {($_ -split ' seed=')[1].Split(' ')[0]} | Select-Object -Unique)
+        if ($kit.Count -ne 1 -or $seeds.Count -ne 1) {throw 'Inconsistent repeat-guard baselines'}
+        $lines -cmatch '^\[ATLAS\] DUEL_(REARM|IMPACT|RELEASE|RESULT) style=(AGAIN|WAIT) ' | ForEach-Object {Write-Output $_}
     }
     if ($Route -eq 'reef_perf') {
         # Fingerprint the actual compiled classes while this slot is still

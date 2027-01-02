@@ -142,7 +142,8 @@ final class AtlasSmokeRyeRun {
             case AtlasSmokePreflight.FEN -> new AtlasSmokeFenSkiff(p,save,scratch,seed);
             case AtlasSmokePreflight.BRACE -> new AtlasSmokeBrace(p);
             case AtlasSmokePreflight.FORK_BLADE -> new AtlasSmokeForkBlade(p);
-            case AtlasSmokePreflight.DUEL,AtlasSmokePreflight.DUEL_EVADE,AtlasSmokePreflight.DUEL_SHIELD,AtlasSmokePreflight.DUEL_PROBE,AtlasSmokePreflight.DUEL_RUSH ->
+            case AtlasSmokePreflight.DUEL,AtlasSmokePreflight.DUEL_EVADE,AtlasSmokePreflight.DUEL_SHIELD,AtlasSmokePreflight.DUEL_PROBE,AtlasSmokePreflight.DUEL_RUSH,
+                    AtlasSmokePreflight.DUEL_AGAIN,AtlasSmokePreflight.DUEL_WAIT ->
                     new AtlasSmokeIronDuel(p,route,save,scratch,seed);
             case AtlasSmokePreflight.ROAD_QUIET -> new AtlasSmokeRoadQuiet(p);
             case AtlasSmokePreflight.HOME_SHOP -> new AtlasSmokeHomeShop(p,save,scratch,seed);

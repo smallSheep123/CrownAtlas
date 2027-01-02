@@ -26,9 +26,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.AbstractArrow;
-import net.minecraft.world.item.AxeItem;
 import net.minecraft.world.item.SwordItem;
-import net.minecraft.world.item.TridentItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
@@ -440,14 +438,7 @@ public final class RoadFighter extends PathfinderMob {
             Pose p=toward?other.pose():Pose.OPEN;
             return new Cue(other.getUUID(),p,other.melee.motion());
         }
-        Pose p=Pose.OPEN;
-        if(enemy instanceof Player player&&toward){
-            // Players hit immediately. A raised weapon is a reason to cover
-            // briefly, not a way to anticipate an input or parry retroactively.
-            if(player.isBlocking())p=Pose.GUARD;
-            else if(player.swinging||player.getAttackStrengthScale(0)<.65)p=Pose.RECOVERY;
-            else if(gear()!=0&&!player.getMainHandItem().isEmpty()&&player.getAttackStrengthScale(0)>.94)p=Pose.WINDUP;
-        }
+        Pose p=enemy instanceof Player player&&toward?RoadTell.read(player,gear()!=0):Pose.OPEN;
         return new Cue(enemy.getUUID(),p,0);
     }
     @Override public boolean doHurtTarget(Entity target){
@@ -578,9 +569,8 @@ public final class RoadFighter extends PathfinderMob {
         }
         var ways=feet.ways(enemy.position(),melee.needsForward(now,distance),signal.pose()==Pose.GUARD,melee.tired());
         boolean contact=enemy==player&&riposte.pressured(now,player.getUUID());
-        var weapon=enemy.getMainHandItem().getItem();
         boolean duel=enemy==player&&gear()==1&&getOffhandItem().is(Items.SHIELD)&&!isPassenger()&&
-                (weapon instanceof SwordItem||weapon instanceof AxeItem||weapon instanceof TridentItem);
+                RoadTell.melee(player.getMainHandItem());
         var act=melee.tick(now,new Sight(signal,distance,facing(enemy,.63),ways),gear()==1,solo,contact,duel);
         stance(act.pose(),false);
         if(enemy==player&&onWatch()&&CompanionWatch.starting(melee,now))

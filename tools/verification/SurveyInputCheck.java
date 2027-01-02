@@ -71,7 +71,7 @@ public final class SurveyInputCheck {
             reject(()->AtlasSmokeViews.parse(List.of(office.replace("64.5","-783.5"))),"skipped forge walk");
             reject(()->AtlasSmokeViews.parse(List.of(office,rye)),"shared appointment");
         }
-        for(var name:List.of("regional_land","regional_iron","regional_coach_horse","regional_order","regional_estate","regional_asking","regional_road_quiet","regional_brace","regional_fork_blade","regional_bounty","regional_duel","regional_duel_evade","regional_duel_shield","regional_duel_probe","regional_duel_rush","regional_home_shop","regional_house","regional_house_display","regional_house_legacy","regional_east_coach","regional_canvas_take","regional_locker","regional_reeve","regional_skiff","regional_harbour_skiff","regional_skiff_island","regional_lake_trial")){
+        for(var name:List.of("regional_land","regional_iron","regional_coach_horse","regional_order","regional_estate","regional_asking","regional_road_quiet","regional_brace","regional_fork_blade","regional_bounty","regional_duel","regional_duel_evade","regional_duel_shield","regional_duel_probe","regional_duel_rush","regional_duel_again","regional_duel_wait","regional_home_shop","regional_house","regional_house_display","regional_house_legacy","regional_east_coach","regional_canvas_take","regional_locker","regional_reeve","regional_skiff","regional_harbour_skiff","regional_skiff_island","regional_lake_trial")){
             var journey=rye.replace("rye_safe",name);
             if(!AtlasSmokePreflight.survival(name)||
                     !AtlasSmokeViews.read(p.resolve(name+".tsv").toString()).equals(AtlasSmokeViews.parse(List.of(journey))))
@@ -251,7 +251,7 @@ public final class SurveyInputCheck {
         if(!AtlasSmokePreflight.naturalClock("regional_fork_blade")||AtlasSmokePreflight.reed("regional_fork_blade"))
             throw new AssertionError("fork blade requires Greenfields and a natural clock");
         reject(()->AtlasSmokeViews.parse(List.of("regional_fork_blade 73.5 85 0.5 180 0 morning HUD 0 32")),"skip solo escort");
-        for(var duel:List.of("regional_duel","regional_duel_evade","regional_duel_shield","regional_duel_probe","regional_duel_rush")){
+        for(var duel:List.of("regional_duel","regional_duel_evade","regional_duel_shield","regional_duel_probe","regional_duel_rush","regional_duel_again","regional_duel_wait")){
             if(!AtlasSmokePreflight.naturalClock(duel)||AtlasSmokePreflight.reed(duel))throw new AssertionError("duel clock");
             reject(()->AtlasSmokeViews.parse(List.of(duel+" 84 85 3 180 0 morning HUD 0 32")),"skip sparring approach");
         }
