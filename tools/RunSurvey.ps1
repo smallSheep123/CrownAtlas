@@ -4879,6 +4879,8 @@ function Assert-SurveyRegional {
         Assert-SurveyForkBlade $Section $order
     } elseif ($Name -cin 'regional_duel','regional_duel_evade','regional_duel_shield','regional_duel_probe','regional_duel_rush','regional_duel_again','regional_duel_wait') {
         Assert-SurveyIronDuel $Section $order $Name
+    } elseif ($Name -ceq 'regional_east_revive') {
+        & (Join-Path $PSScriptRoot 'AssertEastRevive.ps1') -Section $Section -Order $order
     } elseif ($Name -ceq 'regional_east_effort') {
         & (Join-Path $PSScriptRoot 'AssertEastEffort.ps1') -Section $Section -Order $order
     } elseif ($Name -ceq 'regional_road_quiet') {
@@ -5710,7 +5712,7 @@ try {
     $regional+='regional_cairn'
     $regional+='regional_quarry'
     $regional+='regional_reed_appeal','regional_reed_mark'
-    $regional+='regional_east_effort','regional_road_quiet','regional_brace'
+    $regional+='regional_east_revive','regional_east_effort','regional_road_quiet','regional_brace'
     $regional+='regional_fork_blade'
     $regional+='regional_bounty'
     $regional+='regional_duel','regional_duel_evade','regional_duel_shield','regional_duel_probe','regional_duel_rush','regional_duel_again','regional_duel_wait'

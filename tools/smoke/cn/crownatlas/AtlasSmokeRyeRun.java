@@ -153,6 +153,7 @@ final class AtlasSmokeRyeRun {
             case AtlasSmokePreflight.DUEL,AtlasSmokePreflight.DUEL_EVADE,AtlasSmokePreflight.DUEL_SHIELD,AtlasSmokePreflight.DUEL_PROBE,AtlasSmokePreflight.DUEL_RUSH,
                     AtlasSmokePreflight.DUEL_AGAIN,AtlasSmokePreflight.DUEL_WAIT ->
                     new AtlasSmokeIronDuel(p,route,save,scratch,seed);
+            case AtlasSmokePreflight.EAST_REVIVE -> new AtlasSmokeEastRevive(p,scratch);
             case AtlasSmokePreflight.EAST_EFFORT -> new AtlasSmokeEastEffort(p,save,scratch,seed);
             case AtlasSmokePreflight.ROAD_QUIET -> new AtlasSmokeRoadQuiet(p);
             case AtlasSmokePreflight.HOME_SHOP -> new AtlasSmokeHomeShop(p,save,scratch,seed);
@@ -285,8 +286,10 @@ final class AtlasSmokeRyeRun {
         check(!frames.isEmpty(),"no required photos "+route);
         driver=guard==null&&lane==null&&regional==null?new AtlasSmokeRye(p,route,save,scratch,seed):null;
     }
-    void fallen(ServerPlayer p,RoadFighter f){if(guard!=null)guard.fallen(p,f);else if(driver!=null)driver.fallen(p,f);}
-    boolean atServerEnd(){return regional instanceof AtlasSmokeIronDuel||regional instanceof AtlasSmokeBrace||regional instanceof AtlasSmokeEastEffort||regional instanceof AtlasSmokeRoadQuiet||regional instanceof AtlasSmokeDelta||regional instanceof AtlasSmokeTracks||regional instanceof AtlasSmokeWarning||regional instanceof AtlasSmokeEastCoach||regional instanceof AtlasSmokeCanvas||regional instanceof AtlasSmokeFront||regional instanceof AtlasSmokeFrontBows||
+    void fallen(ServerPlayer p,RoadFighter f){if(guard!=null)guard.fallen(p,f);else if(driver!=null)driver.fallen(p,f);
+        else if(regional instanceof AtlasSmokeEastRevive test)test.fallen(p,f);
+    }
+    boolean atServerEnd(){return regional instanceof AtlasSmokeIronDuel||regional instanceof AtlasSmokeBrace||regional instanceof AtlasSmokeEastRevive||regional instanceof AtlasSmokeEastEffort||regional instanceof AtlasSmokeRoadQuiet||regional instanceof AtlasSmokeDelta||regional instanceof AtlasSmokeTracks||regional instanceof AtlasSmokeWarning||regional instanceof AtlasSmokeEastCoach||regional instanceof AtlasSmokeCanvas||regional instanceof AtlasSmokeFront||regional instanceof AtlasSmokeFrontBows||
             regional instanceof AtlasSmokeBounty||regional instanceof AtlasSmokeForkBlade||regional instanceof AtlasSmokeOakSeat||
             regional instanceof AtlasSmokeFrontCaptain||regional instanceof AtlasSmokeFrontPatrol||regional instanceof AtlasSmokePatrolOrder||regional instanceof AtlasSmokePatrolAdvance||regional instanceof AtlasSmokePatrolScout||regional instanceof AtlasSmokePatrolExit||regional instanceof AtlasSmokePatrolBow||regional instanceof AtlasSmokeFrontMuster||regional instanceof AtlasSmokeReedAppeal||regional instanceof AtlasSmokeFrontField||
             regional instanceof AtlasSmokeWestDawn||regional instanceof AtlasSmokeWestBearing||regional instanceof AtlasSmokeWestHorn||regional instanceof AtlasSmokeWestScout||regional instanceof AtlasSmokeWestCamp||regional instanceof AtlasSmokeWestPack||

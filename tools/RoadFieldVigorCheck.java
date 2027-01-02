@@ -117,8 +117,101 @@ public final class RoadFieldVigorCheck {
         profile.getCompound("field").putUUID("run",B);
         check(RoadEffort.field(A,profile,100074)==null&&RoadEffort.rank(profile)==1,"foreign reserve retained");
     }
+    private static CompoundTag reloaded(CompoundTag input)throws Exception{
+        var bytes=new ByteArrayOutputStream();
+        NbtIo.writeCompressed(input,bytes);
+        return NbtIo.readCompressed(new ByteArrayInputStream(bytes.toByteArray()));
+    }
+    private static void recovery()throws Exception{
+        var root=new CompoundTag();
+        check(RoadVigor.recover(root,A,1)==null&&root.isEmpty(),"created a profile");
+        var profile=RoadEffort.profile(root,A,true);
+        var contract=new RoadEffort(A,B,profile,20);
+        check(contract.swing()&&contract.hit(5,true,0)==5,"contract test");
+        var before=root.copy();
+        check(RoadVigor.recover(root,A,20)==null&&before.equals(root),"activated a contract");
+        // Values observed on the death screen after the east post encounter.
+        var field=new CompoundTag();
+        field.putUUID("run",A);field.putInt("points",2);field.putInt("delay",4);
+        field.putInt("steps",15);field.putLong("seq",15);field.putBoolean("hit",true);
+        profile.put("field",field);
+        var revived=reloaded(root);
+        check(RoadVigor.recover(revived,B,90000)==null&&root.equals(revived),"wrong owner");
+        var bar=RoadVigor.recover(revived,A,90000);
+        check(bar!=null&&bar.points()==2&&root.equals(revived),"free rest on respawn");
+        var saved=RoadEffort.profile(revived,A,false);
+        var live=saved.getCompound("field");
+        for(int n=0;n<=54;n++){
+            bar.advance(90000+n,false);
+            bar.advance(90000+n,false);
+            int expected=n<=4?2:n>=53?100:2+(n-4)*2;
+            check(bar.points()==expected&&live.getInt("points")==expected&&live.getInt("delay")==Math.max(4-n,0)&&
+                    live.getLong("seq")==15&&live.getInt("steps")==15&&live.getBoolean("hit"),"idle "+n);
+            check(bar.tired()==(n<13),"swing threshold "+n);
+        }
+        var full=reloaded(revived);
+        check(RoadVigor.recover(full,A,300000)==null&&full.equals(revived)&&
+                saved.getCompound("fight").equals(profile.getCompound("fight"))&&RoadEffort.rank(saved)==0,
+                "reopened a full meter or awarded a win");
+        var second=reloaded(root);
+        var old=RoadVigor.recover(second,A,500);
+        old.advance(501,false);
+        var third=reloaded(second);
+        var next=RoadVigor.recover(third,A,9999);
+        check(third.equals(second)&&RoadEffort.profile(third,A,false).getCompound("field").getInt("delay")==3,
+                "lost remaining delay on a second load");
+        var resumed=RoadEffort.profile(third,A,false).getCompound("field");
+        next.advance(10000,true);
+        check(next.points()==2&&resumed.getInt("delay")==4,"busy tick counted as rest");
+        next.advance(10001,false);
+        check(next.points()==2&&resumed.getInt("delay")==3,"idle tick lost after exertion");
+        next.advance(10012,false);
+        check(next.points()==2&&resumed.getInt("delay")==4,"missing ticks counted as rest");
+        for(int n=1;n<=4;n++)next.advance(10012+n,false);
+        check(next.points()==2,"rested during delay");
+        next.advance(10017,false);
+        check(next.points()==4&&old.points()==2,"wrong wake after a gap");
+        for(boolean absent:new boolean[]{true,false}){
+            var valid=reloaded(root);
+            var legacy=RoadEffort.profile(valid,A,false).getCompound("field");
+            if(absent)legacy.remove("hit");else legacy.putBoolean("hit",false);
+            var exact=valid.copy();
+            check(RoadVigor.recover(valid,A,100)!=null&&valid.equals(exact),"lost optional hit");
+        }
+        for(int i=0;i<22;i++){
+            var broken=root.copy();
+            var data=RoadEffort.profile(broken,A,false);
+            var f=data.getCompound("field");
+            switch(i){
+                case 0->data.putInt("v",2);
+                case 1->f.putUUID("run",B);
+                case 2->f.putInt("points",-1);
+                case 3->f.putInt("points",101);
+                case 4->f.putString("points","2");
+                case 5->f.putInt("delay",5);
+                case 6->f.putInt("steps",20);
+                case 7->f.putLong("seq",Long.MAX_VALUE);
+                case 8->f.remove("delay");
+                case 9->f.remove("steps");
+                case 10->f.remove("seq");
+                case 11->f.putLong("seq",-1);
+                case 12->data.putDouble("v",1.5);
+                case 13->f.putInt("seq",15);
+                case 14->f.putFloat("steps",15);
+                case 15->f.putLong("delay",4);
+                case 16->f.putInt("steps",-1);
+                case 17->f.remove("run");
+                case 18->data.putString("field","invalid");
+                case 19->f.putString("hit","bad");
+                case 20->f.putByte("hit",(byte)2);
+                case 21->f.putByte("hit",(byte)-1);
+            }
+            var exact=broken.copy();
+            check(RoadVigor.recover(broken,A,100)==null&&broken.equals(exact),"changed malformed row "+i);
+        }
+    }
     public static void main(String[] args)throws Exception{
-        battles();handover();savings();
+        battles();handover();savings();recovery();
         System.out.println("ROAD_FIELD_VIGOR_OK checks="+checks);
     }
 }
