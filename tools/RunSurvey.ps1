@@ -334,6 +334,40 @@ function Assert-SurveyMuster {
         throw 'Missing personal call, amended refusal, independent report or same-world return'
     }
 }
+function Assert-SheafMount {
+    param([string[]]$Section,[string[]]$Order,[string]$Name,[string[]]$ArrowLabels=@())
+    $sequence=@('ask','take','return','loaded','gate','road','west','deliver','receipt','east','quote','sold' |
+        ForEach-Object {"regional_sheaf_mount_$_"})
+    $sequence+=$ArrowLabels
+    $sequence+='regional_sheaf_mount_ride','regional_sheaf_mount_park','regional_sheaf_mount_back'
+    $cash=1;$arrows=0
+    if ($ArrowLabels.Count) {$cash=0;$arrows=12}
+    $events=@($Section -cmatch '^\[ATLAS\] (PARCEL_(ASK|CHANGE|ARRIVE|OK)|SHEAF_(ROAD|SOLD|DISK|LOGIN)|REGIONAL_SHEAF_MOUNT_OK) ')
+    if (($Order -join ',') -cne ($sequence -join ',') -or
+        @($Section -cmatch '^\[ATLAS\] PRESET confirmed=crownatlas:wheat ').Count -ne 1 -or
+        @($Section -cmatch "^\[ATLAS\] REGIONAL_SPAWN route=$Name .* mode=SURVIVAL ").Count -ne 1 -or
+        @($Section -cmatch '^\[ATLAS\] (COACH_SEAT|MARCH_TICKET|MARCH_DISTANCE|MARCH_RIDE_OK) ').Count -or
+        $events.Count -ne 12 -or
+        $events[0] -cnotmatch '^\[ATLAS\] PARCEL_ASK kind=SEED silver=6 map=false target=' -or
+        $events[1] -cne '[ATLAS] PARCEL_CHANGE kind=SEED n=1 grams=6000 silver=6 held=true' -or
+        $events[2] -cne '[ATLAS] PARCEL_CHANGE kind=SEED n=2 grams=0 silver=6 held=false' -or
+        $events[3] -cne '[ATLAS] PARCEL_CHANGE kind=SEED n=3 grams=6000 silver=6 held=true' -or
+        $events[4] -cnotmatch '^\[ATLAS\] SHEAF_ROAD from=115 to=123 fare=0 metres=1573 silver=6 grams=6000 walked=([\d.]+) ticks=(\d+) grounded=(\d+) feet=' -or
+        [double]$Matches[1] -lt 1560 -or [int]$Matches[2] -le 4250 -or [int]$Matches[3]*10 -lt [int]$Matches[2]*8 -or
+        $events[5] -cne '[ATLAS] PARCEL_ARRIVE kind=SEED silver=6 held=true automatic=false' -or
+        $events[6] -cne '[ATLAS] PARCEL_CHANGE kind=SEED n=4 grams=0 silver=13 held=false' -or
+        $events[7] -cnotmatch '^\[ATLAS\] PARCEL_OK kind=SEED from=115 to=123 returned=1 fare=0 paid=7 silver=13 grams=0 duplicate=false fixture=false walked=' -or
+        $events[8] -cnotmatch '^\[ATLAS\] SHEAF_SOLD horse=([a-f0-9-]{36}) cost=12 silver=1 cancelled=true same=true feet=') {
+        throw "Missing street walk, seed receipt or Goldvale horse purchase at $Name"
+    }
+    $horse=$Matches[1]
+    if ($events[9] -cnotmatch "^\[ATLAS\] SHEAF_DISK horse=$horse silver=$cash arrows=$arrows parked=" -or
+        $events[10] -cnotmatch "^\[ATLAS\] SHEAF_LOGIN world=AtlasQA-[a-f0-9-]{36} silver=$cash feet=" -or
+        $events[11] -cnotmatch "^\[ATLAS\] REGIONAL_SHEAF_MOUNT_OK horse=$horse silver=$cash arrows=$arrows east=([\d.]+) ridden=([\d.]+) mounted=(\d+) elapsed=(\d+) reload=true natural=true fixture=false duplicate=false feet=" -or
+        [double]$Matches[1] -le 232 -or [double]$Matches[2] -le 115 -or [int]$Matches[3] -le 160 -or [int]$Matches[4] -lt 4250) {
+        throw "Wrong mount, luggage, silver or parking position at $Name"
+    }
+}
 function Assert-SurveySeedRelay {
     param([string[]]$Section)
     $seats=@($Section -cmatch '^\[ATLAS\] COACH_SEAT ')
@@ -4547,6 +4581,8 @@ function Assert-SurveyRegional {
             @($Section -cmatch '^\[ATLAS\] PATROL_FIGHT ').Count -lt 1 -or
             @($Section -cmatch '^\[ATLAS\] PATROL_VERDICT ').Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] REGIONAL_RELIEF_OK ').Count -ne 1) {throw 'Missing roadside patrol or outcome'}
+    } elseif ($Name -ceq 'regional_sheaf_mount') {
+        Assert-SheafMount -Section $Section -Order $order -Name $Name
     } elseif ($Name -in 'regional_seed','regional_pad','regional_seed_relay') {
         $relay=$Name -ceq 'regional_seed_relay'
         if ($Name -ceq 'regional_seed' -or $relay) {
@@ -5515,7 +5551,7 @@ try {
     $regional+='regional_front','regional_front_join','regional_front_food','regional_front_service','regional_front_pay','regional_front_post'
     $regional+='regional_front_pass','regional_front_fare'
     $regional+='regional_harbour_skiff','regional_skiff_island'
-    $regional+='regional_wheat','regional_copper','regional_seed','regional_pad','regional_seed_relay'
+    $regional+='regional_wheat','regional_copper','regional_seed','regional_pad','regional_seed_relay','regional_sheaf_mount'
     $regional+='regional_quarry'
     $regional+='regional_reed_appeal','regional_reed_mark'
     $regional+='regional_road_quiet','regional_brace'

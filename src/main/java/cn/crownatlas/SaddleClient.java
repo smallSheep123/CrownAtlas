@@ -28,7 +28,7 @@ final class SaddleClient extends Screen {
         mc.setScreen(new SaddleClient(offer,horse));
     }
     private SaddleClient(SaddleWire.Offer offer,Horse horse){
-        super(msg("title"));
+        super(msg(SaddleYard.gold(horse.position())?"gold.title":"title"));
         this.offer=offer;this.horse=horse;
     }
     Button buy(){return buy;}

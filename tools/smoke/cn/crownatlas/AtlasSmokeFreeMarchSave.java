@@ -29,7 +29,7 @@ import static cn.crownatlas.EscortLedger.*;
 /** Reopen only the marked solo QA world. No editing of the ledger or
  * player data. Compare the HOME roster and the camp before and after login. */
 final class AtlasSmokeFreeMarchSave {
-    enum Stop { HOME, OUTSIDE, GREY_POST, GRAIN, SERVICE, BOWS, LAKE, ISLAND, MUSTER, WINGS, CAPTAIN, TRACKS, WARNING, RELAY, FIELD, SOUTH, PAY, POST, SOUTH_WINGS, SAND, HIRE, RESERVE, ABBEY, RANGE, BEACON, FEN, DETAIL, FEN_WATCH, QUARRY, QUARRY_HELM, CAMP_BREAK, CAMP_PASS, INTEL, RUG, AMBER, APPEAL, LED }
+    enum Stop { HOME, OUTSIDE, GREY_POST, GRAIN, SERVICE, BOWS, LAKE, ISLAND, MUSTER, WINGS, CAPTAIN, TRACKS, WARNING, RELAY, FIELD, SOUTH, PAY, POST, SOUTH_WINGS, SAND, HIRE, RESERVE, ABBEY, RANGE, BEACON, FEN, DETAIL, FEN_WATCH, QUARRY, QUARRY_HELM, CAMP_BREAK, CAMP_PASS, INTEL, RUG, AMBER, APPEAL, LED, SHEAF }
     private enum Step { STILL, TITLE, LOGIN, DONE }
     private final Path save,marker;
     private final String scratch,token;
@@ -85,7 +85,7 @@ final class AtlasSmokeFreeMarchSave {
         // At the live post, save as soon as we have stopped. Keep both
         // independent client/server position checks before disconnecting.
         stillTicks=stop==Stop.GREY_POST?2:8;
-        label=stop==Stop.LED?"LEAD_":appeal?"APPEAL_":amber?"AMBER_":rug?"RUG_":intel?"INTEL_":campNight==1?"BIV_BREAK_":campNight==2?"BIV_PASS_":quarry==1?"QUARRY_LOAD_":quarry==3?"QUARRY_HELM_":detail?"DETAIL_":fenWatch?"WATCH_":fen?"FEN_":beacon?"BEACON_":range?"RANGE_":abbey?"ABBEY_":reserve?"RESERVE_":hire?"HIRE_":sand?"SAND_":post?"POST_":south?"SOUTH_":stop==Stop.WARNING?"WARNING_":tracks?"TRACKS_":field?"FIELD_":captain?"CAPTAIN_":muster?"MUSTER_":island?"ISLE_":relay?"RELAY_":lake?"LAKE_":bows?"BOW_":service?"SERVICE_":grain?"GRAIN_":stop==Stop.GREY_POST?"HUNT_POST_":outside?"FREE_MARCH_OUTSIDE_":"FREE_MARCH_";
+        label=stop==Stop.SHEAF?"SHEAF_":stop==Stop.LED?"LEAD_":appeal?"APPEAL_":amber?"AMBER_":rug?"RUG_":intel?"INTEL_":campNight==1?"BIV_BREAK_":campNight==2?"BIV_PASS_":quarry==1?"QUARRY_LOAD_":quarry==3?"QUARRY_HELM_":detail?"DETAIL_":fenWatch?"WATCH_":fen?"FEN_":beacon?"BEACON_":range?"RANGE_":abbey?"ABBEY_":reserve?"RESERVE_":hire?"HIRE_":sand?"SAND_":post?"POST_":south?"SOUTH_":stop==Stop.WARNING?"WARNING_":tracks?"TRACKS_":field?"FIELD_":captain?"CAPTAIN_":muster?"MUSTER_":island?"ISLE_":relay?"RELAY_":lake?"LAKE_":bows?"BOW_":service?"SERVICE_":grain?"GRAIN_":stop==Stop.GREY_POST?"HUNT_POST_":outside?"FREE_MARCH_OUTSIDE_":"FREE_MARCH_";
         var s=mc.getSingleplayerServer();
         check(Boolean.getBoolean("atlas.smoke")&&s!=null&&mc.player!=null&&mc.isLocalServer()
                 &&mc.getCurrentServer()==null&&mc.player.isAlive(),"not a local QA trip");
@@ -96,6 +96,7 @@ final class AtlasSmokeFreeMarchSave {
     }
 
     private Path tripMarker(){
+        if(sheaf!=null)return save.resolve(".atlas-sheaf-mount");
         if(guide!=null)return save.resolve(".atlas-west-guide");
         if(relief!=null&&reliefEnd)return save.resolve(".atlas-relief-truce");
         if(office!=null)return save.resolve(office.relief()?".atlas-birch-relief":".atlas-birch-office");
@@ -121,11 +122,17 @@ final class AtlasSmokeFreeMarchSave {
         check(p!=null&&p.isAlive()&&s.isSingleplayerOwner(p.getGameProfile())&&s.getPlayerCount()==1
                 &&p.serverLevel()==s.overworld()&&s.overworld().getChunkSource().getGenerator() instanceof MapGenerator g
                 &&g.start==(amber?FirstStop.AMBERFORD:quarry>0?FirstStop.COPPER:beacon||offshore?FirstStop.CAPE:span!=null?span.preset():called!=null?FirstStop.VINEYARD:delta!=null?(delta.up()?FirstStop.CAPE:FirstStop.SPINDLE):
-                    sand?FirstStop.SANDFORD:south?FirstStop.SOUTHBAY:(relay||intel)?FirstStop.WHEAT:service||fen?FirstStop.REED:FirstStop.MAIN)
+                    sand?FirstStop.SANDFORD:south?FirstStop.SOUTHBAY:(relay||intel||sheaf!=null)?FirstStop.WHEAT:service||fen?FirstStop.REED:FirstStop.MAIN)
                 &&s.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize().equals(save)
                 &&s.getWorldData().getLevelName().equals(scratch)&&s.overworld().getSeed()==seed
                 &&(s.getRunningThread()!=old)==back&&p.onGround()&&!p.isPassenger()&&!p.getAbilities().flying,"wrong march host");
         return p;
+    }
+    private AtlasSmokeSheafMount sheaf;
+    static AtlasSmokeFreeMarchSave atGoldvale(Minecraft mc,Path save,String scratch,long seed,AtlasSmokeSheafMount ride){
+        var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.SHEAF);
+        trip.sheaf=Objects.requireNonNull(ride);
+        return trip;
     }
     private UUID mount;
     private AtlasSmokeStalk stalk;
@@ -392,6 +399,12 @@ final class AtlasSmokeFreeMarchSave {
             var p=host(s,back);
             var l=p.serverLevel();
             var b=VoyageBook.get(l);
+            if(sheaf!=null){
+                check(p.position().distanceToSqr(feet)<.04,"rider moved from parking");
+                sheaf.receipt(b,p);
+                if(!back)before=new Snapshot(new CompoundTag(),b.coins(owner),new CompoundTag(),List.of(),List.of());
+                return true;
+            }
             if(office!=null){
                 check(p.position().distanceToSqr(feet)<.04&&p.getInventory().isEmpty(),"moved from forge");
                 var receipt=office.receipt(b,l.getDayTime());
@@ -1029,6 +1042,10 @@ final class AtlasSmokeFreeMarchSave {
             return;
         }
         var raw=NbtIo.readCompressed(save.resolve("data/crownatlas_voyages_v1.dat").toFile()).getCompound("data");
+        if(sheaf!=null){
+            sheaf.disk(VoyageBook.read(raw),player);
+            return;
+        }
         if(office!=null){
             check(office.receipt(VoyageBook.read(raw),world.getLong("DayTime")).equals(before.roster())&&
                     player.getList("Inventory",Tag.TAG_COMPOUND).isEmpty(),"forge differs on disk");

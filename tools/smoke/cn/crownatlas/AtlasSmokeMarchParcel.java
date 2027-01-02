@@ -18,7 +18,7 @@ import static cn.crownatlas.Routes.*;
 import static java.lang.Math.*;
 
 /** A courier's own new world. No fixture, ticket injection, chat command or direct
- * transaction. The driver is asked for directions, then paid like any ordinary trip. */
+ * transaction. The courier can walk the same public road or buy the normal ticket. */
 final class AtlasSmokeMarchParcel implements AtlasSmokeRegional {
     private enum Step { START, TALK, ASK, GUIDE, IN, FIND, OFFER, SYNC, OUT, RIDE, RECEIPT, DRIVER, PAY, PAID, BACK, CHECK, CLOSE }
     private final UUID owner;
@@ -28,7 +28,8 @@ final class AtlasSmokeMarchParcel implements AtlasSmokeRegional {
     private final int grams;
     private final List<String> shots;
     private final List<Point> street;
-    private final AtlasSmokeMarchRide ride;
+    private final AtlasSmokeRegional ride;
+    private final int fare;
     private final AtlasSmokeTrailWalk walk=new AtlasSmokeTrailWalk(false);
     private volatile Step step=Step.START;
     private volatile int clicks,ack;
@@ -39,6 +40,11 @@ final class AtlasSmokeMarchParcel implements AtlasSmokeRegional {
     private Wayfarer actor;
 
     AtlasSmokeMarchParcel(ServerPlayer p,boolean seed){
+        this(p,seed,false);
+    }
+    AtlasSmokeMarchParcel(ServerPlayer p,boolean seed,boolean onFoot){
+        check(seed||!onFoot,"no foot survey for this route");
+        fare=onFoot?0:3;
         owner=p.getUUID();
         previous=p.position();
         var start=seed?FirstStop.WHEAT:FirstStop.COPPER;
@@ -53,8 +59,8 @@ final class AtlasSmokeMarchParcel implements AtlasSmokeRegional {
         check(place.pos().equals(new net.minecraft.core.BlockPos(counter.x(),counter.y(),counter.z())),
                 "marker misses public counter "+kind);
         street=path(kind,seed?Routes.E:Routes.S);
-        ride=new AtlasSmokeMarchRide(seed);
-        shots=List.of("ask","take","return","loaded","board","ride","arrive","deliver","receipt").stream()
+        ride=onFoot?new AtlasSmokeSheafMount.Walk():new AtlasSmokeMarchRide(seed);
+        shots=onFoot?AtlasSmokeSheafMount.prefix():List.of("ask","take","return","loaded","board","ride","arrive","deliver","receipt").stream()
                 .map(key->"regional_"+kind.key+"_"+key).toList();
     }
     @Override public List<String> frames(){return shots;}
@@ -91,13 +97,13 @@ final class AtlasSmokeMarchParcel implements AtlasSmokeRegional {
             n++;
             check(clicks==n&&n<=4,"unrequested custody change "+n);
             boolean delivery=n==4;
-            check(delivery?arrived&&book.coins(owner)==3+receipt.pay():
+            check(delivery?arrived&&book.coins(owner)==6-fare+receipt.pay():
                     place.square(p.position())<=100&&book.coins(owner)==6,"wrong location or payment "+n);
             log("PARCEL_CHANGE kind="+kind+" n="+n+" grams="+RoadLoad.parcels(book,owner)+
                     " silver="+book.coins(owner)+" held="+(held!=null));
             ack=n;
         }
-        long balance=n==4?3+receipt.pay():(arrived||step==Step.RECEIPT)?3:6;
+        long balance=n==4?6-fare+receipt.pay():(arrived||step==Step.RECEIPT)?6-fare:6;
         if(step!=Step.RIDE)check(book.coins(owner)==balance,"unexpected courier balance "+book.coins(owner));
     }
     @Override public void sample(ServerPlayer p){
@@ -111,8 +117,8 @@ final class AtlasSmokeMarchParcel implements AtlasSmokeRegional {
         }else{
             if(step==Step.RECEIPT&&!arrived){
                 ride.verify(p);
-                check(ack==3&&VoyageBook.get(p.serverLevel()).coins(owner)==3,"automatic handover");
-                log("PARCEL_ARRIVE kind="+kind+" silver=3 held=true automatic=false");
+                check(ack==3&&VoyageBook.get(p.serverLevel()).coins(owner)==6-fare,"automatic handover");
+                log("PARCEL_ARRIVE kind="+kind+" silver="+(6-fare)+" held=true automatic=false");
                 arrived=true;
             }
             double stride=p.position().subtract(previous).horizontalDistance();
@@ -206,7 +212,7 @@ final class AtlasSmokeMarchParcel implements AtlasSmokeRegional {
             case DRIVER->{if(talk(mc,kind.driver))go(Step.PAY);}
             case PAY->{
                 if(ui==null)break;
-                desk(ui,false,3);
+                desk(ui,false,6-fare);
                 var offer=ui.offer.parcel();
                 check(offer!=null&&offer.action()==Action.DELIVER&&offer.ticket().equals(receipt)&&
                         receipt.equals(FreightClient.parcel(p)),"wrong handover terms");
@@ -218,10 +224,14 @@ final class AtlasSmokeMarchParcel implements AtlasSmokeRegional {
             case BACK->{if(talk(mc,kind.driver))go(Step.CHECK);}
             case CHECK->{
                 if(ui==null)break;
-                desk(ui,false,3+receipt.pay());
+                desk(ui,false,6-fare+receipt.pay());
                 check(ui.parcelButton()==null&&ui.offer.parcel()==null&&ui.ride()!=null&&ui.ride().active,
                         "repeated handover or missing return ticket");
-                if(photo.test(mc,shots.get(8))){ui.onClose();go(Step.CLOSE);}
+                if(photo.test(mc,shots.get(8))){
+                    if(fare==0)press(ui,ui.guideRow(134));
+                    else ui.onClose();
+                    go(Step.CLOSE);
+                }
             }
             case CLOSE->{return age>=18&&mc.screen==null&&FreightClient.parcel(p)==null;}
             default->throw new IllegalStateException("parcel phase "+step);
@@ -232,7 +242,7 @@ final class AtlasSmokeMarchParcel implements AtlasSmokeRegional {
         custody(p);
         check(step==Step.CLOSE&&arrived&&ack==4&&clicks==4&&walked>275&&p.onGround()&&!p.isPassenger()&&
                 p.getInventory().isEmpty(),"incomplete parcel "+step+" walked="+walked);
-        log("PARCEL_OK kind="+kind+" from="+kind.city+" to="+kind.destination+" returned=1 fare=3 paid="+
-                receipt.pay()+" silver="+(3+receipt.pay())+" grams=0 duplicate=false fixture=false walked="+walked);
+        log("PARCEL_OK kind="+kind+" from="+kind.city+" to="+kind.destination+" returned=1 fare="+fare+" paid="+
+                receipt.pay()+" silver="+(6-fare+receipt.pay())+" grams=0 duplicate=false fixture=false walked="+walked);
     }
 }

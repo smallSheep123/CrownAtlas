@@ -36,7 +36,7 @@ import net.minecraftforge.event.entity.player.PlayerContainerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import static cn.crownatlas.SaddleWire.msg;
 
-/** One real, unsaddled horse on the verge opposite Greenfield's north coachman.
+/** One real, unsaddled horse on the verge opposite the local coachman.
  * Sale never moves a body. The same animal, once paid for, saves as a vanilla
  * horse; only an unsold display leaves when the private customer walks away. */
 final class SaddleYard {
@@ -44,6 +44,23 @@ final class SaddleYard {
     private static final String OWNER="crownatlas:saddleOwner",HINT="crownatlas:saddleNotice";
     private static final Vec3 POST=new Vec3(3.5,79,-115.5);
     static final List<Vec3> PITCHES=List.of(POST,POST.add(0,0,-2),POST.add(0,0,2));
+    // Goldvale's eastbound carriage runs along z=8926.5. Keep the stock on
+    // the dry south verge, clear of both the wheels and the north coachman.
+    private static final Vec3 GOLD=new Vec3(9540.5,83,8931);
+    static final List<Vec3> GOLD_PITCHES=List.of(GOLD,GOLD.add(-2,0,0),GOLD.add(2,0,0));
+    private record Market(Vec3 post,List<Vec3> pitches,String notice,String hint){}
+    private static final Market GREENFIELD=new Market(POST,PITCHES,HINT,"hint");
+    private static final Market GOLDVALE=new Market(GOLD,GOLD_PITCHES,"crownatlas:goldSaddleNotice","gold.hint");
+    private static Market nearby(Vec3 feet){
+        if(feet.distanceToSqr(POST)<=56*56)return GREENFIELD;
+        if(feet.distanceToSqr(GOLD)<=56*56)return GOLDVALE;
+        return null;
+    }
+    static boolean gold(Vec3 feet){return nearby(feet)==GOLDVALE;}
+    static boolean atPitch(Vec3 customer,Vec3 horse){
+        var market=nearby(customer);
+        return market!=null&&horse.distanceToSqr(market.post)<=25&&customer.distanceToSqr(horse)<=20.25;
+    }
     private static final Map<ServerLevel,UUID> stable=new WeakHashMap<>();
     private static final Map<ServerLevel,Sightings> seen=new WeakHashMap<>();
 
@@ -137,8 +154,8 @@ final class SaddleYard {
                 !level.containsAnyLiquid(room)&&level.getEntities(except,room,
                         e->e instanceof LivingEntity&&e.isAlive()&&!e.isSpectator()).isEmpty();
     }
-    static Vec3 spot(ServerLevel level){
-        for(var site:PITCHES){
+    private static Vec3 spot(ServerLevel level,Market market){
+        for(var site:market.pitches){
             if(!level.isPositionEntityTicking(BlockPos.containing(site)))continue;
             var foot=StreetLifeGround.laden(level,site.x,site.y,site.z);
             if(foot!=null&&Math.abs(foot.y-site.y)<=.65&&clear(level,foot,null))return foot;
@@ -150,7 +167,8 @@ final class SaddleYard {
                 level.getGameTime()%10!=0||!supported(level))return;
         if(!RoadCamp.single(level)){close(level);return;}
         var p=level.players().get(0);
-        if(!customer(p)||p.distanceToSqr(POST)>56*56){close(level);return;}
+        var market=nearby(p.position());
+        if(!customer(p)||market==null){close(level);return;}
         var book=VoyageBook.get(level);
         if(book.locked()||book.mounts.owned(p.getUUID())!=null){close(level);return;}
         var records=seen(level);
@@ -162,30 +180,33 @@ final class SaddleYard {
         records.warned=false;
         var sale=stock(level);
         if(sale!=null){
-            if(sale.distanceToSqr(POST)>25||sale.isInWall()||sale.isInWaterOrBubble())close(level);
+            if(sale.distanceToSqr(market.post)>25||sale.isInWall()||sale.isInWaterOrBubble())close(level);
             return;
         }
-        var feet=spot(level);
+        var feet=spot(level,market);
         if(feet==null)return;
         var animal=new Stock(level,feet);
         if(!level.addFreshEntity(animal))return;
         stable.put(level,animal.getUUID());
-        if(!p.getPersistentData().getBoolean(HINT)){
-            p.getPersistentData().putBoolean(HINT,true);
-            p.displayClientMessage(msg("hint",SaddleBook.PRICE),false);
+        if(!p.getPersistentData().getBoolean(market.notice)){
+            p.getPersistentData().putBoolean(market.notice,true);
+            p.displayClientMessage(msg(market.hint,SaddleBook.PRICE),false);
         }
     }
 
     static boolean local(ServerPlayer p,Horse h){
         var level=p.serverLevel();
         return supported(level)&&RoadCamp.single(level)&&customer(p)&&h==stock(level)&&h!=null&&
-                level.isPositionEntityTicking(h.blockPosition())&&h.distanceToSqr(POST)<=25&&p.distanceToSqr(h)<=20.25&&
+                level.isPositionEntityTicking(h.blockPosition())&&atPitch(p.position(),h.position())&&
                 !h.isPassenger()&&!h.isVehicle()&&!h.isLeashed()&&!h.isTamed()&&
                 p.hasLineOfSight(h)&&h.hasLineOfSight(p);
     }
+    static boolean canSuggest(ServerPlayer p,VoyageBook book){
+        return !book.locked()&&seen(p.serverLevel()).canSell(book.mounts,p.getUUID());
+    }
     static boolean available(ServerPlayer p,VoyageBook book){
         UUID who=p.getUUID();
-        return !book.locked()&&seen(p.serverLevel()).canSell(book.mounts,who)&&!p.isPassenger()&&!p.isVehicle()&&
+        return canSuggest(p,book)&&!p.isPassenger()&&!p.isVehicle()&&
                 p.onGround()&&!p.isSleeping()&&!book.escorts.active(who)&&!book.assigned(p)&&
                 !book.march.free.fighting(p)&&!who.equals(book.packWork.helper());
     }

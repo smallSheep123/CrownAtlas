@@ -67,6 +67,6 @@ final class SaddleWire {
         }
         FreightWire.sync(p);
         p.displayClientMessage(msg("done",VoyageBook.get(level).coins(p.getUUID())),false);
-        p.displayClientMessage(LandTradeWire.msg("first"),false);
+        p.displayClientMessage(SaddleYard.gold(p.position())?msg("gold.first"):LandTradeWire.msg("first"),false);
     }
 }
