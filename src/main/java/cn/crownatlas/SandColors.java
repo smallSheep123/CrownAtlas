@@ -105,14 +105,20 @@ final class SandColors {
     static void notice(ServerLevel l){
         if(!local(l))return;
         var p=l.players().get(0);
-        if(p.isRemoved()||!p.isAlive()||p.isPassenger()||p.isSpectator()||
+        if(p.isRemoved()||!p.isAlive()||p.isSpectator()||
                 p.distanceToSqr(SandField.center())>68*68)return;
         var f=SandFront.get(l);
         if(f.locked()||f.batch()==null||f.phase()==Phase.PEACE)return;
         var old=seen.get(p);
         long now=l.getGameTime();
+        boolean repeat=old!=null&&old.batch.equals(f.batch())&&old.phase==f.phase();
+        // An owned horse can hear the field order while passing. Never
+        // treat a passenger as a recruit or open the on-foot trade menu.
+        if((repeat||p.isPassenger())&&f.phase()==Phase.STANDOFF&&f.scene.active())
+            WestCampaign.dawnNotice(p,f,now);
+        if(p.isPassenger())return;
         boolean sponsor=f.reserve.sponsor(p.getUUID(),f.sideOf(p.getUUID()));
-        if(old!=null&&old.batch.equals(f.batch())&&old.phase==f.phase()){
+        if(repeat){
             if(sponsor&&f.phase()==Phase.WAR&&now==f.tick()+SandReserve.AUTO&&
                     f.reserve.signalTick()<0&&f.reserve.survivors())p.sendSystemMessage(msg("reserve.sent"));
             return;

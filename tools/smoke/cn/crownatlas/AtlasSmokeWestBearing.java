@@ -68,9 +68,9 @@ final class AtlasSmokeWestBearing implements AtlasSmokeRegional {
         close(mc);
     }
     // Verify the saved frame, not just the state of the map controls.
-    private static int amber(Minecraft mc,String label,DawnBearing.Mark mark){
+    static int amber(Minecraft mc,String route,String label,DawnBearing.Mark mark){
         var file=mc.gameDirectory.toPath().resolve("screenshots")
-                .resolve("atlas-pack_"+AtlasSmokeSeries.photo(ROUTE,label)+".png");
+                .resolve("atlas-pack_"+AtlasSmokeSeries.photo(route,label)+".png");
         try(var in=Files.newInputStream(file,LinkOption.NOFOLLOW_LINKS)){
             var image=javax.imageio.ImageIO.read(in);check(image!=null,"no map frame");
             double sx=(double)image.getWidth()/mc.getWindow().getGuiScaledWidth();
@@ -90,7 +90,7 @@ final class AtlasSmokeWestBearing implements AtlasSmokeRegional {
                 (mark.edge()==null||mark.edge().x()<0&&mark.edge().y()<0)&&
                 (site==null||site.report().site()==BattleSight.SAND)&&!ChartClient.known(11460,8024)&&
                 pin.equals(ChartClient.pin()),"distant report, incorrect direction or moved pin "+mark);
-        int n=amber(mc,label,mark);
+        int n=amber(mc,ROUTE,label,mark);
         log("BEARING_SEEN view="+(mc.screen==null?"HUD":"MAP")+" pin="+pin.asLong()+
                 " metres="+mark.metres()+" amber="+n+" at="+now+" fog=true");
         return n;

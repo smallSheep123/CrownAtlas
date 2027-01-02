@@ -69,13 +69,25 @@ final class WestCampaign extends SavedData {
     static Component msg(String key,Object...args){
         return Component.translatable("journey.crownatlas.west."+key,args);
     }
-    // Local muster notice only. Never send an unsolicited report from a
-    // remote road, or promise a dispatch which has already been missed.
-    static void dawnNotice(ServerPlayer p,SandFront f,long now){
+    // A dispatch belongs to this local muster, including when the rider
+    // dismounts or crosses the edge twice. It is not a saved scout report.
+    private UUID heard;
+    boolean orderAvailable(SandFront f,long now){
+        if(locked()||f==null||f.locked()||f.batch()==null||f.batch().equals(heard)||
+                f.phase()!=Conflict.Phase.STANDOFF||f.agreed()||now<f.opened()||f.remaining(now)==0)return false;
         long call=f.opened()+SIGNAL;
-        if(call>=FIRST||f.phase()!=Conflict.Phase.STANDOFF||f.agreed()||f.remaining(now)==0)return;
+        // In the first minutes the ford has the road to itself. Later a
+        // patrol may still be passing, so wait for the actual field order.
+        if(call<FIRST&&now<=call&&started<0)return true;
+        return started==call&&now>=call&&phase==Phase.MARCH&&plan==Plan.BATTLE&&sameFord(f)&&
+                clash!=null&&clash.opened()==f.opened()+SandFront.MUSTER&&clash.ended()==0;
+    }
+    static void dawnNotice(ServerPlayer p,SandFront f,long now){
         var c=get(p.serverLevel());
-        if(c.locked()||!(now<=call&&c.started<0||c.early!=null&&c.sameFord(f)))return;
+        if(!c.orderAvailable(f,now))return;
+        if(p.isPassenger()&&(!(p.getVehicle() instanceof net.minecraft.world.entity.animal.horse.Horse h)||
+                h.getControllingPassenger()!=p||!SaddleYard.owned(p.getUUID(),h)))return;
+        c.heard=f.batch();
         long steps=Math.round(p.position().subtract(WestRoute.CENTER).horizontalDistance());
         p.sendSystemMessage(msg("dawn.order",steps,(f.remaining(now)+19)/20));
     }

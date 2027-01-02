@@ -132,9 +132,43 @@ public final class WestDawnCheck {
             check(r.locked()&&r.save(new CompoundTag()).equals(bad),"forged early receipt");
         }
     }
+    private static void hearing()throws IOException{
+        var f=new SandFront();var c=new WestCampaign(ROAD);
+        check(!c.orderAvailable(f,0),"unraised flags");
+        f.step(50,true,0);
+        check(!c.orderAvailable(f,49)&&c.orderAvailable(f,50)&&c.orderAvailable(f,450)&&
+                !c.orderAvailable(f,451),"missed dawn order");
+        c.step(450,f);
+        check(c.orderAvailable(f,451)&&c.orderAvailable(f,1449)&&!c.orderAvailable(f,1450),"dawn clock");
+        var other=new SandFront();other.step(50,true,0);
+        check(!c.orderAvailable(other,452),"unrelated early order");
+        // On the regular timetable the crossing patrol has priority. The
+        // prospective field order never matured and cannot produce an arrow.
+        c=new WestCampaign(ROAD);f=new SandFront();c.step(FIRST,f);f.step(FIRST+2,true,0);
+        for(long now=FIRST+2;now<FIRST+900;now++){
+            c.step(now,f);
+            check(!c.orderAvailable(f,now),"announced a blocked column");
+        }
+        for(int open:new int[]{2000,6200,12117,16000}){
+            for(int delay:new int[]{0,1,199,200}){
+                var field=new SandFront();var pass=new WestCampaign(ROAD);
+                field.step(open,true,0);
+                long call=open+400L;
+                check(!pass.orderAvailable(field,open)&&!pass.orderAvailable(field,call),"promised before movement");
+                pass.step(call+delay,field);
+                check(pass.orderAvailable(field,call+delay)==(delay<200),"failed dispatch timing");
+                check(!pass.orderAvailable(field,call-1)&&!pass.orderAvailable(field,open+1400L),"outside interval");
+                if(delay>=200)continue;
+                var restored=reload(pass);
+                check(restored.orderAvailable(field,open+1399L),"lost confirmed dispatch");
+                field.step(open+1400L,true,0);restored.step(open+1400L,field);
+                check(!restored.orderAvailable(field,open+1400L),"muster became a scout report");
+            }
+        }
+    }
     public static void main(String[] args)throws Exception{
         for(int t:new int[]{0,61,600,1093,1999})early(t);
-        noBackfill();truce();transfer();arrows();
+        noBackfill();truce();transfer();arrows();hearing();
         System.out.println("WEST_DAWN_OK checks="+checks+" reloads="+rounds+" dispatch=400 war=1400 next=14400");
     }
 }
