@@ -14,6 +14,7 @@ import static net.minecraft.world.entity.EquipmentSlot.*;
  * checks the real worn slots and packs every piece before charging silver. */
 final class RoadKit {
     private RoadKit(){}
+    static final int BUNDLE=12;
     static Component msg(String key,Object...args){
         return Component.translatable("journey.crownatlas.kit."+key,args);
     }
@@ -26,8 +27,8 @@ final class RoadKit {
             }
             case WEAPON -> new ItemStack[]{new ItemStack(Items.IRON_SWORD)};
             case SHIELD -> new ItemStack[]{new ItemStack(Items.SHIELD)};
-            case BOW -> new ItemStack[]{new ItemStack(Items.BOW),new ItemStack(Items.ARROW,12)};
-            case ARROWS -> new ItemStack[]{new ItemStack(Items.ARROW,12)};
+            case BOW -> new ItemStack[]{new ItemStack(Items.BOW),new ItemStack(Items.ARROW,BUNDLE)};
+            case ARROWS -> new ItemStack[]{new ItemStack(Items.ARROW,BUNDLE)};
             case MAIL -> new ItemStack[]{new ItemStack(Items.IRON_HELMET),new ItemStack(Items.IRON_CHESTPLATE),
                     new ItemStack(Items.IRON_LEGGINGS),new ItemStack(Items.IRON_BOOTS)};
             default -> throw new IllegalArgumentException("unknown gear");

@@ -73,9 +73,9 @@ final class Waystation {
             };
         }
     }
-    private enum Request { MAP,RIDE,NEWS,SELL_WOOL,WITH_HORSE }
+    private enum Request { MAP,RIDE,NEWS,SELL_WOOL,WITH_HORSE,GOLD_ARROWS }
     private record Choice(long token,Request request){}
-    private record Pending(Offer offer,long expires,SandWagon.Pick wool,CoachLead.Quote lead){}
+    private record Pending(Offer offer,long expires,SandWagon.Pick wool,CoachLead.Quote lead,GoldArrows.Quote arrows){}
     private record Post(int from,int to,double x,double y,double z,float yaw){
         String key(){return id(from,to);}
         boolean local(Wayfarer actor){
@@ -228,6 +228,7 @@ final class Waystation {
     static void withHorse(Offer offer){wire.sendToServer(new Choice(offer.token,Request.WITH_HORSE));}
     static void ask(Offer offer){wire.sendToServer(new Choice(offer.token,Request.NEWS));}
     static void sellWool(Offer offer){wire.sendToServer(new Choice(offer.token,Request.SELL_WOOL));}
+    static void buyArrows(Offer offer){wire.sendToServer(new Choice(offer.token,Request.GOLD_ARROWS));}
     static void release(ServerPlayer p){pending.remove(p);MarchWire.release(p);}
     static boolean driver(ServerPlayer p,Wayfarer actor){
         var post=Stops.catalog.get(actor.identity());
@@ -256,7 +257,7 @@ final class Waystation {
                 actor.conversation(),post.from,post.to,book.coins(p.getUUID()),quote(p,post.from,post.to),
                 book.charts(p.getUUID()).bought(post.from),busy(book,p),MarchWire.view(p,actor),wool==null?0:wool.price(),
                 CoachLead.option(post.from,post.to,deed,lead));
-        pending.put(p,new Pending(offer,l.getGameTime()+880,wool,lead));
+        pending.put(p,new Pending(offer,l.getGameTime()+880,wool,lead,GoldArrows.offer(p,book,offer)));
         wire.send(PacketDistributor.PLAYER.with(()->p),offer);
     }
     private static void tell(ServerPlayer p,String key,Object... args){p.displayClientMessage(msg(key,args),false);}
@@ -281,6 +282,10 @@ final class Waystation {
             }
             if(choice.request==Request.SELL_WOOL){
                 if(!SandWagon.deliver(p,book,a.from,a.to,q.wool))tell(p,"sand.wagon.stale");
+                return;
+            }
+            if(choice.request==Request.GOLD_ARROWS){
+                GoldArrows.sell(p,book,a,q.arrows);
                 return;
             }
             if(choice.request==Request.MAP){

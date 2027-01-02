@@ -124,7 +124,9 @@ public final class WaystationClient {
         final Component transfer,onward;
         final Component budget,grain;
         final InnPanel locker;
-        private Button ticket,chart,places,parcel,news,wool,baggage,lead;
+        private Button ticket,chart,places,parcel,news,wool,baggage,lead,arrows;
+        Button arrowButton(){return arrows;}
+        private int arrowConfirm=-1;
         Button leadButton(){return lead;}
         Button baggageButton(){return baggage;}
         Button parcelButton(){return parcel;}
@@ -256,10 +258,31 @@ public final class WaystationClient {
             sent=true;
             Waystation.choose(offer,coach);onClose();
         }
+        // Only the same-build integrated server understands the appended
+        // request. Remote peers retain their existing five choices.
+        private boolean localArrows(){
+            return GoldArrows.serves(offer)&&minecraft.hasSingleplayerServer()&&
+                    !minecraft.getSingleplayerServer().isPublished()&&minecraft.player!=null&&
+                    GoldArrows.onFoot(minecraft.player);
+        }
+        private void bundle(Button b){
+            if(sent||!b.active||!localArrows())return;
+            if(arrowConfirm<0){
+                b.setMessage(msg("goldArrows.confirm",GoldArrows.PRICE));
+                arrowConfirm=age+6;
+                b.active=false;
+                return;
+            }
+            if(age<arrowConfirm)return;
+            sent=true;
+            Waystation.buyArrows(offer);
+            onClose();
+        }
         @Override protected void init(){
             w=min(386,width-10);h=min(212,height-10);left=(width-w)/2;top=(height-h)/2;
             guides.clear();nearby.clear();
-            ticket=chart=places=parcel=news=wool=baggage=lead=null;
+            ticket=chart=places=parcel=news=wool=baggage=lead=arrows=null;
+            arrowConfirm=-1;
             if(locker.page()!=null)return;
             var options=suggestions();
             if(browsing&&options.length>0){
@@ -300,7 +323,8 @@ public final class WaystationClient {
                 guides.put(service.to(),addRenderableWidget(button));
                 row+=step;
             }
-            int columns=2+(offer.to()>=0?1:0)+(options.length>0||offer.parcel()!=null?1:0);
+            boolean bundles=options.length==0&&localArrows();
+            int columns=2+(offer.to()>=0?1:0)+(options.length>0||offer.parcel()!=null||bundles?1:0);
             if(SandDispatch.serves(offer.from(),offer.to())){
                 var ask=msg("sand.news.ask");
                 int width=min(w/3,max(72,font.width(ask)+16));
@@ -362,6 +386,13 @@ public final class WaystationClient {
             }else if(options.length>0){
                 places=addRenderableWidget(new TravellerClient.Reply(extra,y,unit-3,msg("find.ask"),b->browse(true)));
                 if(grain!=null)places.setTooltip(Tooltip.create(budget.copy().append("\n").append(grain)));
+            }else if(bundles){
+                arrows=addRenderableWidget(new TravellerClient.Reply(extra,y,unit-3,
+                        msg("goldArrows.ask",GoldArrows.COUNT),this::bundle));
+                arrows.active=!offer.busy()&&offer.cash()>=GoldArrows.PRICE;
+                var terms=msg("goldArrows.tip",GoldArrows.COUNT,GoldArrows.PRICE);
+                if(!arrows.active)terms=msg(offer.busy()?"coach.busy":"sand.low").copy().append("\n").append(terms);
+                arrows.setTooltip(Tooltip.create(terms));
             }
             addRenderableWidget(new TravellerClient.Reply(left+w-6-unit,y,unit-3,EscortWire.msg("close"),b->onClose()));
         }
@@ -378,7 +409,8 @@ public final class WaystationClient {
             locker.tick(minecraft);
             var p=minecraft.player;
             if(p==null||!actor.isAlive()||actor.level()!=p.level()||actor.isRemoved()||!p.isAlive()||
-                    p.distanceToSqr(actor)>25||++age>840)onClose();
+                    p.distanceToSqr(actor)>25||++age>840){onClose();return;}
+            if(arrows!=null&&arrowConfirm>=0)arrows.active=age>=arrowConfirm&&localArrows();
         }
         @Override public void removed(){
             if(!sent&&minecraft.getConnection()!=null)Travellers.close(actor,offer.session());
@@ -406,6 +438,7 @@ public final class WaystationClient {
             g.fill(left+13,top+h-48,left+w-13,top+h-47,0x624f3519);
             int used=(news==null?0:news.getWidth()+4)+(wool==null?0:wool.getWidth()+4)+(lead==null?0:lead.getWidth()+4);
             if(lead!=null&&offer.horse()==CoachLead.Offer.PARK&&!offer.busy())detail=msg("coach.horseHint");
+            if(arrows!=null&&arrowConfirm>=0)detail=msg("goldArrows.tip",GoldArrows.COUNT,GoldArrows.PRICE);
             line(g,font,detail,left+13,top+h-42,w-26-used,GREEN);
             super.render(g,mx,my,dt);
         }
