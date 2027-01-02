@@ -25,9 +25,15 @@ final class WestColumn implements LineCommand {
     private UUID witness,batch;
     final WestOnsite battle;
     final WestBypass bypass;
+    final WestCamp camp;
     final WestFreight freight=new WestFreight();
-    WestColumn(WestCampaign campaign){c=campaign;battle=new WestOnsite(c,this);bypass=new WestBypass(c);}
+    WestColumn(WestCampaign campaign){c=campaign;battle=new WestOnsite(c,this);bypass=new WestBypass(c);camp=new WestCamp(c);}
     boolean vacant(){return count==0;}
+    boolean available(long signal){
+        if(vacant())return true;
+        if(!camp.take(men,witness,signal,spoken))return false;
+        count=0;clearLine();return true;
+    }
     boolean attended(UUID id){return batch!=null&&batch.equals(id)&&battle.attending();}
     @Override public boolean inCompany(int i){return i>=0&&i<COUNT;}
     RoadFighter fighter(int i){
@@ -59,15 +65,16 @@ final class WestColumn implements LineCommand {
         }
         if(captain(i)&&c.meet(p.getUUID())){
             int side=SandFront.side(i);
-            if(c.phase()==Phase.REST){
-                p.sendSystemMessage(msg("camp",SandColors.name(side),Waystation.town(side==1?134:123)));
-                return;
-            }
+            if(c.phase()==Phase.REST){replyAtCamp(p,i);return;}
             if(i==0&&c.guide()!=null&&guide(p,f,now))return;
             p.sendSystemMessage(msg(c.plan()==Plan.DETOUR&&side==1?"detour":"officer",
                     SandColors.name(side),COUNT/2,Waystation.town(side==1?134:123)));
             if(c.plan()==Plan.DETOUR&&side==1)p.sendSystemMessage(msg("hub"));
         }else p.sendSystemMessage(msg(c.phase()==Phase.REST?"campLine":"soldier"));
+    }
+    static void replyAtCamp(ServerPlayer p,int i){
+        int side=SandFront.side(i);
+        p.sendSystemMessage(captain(i)?msg("camp",SandColors.name(side),Waystation.town(side==1?134:123)):msg("campLine"));
     }
     private boolean guide(ServerPlayer p,RoadFighter officer,long now){
         var g=c.guide();var l=p.serverLevel();
@@ -103,6 +110,7 @@ final class WestColumn implements LineCommand {
         next[i]=0;
     }
     void clear(){
+        camp.clearBodies();
         freight.clear();
         bypass.clear();
         clearLine();
@@ -139,10 +147,12 @@ final class WestColumn implements LineCommand {
     }
     void refreshRole(int i,long now){
         if(!inCompany(i)||men[i]==null)return;
+        label(men[i],i,c.fight()==null?standard(i):c.fight().displays(i,now));
+    }
+    static void label(RoadFighter soldier,int i,boolean flag){
         int side=SandFront.side(i);
         var name=SandColors.name(side);
-        boolean flag=c.fight()==null?standard(i):c.fight().displays(i,now);
-        men[i].setCustomName(captain(i)?msg("captain",name):flag?msg("banner",name):
+        soldier.setCustomName(captain(i)?msg("captain",name):flag?msg("banner",name):
                 SandFront.bow(i)?SandColors.msg(side==1?"wheatBow":"copperBow"):msg("rearguard",name));
     }
     private boolean restore(ServerLevel l,int i,Vec3 at){
@@ -199,7 +209,11 @@ final class WestColumn implements LineCommand {
     }
     void update(ServerLevel l,ServerPlayer p,long now){
         addedThisTick=0;
+        camp.hold(l,p,now);
         updateLine(l,p,now);
+        int restored=camp.restore(l,p,now,addedThisTick);
+        addedThisTick+=restored;
+        allowance=Math.max(0,allowance-restored);
         if(c.phase()==Phase.MARCH&&c.fight()!=null&&now%WestScout.PERIOD==0)scout.watch(p,c,now);
         // The two armies get first claim on body slots and additions. The
         // north trail runs beyond the field's exit radius on either end.

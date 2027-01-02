@@ -149,6 +149,12 @@ final class AtlasSmokeFreeMarchSave {
         trip.westTrade=Objects.requireNonNull(test);
         return trip;
     }
+    private AtlasSmokeWestCamp westCamp;
+    static AtlasSmokeFreeMarchSave westCamp(Minecraft mc,Path save,String scratch,long seed,AtlasSmokeWestCamp test){
+        var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.SAND);
+        trip.westCamp=Objects.requireNonNull(test);
+        return trip;
+    }
     private AtlasSmokeWestRally westRally;
     static AtlasSmokeFreeMarchSave westRally(Minecraft mc,Path save,String scratch,long seed,AtlasSmokeWestRally test){
         var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.SAND);
@@ -517,10 +523,11 @@ final class AtlasSmokeFreeMarchSave {
                     else before=new Snapshot(tag,b.coins(owner),new CompoundTag(),List.of(),List.of());
                     return true;
                 }
-                if(detour!=null||westRally!=null){
+                if(detour!=null||westRally!=null||westCamp!=null){
                     check(p.position().distanceToSqr(feet)<.04&&p.getHealth()==20&&p.getInventory().isEmpty(),
                             "changed west witness");
-                    var tag=westRally!=null?westRally.snapshot(b,WestCampaign.get(l),l.getGameTime(),l.getDayTime()):
+                    var tag=westCamp!=null?westCamp.snapshot(b,WestCampaign.get(l),l.getGameTime(),l.getDayTime()):
+                            westRally!=null?westRally.snapshot(b,WestCampaign.get(l),l.getGameTime(),l.getDayTime()):
                             detour.snapshot(b,WestCampaign.get(l),l.getGameTime(),l.getDayTime());
                     if(back)check(before.roster().equals(tag),"different west column on login");
                     else before=new Snapshot(tag,b.coins(owner),new CompoundTag(),List.of(),List.of());
@@ -787,15 +794,17 @@ final class AtlasSmokeFreeMarchSave {
                         " west="+tag.getInt("west")+" filed=true silver=6");
                 return;
             }
-            if(detour!=null||westRally!=null){
+            if(detour!=null||westRally!=null||westCamp!=null){
                 var file=save.resolve("data/"+WestCampaign.KEY+".dat");
                 var west=NbtIo.readCompressed(file.toFile()).getCompound("data");
                 var account=NbtIo.readCompressed(save.resolve("data/crownatlas_voyages_v1.dat").toFile()).getCompound("data");
-                var order=westRally!=null?westRally.snapshot(VoyageBook.read(account),WestCampaign.read(west),world.getLong("Time"),world.getLong("DayTime")):
+                var order=westCamp!=null?westCamp.snapshot(VoyageBook.read(account),WestCampaign.read(west),world.getLong("Time"),world.getLong("DayTime")):
+                        westRally!=null?westRally.snapshot(VoyageBook.read(account),WestCampaign.read(west),world.getLong("Time"),world.getLong("DayTime")):
                         detour.snapshot(VoyageBook.read(account),WestCampaign.read(west),world.getLong("Time"),world.getLong("DayTime"));
                 check(player.getList("Inventory",Tag.TAG_COMPOUND).isEmpty()&&player.getFloat("Health")==20&&
                         (westRally==null?order:WestCampaign.read(west).save(new CompoundTag())).equals(west)&&order.equals(before.roster()),"changed march or passenger on disk");
-                if(westRally!=null)log("RALLY_DISK world="+scratch+" batch="+west.getUUID("batch")+" at="+world.getLong("Time")+" roster=24 silver=6");
+                if(westCamp!=null)log("WEST_CAMP_DISK world="+scratch+" prior="+west.getCompound("camp").getUUID("batch")+" batch="+west.getUUID("batch")+" at="+world.getLong("Time")+" v=5 silver=6");
+                else if(westRally!=null)log("RALLY_DISK world="+scratch+" batch="+west.getUUID("batch")+" at="+world.getLong("Time")+" roster=24 silver=6");
                 else log("DETOUR_DISK world="+scratch+" batch="+west.getUUID("batch")+" at="+world.getLong("Time")+" met=true silver=6");
                 return;
             }

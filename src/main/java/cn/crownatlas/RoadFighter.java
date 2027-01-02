@@ -268,6 +268,12 @@ public final class RoadFighter extends PathfinderMob {
         if(side!=0)entityData.set(BANNER,(byte)(enemy?-side:side));
     }
     void standDownBow(){if(formed()&&archer!=null)archer.detach();}
+    // A retired file keeps the very same body but cannot answer,
+    // report damage to or fight on behalf of the incoming command.
+    void restAtCamp(WestColumn previous,WestCamp camp){
+        if(field!=previous||camp==null||!previous.belongs(this))throw new IllegalStateException("wrong column");
+        field=camp;
+    }
     // A formed file waiting for the signal has no duel or arrow to update.
     void holdSand(float yaw){
         if(field==null)return;

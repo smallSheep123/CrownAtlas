@@ -175,14 +175,15 @@ final class WestCampaign extends SavedData {
         long due=slot(now);
         // Orders leave the ford only after a real muster has begun. A
         // patrol currently crossing the road finishes its existing job.
-        // Don't replace a camp while somebody is standing among the men.
+        // A witnessed ordinary camp may stand down in place. No live
+        // clash, recovery action or hospital escort can be handed over.
         if(f.phase()==Conflict.Phase.STANDOFF&&!f.agreed()){
             long called=f.opened()+SIGNAL;
             // Accept an early order at the actual signal tick only. Loading
             // an old game later must never invent a second force retroactively.
             boolean first=called<FIRST&&started<0&&now==called;
             if((first||called>=FIRST&&started<called&&now>=called&&now<called+200)&&
-                    phase!=Phase.MARCH&&phase!=Phase.WAR&&scene.vacant()){
+                    phase!=Phase.MARCH&&phase!=Phase.WAR&&scene.available(called)){
                 move(called,Plan.BATTLE);
                 if(first)early=new Early(f.world(),f.batch());
             }
@@ -212,7 +213,9 @@ final class WestCampaign extends SavedData {
     }
     @Override public CompoundTag save(CompoundTag tag){
         if(locked())return damaged.copy();
-        tag.putInt("v",early!=null?4:guide!=null?3:clash==null?1:2);tag.putUUID("world",world);
+        boolean retained=scene.camp.count()>0;
+        tag.putInt("v",retained?5:early!=null?4:guide!=null?3:clash==null?1:2);tag.putUUID("world",world);
+        if(retained)tag.put("camp",scene.camp.save());
         if(started<0)return tag;
         tag.putLong("started",started);tag.putUUID("batch",batch);
         tag.putString("order",plan.name());tag.putString("phase",phase.name());
@@ -246,6 +249,7 @@ final class WestCampaign extends SavedData {
                     if(!valid(c.contact))throw new IllegalArgumentException();
                 }
                 if(tag.contains("guide"))c.guide=WestGuide.read(tag.getCompound("guide"),c);
+                if(tag.contains("camp"))c.scene.camp.read(tag.getCompound("camp"));
             }
             if(!tag.equals(c.save(new CompoundTag())))throw new IllegalArgumentException();
             return c;
