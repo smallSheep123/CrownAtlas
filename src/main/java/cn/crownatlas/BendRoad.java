@@ -28,6 +28,14 @@ final class BendRoad {
         var cell=Atlas.at((int)floor(x),(int)floor(z));
         return new Vec3(x,cell.y()+1+((cell.road()||cell.spur())&&cell.grade()>=.5?.5:0),z);
     }
+    // At the far stop the two guards stand on either side of the mule.
+    // Check the actual saved feet, including the vertical step, before
+    // treating anyone as a stationary member of the file.
+    static boolean atStop(int i,Vec3 feet){
+        if(i<0||i>PACK||feet==null)return false;
+        var stop=point(1853+(i==0?3.5:i==1?-3.5:0),5.5);
+        return feet.subtract(stop).horizontalDistance()<=1.6&&abs(feet.y-stop.y)<1.55;
+    }
     // Two rock faces lie further out, at 18 and 20 blocks. The low
     // terrace between those and the ambush has a continuous packed grade.
     private static double shoulder(int i,double s,boolean warned){

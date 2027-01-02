@@ -154,8 +154,18 @@ final class BendJourney extends SavedData {
         return RoadFooting.finite(p)&&p.x>11014&&p.x<11170&&p.z>8050&&p.z<8229&&p.y>85&&p.y<129;
     }
     boolean recent(int i,long now){return feet[i]!=null&&now-seen[i]>=0&&now-seen[i]<=40;}
+    boolean returning(int i,long now){
+        if(recent(i,now))return true;
+        // Stationary feet are written only every 20 ticks. A save plus
+        // chunk warm-up can outlast the 40-tick moving-body window even
+        // when the player never left the mule. Only restore a recorded
+        // arrival in the same shift, never a projected or unseen party.
+        return !locked()&&now>=tick&&now-start<PERIOD&&i<=PACK&&hp[i]>0&&
+                (result==Result.SAFE||result==Result.WIN)&&seen[i]>=ended&&
+                BendRoad.atStop(i,feet[i]);
+    }
     Vec3 placement(int i,long now){
-        if(recent(i,now))return feet[i];
+        if(returning(i,now))return feet[i];
         var target=BendRoad.goal(this,i,now,null);
         if(feet[i]==null)return target;
         var delta=target.subtract(feet[i]);

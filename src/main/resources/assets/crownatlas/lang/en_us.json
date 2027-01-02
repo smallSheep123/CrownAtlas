@@ -1,4 +1,12 @@
 {
+  "journey.crownatlas.bend.pack.name": "Pack Mule",
+  "journey.crownatlas.bend.pack.notice": "The caravan made it through. Right-click the pack mule empty-handed to trade for bread.",
+  "journey.crownatlas.bend.pack.ask": "A guard offers %2$s bread for %1$s regular arrows. Sneak and right-click this mule empty-handed to confirm.",
+  "journey.crownatlas.bend.pack.short": "Not enough regular arrows. You need %1$s regular arrows in total.",
+  "journey.crownatlas.bend.pack.done": "You have already traded with this caravan.",
+  "journey.crownatlas.bend.pack.paid": "Handed over %1$s regular arrows and received %2$s bread.",
+  "journey.crownatlas.bend.pack.closed": "This pack mule has nothing available for trade right now.",
+  "journey.crownatlas.bend.pack.full": "Not enough pack space or weight capacity for the bread. Arrows left untouched.",
   "journey.crownatlas.bend.aid": "Bandits are ambushing the caravan. Strike a bandit in melee with a sword to step in, or move along.",
   "journey.crownatlas.bend.help": "You have joined the guards. Moving beyond 16 blocks from the skirmish ends your involvement.",
   "journey.crownatlas.bend.out": "You left the skirmish and cannot rejoin this fight.",

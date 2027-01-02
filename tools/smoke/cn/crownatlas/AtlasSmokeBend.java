@@ -28,11 +28,11 @@ import static cn.crownatlas.AtlasSmoke.*;
 import static cn.crownatlas.BendJourney.*;
 import static java.lang.Math.*;
 
-/** Both walks start in Sandford, with the original purse, sun and game clock.
- * Only the second traveller speaks to a guard. No synthetic contact or result. */
+/** Each walk starts in Sandford, with the original purse, sun and game clock.
+ * A visitor buying real arrows first waits for the next dispatch. */
 @Mod.EventBusSubscriber(modid="crownatlas",value=Dist.CLIENT)
 public final class AtlasSmokeBend implements AtlasSmokeRegional {
-    private enum Step { NORTH,WEST,ROAD,LOOK,APPROACH,ASK,WARN,RETURN,WAIT,SEE,FOLLOW,SAVE,REJOIN,DONE }
+    private enum Step { SHOP,NORTH,WEST,ROAD,LOOK,APPROACH,ASK,WARN,RETURN,WAIT,SEE,FOLLOW,TRADE,SAVE,REJOIN,REPEAT,DONE }
     private static final String KEY="journey.crownatlas.bend.";
     private static volatile WeakReference<AtlasSmokeBend> active=new WeakReference<>(null);
     private record Hit(RoadFighter target,float health){}
@@ -41,6 +41,8 @@ public final class AtlasSmokeBend implements AtlasSmokeRegional {
     private final CoachMotion.Line road=CoachMotion.route(134,123);
     private final String prefix,scratch;
     private final boolean warn;
+    private final AtlasSmokePannier trade;
+    private final long start;
     private final List<String> frames;
     private final Path save;
     private final long seed;
@@ -66,9 +68,14 @@ public final class AtlasSmokeBend implements AtlasSmokeRegional {
     private long sent=-1;
 
     AtlasSmokeBend(ServerPlayer p,Path save,String scratch,long seed,boolean warn){
+        this(p,save,scratch,seed,warn,null);
+    }
+    AtlasSmokeBend(ServerPlayer p,Path save,String scratch,long seed,boolean warn,AtlasSmokePannier trade){
         this.save=save;this.scratch=scratch;this.seed=seed;this.warn=warn;
-        prefix=warn?"regional_bend_warn_":"regional_bend_";
-        frames=(warn?List.of("look","offer","warn","train","terrace","result","back"):
+        this.trade=trade;start=trade==null?0:PERIOD;
+        if(trade!=null){check(warn,"barter requires the safe path");step=Step.SHOP;}
+        prefix=trade!=null?"regional_bend_barter_":warn?"regional_bend_warn_":"regional_bend_";
+        frames=(trade!=null?AtlasSmokePannier.SHOTS:warn?List.of("look","offer","warn","train","terrace","result","back"):
                 List.of("look","train","melee","result","back")).stream().map(s->prefix+s).toList();
         feet=p.position();owner=p.getUUID();
         check(road!=null&&p.distanceToSqr(11721.5,71,8124.5)<.01,"fresh Sandford start required");
@@ -77,8 +84,9 @@ public final class AtlasSmokeBend implements AtlasSmokeRegional {
     @Override public List<String> frames(){return frames;}
     @SubscribeEvent public static void message(ClientChatReceivedEvent.System e){
         var a=active.get();
-        if(a==null||e.isCanceled()||!(e.getMessage().getContents() instanceof TranslatableContents m)||
-                !m.getKey().startsWith(KEY)||a.step.ordinal()>=Step.SAVE.ordinal())return;
+        if(a==null||e.isCanceled()||!(e.getMessage().getContents() instanceof TranslatableContents m))return;
+        if(a.trade!=null)a.trade.message(m);
+        if(!m.getKey().startsWith(KEY)||a.step.ordinal()>=Step.SAVE.ordinal())return;
         String key=m.getKey().substring(KEY.length());
         switch(key){
             case "offer"->a.offers++;
@@ -88,10 +96,19 @@ public final class AtlasSmokeBend implements AtlasSmokeRegional {
         }
     }
     @SubscribeEvent(priority=EventPriority.HIGHEST)
+    public static void table(PlayerInteractEvent.RightClickBlock e){
+        var a=active.get();
+        if(a!=null&&a.trade!=null&&e.getEntity() instanceof ServerPlayer p&&a.owner.equals(p.getUUID()))
+            a.trade.table(e,p);
+    }
+    @SubscribeEvent(priority=EventPriority.HIGHEST)
     public static void inspect(PlayerInteractEvent.EntityInteract e){
         var a=active.get();
         if(a==null||!(e.getEntity() instanceof ServerPlayer p)||!a.owner.equals(p.getUUID()))return;
         var r=BendJourney.get(p.serverLevel());var lead=r.scene.body(0);
+        if(a.trade!=null&&e.getTarget() instanceof RoadMule mule){
+            a.trade.inspect(e,p,mule,r);return;
+        }
         long t=p.level().getGameTime();
         int n=++a.clicks;
         if(!a.warn||n>2||!r.choice(t)||r.warned()||a.step!=(n==1?Step.ASK:Step.WARN)||
@@ -141,7 +158,7 @@ public final class AtlasSmokeBend implements AtlasSmokeRegional {
                     body.getHealth()==r.hp(i)&&!body.getBoundingBox().intersects(p.getBoundingBox()),"wrong body "+i);
             if(actors[i]==null){
                 actors[i]=i==PACK?RoadMule.id(l,batch):RoadFighter.id(l,batch,i);
-                check(body.distanceTo(p)>17&&t<DEPART,"materialized on top of traveller "+i+" at "+t);
+                check(body.distanceTo(p)>17&&t<start+DEPART,"materialized on top of traveller "+i+" at "+t);
             }
             check(actors[i].equals(body.getUUID())&&before[i]!=body.getId()&&
                     (ids[i]==0||ids[i]==body.getId()),"replaced body "+i);
@@ -171,7 +188,7 @@ public final class AtlasSmokeBend implements AtlasSmokeRegional {
         }
         live=count;
         if(!ready&&live==SIZE){
-            check(north&&station&&walked>706&&t<DEPART&&r.choice(t)&&r.hp(PACK)==20,"skipped public road");
+            check(north&&station&&walked>706&&t<start+DEPART&&r.choice(t)&&r.hp(PACK)==20,"skipped public road");
             line=t;
             log("BEND_LINE batch="+batch+" at="+t+" early=true walked="+walked+" guards=2 pack=1 band=2");
             ready=true;
@@ -206,11 +223,24 @@ public final class AtlasSmokeBend implements AtlasSmokeRegional {
         check(fault==null&&t==l.getDayTime()&&(last==0||t==last+1||step==Step.REJOIN&&t>last&&t-last<300)&&
                 p.getUUID().equals(owner)&&p.isAlive()&&p.getHealth()==20&&!p.isPassenger()&&
                 !p.getAbilities().mayfly&&!p.getAbilities().invulnerable&&p.gameMode.getGameModeForPlayer()==GameType.SURVIVAL&&
-                p.getInventory().isEmpty()&&!p.isInWall()&&!p.isInWaterOrBubble()&&!b.locked()&&b.coins(owner)==6&&
+                (trade!=null||p.getInventory().isEmpty()&&b.coins(owner)==6)&&!p.isInWall()&&!p.isInWaterOrBubble()&&!b.locked()&&
                 b.escorts.live(owner)==null&&b.contract(owner)==null&&stride<1.3&&abs(feet.y-p.getY())<2&&
-                !r.locked()&&r.start()==0&&t<PERIOD,"unnatural trip "+last+" -> "+t+" "+feet+" -> "+p.position()+" "+fault);
-        if(batch==null)batch=r.batch();
-        check(batch.equals(r.batch())&&r.warned()==(clicks==2)&&(!r.warned()||warn),"shift or order changed "+t);
+                !r.locked()&&t<start+PERIOD,"unnatural trip "+last+" -> "+t+" "+feet+" -> "+p.position()+" "+fault);
+        if(trade!=null){
+            if(step==Step.REJOIN&&last+1<t){
+                var saved=r.save(new CompoundTag()).getCompound("body"+PACK);
+                log("RETURN_SPOT at="+t+" seen="+saved.getLong("seen")+" recent="+r.recent(PACK,t)+
+                        " returning="+r.returning(PACK,t)+" feet="+r.placement(PACK,t));
+            }
+            trade.sample(p,b,r);
+        }
+        if(t<start){
+            check(r.start()==0&&p.getX()>11240,"already at the bend on the first shift");
+        }else{
+            if(batch==null)batch=r.batch();
+            check(r.start()==start&&batch.equals(r.batch())&&r.warned()==(clicks==2)&&(!r.warned()||warn),
+                    "shift or order changed "+t);
+        }
         if(p.distanceToSqr(11721.5,p.getY(),7996.5)<1)north=true;
         if(north&&p.distanceToSqr(11601.5,71.5,7996.5)<1.45)station=true;
         walked+=stride;last=t;feet=p.position();ordered=r.warned();shift=p.isShiftKeyDown();
@@ -223,7 +253,7 @@ public final class AtlasSmokeBend implements AtlasSmokeRegional {
     }
     CompoundTag snapshot(BendJourney r,long time,long day){
         check(!r.locked()&&r.ended()>=0&&r.result()==result&&r.warned()==warn&&batch.equals(r.batch())&&
-                r.start()==0&&time==day&&time>=r.ended()&&time<PERIOD,"changed dispatch after outcome");
+                r.start()==start&&time==day&&time>=r.ended()&&time<start+PERIOD,"changed dispatch after outcome");
         var data=r.save(new CompoundTag());var receipt=new CompoundTag();
         receipt.putUUID("batch",batch);receipt.putString("result",result.name());receipt.putBoolean("warn",warn);
         receipt.putLong("opened",r.opened());receipt.putLong("end",r.ended());
@@ -233,6 +263,15 @@ public final class AtlasSmokeBend implements AtlasSmokeRegional {
             if(i!=PACK)receipt.putLong("swings"+i,data.getCompound("body"+i).getLongArray("effort")[2]);
         }
         return receipt;
+    }
+    boolean kit(ServerPlayer p,VoyageBook b){
+        return trade==null?p.getInventory().isEmpty()&&b.coins(owner)==6:trade.saved(p,b);
+    }
+    boolean kit(CompoundTag player,BendJourney r)throws java.io.IOException{
+        if(trade==null)return player.getList("Inventory",net.minecraft.nbt.Tag.TAG_COMPOUND).isEmpty();
+        var path=save.resolve("data/crownatlas_voyages_v1.dat");
+        var t=net.minecraft.nbt.NbtIo.readCompressed(path.toFile());
+        return trade.disk(player,r,owner,VoyageBook.read(t.getCompound("data")));
     }
     private void next(Step to){age=0;sent=-1;step=to;}
     private boolean go(Minecraft mc,double x,double z,double radius){
@@ -317,9 +356,10 @@ public final class AtlasSmokeBend implements AtlasSmokeRegional {
         var pack=actor(mc,PACK);
         if(++age%240==0)log("BEND_WALK step="+step+" at="+now+" feet="+p.position()+" hp="+p.getHealth()+
                 " live="+live+" pack="+(pack==null?"-":pack.position())+" result="+result+" shots="+photos);
-        check(mc.screen==null&&fault==null&&RoadPulse.meter()<0&&age<3000&&now<PERIOD-80,
+        check(mc.screen==null&&fault==null&&RoadPulse.meter()<0&&age<(step==Step.SHOP?PERIOD:3000)&&now<start+PERIOD-80,
                 "stuck "+step+" "+p.position()+" at "+now+" "+fault);
         switch(step){
+            case SHOP->{if(trade.shop(mc,now,()->photo(mc,shot,true)))next(Step.NORTH);}
             case NORTH->{if(go(mc,11721.5,7996.5,.31))next(Step.WEST);}
             case WEST->{if(go(mc,11601.5,7996.5,.31))next(Step.ROAD);}
             case ROAD->{if(road(mc))next(Step.LOOK);}
@@ -331,7 +371,7 @@ public final class AtlasSmokeBend implements AtlasSmokeRegional {
             case ASK,WARN->interact(mc,shot);
             case RETURN->{if(point(mc,1808.5,0))next(Step.WAIT);}
             case WAIT->{
-                if(photo(mc,shot,face(mc,pack)&&BendRoad.mile(pack.position())>1786&&now>DEPART))next(Step.SEE);
+                if(photo(mc,shot,face(mc,pack)&&BendRoad.mile(pack.position())>1786&&now>start+DEPART))next(Step.SEE);
             }
             case SEE->{
                 boolean view=warn?face(mc,pack)&&BendRoad.side(pack.position())>14.5:fighting(mc);
@@ -347,14 +387,16 @@ public final class AtlasSmokeBend implements AtlasSmokeRegional {
                     case WIN,SAFE->point(mc,1841,0);default->false;
                 };
                 if(photo(mc,shot,arrived&&advanced(pack)&&face(mc,pack)&&
-                        result.name().toLowerCase(Locale.ROOT).equals(news)))next(Step.SAVE);
+                        result.name().toLowerCase(Locale.ROOT).equals(news)))next(trade==null?Step.SAVE:Step.TRADE);
             }
+            case TRADE->{if(trade.negotiate(mc,pack,now,()->photo(mc,shot,true)))next(Step.SAVE);}
             case SAVE->{
                 if(age>12&&p.onGround())reload=AtlasSmokeFreeMarchSave.bend(mc,save,scratch,seed,this);
             }
             case REJOIN->{
-                if(photo(mc,shot,rejoined&&age>12&&advanced(pack)&&face(mc,pack)))next(Step.DONE);
+                if(photo(mc,shot,rejoined&&age>12&&advanced(pack)&&face(mc,pack)))next(trade==null?Step.DONE:Step.REPEAT);
             }
+            case REPEAT->{if(trade.retry(mc,pack,now,()->photo(mc,shot,true)))next(Step.DONE);}
             case DONE->{return age>5;}
         }
         return false;
@@ -367,10 +409,11 @@ public final class AtlasSmokeBend implements AtlasSmokeRegional {
                 line>0&&walked>824&&clearance>1.5&&travel[PACK]>(warn?73:30)&&photos==frames.size()&&
                 clicks==(warn?2:0)&&offers==(warn?1:0)&&orders==(warn?1:0)&&
                 (warn?hits==0&&apex==7&&result==Result.SAFE:hits>0&&result!=Result.SAFE)&&
-                live==r.alive(false)+r.alive(true)+1&&VoyageBook.get(p.serverLevel()).coins(owner)==6,
+                live==r.alive(false)+r.alive(true)+1&&VoyageBook.get(p.serverLevel()).coins(owner)==(trade==null?6:5),
                 "incomplete observer "+travel[PACK]+" walked="+walked+" centre="+clearance+" clicks="+clicks);
+        if(trade!=null)trade.verify(p,r,actors[PACK]);
         log("REGIONAL_BEND_OK batch="+batch+" result="+result+" mule="+actors[PACK]+" walked="+walked+
                 " pack="+travel[PACK]+" clearance="+clearance+" clicks="+clicks+" hits="+hits+
-                " terrace="+apex+" hp=20 silver=6 neutral=true rejoined=true natural=true fixture=false");
+                " terrace="+apex+" hp=20 silver="+(trade==null?6:5)+" neutral=true rejoined=true natural=true fixture=false");
     }
 }

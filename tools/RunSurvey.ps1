@@ -1165,33 +1165,37 @@ function Assert-SurveyWestDetour {
 }
 function Assert-SurveyBend {
     param($Name,$Section,$Order)
-    $warn=$Name -ceq 'regional_bend_warn'
+    $barter=$Name -ceq 'regional_bend_barter'
+    $base=if ($barter){6000}else{0}
+    $silver=if ($barter){5}else{6}
+    $warn=$barter -or $Name -ceq 'regional_bend_warn'
     $hands=if ($warn){2}else{0}
     $high=if ($warn){7}else{0}
     $shots=if ($warn){'look','offer','warn','train','terrace','result','back'}else{'look','train','melee','result','back'}
+    if ($barter){$shots='price','arrows','look','offer','warn','train','terrace','result','ask','bread','back','repeat','meal'}
     $frames=foreach($shot in $shots){"$($Name)_$shot"}
     $rows=@($Section -cmatch '^\[ATLAS\] (BEND_(LINE|HAND|CONTACT|RESULT|DISK)|SAND_LOGIN|REGIONAL_BEND_OK) ')
     if (($Order -join ',') -cne ($frames -join ',') -or $rows.Count -ne (6+$hands) -or
         @($Section -cmatch "^\[ATLAS\] REGIONAL_SPAWN route=$Name .* mode=SURVIVAL ").Count -ne 1 -or
         $rows[0] -cnotmatch ' BEND_LINE batch=([a-f0-9-]{36}) at=(\d+) early=true walked=([\d.]+) guards=2 pack=1 band=2$' -or
-        [int]$Matches[2] -ge 3530 -or [double]$Matches[3] -le 706){throw 'Missing full caravan on the west road before departure'}
+        [int]$Matches[2] -lt $base -or [int]$Matches[2] -ge ($base+3530) -or [double]$Matches[3] -le 706){throw 'Missing full caravan on the west road before departure'}
     $batch=$Matches[1];$t=[int]$Matches[2]
     if ($warn){
         if ($rows[1] -cnotmatch " BEND_HAND batch=$batch index=1 low=false at=(\d+) lead=([a-f0-9-]{36})$" -or
             [int]$Matches[1] -le $t){throw 'Guard did not offer directions'}
         $t=[int]$Matches[1];$lead=$Matches[2]
         if ($rows[2] -cnotmatch " BEND_HAND batch=$batch index=2 low=true at=(\d+) lead=$lead$" -or
-            [int]$Matches[1] -lt ($t+8) -or [int]$Matches[1] -gt ($t+200) -or [int]$Matches[1] -ge 3663){
+            [int]$Matches[1] -lt ($t+8) -or [int]$Matches[1] -gt ($t+200) -or [int]$Matches[1] -ge ($base+3663)){
             throw 'Missing timely confirmation at the same guard'
         }
     }
     if ($rows[1+$hands] -cnotmatch " BEND_CONTACT batch=$batch at=(\d+) warn=$($warn.ToString().ToLowerInvariant()) hits=(\d+) terrace=$high metre=([\d.]+)$" -or
-        [int]$Matches[1] -lt 3663 -or [int]$Matches[1] -ge 4520 -or ([int]$Matches[2] -eq 0) -ne $warn -or
+        [int]$Matches[1] -lt ($base+3663) -or [int]$Matches[1] -ge ($base+4520) -or ([int]$Matches[2] -eq 0) -ne $warn -or
         [double]$Matches[3] -lt 1790){throw 'Missing real ambush or high path'}
     $contact=[int]$Matches[1]
     if ($rows[2+$hands] -cnotmatch " BEND_RESULT batch=$batch at=(\d+) result=(SAFE|WIN|LOSS|HOLD) attackers=([0-3]) hits=(\d+) guards=([012]) band=([012])$" -or
-        [int]$Matches[1] -lt $contact -or [int]$Matches[1] -gt 4520){throw 'No settlement on the observed shift'}
-    $result=$Matches[2];$sides=[int]$Matches[3];$hits=[int]$Matches[4];$guards=[int]$Matches[5];$band=[int]$Matches[6]
+        [int]$Matches[1] -lt $contact -or [int]$Matches[1] -gt ($base+4520)){throw 'No settlement on the observed shift'}
+    $end=[int]$Matches[1];$result=$Matches[2];$sides=[int]$Matches[3];$hits=[int]$Matches[4];$guards=[int]$Matches[5];$band=[int]$Matches[6]
     if (($result -ceq 'SAFE') -ne $warn -or ($sides -eq 0) -ne $warn -or ($hits -eq 0) -ne $warn -or
         ($guards -eq 0) -ne ($result -ceq 'LOSS') -or ($band -eq 0) -ne ($result -ceq 'WIN') -or
         ($warn -and ($guards+$band) -ne 4) -or
@@ -1199,10 +1203,30 @@ function Assert-SurveyBend {
         throw 'Inconsistent casualties or saved caravan'
     }
     $world=$Matches[1]
-    if ($rows[4+$hands] -cnotmatch " SAND_LOGIN world=$world silver=6 feet=" -or
-        $rows[5+$hands] -cnotmatch " REGIONAL_BEND_OK batch=$batch result=$result mule=[a-f0-9-]{36} walked=([\d.]+) pack=([\d.]+) clearance=([\d.]+) clicks=$hands hits=$hits terrace=$high hp=20 silver=6 neutral=true rejoined=true natural=true fixture=false$" -or
+    if ($rows[4+$hands] -cnotmatch " SAND_LOGIN world=$world silver=$silver feet=" -or
+        $rows[5+$hands] -cnotmatch " REGIONAL_BEND_OK batch=$batch result=$result mule=[a-f0-9-]{36} walked=([\d.]+) pack=([\d.]+) clearance=([\d.]+) clicks=$hands hits=$hits terrace=$high hp=20 silver=$silver neutral=true rejoined=true natural=true fixture=false$" -or
         [double]$Matches[1] -le 824 -or [double]$Matches[2] -le 30 -or ($warn -and [double]$Matches[2] -le 73) -or
         [double]$Matches[3] -le 1.5){throw 'Walk, mule, centre clearance or persistence not proven'}
+    if ($barter) {
+        $steps=@($Section -cmatch '^\[ATLAS\] (PANNIER_[A-Z_]+|BEND_RESULT|BEND_DISK|SAND_LOGIN) ')
+        if ($steps.Count -ne 10 -or $steps[0] -cnotmatch ' PANNIER_SHOP silver=5 arrows=12 grams=600 at=(\d+)$' -or
+            [int]$Matches[1] -ge $base -or $steps[1] -cne $rows[4] -or
+            $steps[2] -cnotmatch " PANNIER_HAND batch=$batch at=(\d+) mule=([a-f0-9-]{36}) index=1 low=false$" -or
+            [int]$Matches[1] -le $end){throw 'No ordinary arrow purchase and arrival before barter'}
+        $ask=[int]$Matches[1];$mule=$Matches[2]
+        if ($steps[3] -cnotmatch " PANNIER_HAND batch=$batch at=(\d+) mule=$mule index=2 low=true$" -or
+            [int]$Matches[1] -lt ($ask+8) -or [int]$Matches[1] -gt ($ask+200) -or
+            $steps[4] -cne "[ATLAS] PANNIER_TRADE batch=$batch silver=5 arrows=8 bread=2 grams=1200" -or
+            $steps[5] -cne "[ATLAS] PANNIER_DISK batch=$batch silver=5 arrows=8 bread=2 paid=true" -or
+            $steps[6] -cne $rows[5] -or $steps[7] -cne $rows[6]){throw 'Pannier exchange or save mismatch'}
+        $paid=[int]$Matches[1]
+        if ($steps[8] -cnotmatch " PANNIER_HAND batch=$batch at=(\d+) mule=$mule index=3 low=false$" -or
+            [int]$Matches[1] -le $paid -or [int]$Matches[1] -ge 12000 -or $rows[7] -cnotmatch " mule=$mule " -or
+            $steps[9] -cnotmatch " PANNIER_OK batch=$batch mule=$mule orders=1 bread=1 arrows=8 grams=800 hunger=(\d+)->(\d+) soldOut=true silver=5 fixture=false$" -or
+            [int]$Matches[1] -le 0 -or [int]$Matches[2] -le [int]$Matches[1] -or [int]$Matches[2] -gt 20){
+            throw 'Missing same-mule refusal or surviving meal'
+        }
+    }
 }
 function Assert-SurveyWestPass {
     param($Section,$Order,[switch]$Dusk)
@@ -4057,7 +4081,7 @@ function Assert-SurveyRegional {
         & (Join-Path $PSScriptRoot 'AssertWestRider.ps1') -Section $Section -Order $order
     } elseif ($Name -ceq 'regional_west_yield') {
         & (Join-Path $PSScriptRoot 'AssertWestRider.ps1') -Section $Section -Order $order -Verge
-    } elseif ($Name -cin 'regional_bend','regional_bend_warn') {
+    } elseif ($Name -cin 'regional_bend','regional_bend_warn','regional_bend_barter') {
         Assert-SurveyBend $Name $Section $order
     } elseif ($Name -ceq 'regional_west_lamp') {
         Assert-SurveyWestPass $Section $order -Dusk
@@ -5711,7 +5735,7 @@ try {
     $regional+='regional_ridge_beacon'
     $regional+='regional_sand_relief','regional_bench_line','regional_bench_host'
     $regional+='regional_arrow_exit'
-    $regional+='regional_bend','regional_bend_warn'
+    $regional+='regional_bend','regional_bend_warn','regional_bend_barter'
     $regional+='regional_west_lamp','regional_west_pass','regional_west_detour','regional_west_rider','regional_west_horn','regional_west_scout','regional_west_camp','regional_west_yield','regional_west_relay'
     $regional+='regional_stress_48','regional_stress_96'
     $regional+='regional_west_join','regional_west_wing','regional_west_flag','regional_west_relic','regional_west_transfer'

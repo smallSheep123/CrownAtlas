@@ -38,7 +38,7 @@ final class AtlasSmokeRyeRun {
                     AtlasSmokePreflight.CAIRN,AtlasSmokePreflight.CAPITAL_LOCKER -> FirstStop.WHEAT;
             case "regional_copper","regional_pad",AtlasSmokePreflight.COPPER_LOCKER,AtlasSmokePreflight.QUARRY -> FirstStop.COPPER;
             case AtlasSmokePreflight.SOUTH_PACKET,AtlasSmokePreflight.SOUTH_RETURN,AtlasSmokePreflight.SOUTH_WINGS,AtlasSmokePreflight.BAY_BOW,AtlasSmokePreflight.RIVER_DUEL,AtlasSmokePreflight.BOLT_PASSAGE,AtlasSmokePreflight.BOLT_VOYAGE -> FirstStop.SOUTHBAY;
-            case AtlasSmokePreflight.BEND,AtlasSmokePreflight.BEND_WARN -> FirstStop.SANDFORD;
+            case AtlasSmokePreflight.BEND,AtlasSmokePreflight.BEND_WARN,AtlasSmokePreflight.BEND_BARTER -> FirstStop.SANDFORD;
             case AtlasSmokePreflight.WEST_LAMP,AtlasSmokePreflight.WEST_PASS,AtlasSmokePreflight.WEST_RIDER,AtlasSmokePreflight.WEST_HORN,AtlasSmokePreflight.WEST_SCOUT,AtlasSmokePreflight.WEST_CAMP,AtlasSmokePreflight.WEST_YIELD,AtlasSmokePreflight.WEST_GUIDE,AtlasSmokePreflight.WEST_RALLY,AtlasSmokePreflight.WEST_BATTLE,AtlasSmokePreflight.WEST_JOIN,AtlasSmokePreflight.WEST_WING,AtlasSmokePreflight.WEST_FLAG,AtlasSmokePreflight.WEST_RELIC,AtlasSmokePreflight.WEST_DAWN,AtlasSmokePreflight.WEST_CROSS,AtlasSmokePreflight.WEST_PACK,AtlasSmokePreflight.WEST_POST_ROAD,AtlasSmokePreflight.WEST_BEARING,AtlasSmokePreflight.WEST_TRANSFER,AtlasSmokePreflight.WEST_TRADE,AtlasSmokePreflight.WEST_VOLLEY,AtlasSmokePreflight.BEND_AID,AtlasSmokePreflight.WEST_BYPASS,AtlasSmokePreflight.WEST_DETOUR,AtlasSmokePreflight.WEST_RELAY,AtlasSmokePreflight.BATTLE_MARK,AtlasSmokePreflight.SAND_FIELD,AtlasSmokePreflight.SAND_JOIN,AtlasSmokePreflight.SAND_HIRE,
                     AtlasSmokePreflight.SAND_RESERVE,AtlasSmokePreflight.SAND_FLANK,AtlasSmokePreflight.ABBEY_BOW,AtlasSmokePreflight.ABBEY_RANGE,AtlasSmokePreflight.STALK,AtlasSmokePreflight.FLEECE,
                     AtlasSmokePreflight.SAND_WAGON,AtlasSmokePreflight.SAND_SUPPLY,AtlasSmokePreflight.SAND_AID,AtlasSmokePreflight.SAND_MARCH,AtlasSmokePreflight.SAND_RELIEF,AtlasSmokePreflight.BENCH_LINE,AtlasSmokePreflight.BENCH_HOST,AtlasSmokePreflight.STRESS_48,AtlasSmokePreflight.STRESS_96,AtlasSmokePreflight.ARROW_EXIT,AtlasSmokePreflight.SAND_PACT,AtlasSmokePreflight.SAND_SCOPE -> FirstStop.SANDFORD;
@@ -210,6 +210,7 @@ final class AtlasSmokeRyeRun {
             case AtlasSmokePreflight.WEST_BYPASS -> new AtlasSmokeWestBattle(p,save,scratch,seed,new AtlasSmokeWestBypass());
             case AtlasSmokePreflight.BEND -> new AtlasSmokeBend(p,save,scratch,seed,false);
             case AtlasSmokePreflight.BEND_WARN -> new AtlasSmokeBend(p,save,scratch,seed,true);
+            case AtlasSmokePreflight.BEND_BARTER -> new AtlasSmokeBend(p,save,scratch,seed,true,new AtlasSmokePannier());
             case AtlasSmokePreflight.WEST_LAMP -> new AtlasSmokeWestPass(p,true);
             case AtlasSmokePreflight.WEST_PASS -> new AtlasSmokeWestPass(p,false);
             case AtlasSmokePreflight.WEST_CAMP -> new AtlasSmokeWestCamp(p,save,scratch,seed);

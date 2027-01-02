@@ -24,8 +24,11 @@ public final class RoadMule extends Mule {
     private final RoadFooting feet;
     private UUID owner,run;
     private WestFreight freight;
-    private boolean caravan;
-    void accompany(){caravan=true;}
+    private BendPannier pannier;
+    void accompany(){
+        pannier=new BendPannier();
+        setCustomName(Waystation.msg("bend.pack.name"));
+    }
     void freight(WestFreight route){freight=route;}
     private long last=-1;
     RoadMule(EntityType<? extends Mule> type,Level level){
@@ -56,14 +59,17 @@ public final class RoadMule extends Mule {
     @Override public InteractionResult mobInteract(Player p,InteractionHand hand){
         if(hand==InteractionHand.MAIN_HAND&&p.getMainHandItem().isEmpty()){
             if(level().isClientSide&&hasCustomName())return InteractionResult.SUCCESS;
+            if(pannier!=null&&p instanceof ServerPlayer s){
+                pannier.inspect(s,this);return InteractionResult.CONSUME;
+            }
             if(freight!=null&&p instanceof ServerPlayer s){
                 freight.inspect(s,this);return InteractionResult.CONSUME;
             }
         }
         return InteractionResult.FAIL;
     }
-    @Override public boolean isPushable(){return !caravan&&freight==null&&super.isPushable();}
-    @Override public void push(Entity other){if(!caravan&&freight==null)super.push(other);}
+    @Override public boolean isPushable(){return pannier==null&&freight==null&&super.isPushable();}
+    @Override public void push(Entity other){if(pannier==null&&freight==null)super.push(other);}
     @Override public void heal(float amount){}
     @Override public boolean canBeAffected(net.minecraft.world.effect.MobEffectInstance effect){return false;}
     @Override public boolean hurt(DamageSource source,float amount){
@@ -82,6 +88,7 @@ public final class RoadMule extends Mule {
     void order(ServerPlayer player,Vec3 waypoint,boolean yielding){
         if(!(level() instanceof ServerLevel level)||level.getGameTime()<=last)return;
         last=level.getGameTime();
+        if(pannier!=null)pannier.notice(player,this);
         if(!RoadCompany.present(this,owner,player))feet.halt();
         // Passing in a tight gap: walk along the probed step even while
         // turning, instead of moving forward along the old heading.

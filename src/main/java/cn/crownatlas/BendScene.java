@@ -162,11 +162,12 @@ final class BendScene implements LineCommand {
             var pos=run.placement(i,now);
             double d=p.distanceToSqr(pos);
             if(d>84*84||!l.isPositionEntityTicking(BlockPos.containing(pos)))continue;
-            if(d<20*20&&!run.recent(i,now)&&StreetLifeGround.visible(l,pos))continue;
+            boolean returning=run.returning(i,now);
+            if(d<20*20&&!returning&&StreetLifeGround.visible(l,pos))continue;
             // Only a returning body crowded at the instant of saving may
             // try the immediately adjoining step. Never move a live entity.
             mob=stage(l,p,i,pos);
-            if(mob==null&&run.recent(i,now)){
+            if(mob==null&&returning){
                 double r=i==PACK?1.25:.78;
                 for(int j=0;j<4&&mob==null;j++)
                     mob=stage(l,p,i,pos.add(j==0?r:j==1?-r:0,0,j==2?r:j==3?-r:0));

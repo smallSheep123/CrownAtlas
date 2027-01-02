@@ -1,4 +1,12 @@
 {
+  "journey.crownatlas.bend.pack.name": "商队驮骡",
+  "journey.crownatlas.bend.pack.notice": "商队安然过关，空手右击驮骡可以箭换粮。",
+  "journey.crownatlas.bend.pack.ask": "护卫愿收 %1$s 支普通箭换 %2$s 个面包，潜行并空手右击此骡确认。",
+  "journey.crownatlas.bend.pack.short": "身上普通箭不足，换粮共需 %1$s 支普通箭。",
+  "journey.crownatlas.bend.pack.done": "这趟商路你已换过干粮。",
+  "journey.crownatlas.bend.pack.paid": "交出 %1$s 支普通箭，换得 %2$s 个面包。",
+  "journey.crownatlas.bend.pack.closed": "这匹驮骡眼下没有可换的物资。",
+  "journey.crownatlas.bend.pack.full": "背包空间或负重不足，无法装下这份面包，箭未取用。",
   "journey.crownatlas.bend.aid": "路遇山匪设伏，持剑近身砍中匪徒即可助战，亦可径直离开。",
   "journey.crownatlas.bend.help": "你已出手协助护卫，离开交锋处超过16格即视为脱战。",
   "journey.crownatlas.bend.out": "你已脱离交锋，本场无法再度助战。",
