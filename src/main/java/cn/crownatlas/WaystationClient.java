@@ -196,8 +196,13 @@ public final class WaystationClient {
         private final java.util.Map<Integer,Button> guides=new java.util.HashMap<>();
         Button guideRow(int to){return guides.get(to);}
         private void point(CoachMotion.Service route){
-            if(sent||route==board.here()||actor.isRemoved()||!actor.isAlive())return;
-            ChartClient.guide(route);
+            if(sent||actor.isRemoved()||!actor.isAlive())return;
+            if(route==board.here()){
+                var p=minecraft.player;
+                if(!CairnGuide.serves(route)||p==null||p.distanceToSqr(actor)>25||!p.hasLineOfSight(actor)||
+                        !actor.identity().equals(Waystation.id(route.from(),route.to())))return;
+                ChartClient.askWest(route);
+            }else ChartClient.guide(route);
             onClose();
         }
         private final class StopRow extends Button {
@@ -205,8 +210,10 @@ public final class WaystationClient {
             StopRow(int x,int y,int w,int h,CoachMotion.Service s,boolean here){
                 super(x,y,w,h,stopName(s,here),b->Desk.this.point(s),DEFAULT_NARRATION);
                 route=s;
-                active=!here;
-                setTooltip(Tooltip.create(msg(here?"coach.here":ChartClient.guide()==s?"coach.remove":"coach.advice")));
+                boolean outbound=here&&CairnGuide.serves(s);
+                active=!here||outbound;
+                setTooltip(Tooltip.create(outbound?msg("cairn.tip",ChartClient.Keys.MAP.getTranslatedKeyMessage()):
+                        msg(here?"coach.here":ChartClient.guide()==s?"coach.remove":"coach.advice")));
             }
             @Override protected void renderWidget(GuiGraphics g,int mx,int my,float dt){
                 int x=getX(),y=getY(),w=getWidth(),h=getHeight();
@@ -223,6 +230,7 @@ public final class WaystationClient {
         }
         private static Component stopName(CoachMotion.Service route,boolean here){
             var label=gate(route).copy().append("   ");
+            if(here&&CairnGuide.serves(route))return label.append(msg(ChartClient.cairn()==null?"cairn.ask":"cairn.stop"));
             int gap=CoachGuide.distance(route);
             if(here||gap<7)return label.append(msg("roads.stand",coachName(route.to())));
             if(gateLine(route.from(),route.to())||sandLine(route.from(),route.to()))return label.append(msg("coach.routeTo",coachName(route.to())))

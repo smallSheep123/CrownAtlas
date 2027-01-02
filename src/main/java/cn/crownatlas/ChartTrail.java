@@ -58,7 +58,7 @@ final class ChartTrail {
         if(id!=goal)plan(id);
         else if(lastX==x&&lastZ==z)return current;
         lastX=x;lastZ=z;
-        return current=locate(x,z,Network.roads,null);
+        return current=locate(x,z,Network.roads,null,REACH);
     }
     private MarchDelivery.Kind kind;
     private int localX,localZ;
@@ -79,7 +79,10 @@ final class ChartTrail {
         }
         int dir=CoachMotion.direction(parcel.city,parcel.destination);
         var road=RegionalRoads.at(parcel.city,dir);
-        return local=road==null||desk==null?null:locate(x,z,List.of(road),desk);
+        return local=toDriver(x,z,road,desk,REACH);
+    }
+    Step toDriver(int x,int z,RegionalRoads.Exit road,CoachMotion.Stop desk,int radius){
+        return road==null||desk==null?null:locate(x,z,List.of(road),desk,radius);
     }
     // No road crosses the lake. Show only the last public walk, following
     // the jetty west, the winding hillside north and the paved apron west.
@@ -111,12 +114,12 @@ final class ChartTrail {
     }
     // Snap only close to a surveyed street. In open country the ordinary
     // bearing to the capital takes over until the traveller finds a road.
-    private Step locate(int x,int z,List<RegionalRoads.Exit> roads,CoachMotion.Stop desk){
+    private Step locate(int x,int z,List<RegionalRoads.Exit> roads,CoachMotion.Stop desk,int radius){
         RegionalRoads.Exit best=null;
-        double gap=REACH*REACH,along=0;
+        double gap=radius*radius,along=0;
         for(var road:roads){
             var start=RoadCharts.town(road.from());
-            int reach=road.metres()+REACH+1;
+            int reach=road.metres()+radius+1;
             if(abs((long)x-start.x())>reach||abs((long)z-start.z())>reach)continue;
             var line=road.line();
             double offset=0;

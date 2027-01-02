@@ -4632,10 +4632,28 @@ function Assert-SurveyRegional {
             $events[9] -cnotmatch "^\[ATLAS\] PARCEL_OK kind=$kind from=$town to=$to returned=1 fare=3 paid=$pay silver=$(3+$pay) grams=0 duplicate=false fixture=false walked=") {
             throw "Missing city walk, held parcel, coach payment or unique receipt at $Name"
         }
-    } elseif ($Name -in 'regional_wheat','regional_copper') {
-        $preset=$Name.Substring(9)
+    } elseif ($Name -in 'regional_wheat','regional_copper','regional_cairn') {
+        $preset=if ($Name -ceq 'regional_cairn') {'wheat'} else {$Name.Substring(9)}
         if ($preset -ceq 'wheat') {$town=115;$to=123;$metres=1573;$depth=26} else {$town=135;$to=136;$metres=1658;$depth=24}
-        $sequence=($Name+'_gate,'+$Name+'_board,'+$Name+'_ride,'+$Name+'_arrive')
+        $first="regional_$preset"
+        $sequence=($first+'_gate,'+$first+'_board,'+$first+'_ride,'+$first+'_arrive')
+        if ($Name -ceq 'regional_cairn') {
+            $sequence+=',regional_cairn_pin,regional_cairn_ask,regional_cairn_map,regional_cairn_road,regional_cairn_sign'
+            $events=@($Section -cmatch '^\[ATLAS\] CAIRN_')
+            if ($events.Count -ne 6 -or $events[0] -cnotmatch '^\[ATLAS\] CAIRN_PIN at=(\d+) auto=false silver=3$') {
+                throw 'Missing fresh personal mark at Goldvale'
+            }
+            $pin=$Matches[1]
+            if ($events[1] -cnotmatch "^\[ATLAS\] CAIRN_ASK count=1 metres=22\d\d pin=$pin$" -or
+                $events[2] -cne "[ATLAS] CAIRN_CANCEL pin=$pin fog=true news=false" -or
+                $events[3] -cnotmatch "^\[ATLAS\] CAIRN_ASK count=2 metres=22\d\d pin=$pin$" -or
+                $events[4] -cnotmatch "^\[ATLAS\] CAIRN_ROAD pixels=[1-9]\d* metres=21\d\d pin=$pin$" -or
+                $events[5] -cnotmatch "^\[ATLAS\] CAIRN_OK pin=$pin silver=3 coach=1 asks=2 cancelled=true maps=0 fog=true news=false walked=3[789]\d(\.\d+)? post=9681,8928 fixture=false$" -or
+                @($Section -cmatch '^\[ATLAS\] ROAD_NOTE mile_9681_8928 ').Count -ne 1 -or
+                @($Section -cmatch '^\[ATLAS\] ROAD_NOTE_WIDTH mile_9681_8928 widest=').Count -ne 1) {
+                throw 'Missing free west-pass advice, cancellation, needle, saved pin or actual roadside sign'
+            }
+        }
         $leg="from=$town to=$to fare=3"
         if (($order -join ',') -cne $sequence -or
             @($Section -cmatch "^\[ATLAS\] PRESET confirmed=crownatlas:$preset ").Count -ne 1 -or
@@ -5567,6 +5585,7 @@ try {
     $regional+='regional_front_pass','regional_front_fare'
     $regional+='regional_harbour_skiff','regional_skiff_island'
     $regional+='regional_wheat','regional_copper','regional_seed','regional_pad','regional_seed_relay','regional_sheaf_mount','regional_sheaf_arrows','regional_sheaf_ride'
+    $regional+='regional_cairn'
     $regional+='regional_quarry'
     $regional+='regional_reed_appeal','regional_reed_mark'
     $regional+='regional_road_quiet','regional_brace'

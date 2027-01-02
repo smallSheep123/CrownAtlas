@@ -1,4 +1,11 @@
 {
+  "journey.crownatlas.cairn.ask": "问路去砂岩渡",
+  "journey.crownatlas.cairn.tip": "免费指路，骑马也能用，按 %1$s 打开地图，再点「停止指路」。",
+  "journey.crownatlas.cairn.start": "顺着东路骑到西口大约 %1$s 格，再往前就是砂岩渡西站。按 %2$s 打开地图，再点「停止指路」。",
+  "journey.crownatlas.cairn.stop": "停止指路",
+  "journey.crownatlas.cairn.pass": "已过西口，顺着官道继续去砂岩渡西站。",
+  "journey.crownatlas.cairn.gate": "砂岩渡西站",
+  "journey.crownatlas.cairn.west": "西口",
   "journey.crownatlas.west.arrows.rider": "%1$s军在收普通箭，%2$s支%3$s银。你要卖，先下马，空手再来问我。",
   "journey.crownatlas.front.patrol.exit.ask": "请先停止潜行，空手右击驿卒问话后再带他同行。",
   "journey.crownatlas.front.patrol.exit.hint": "走烽台西坡往北折返，避开路匪，把伤了的驿卒接出来。",

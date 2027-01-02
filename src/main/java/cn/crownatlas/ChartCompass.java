@@ -25,6 +25,9 @@ final class ChartCompass {
         int used=font.width(next)+font.width(" ")+font.width(Waystation.msg("roads.metres",step.metres()));
         return caption(font,used>room?station:next,step.metres(),room);
     }
+    static Component caption(Font font,CairnGuide.Turn turn,int room){
+        return caption(font,Waystation.msg(turn.pastPass()?"cairn.gate":"cairn.west"),turn.metres(),room);
+    }
     private static Component caption(Font font,Component name,int metres,int room){
         var range=Waystation.msg("roads.metres",metres);
         int space=room-font.width(range)-font.width(" ");
@@ -52,8 +55,10 @@ final class ChartCompass {
         var guide=ChartClient.guide();
         var asked=guide==null?ChartClient.asking():null;
         var trail=source.trail();
-        var pin=guide!=null?CoachGuide.location(guide):asked!=null?asked.pos():trail!=null?trail.pointer():source.pin();
-        boolean target=guide!=null||asked!=null||trail!=null||pin!=null&&source.canPin(pin.getX(),pin.getZ());
+        var turn=source.cairn();
+        var pin=guide!=null?CoachGuide.location(guide):asked!=null?asked.pos():trail!=null?trail.pointer():
+                turn!=null?turn.pointer():source.pin();
+        boolean target=guide!=null||asked!=null||trail!=null||turn!=null||pin!=null&&source.canPin(pin.getX(),pin.getZ());
         boolean order=!target&&source.dawn()!=null;
         boolean marked=target||order;
         var pos=marked?p.getPosition(partialTick):null;
@@ -68,8 +73,9 @@ final class ChartCompass {
         Component label=guide!=null?Waystation.msg("coach.stopNumber",metres):
                 asked!=null?caption(mc.font,asked,asked.metres(pos),room):
                 trail!=null?caption(mc.font,trail,room):
+                turn!=null?caption(mc.font,turn,room):
                 order?DawnBearing.caption(metres):marked?ChartScreen.text("distance",metres):null;
-        int tip=order?DawnBearing.AMBER:asked!=null||trail!=null?ASK:ROSE;
+        int tip=order?DawnBearing.AMBER:asked!=null||trail!=null||turn!=null?ASK:ROSE;
         int w=marked?mc.font.width(label):0;
         boolean showDistance=marked&&w<=room;
         // North uses the inner needle. The waypoint needle rides the rim,

@@ -57,6 +57,7 @@ final class TravellerMap implements AutoCloseable {
         var guide=ChartClient.guide();
         var asked=guide==null?ChartClient.asking():null;
         var trail=source.trail();
+        var turn=source.cairn();
         int midX=l+span/2;
         var sight=source.battle();
         if(sight!=null)battle=BattleInk.place(sight,view,midX,t+span/2,(x0,y0,x1,y1)->{
@@ -67,7 +68,7 @@ final class TravellerMap implements AutoCloseable {
         });
         var flag=marked&&trail==null?waypoint(view,pin):null;
         var order=source.dawn();
-        if(order!=null&&guide==null&&asked==null&&trail==null){
+        if(order!=null&&guide==null&&asked==null&&trail==null&&turn==null){
             dawn=order.place(view,pos.x,pos.z,true,(x0,y0,x1,y1)->{
                 if(y0<=t+9&&x0<=midX+11&&x1>=midX-11)return false;
                 if(battle!=null&&x0<battle.right()&&x1>battle.left()&&y0<battle.bottom()&&y1>battle.top())return false;
@@ -100,6 +101,27 @@ final class TravellerMap implements AutoCloseable {
                     ChartInk.glyph(g,s,x,y);
                 }
                 if(dawn!=null)dawn.draw(g);
+                if(turn!=null){
+                    var target=turn.pointer();
+                    var edge=PostDirections.edge(span,target.getX()+.5-pos.x,target.getZ()+.5-pos.z);
+                    if(edge!=null){
+                        int x=midX+edge.x(),y=t+span/2+edge.y();
+                        // Keep the personal flag on the rim. Pull the teal
+                        // needle in along the same ray when the two coincide.
+                        if(flag!=null&&abs(flag.x-x)<12&&abs(flag.y-y)<12){
+                            double inset=1-12./max(abs(edge.x()),abs(edge.y()));
+                            x=midX+(int)round(edge.x()*inset);y=t+span/2+(int)round(edge.y()*inset);
+                            // A nearby, in-bounds flag may be just inside
+                            // the rim already. Move along the rim instead.
+                            if(abs(flag.x-x)<11&&abs(flag.y-y)<11||max(abs(midX-x),abs(t+span/2-y))<13){
+                                x=midX+edge.x();y=t+span/2+edge.y();
+                                if(abs(edge.x())>=abs(edge.y()))y=flag.y+(flag.y<t+span/2?12:-12);
+                                else x=flag.x+(flag.x<midX?12:-12);
+                            }
+                        }
+                        direction(g,x,y,edge,ChartCompass.ASK);
+                    }
+                }
                 if(battle!=null)battle.draw(g);
                 if(flag!=null)waypoint(g,flag,pin);
                 CoachGuide.draw(g,view,source,true);
@@ -122,12 +144,12 @@ final class TravellerMap implements AutoCloseable {
             var name=Waystation.coachName(guide.to());
             info=mc.font.width(name)+mc.font.width(metres)+8<=span?
                     name.copy().append(" ").append(metres):metres;
-        }else if(asked!=null||trail!=null){
+        }else if(asked!=null||trail!=null||turn!=null){
             // Use the same narrow strip as the coordinates, expanding left
             // only within the right half. Keep the battle HUD clear.
             int room=w-6-w/2-20;
             info=asked!=null?ChartCompass.caption(mc.font,asked,asked.metres(pos),room):
-                    ChartCompass.caption(mc.font,trail,room);
+                    turn!=null?ChartCompass.caption(mc.font,turn,room):ChartCompass.caption(mc.font,trail,room);
             int width=mc.font.width(info)+10;
             int start=min(mid-width/2,w-6-width);
             g.fill(start,b+3,start+width,b+16,0xe52b2118);

@@ -56,14 +56,26 @@ public final class ChartClient {
     static CoachMotion.Service guide(){return chart!=null&&chart.valid()?chart.guide.current():null;}
     static void guide(CoachMotion.Service target){
         if(chart==null||!chart.valid()||target==null)return;
+        chart.cairn.clear();
         chart.directions.clear();
         chart.guide.choose(target);
+    }
+    static CairnGuide.Turn cairn(){return chart!=null&&chart.valid()?chart.cairn():null;}
+    static void askWest(CoachMotion.Service line){
+        if(chart==null||!chart.valid()||chart.interrupted(chart.sailing()))return;
+        var p=mc.player;
+        var result=chart.cairn.ask(line,p.getBlockX(),p.getBlockZ());
+        if(result==CairnGuide.Change.START){
+            chart.guide.clear();chart.directions.clear();
+            p.displayClientMessage(Waystation.msg("cairn.start",chart.cairn().metres(),Keys.MAP.getTranslatedKeyMessage()),false);
+        }else if(result==CairnGuide.Change.CANCEL)p.displayClientMessage(Waystation.msg("find.off"),false);
     }
     static PostDirections.Place asking(){return chart!=null&&chart.valid()?chart.directions.current():null;}
     static void ask(PostDirections.Place target){
         if(chart==null||!chart.valid()||chart.interrupted(chart.sailing()))return;
         var result=chart.directions.choose(target,mc.player.position());
         if(result==PostDirections.Reply.IGNORE)return;
+        chart.cairn.clear();
         chart.guide.clear();
         if(result==PostDirections.Reply.ARRIVE)arrived(target);
         else mc.player.displayClientMessage(Waystation.msg(result==PostDirections.Reply.CANCEL?
@@ -92,7 +104,7 @@ public final class ChartClient {
     }
     @SubscribeEvent public static void removed(EntityLeaveLevelEvent e){
         if(chart!=null&&chart.level==e.getLevel()&&chart.owner.equals(e.getEntity().getUUID())){
-            chart.dawn=null;chart.directions.clear();chart.field.clear();chart.forgetActors();
+            chart.dawn=null;chart.directions.clear();chart.cairn.clear();chart.field.clear();chart.forgetActors();
         }
         if(e.getLevel().isClientSide()&&chart!=null&&chart.level==e.getLevel()&&
                 (e.getEntity() instanceof Windship||e.getEntity() instanceof Wayfarer||
@@ -104,6 +116,11 @@ public final class ChartClient {
         if(chart!=null){
             boolean sailing=chart.sailing();
             chart.guide.tick(sailing);
+            if(chart.cairn()!=null){
+                var change=chart.cairn.tick(mc.player.getBlockX(),mc.player.getBlockZ(),chart.interrupted(sailing));
+                if(change==CairnGuide.Change.PASS||change==CairnGuide.Change.GATE)
+                    mc.player.displayClientMessage(Waystation.msg(change==CairnGuide.Change.PASS?"cairn.pass":"coach.byGate"),false);
+            }
             if(chart.dawn!=null&&(chart.interrupted(sailing)||!chart.dawn.active(chart.level.getGameTime(),
                     mc.player.getX(),mc.player.getY(),mc.player.getZ())))chart.dawn=null;
             if(chart.directions.current()!=null){
@@ -156,6 +173,13 @@ public final class ChartClient {
         final CoachGuide guide=new CoachGuide();
         final PostDirections directions=new PostDirections();
         final ChartTrail trail=new ChartTrail();
+        final CairnGuide cairn=new CairnGuide(trail);
+        @Override public CairnGuide.Turn cairn(){return cairn.current();}
+        @Override public void stopCairn(){
+            if(!valid()||cairn()==null)return;
+            cairn.clear();
+            mc.player.displayClientMessage(Waystation.msg("find.off"),false);
+        }
         RoadCharts roads=RoadCharts.empty();
         private SandIntel intel;
         private TrailLore lore=TrailLore.EMPTY;
@@ -202,6 +226,7 @@ public final class ChartClient {
         @Override public boolean known(int x,int z){return sheet.known(x,z);}
         @Override public RoadCharts roads(){return roads;}
         @Override public ChartTrail.Step trail(){
+            if(cairn()!=null)return null;
             var parcel=pin==null?FreightClient.parcel(mc.player):null;
             if(pin==null&&parcel==null||guide.current()!=null||directions.current()!=null||interrupted(sailing()))return null;
             int x=mc.player.getBlockX(),z=mc.player.getBlockZ();
@@ -210,6 +235,7 @@ public final class ChartClient {
         @Override public BlockPos pin(){return pin;}
         @Override public void pin(BlockPos value){
             if(!valid()||value!=null&&!canPin(value.getX(),value.getZ()))return;
+            cairn.clear();
             guide.clear();
             directions.clear();
             SurveyChannel.mark(token,value);

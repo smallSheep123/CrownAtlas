@@ -1,4 +1,11 @@
 {
+  "journey.crownatlas.cairn.ask": "Ask the way to Sandford",
+  "journey.crownatlas.cairn.tip": "Free directions work on horseback too. Press %1$s to open the map and click Stop Directions.",
+  "journey.crownatlas.cairn.start": "Ride along the east road to West Pass, about %1$s blocks, then carry on to Sandford West Station. Press %2$s and click Stop Directions to cancel.",
+  "journey.crownatlas.cairn.stop": "Stop Directions",
+  "journey.crownatlas.cairn.pass": "Passed West Pass. Follow the main road to Sandford West Station.",
+  "journey.crownatlas.cairn.gate": "Sandford West Station",
+  "journey.crownatlas.cairn.west": "West Pass",
   "journey.crownatlas.west.arrows.rider": "%1$s army's buying common arrows, %2$s for %3$s silver. If you're selling, dismount and talk to me empty-handed.",
   "journey.crownatlas.front.patrol.exit.ask": "Stop sneaking and right-click the injured courier with an empty hand to talk first.",
   "journey.crownatlas.front.patrol.exit.hint": "Head back north down the beacon's west slope, dodge the bandits, and bring out the wounded courier.",

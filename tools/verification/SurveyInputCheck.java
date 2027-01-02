@@ -171,6 +171,7 @@ public final class SurveyInputCheck {
                 "regional_sheaf_mount 7746.5 107 8782.5 90 0 morning HUD 0 32",
                 "regional_sheaf_ride 7746.5 107 8782.5 90 0 morning HUD 0 32",
                 "regional_sheaf_arrows 7746.5 107 8782.5 90 0 morning HUD 0 32",
+                "regional_cairn 7746.5 107 8782.5 90 0 morning HUD 0 32",
                 "regional_pad 12047.5 82 10956.5 180 0 morning HUD 0 32")){
             var name=journey.split(" ")[0];
             if(!AtlasSmokePreflight.survival(name)||!AtlasSmokePreflight.fromMain(name)||
@@ -182,6 +183,7 @@ public final class SurveyInputCheck {
         if(!AtlasSmokePreflight.naturalClock("regional_sheaf_mount"))throw new AssertionError("walking clock");
         if(!AtlasSmokePreflight.naturalClock("regional_sheaf_ride"))throw new AssertionError("natural ride clock");
         if(!AtlasSmokePreflight.naturalClock("regional_sheaf_arrows"))throw new AssertionError("arrow walk clock");
+        if(!AtlasSmokePreflight.naturalClock("regional_cairn"))throw new AssertionError("driver advice clock");
         reject(()->AtlasSmokeViews.parse(List.of("regional_sand_aid 11742.5 70 8209.5 0 0 morning HUD 0 32")),"aid at battle");
         reject(()->AtlasSmokeViews.parse(List.of("regional_sand_pact 11742.5 70 8209.5 0 0 morning HUD 0 32")),"pact at flag");
         reject(()->AtlasSmokeViews.parse(List.of("regional_sand_march 11742.5 70 8209.5 0 0 morning HUD 0 32")),"march at battle");

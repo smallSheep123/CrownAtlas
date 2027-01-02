@@ -26,6 +26,8 @@ public final class ChartScreen extends Screen {
         default BattleSight.Report battle(){return null;}
         default TrailLore lore(){return null;}
         default ChartTrail.Step trail(){return null;}
+        default CairnGuide.Turn cairn(){return null;}
+        default void stopCairn(){}
         default boolean canPin(int x,int z){return known(x,z)||roads().allows(x,z);}
         /** Paint only explored terrain. The paper underlay and scissor are already in place. */
         void paint(GuiGraphics g,ChartView view);
@@ -134,9 +136,13 @@ public final class ChartScreen extends Screen {
     private void toggleWorld(){reading=null;readingNote=false;if(view().scale()>=64)recenter();else camera.overview();}
     boolean waterVisible(){return showWater&&view().scale()>=64;}
     private int layers(){return (source.roads().any()?3:1)+(view().scale()>=64?1:0);}
-    private int buttons(){return layers()+(source.intel()==null?0:1);}
+    private int buttons(){return layers()+(source.intel()==null?0:1)+(source.cairn()==null?0:1);}
     private int buttonWidth(){return Math.min(86,(view().width()+3)/buttons()-3);}
-    private int buttonId(int index){return index==layers()?8:index==1&&!source.roads().any()?7:index+4;}
+    private int buttonId(int index){
+        if(source.cairn()!=null&&index==buttons()-1)return 9;
+        return index==layers()?8:index==1&&!source.roads().any()?7:index+4;
+    }
+    int cairnX(){return source.cairn()==null?-1:view().left()+(buttons()-1)*(buttonWidth()+3)+buttonWidth()/2;}
     int noteX(){return source.intel()==null?-1:view().left()+layers()*(buttonWidth()+3)+buttonWidth()/2;}
     List<Component> notes(){
         var report=source.intel();
@@ -177,6 +183,7 @@ public final class ChartScreen extends Screen {
                 case 5->"roads.showLocal";
                 case 6->showRoutes?"roads.hide":"roads.show";
                 case 8->"sand.intel.tab";
+                case 9->"cairn.stop";
                 default->showWater?"water.hide":"water.show";
             }),b-a-4);
             g.fill(a,t,b,t+18,0xff37291f);g.fill(a+1,t+1,b-1,t+17,hover==id?0xff815637:0xff32483f);
@@ -186,10 +193,12 @@ public final class ChartScreen extends Screen {
         int start=l+buttons()*(width+3);
         var hint=label(v.scale()>=64?"royal.focus":"royal.all");
         var leg=source.trail();
-        if(waterVisible())start=ChartWater.legend(g,font,start,t,v.right()-(leg==null?0:84));
-        if(leg!=null)hint=itinerary(leg);
+        var turn=source.cairn();
+        if(waterVisible())start=ChartWater.legend(g,font,start,t,v.right()-(leg==null&&turn==null?0:84));
+        if(turn!=null)hint=ChartCompass.caption(font,turn,v.right()-start-12);
+        else if(leg!=null)hint=itinerary(leg);
         int end=Math.min(v.right(),start+font.width(hint)+12);
-        if(end-start>78){
+        if(end-start>78||turn!=null&&end-start>=font.width(hint)+12){
             g.fill(start,t+1,end,t+17,0xda2b231c);
             g.drawString(font,ChartFrame.shorten(font,hint,end-start-10),start+5,t+5,0xfff9e4ba,false);
         }
@@ -219,6 +228,7 @@ public final class ChartScreen extends Screen {
         if(button==0&&top>=0){
             camera.cancel();
             if(top==8)readingNote=!readingNote;
+            else if(top==9)source.stopCairn();
             else if(top==4)toggleWorld();
             else if(top==5){
                 showRoutes=true;
@@ -300,6 +310,7 @@ public final class ChartScreen extends Screen {
             case 6 -> List.of(label("roads.guide"));
             case 7 -> List.of(label(showWater?"water.hide":"water.show"),label("water.river"),label("water.packet"),label("water.lane"));
             case 8 -> List.<Component>of();
+            case 9 -> List.of(ChartCompass.caption(font,source.cairn(),view().width()-10),label("cairn.stop"));
             case 0 -> List.of(text("zoomOut"));
             case 1 -> List.of(text("zoomIn"));
             case 2 -> List.of(text("center"),InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_HOME).getDisplayName());
