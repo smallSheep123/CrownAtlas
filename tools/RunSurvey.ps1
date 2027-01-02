@@ -1163,6 +1163,47 @@ function Assert-SurveyWestDetour {
         throw 'Incomplete detour conversation, merge or survival evidence'
     }
 }
+function Assert-SurveyBend {
+    param($Name,$Section,$Order)
+    $warn=$Name -ceq 'regional_bend_warn'
+    $hands=if ($warn){2}else{0}
+    $high=if ($warn){7}else{0}
+    $shots=if ($warn){'look','offer','warn','train','terrace','result','back'}else{'look','train','melee','result','back'}
+    $frames=foreach($shot in $shots){"$($Name)_$shot"}
+    $rows=@($Section -cmatch '^\[ATLAS\] (BEND_(LINE|HAND|CONTACT|RESULT|DISK)|SAND_LOGIN|REGIONAL_BEND_OK) ')
+    if (($Order -join ',') -cne ($frames -join ',') -or $rows.Count -ne (6+$hands) -or
+        @($Section -cmatch "^\[ATLAS\] REGIONAL_SPAWN route=$Name .* mode=SURVIVAL ").Count -ne 1 -or
+        $rows[0] -cnotmatch ' BEND_LINE batch=([a-f0-9-]{36}) at=(\d+) early=true walked=([\d.]+) guards=2 pack=1 band=2$' -or
+        [int]$Matches[2] -ge 3530 -or [double]$Matches[3] -le 706){throw 'Missing full caravan on the west road before departure'}
+    $batch=$Matches[1];$t=[int]$Matches[2]
+    if ($warn){
+        if ($rows[1] -cnotmatch " BEND_HAND batch=$batch index=1 low=false at=(\d+) lead=([a-f0-9-]{36})$" -or
+            [int]$Matches[1] -le $t){throw 'Guard did not offer directions'}
+        $t=[int]$Matches[1];$lead=$Matches[2]
+        if ($rows[2] -cnotmatch " BEND_HAND batch=$batch index=2 low=true at=(\d+) lead=$lead$" -or
+            [int]$Matches[1] -lt ($t+8) -or [int]$Matches[1] -gt ($t+200) -or [int]$Matches[1] -ge 3663){
+            throw 'Missing timely confirmation at the same guard'
+        }
+    }
+    if ($rows[1+$hands] -cnotmatch " BEND_CONTACT batch=$batch at=(\d+) warn=$($warn.ToString().ToLowerInvariant()) hits=(\d+) terrace=$high metre=([\d.]+)$" -or
+        [int]$Matches[1] -lt 3663 -or [int]$Matches[1] -ge 4520 -or ([int]$Matches[2] -eq 0) -ne $warn -or
+        [double]$Matches[3] -lt 1790){throw 'Missing real ambush or high path'}
+    $contact=[int]$Matches[1]
+    if ($rows[2+$hands] -cnotmatch " BEND_RESULT batch=$batch at=(\d+) result=(SAFE|WIN|LOSS|HOLD) attackers=([0-3]) hits=(\d+) guards=([012]) band=([012])$" -or
+        [int]$Matches[1] -lt $contact -or [int]$Matches[1] -gt 4520){throw 'No settlement on the observed shift'}
+    $result=$Matches[2];$sides=[int]$Matches[3];$hits=[int]$Matches[4];$guards=[int]$Matches[5];$band=[int]$Matches[6]
+    if (($result -ceq 'SAFE') -ne $warn -or ($sides -eq 0) -ne $warn -or ($hits -eq 0) -ne $warn -or
+        ($guards -eq 0) -ne ($result -ceq 'LOSS') -or ($band -eq 0) -ne ($result -ceq 'WIN') -or
+        ($warn -and ($guards+$band) -ne 4) -or
+        $rows[3+$hands] -cnotmatch " BEND_DISK world=(AtlasQA-[a-f0-9-]{36}) batch=$batch result=$result$"){
+        throw 'Inconsistent casualties or saved caravan'
+    }
+    $world=$Matches[1]
+    if ($rows[4+$hands] -cnotmatch " SAND_LOGIN world=$world silver=6 feet=" -or
+        $rows[5+$hands] -cnotmatch " REGIONAL_BEND_OK batch=$batch result=$result mule=[a-f0-9-]{36} walked=([\d.]+) pack=([\d.]+) clearance=([\d.]+) clicks=$hands hits=$hits terrace=$high hp=20 silver=6 neutral=true rejoined=true natural=true fixture=false$" -or
+        [double]$Matches[1] -le 824 -or [double]$Matches[2] -le 30 -or ($warn -and [double]$Matches[2] -le 73) -or
+        [double]$Matches[3] -le 1.5){throw 'Walk, mule, centre clearance or persistence not proven'}
+}
 function Assert-SurveyWestPass {
     param($Section,$Order)
     $photos=foreach ($n in 'station','copper','wheat','officer','cross','clear') {"regional_west_pass_$n"}
@@ -4006,6 +4047,8 @@ function Assert-SurveyRegional {
         & (Join-Path $PSScriptRoot 'AssertWestRider.ps1') -Section $Section -Order $order
     } elseif ($Name -ceq 'regional_west_yield') {
         & (Join-Path $PSScriptRoot 'AssertWestRider.ps1') -Section $Section -Order $order -Verge
+    } elseif ($Name -cin 'regional_bend','regional_bend_warn') {
+        Assert-SurveyBend $Name $Section $order
     } elseif ($Name -ceq 'regional_west_pass') {
         Assert-SurveyWestPass $Section $order
     } elseif ($Name -ceq 'regional_sand_march') {
@@ -5626,6 +5669,7 @@ try {
     $regional+='regional_ridge_beacon'
     $regional+='regional_sand_relief','regional_bench_line','regional_bench_host'
     $regional+='regional_arrow_exit'
+    $regional+='regional_bend','regional_bend_warn'
     $regional+='regional_west_pass','regional_west_detour','regional_west_rider','regional_west_horn','regional_west_scout','regional_west_camp','regional_west_yield','regional_west_relay'
     $regional+='regional_stress_48','regional_stress_96'
     $regional+='regional_west_join','regional_west_wing','regional_west_flag','regional_west_relic','regional_west_transfer'

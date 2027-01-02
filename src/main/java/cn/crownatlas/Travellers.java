@@ -155,6 +155,7 @@ final class Travellers {
             SandBattle.tick(level);
             SandColors.notice(level);
             WestCampaign.tick(level);
+            BendJourney.tick(level,book);
             LakeFerry.tick(level);
             ShoalSignal.tick(level);
             CapeRange.tick(level);

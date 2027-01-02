@@ -139,6 +139,12 @@ final class AtlasSmokeFreeMarchSave {
     private AtlasSmokeStalk stalk;
     private AtlasSmokeFleece fleece;
     private AtlasSmokeWestPack westPack;
+    private AtlasSmokeBend bend;
+    static AtlasSmokeFreeMarchSave bend(Minecraft mc,Path save,String scratch,long seed,AtlasSmokeBend test){
+        var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.SAND);
+        trip.bend=Objects.requireNonNull(test);
+        return trip;
+    }
     static AtlasSmokeFreeMarchSave westPack(Minecraft mc,Path save,String scratch,long seed,AtlasSmokeWestPack test){
         var trip=new AtlasSmokeFreeMarchSave(mc,save,scratch,seed,Stop.SAND);
         trip.westPack=Objects.requireNonNull(test);
@@ -506,6 +512,14 @@ final class AtlasSmokeFreeMarchSave {
                 return true;
             }
             if(sand){
+                if(bend!=null){
+                    check(p.position().distanceToSqr(feet)<.04&&p.getHealth()==20&&p.getInventory().isEmpty()&&
+                            !b.locked()&&b.coins(owner)==6,"changed observer or purse");
+                    var proof=bend.snapshot(BendJourney.get(l),l.getGameTime(),l.getDayTime());
+                    if(back)check(before.roster().equals(proof),"different bend outcome on login");
+                    else before=new Snapshot(proof,b.coins(owner),new CompoundTag(),List.of(),List.of());
+                    return true;
+                }
                 if(westPack!=null){
                     check(p.position().distanceToSqr(feet)<.04&&p.getHealth()==20&&p.getInventory().isEmpty(),
                             "changed west mule guide");
@@ -773,6 +787,14 @@ final class AtlasSmokeFreeMarchSave {
             return;
         }
         if(sand){
+            if(bend!=null){
+                var rawBend=NbtIo.readCompressed(save.resolve("data/"+BendJourney.KEY+".dat").toFile()).getCompound("data");
+                var proof=bend.snapshot(BendJourney.read(rawBend),world.getLong("Time"),world.getLong("DayTime"));
+                check(player.getList("Inventory",Tag.TAG_COMPOUND).isEmpty()&&player.getFloat("Health")==20&&
+                        proof.equals(before.roster()),"different casualties or inventory on disk");
+                log("BEND_DISK world="+scratch+" batch="+rawBend.getUUID("batch")+" result="+rawBend.getString("result"));
+                return;
+            }
             if(westPack!=null){
                 var west=NbtIo.readCompressed(save.resolve("data/"+WestCampaign.KEY+".dat").toFile()).getCompound("data");
                 var account=NbtIo.readCompressed(save.resolve("data/crownatlas_voyages_v1.dat").toFile()).getCompound("data");

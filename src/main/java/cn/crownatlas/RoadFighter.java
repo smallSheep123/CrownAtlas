@@ -224,6 +224,11 @@ public final class RoadFighter extends PathfinderMob {
         if(escort==null||run==null||!escort.inCompany(i))return null;
         return stage(level,run,owner,i,feet,-90,20,null,null,escort,i,0,-1);
     }
+    static RoadFighter spawnBend(ServerLevel level,BendJourney run,UUID witness,int i,Vec3 feet){
+        if(!run.scene.inCompany(i))return null;
+        return stage(level,run.batch(),witness,i,feet,i<BendJourney.PACK?-142:44,
+                run.hp(i),run.energy(i),null,run.scene,i,0,-1);
+    }
     private static RoadFighter stage(ServerLevel level,UUID run,UUID owner,int slot,Vec3 feet,float yaw,
                                      float hp,RoadReserve last,ReedGate scene,LineCommand field,int index,int spent,int patrolSupply){
         boolean patrolBow=patrolSupply>=0;
@@ -235,7 +240,8 @@ public final class RoadFighter extends PathfinderMob {
             body.entityData.set(BANNER,(byte)ReedFront.formationSide(slot));
         }else if(field!=null){
             body.field=field;body.sandIndex=index;
-            body.entityData.set(BANNER,(byte)(field instanceof WestBypass?WestBypass.BANNER:2+SandFront.side(index)));
+            body.entityData.set(BANNER,(byte)(field instanceof BendScene?BendScene.banner(index):
+                    field instanceof WestBypass?WestBypass.BANNER:2+SandFront.side(index)));
         }
         var effort=patrolBow&&last!=null?RoadReserve.restorePatrolBow(run,last.save()):
                 !body.formed()?(last==null?new RoadReserve(run,slot):RoadReserve.restore(run,slot,last.save())):
@@ -248,7 +254,7 @@ public final class RoadFighter extends PathfinderMob {
             body.setItemSlot(EquipmentSlot.LEGS,new ItemStack(Items.LEATHER_LEGGINGS));
             body.setItemSlot(EquipmentSlot.FEET,new ItemStack(Items.LEATHER_BOOTS));
         }
-        if(patrolBow||(field!=null?!(field instanceof WestBypass)&&SandFront.bow(index):
+        if(patrolBow||(field!=null?!(field instanceof WestBypass||field instanceof BendScene)&&SandFront.bow(index):
                 scene==null?slot==RoadArcher.SLOT:ReedFront.bowSlot(slot))){
             body.archer=new RoadArcher(body);
             if(patrolBow)body.archer.resume(spent,patrolSupply);
@@ -261,7 +267,7 @@ public final class RoadFighter extends PathfinderMob {
     UUID run(){return run;}
     UUID owner(){return owner;}
     int slot(){return entityData.get(SLOT);}
-    boolean raider(){return gateSide()!=0?gateSide()==2:slot()>=3;}
+    boolean raider(){return gateSide()!=0?gateSide()==2||gateSide()==BendScene.RAID:slot()>=3;}
     // Only private sessions stage this fight. A signed banner lets the
     // witness's existing map show foes without revealing unobserved units.
     int gateSide(){return abs(entityData.get(BANNER));}

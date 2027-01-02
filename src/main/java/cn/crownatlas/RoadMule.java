@@ -24,6 +24,8 @@ public final class RoadMule extends Mule {
     private final RoadFooting feet;
     private UUID owner,run;
     private WestFreight freight;
+    private boolean caravan;
+    void accompany(){caravan=true;}
     void freight(WestFreight route){freight=route;}
     private long last=-1;
     RoadMule(EntityType<? extends Mule> type,Level level){
@@ -60,8 +62,8 @@ public final class RoadMule extends Mule {
         }
         return InteractionResult.FAIL;
     }
-    @Override public boolean isPushable(){return freight==null&&super.isPushable();}
-    @Override public void push(Entity other){if(freight==null)super.push(other);}
+    @Override public boolean isPushable(){return !caravan&&freight==null&&super.isPushable();}
+    @Override public void push(Entity other){if(!caravan&&freight==null)super.push(other);}
     @Override public void heal(float amount){}
     @Override public boolean canBeAffected(net.minecraft.world.effect.MobEffectInstance effect){return false;}
     @Override public boolean hurt(DamageSource source,float amount){

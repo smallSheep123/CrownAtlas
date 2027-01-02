@@ -100,6 +100,8 @@ public final class SurveyInputCheck {
                 "regional_west_scout 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_west_camp 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_west_yield 11721.5 71 8124.5 0 0 morning HUD 0 32",
+                "regional_bend 11721.5 71 8124.5 0 0 morning HUD 0 32",
+                "regional_bend_warn 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_west_pass 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_west_relay 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_west_detour 11721.5 71 8124.5 0 0 morning HUD 0 32",
@@ -227,6 +229,8 @@ public final class SurveyInputCheck {
         reject(()->AtlasSmokeViews.parse(List.of("regional_west_horn 11742.5 70 8209.5 0 0 morning HUD 0 32")),"skip saddle ride to the flags");
         reject(()->AtlasSmokeViews.parse(List.of("regional_west_rider 11478.5 74 7997.5 90 0 morning HUD 0 32")),"skip mounted approach");
         reject(()->AtlasSmokeViews.parse(List.of("regional_west_yield 11478.5 74 7997.5 90 0 morning HUD 0 32")),"skip verge ride");
+        for(String bend:List.of("regional_bend","regional_bend_warn"))
+            reject(()->AtlasSmokeViews.parse(List.of(bend+" 11064.5 105 8167.5 0 0 morning HUD 0 32")),"skip bend approach");
         reject(()->AtlasSmokeViews.parse(List.of("regional_west_pass 11460.5 76 8002.5 0 0 morning HUD 0 32")),"skip west road");
         reject(()->AtlasSmokeViews.parse(List.of("regional_west_relay 11460.5 76 7994.7 0 0 morning HUD 0 32")),"spawn with the flag");
         reject(()->AtlasSmokeViews.parse(List.of("regional_west_detour 11460.5 76 7994.7 0 0 morning HUD 0 32")),"spawn on the detour");
@@ -246,7 +250,7 @@ public final class SurveyInputCheck {
         reject(()->AtlasSmokeViews.parse(List.of("regional_west_trade 11460.5 76 8008.5 0 0 morning HUD 0 32")),"skip Sandford arrow purchase");
         reject(()->AtlasSmokeViews.parse(List.of("regional_west_guide 11386.5 86.5 8000.88 0 0 morning HUD 0 32")),"skip field aid");
         reject(()->AtlasSmokeViews.parse(List.of("regional_west_bypass 11460.5 76 8008.5 0 0 morning HUD 0 32")),"skip west bystander walk");
-        for(String name:List.of("regional_sand_pact","regional_sand_field","regional_battle_mark","regional_west_pass","regional_west_rider","regional_west_horn","regional_west_scout","regional_west_camp","regional_west_yield","regional_west_guide","regional_west_rally","regional_west_detour","regional_west_relay","regional_west_bypass","regional_west_trade","regional_west_volley","regional_west_join","regional_west_wing","regional_west_flag","regional_west_pack","regional_west_post_road","regional_west_relic","regional_west_dawn","regional_west_cross","regional_west_bearing","regional_west_transfer","regional_west_battle","regional_sand_join","regional_sand_hire","regional_sand_reserve","regional_sand_flank","regional_sand_news","regional_sand_intel","regional_sand_aid","regional_sand_march","regional_sand_scope","regional_sand_relief","regional_bench_line","regional_bench_host","regional_stress_48","regional_stress_96","regional_arrow_exit"))
+        for(String name:List.of("regional_sand_pact","regional_sand_field","regional_battle_mark","regional_bend","regional_bend_warn","regional_west_pass","regional_west_rider","regional_west_horn","regional_west_scout","regional_west_camp","regional_west_yield","regional_west_guide","regional_west_rally","regional_west_detour","regional_west_relay","regional_west_bypass","regional_west_trade","regional_west_volley","regional_west_join","regional_west_wing","regional_west_flag","regional_west_pack","regional_west_post_road","regional_west_relic","regional_west_dawn","regional_west_cross","regional_west_bearing","regional_west_transfer","regional_west_battle","regional_sand_join","regional_sand_hire","regional_sand_reserve","regional_sand_flank","regional_sand_news","regional_sand_intel","regional_sand_aid","regional_sand_march","regional_sand_scope","regional_sand_relief","regional_bench_line","regional_bench_host","regional_stress_48","regional_stress_96","regional_arrow_exit"))
             if(!AtlasSmokePreflight.naturalClock(name)||AtlasSmokePreflight.reed(name))
                 throw new AssertionError("wrong Sandford clock or area "+name);
         reject(()->AtlasSmokeViews.parse(List.of("regional_sand_news 11721.5 71 8124.5 0 0 morning HUD 0 32")),"skip distant report");
