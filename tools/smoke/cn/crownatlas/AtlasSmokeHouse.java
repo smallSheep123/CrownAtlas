@@ -256,12 +256,33 @@ final class AtlasSmokeHouse implements AtlasSmokeRegional {
         check(!DirectoryLock.isLocked(save),"display save opened during extraction");
         log("HOUSE_ARCHIVE n=1 folder=display-first world="+scratch+" owner="+owner+" files=4");
     }
-    private void reload(Minecraft mc)throws IOException{
+    // Optional furniture test hands off at the first interior view. It uses
+    // the same four paid-visit clicks, scratch marker and real world reopen.
+    boolean atBay(){return step==Step.LIFT;}
+    void certifyBay(ServerPlayer p,boolean back){
+        host(p,back);
+        try{authenticate();}catch(IOException e){throw new UncheckedIOException(e);}
+        var b=VoyageBook.get(p.serverLevel());
+        check((back?step==Step.RETURN:atBay())&&earned==null&&display==null&&postClicks==4&&
+                confirmed&&credited&&cancelled&&sold&&distance>31&&!b.locked()&&b.ownsHouse(owner)&&
+                b.coins(owner)==0&&HouseSite.present(p.serverLevel()),"missing verified first house");
+    }
+    boolean seatedReopen(Minecraft mc,AtlasSmokeOakSeat chair){
+        if(atBay()){
+            check(chair.riding(mc.player),"lost seat before logout");
+            parked=mc.player.position();age=0;step=Step.SAVE;
+        }
+        check(++age<1800,"seat reopen timeout "+step+" "+mc.screen);
+        try{reload(mc,chair);}catch(IOException e){throw new UncheckedIOException(e);}
+        return step==Step.RETURN;
+    }
+    private void reload(Minecraft mc,AtlasSmokeOakSeat chair)throws IOException{
         if(step==Step.SAVE&&parked==null)return;
         var previous=display==null?original:display.leaving();
         var s=mc.getSingleplayerServer();
         if(step==Step.SAVE){
-            if(parked==null||previous==null||mc.player==null||mc.screen!=null||mc.getOverlay()!=null||!mc.player.onGround())return;
+            if(parked==null||previous==null||mc.player==null||mc.screen!=null||mc.getOverlay()!=null||
+                    !(chair==null?mc.player.onGround():chair.riding(mc.player)))return;
             check(s!=null&&s.getRunningThread()==previous&&mc.level!=null&&mc.isLocalServer()&&
                     mc.getCurrentServer()==null&&parked.distanceToSqr(mc.player.position())<.04,"wrong house logout");
             identify(mc,true);
@@ -287,6 +308,7 @@ final class AtlasSmokeHouse implements AtlasSmokeRegional {
             var raw=NbtIo.readCompressed(save.resolve("data/crownatlas_voyages_v1.dat").toFile()).getCompound("data");
             var book=VoyageBook.read(raw);
             check(!book.locked()&&book.ownsHouse(owner)&&book.coins(owner)==0,"wrong house deed on disk");
+            if(chair!=null)chair.disk(player);
             if(earned!=null)earned.verify(book);
             log("HOUSE_DISK world="+scratch+" owner=true balance=0 feet="+parked);
             if(display!=null&&!display.returned())archiveDisplay();
@@ -301,7 +323,7 @@ final class AtlasSmokeHouse implements AtlasSmokeRegional {
                 }
             }
             if(s==null||mc.level==null||mc.player==null||mc.screen!=null||mc.getOverlay()!=null||
-                    !mc.player.onGround()||mc.player.tickCount<15)return;
+                    !(chair==null?mc.player.onGround():chair.riding(mc.player))||mc.player.tickCount<15)return;
             identify(mc,true);
             check(s.getRunningThread()!=previous&&mc.isLocalServer()&&owner.equals(mc.player.getUUID())&&
                     parked.distanceToSqr(mc.player.position())<.04&&
@@ -418,7 +440,7 @@ final class AtlasSmokeHouse implements AtlasSmokeRegional {
         walk.stop(mc);mc.options.keyJump.setDown(false);mc.options.keyAttack.setDown(false);
         check(++age<(earned!=null&&step==Step.CREDIT?20000:1800),"house timeout "+step+" screen="+mc.screen);
         try{
-            if(step==Step.SAVE||step==Step.TITLE||step==Step.LOGIN){reload(mc);return false;}
+            if(step==Step.SAVE||step==Step.TITLE||step==Step.LOGIN){reload(mc,null);return false;}
             if(mc.level==null||mc.player==null||mc.getOverlay()!=null)return false;
             var p=mc.player;
             if(age%160==0)log("HOUSE_WAIT step="+step+" way="+waypoint+" feet="+p.position()+

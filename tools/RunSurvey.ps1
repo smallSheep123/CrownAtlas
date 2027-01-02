@@ -4465,6 +4465,34 @@ function Assert-SurveyRegional {
             @($Section -cmatch '^\[ATLAS\] LOCKER_DISK ').Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] LOCKER_LOGIN grams=32000 stored=1 fillers=35 ').Count -ne 1 -or
             @($Section -cmatch '^\[ATLAS\] REGIONAL_LOCKER_OK grams=41000/32000/41000 directions=true rejoin=true full=true armour=1 silver=6 ').Count -ne 1) {throw 'Incomplete inn storage, directions or reload'}
+    } elseif ($Name -ceq 'regional_oak_seat') {
+        $labels='regional_house_poor,regional_house_offer,regional_house_owned,regional_house_inside'
+        $labels+=',regional_oak_place,regional_oak_sit,regional_oak_rejoin,regional_oak_clear,regional_oak_road'
+        $steps=@($Section -cmatch '^\[ATLAS\] (HOUSE_(POOR|CREDIT|CANCEL|PAID|DISK)|OAK_[A-Z_]+|REGIONAL_OAK_OK) ')
+        $uuid='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}'
+        if (($order -join ',') -cne $labels -or
+            @($Section -cmatch "^\[ATLAS\] REGIONAL_SPAWN route=$Name .* mode=SURVIVAL ").Count -ne 1 -or
+            $steps.Count -ne 14 -or $steps[0] -cne '[ATLAS] HOUSE_POOR balance=6 price=30 active=false' -or
+            $steps[1] -cnotmatch "^\[ATLAS\] HOUSE_CREDIT localQA=true from=6 delta=24 to=30 world=(AtlasQA-$uuid) source=VoyageBook\.credit$"){
+            throw 'Missing chair visit or wrong QA funding'
+        }
+        $world=$Matches[1]
+        if ($steps[2] -cnotmatch ' HOUSE_CANCEL balance=30 sold=false ' -or
+            $steps[3] -cnotmatch " HOUSE_PAID price=30 balance=0 owner=($uuid) "){throw 'Wrong chair home purchase'}
+        $owner=$Matches[1]
+        if ($steps[4] -cne "[ATLAS] OAK_FIXTURE localQA=true version=1.20.1-3.0.4 item=another_furniture:oak_chair count=1 owner=$owner" -or
+            $steps[5] -cnotmatch ' OAK_PLACED at=.+ charter=true$' -or
+            $steps[6] -cnotmatch " OAK_SIT seat=($uuid) entities=1 hp=20 silver=0$"){throw 'Chair was not placed and occupied once'}
+        $seat=$Matches[1]
+        if ($steps[7] -cne "[ATLAS] OAK_DISK seat=$seat attach=true chairItems=0 hp=20" -or
+            $steps[8] -cnotmatch " HOUSE_DISK world=$world owner=true balance=0 feet=" -or
+            $steps[9] -cne "[ATLAS] OAK_REJOIN seat=$seat entities=1 hp=20 silver=0" -or
+            $steps[10] -cne "[ATLAS] OAK_RISE seat=$seat entities=0 hp=20 silver=0" -or
+            $steps[11] -cnotmatch ' OAK_BROKEN at=.+ mounted=false$' -or
+            $steps[12] -cnotmatch ' OAK_DENIED at=.+ charter=true$' -or
+            $steps[13] -cne "[ATLAS] REGIONAL_OAK_OK owner=$owner seat=$seat localQA=24 fixture=1 placed=1 broken=1 denied=1 chair=1 seats=0 balance=0 hp=20 charter=true seatedSave=true"){
+            throw 'Incorrect rider persistence, chair count, street protection or owner'
+        }
     } elseif ($Name -ceq 'regional_house_display') {
         $labels='regional_house_poor,regional_house_offer,regional_house_owned,regional_house_inside'
         $labels+=',regional_house_display_store,regional_house_display_wall,regional_house_display_rejoin,regional_house_display_full,regional_house_display_retained'
@@ -5647,7 +5675,7 @@ try {
     $regional+='regional_trail_lore'
     $regional+='regional_escort_passing'
     $regional+='regional_saddle','regional_saddlebags','regional_land','regional_iron','regional_coach_horse','regional_order','regional_estate','regional_birch_office','regional_birch_relief','regional_works','regional_relief','regional_bridge','regional_home','regional_grain'
-    $regional+='regional_vault','regional_vault_guard','regional_vault_watch','regional_vault_reply','regional_asking','regional_house','regional_house_display','regional_house_legacy','regional_house_earned','regional_house_estate','regional_east_coach','regional_locker','regional_reeve','regional_skiff'
+    $regional+='regional_vault','regional_vault_guard','regional_vault_watch','regional_vault_reply','regional_asking','regional_house','regional_oak_seat','regional_house_display','regional_house_legacy','regional_house_earned','regional_house_estate','regional_east_coach','regional_locker','regional_reeve','regional_skiff'
     $regional+='regional_reed_locker','regional_capital_locker','regional_copper_locker'
     $regional+='regional_front','regional_front_join','regional_front_food','regional_front_service','regional_front_pay','regional_front_post'
     $regional+='regional_front_pass','regional_front_fare'

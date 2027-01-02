@@ -54,7 +54,7 @@ public final class AtlasSmokeCharter implements AtlasSmokeRegional {
                 world.matches("AtlasQA-[a-f0-9-]{36}")&&
                 server.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize().endsWith(world);
     }
-    private static BlockPos pavement(ServerPlayer p){
+    static BlockPos pavement(ServerPlayer p){
         var level=p.serverLevel();
         for(int z:new int[]{-2,2,-3,3})for(int x:new int[]{0,1,-1}){
             var base=p.blockPosition().offset(x,-1,z);

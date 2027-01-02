@@ -9,11 +9,14 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.BucketItem;
 import net.minecraft.world.level.block.BedBlock;
@@ -26,8 +29,10 @@ import net.minecraft.world.level.block.LiquidBlockContainer;
 import net.minecraft.world.level.block.WallTorchBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BedPart;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraftforge.common.MinecraftForge;
@@ -38,11 +43,16 @@ import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.event.level.ExplosionEvent;
 import net.minecraftforge.event.level.PistonEvent;
 import net.minecraftforge.eventbus.api.Event;
+import net.minecraftforge.registries.ForgeRegistries;
 
 /** Independent of the optional public charter. Never grant a build permission
  * elsewhere, force a block write, or refund an item already restored by Forge. */
 final class HouseInterior {
     private HouseInterior() {}
+
+    // Another Furniture 3.0.4 is optional. Never resolve or register its blocks on startup.
+    private static final ResourceLocation OAK_CHAIR = ResourceLocation.tryParse("another_furniture:oak_chair");
+    private static final ResourceLocation SEAT = ResourceLocation.tryParse("another_furniture:seat");
 
     static void register() {
         var bus = MinecraftForge.EVENT_BUS;
@@ -65,6 +75,33 @@ final class HouseInterior {
                 || state.is(Blocks.WALL_TORCH) || state.is(Blocks.SOUL_TORCH) || state.is(Blocks.SOUL_WALL_TORCH)
                 || state.is(Blocks.STONE) || state.is(Blocks.COBBLESTONE) || state.is(Blocks.BRICKS)
                 || state.is(Blocks.STONE_BRICKS) || state.is(Blocks.CRAFTING_TABLE);
+    }
+
+    static boolean chair(ResourceLocation id, boolean blockEntity) {
+        return OAK_CHAIR.equals(id) && !blockEntity;
+    }
+
+    private static boolean chair(BlockState state) {
+        return chair(ForgeRegistries.BLOCKS.getKey(state.getBlock()), state.hasBlockEntity());
+    }
+
+    // Tucking projects into the next cell. A service bell can ignite TNT below a seat.
+    // Reject these arrangements on placement and use, but still let the owner remove them.
+    private static boolean standAlone(ServerLevel level, BlockPos at, BlockState state) {
+        return state.getFluidState().isEmpty() && !level.getBlockState(at.below()).is(Blocks.TNT)
+                && state.getBlock().getStateDefinition().getProperty("tucked") instanceof BooleanProperty tucked
+                && !state.getValue(tucked);
+    }
+
+    private static boolean canSit(ServerLevel level, ServerPlayer p, BlockPos at, BlockState state) {
+        if (p.isPassenger() || p.isCrouching() || p.isSecondaryUseActive() || !p.getMainHandItem().isEmpty()
+                || !p.getOffhandItem().isEmpty() || !editable(level, p, List.of(at))
+                || !standAlone(level, at, state)) return false;
+        // Native use can seat a leashed mob or eject an occupant instead of sitting down.
+        return level.getEntitiesOfClass(Mob.class, p.getBoundingBox().inflate(10),
+                mob -> mob.getLeashHolder() == p).isEmpty()
+                && level.getEntities(p, new AABB(at).inflate(.01),
+                entity -> SEAT.equals(ForgeRegistries.ENTITY_TYPES.getKey(entity.getType()))).isEmpty();
     }
 
     static boolean permitted(Collection<BlockPos> writes, Predicate<Collection<HouseDeed.Cell>> owns) {
@@ -140,7 +177,7 @@ final class HouseInterior {
         if (!HouseSite.contains(at) && (other == null || !HouseSite.contains(other))) return;
         if (!claimed(VoyageBook.get(level))) return;
         var direct = other == null ? List.of(at) : List.of(at, other);
-        if (!furnishing(state) || !editable(level, event.getPlayer(), removal(direct,
+        if (!(furnishing(state) || chair(state)) || !editable(level, event.getPlayer(), removal(direct,
                 pos -> level.getChunkSource().hasChunk(pos.getX() >> 4, pos.getZ() >> 4),
                 pos -> support(level.getBlockState(pos))))) deny(event, event.getPlayer(), false);
     }
@@ -153,7 +190,10 @@ final class HouseInterior {
         var writes = snapshots.stream().map(BlockSnapshot::getPos).toList();
         if (writes.stream().noneMatch(HouseSite::contains) || !claimed(VoyageBook.get(level))) return;
         if (!editable(level, event.getEntity(), writes)
-                || snapshots.stream().anyMatch(s -> !furnishing(s.getCurrentBlock())))
+                || snapshots.stream().anyMatch(s -> {
+                    var state = s.getCurrentBlock();
+                    return chair(state) ? writes.size() != 1 || !standAlone(level, s.getPos(), state) : !furnishing(state);
+                }))
             deny(event, event.getEntity(), false);
     }
 
@@ -165,10 +205,16 @@ final class HouseInterior {
         // Entering and inspecting the property never changes the deed.
         boolean entrance = at.equals(HouseSite.door()) || at.equals(HouseSite.door().above());
         boolean storage = HouseSite.storage(at);
+        var state = level.getBlockState(at);
+        boolean seat = chair(state);
+        if (seat && event.getItemStack().getItem() instanceof BlockItem) {
+            event.setUseBlock(Event.Result.DENY); // place() still checks the actual destination.
+            return;
+        }
         // A potted plant is removed by Block.use, without a placement or
         // break event. Preserve the original furniture outside the two bays.
-        if (level.getBlockState(at).getBlock() instanceof FlowerPotBlock
-                && !editable(level, p, List.of(at))) {
+        if (state.getBlock() instanceof FlowerPotBlock && !editable(level, p, List.of(at))
+                || seat && (event.getHand() != InteractionHand.MAIN_HAND || !canSit(level, p, at, state))) {
             event.setCancellationResult(InteractionResult.FAIL);
             deny(event, p, false);
             p.connection.send(new ClientboundBlockUpdatePacket(level, at));
