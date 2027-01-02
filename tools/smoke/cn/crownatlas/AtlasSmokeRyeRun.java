@@ -32,6 +32,7 @@ final class AtlasSmokeRyeRun {
 
     static FirstStop doorstep(String name){
         return switch(name){
+            case AtlasSmokePreflight.RIDGE_BEACON -> FirstStop.SANDFORD;
             case "regional_wheat","regional_seed",AtlasSmokePreflight.SEED_RELAY,AtlasSmokePreflight.SHEAF_MOUNT,
                 AtlasSmokePreflight.SHEAF_ARROWS,AtlasSmokePreflight.SHEAF_RIDE,AtlasSmokePreflight.SAND_NEWS,AtlasSmokePreflight.SAND_INTEL,
                     AtlasSmokePreflight.CAIRN,AtlasSmokePreflight.CAPITAL_LOCKER -> FirstStop.WHEAT;
@@ -210,6 +211,7 @@ final class AtlasSmokeRyeRun {
             case AtlasSmokePreflight.WEST_RIDER -> new AtlasSmokeWestRider(p,save,scratch,seed);
             case AtlasSmokePreflight.WEST_YIELD -> new AtlasSmokeWestRider(p,save,scratch,seed,new AtlasSmokeWestYield());
             case AtlasSmokePreflight.SAND_MARCH -> new AtlasSmokeSandMarch(p,save,scratch,seed);
+            case AtlasSmokePreflight.RIDGE_BEACON -> new AtlasSmokeRidgeBeacon(p);
             case AtlasSmokePreflight.BENCH_LINE,AtlasSmokePreflight.BENCH_HOST -> new AtlasSmokeArmyBench(p,save,scratch,seed,route);
             case AtlasSmokePreflight.STRESS_48,AtlasSmokePreflight.STRESS_96 -> new AtlasSmokeArmyStress(p,save,scratch,seed,route);
             case AtlasSmokePreflight.SAND_RELIEF -> new AtlasSmokeSandRelief(p,save,scratch,seed);
@@ -287,7 +289,7 @@ final class AtlasSmokeRyeRun {
             regional instanceof AtlasSmokeFarrier||regional instanceof AtlasSmokeEastSkiff||regional instanceof AtlasSmokeShoalBridge||regional instanceof AtlasSmokeHarbourSkiff||regional instanceof AtlasSmokeFenSkiff||regional instanceof AtlasSmokeFenWatch||
             regional instanceof AtlasSmokeBelfry||regional instanceof AtlasSmokeSoutheast||regional instanceof AtlasSmokeCairn||regional instanceof AtlasSmokeSpindleCoach||
             regional instanceof AtlasSmokeMarchParcel||regional instanceof AtlasSmokeSeedRelay||regional instanceof AtlasSmokeSheafMount||regional instanceof AtlasSmokeSheafRide||
-            regional instanceof AtlasSmokeLakeTrial||
+            regional instanceof AtlasSmokeRidgeBeacon||regional instanceof AtlasSmokeLakeTrial||
             regional instanceof AtlasSmokeCapeWings||regional instanceof AtlasSmokeCapeBolts||regional instanceof AtlasSmokeBoltPassage||regional instanceof AtlasSmokeBoltVoyage||regional instanceof AtlasSmokeRiverDuel||regional instanceof AtlasSmokeBayBow||regional instanceof AtlasSmokeSouthPacket||regional instanceof AtlasSmokeSouthWings||regional instanceof AtlasSmokeSpindle||regional instanceof AtlasSmokeSpindleRest;}
     void sample(ServerPlayer p){
         if(fault!=null||!player.equals(p.getUUID()))return;

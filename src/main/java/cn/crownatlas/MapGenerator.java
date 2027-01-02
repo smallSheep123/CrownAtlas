@@ -137,6 +137,7 @@ public final class MapGenerator extends ChunkGenerator {
             LocalCraft.paint(p);
             WildReach.paint(p);
             ReedBeacon.paint(p);
+            RidgeBeacon.paint(p);
             ReedVault.paint(p);
             FerryTrail.paint(p);
             IsleWatch.paint(p);

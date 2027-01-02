@@ -4010,6 +4010,8 @@ function Assert-SurveyRegional {
         Assert-SurveyWestPass $Section $order
     } elseif ($Name -ceq 'regional_sand_march') {
         Assert-SurveySandMarch $Section $order
+    } elseif ($Name -ceq 'regional_ridge_beacon') {
+        & (Join-Path $PSScriptRoot 'AssertRidgeBeacon.ps1') -Section $Section -Order $order
     } elseif ($Name -cin @('regional_stress_48','regional_stress_96')) {
         & (Join-Path $PSScriptRoot 'AssertArmyStress.ps1') -Name $Name -Section $Section -Order $order -Folder $Folder
     } elseif ($Name -cin @('regional_bench_line','regional_bench_host')) {
@@ -5621,6 +5623,7 @@ try {
     $regional+='regional_patrol_bow','regional_patrol_screen'
     $regional+='regional_patrol_supply','regional_patrol_rearm'
     $regional+='regional_sand_march','regional_sand_scope'
+    $regional+='regional_ridge_beacon'
     $regional+='regional_sand_relief','regional_bench_line','regional_bench_host'
     $regional+='regional_arrow_exit'
     $regional+='regional_west_pass','regional_west_detour','regional_west_rider','regional_west_horn','regional_west_scout','regional_west_camp','regional_west_yield','regional_west_relay'

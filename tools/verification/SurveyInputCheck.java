@@ -94,6 +94,7 @@ public final class SurveyInputCheck {
                 "regional_sand_field 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_battle_mark 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_sand_march 11721.5 71 8124.5 0 0 morning HUD 0 32",
+                "regional_ridge_beacon 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_west_rider 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_west_horn 11721.5 71 8124.5 0 0 morning HUD 0 32",
                 "regional_west_scout 11721.5 71 8124.5 0 0 morning HUD 0 32",
@@ -249,6 +250,9 @@ public final class SurveyInputCheck {
             if(!AtlasSmokePreflight.naturalClock(name)||AtlasSmokePreflight.reed(name))
                 throw new AssertionError("wrong Sandford clock or area "+name);
         reject(()->AtlasSmokeViews.parse(List.of("regional_sand_news 11721.5 71 8124.5 0 0 morning HUD 0 32")),"skip distant report");
+        if(!AtlasSmokePreflight.naturalClock("regional_ridge_beacon")||!AtlasSmokePreflight.survival("regional_ridge_beacon"))
+            throw new AssertionError("ridge clock or mode");
+        reject(()->AtlasSmokeViews.parse(List.of("regional_ridge_beacon 10681 168 8554.3 0 0 morning HUD 0 32")),"skip ridge walk");
         reject(()->AtlasSmokeViews.parse(List.of("regional_stress_48 11742.5 70 8209.5 0 0 morning HUD 0 32")),"skip stress walk");
         reject(()->AtlasSmokeViews.parse(List.of("regional_stress_96 11721.5 71 8124.5 0 0 night HUD 0 32")),"different stress clock");
         reject(()->AtlasSmokeViews.parse(List.of("regional_sand_intel 11721.5 71 8124.5 0 0 morning HUD 0 32")),"skip chart report");
