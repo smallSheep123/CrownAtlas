@@ -218,6 +218,7 @@ final class WestColumn implements LineCommand {
             allowance=room(nearby,count);
         }
         if(site){clash(l,p,now);return;}
+        var opening=WestYield.meet(c,p);
         int age=(int)Math.min(now-c.started(),WestRoute.duration(c.plan())+(c.guide()==null?0:WestGuide.LAG));
         int added=0;
         for(int i=0;i<COUNT;i++){
@@ -249,8 +250,10 @@ final class WestColumn implements LineCommand {
                     WestRoute.at(i,c.plan(),WestRoute.duration(c.plan())))<.4*.4){
                 f.holdSand(WestRoute.facing(i));
             }else if(split)f.order(p,WestRoute.wingGoal(i,tick,f.position()),null,false);
-            else if(guide==null)f.order(p,WestRoute.goal(i,c.plan(),age,f.position()),null,false);
-            else{
+            else if(guide==null){
+                var goal=WestRoute.goal(i,c.plan(),age,f.position());
+                f.order(p,opening==null?goal:opening.step(l,i,f.position(),goal),null,false);
+            }else{
                 var prior=fighter(i-1);
                 var point=guide.goal(age,f.position(),prior==null?null:prior.position());
                 if(point==WestGuide.WAIT)f.holdSand(90);

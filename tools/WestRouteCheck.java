@@ -153,7 +153,7 @@ final class WestRouteCheck {
 
     /** Read-only zlib chunks. Only retain surface codes, rejecting water,
      * unknown obstructions, absent chunks and cells outside this survey. */
-    private static final class Saved {
+    static final class Saved {
         final Path dir;
         final Map<Long,int[]> chunks=new HashMap<>();
         Saved(Path dir){this.dir=dir;}

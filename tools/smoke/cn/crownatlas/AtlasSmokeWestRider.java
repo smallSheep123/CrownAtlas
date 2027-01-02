@@ -50,6 +50,7 @@ final class AtlasSmokeWestRider implements AtlasSmokeRegional {
     private long tick=-1;
     private int scans,steady;
     private final Contacts roadContacts=new Contacts();
+    private final AtlasSmokeWestYield verge;
     private boolean north,station;
     private volatile long now,age=-1;
     private volatile boolean following,mounted,ready,controlDone,finished;
@@ -61,6 +62,10 @@ final class AtlasSmokeWestRider implements AtlasSmokeRegional {
     private volatile boolean forward;
 
     AtlasSmokeWestRider(ServerPlayer p,Path save,String scratch,long seed){
+        this(p,save,scratch,seed,null);
+    }
+    AtlasSmokeWestRider(ServerPlayer p,Path save,String scratch,long seed,AtlasSmokeWestYield verge){
+        this.verge=verge;
         level=p.serverLevel();owner=p.getUUID();feet=p.position();
         var server=level.getServer();
         var root=server.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize();
@@ -106,7 +111,7 @@ final class AtlasSmokeWestRider implements AtlasSmokeRegional {
                 " mount="+SaddleBook.PRICE+" hires="+HIRES+" silver=6 clock=natural");
     }
 
-    @Override public List<String> frames(){return FRAMES;}
+    @Override public List<String> frames(){return verge==null?FRAMES:AtlasSmokeWestYield.FRAMES;}
     private static String fmt(double v){return String.format(Locale.ROOT,"%.4f",v);}
     private double roadZ(double x){return road.at(134,11601.5-x).z();}
     private static boolean wheat(int i){return i%6<3;}
@@ -181,6 +186,7 @@ final class AtlasSmokeWestRider implements AtlasSmokeRegional {
             }else stall=0;
             samples++;
             drift=max(drift,abs(horse.getZ()-roadZ(x)));
+            if(verge!=null&&x<=11473&&x>=11447)verge.riding(active,roadZ(x)-horse.getZ());
             for(var g:guards)lag=max(lag,horse.distanceTo(g));
             contact.sample(p);
             boolean north=false,south=false;
@@ -277,6 +283,7 @@ final class AtlasSmokeWestRider implements AtlasSmokeRegional {
         party(p,b);
         int count=formation(p,WestCampaign.get(level));
         if(count>0&&!finished&&guards[1]!=null)roadContacts.sample(p);
+        if(count>0&&!finished&&verge!=null)verge.sample(horse,men);
         if(step==Step.BASE)base.sample(p,count);
         if(step==Step.PASS)pass.sample(p,count);
         if(batch!=null)for(int i=0;i<N;i++)if(men[i]!=null)previous[i]=men[i].position();
@@ -284,11 +291,15 @@ final class AtlasSmokeWestRider implements AtlasSmokeRegional {
         // slots in the ledger. Include time to catch up after the last gate.
         if(mounted&&gathered==HIRES&&move.horizontalDistance()<.02)steady++;else steady=0;
         ready=steady>=10;
-        if(pass.done()&&!finished&&ready&&step==Step.FINISH){
+        if(pass.done()&&!finished&&ready&&step==Step.FINISH&&(verge==null||verge.reformed())){
             check(scans>=3&&station&&tick-pass.exited<260,"incomplete mounted formation");
             check(level.getEntitiesOfClass(Horse.class,p.getBoundingBox().inflate(48),h->owner.equals(h.getOwnerUUID())).size()==1,
                     "duplicate mount");
             log("RIDER_CONTACT ticks="+roadContacts.ticks+roadContacts.fields());
+            if(verge!=null){
+                verge.verify();
+                check(roadContacts.rider==0&&roadContacts.mount==0&&roadContacts.detail==0,"overlapping party");
+            }
             log("RIDER_GATHER batch="+batch+" after="+(tick-pass.exited)+" guards="+gathered+
                     " scans="+scans+" horse="+horse.getUUID()+" hp=24 rider=20 guardsHP=40");
             finished=true;
@@ -300,7 +311,7 @@ final class AtlasSmokeWestRider implements AtlasSmokeRegional {
     private boolean photo(Minecraft mc,BiPredicate<Minecraft,String> capture,int number,boolean trigger){
         if(frame>number)return true;
         if(frame!=number||!writing&&!trigger)return false;
-        writing=!capture.test(mc,FRAMES.get(number));
+        writing=!capture.test(mc,frames().get(number));
         if(!writing)frame++;
         return !writing;
     }
@@ -315,9 +326,12 @@ final class AtlasSmokeWestRider implements AtlasSmokeRegional {
             mc.gameMode.interact(mc.player,mc.level.getEntity(horse.getId()),InteractionHand.MAIN_HAND);
         return false;
     }
+    private double aimZ(double x){
+        return roadZ(x)-(verge==null||step==Step.WEST?0:AtlasSmokeWestYield.OFFSET);
+    }
     private void ride(Minecraft mc,int sign){
         double x=mc.player.getX()+sign*7;
-        walk.go(mc,x,roadZ(x),.1);
+        walk.go(mc,x,aimZ(x),.1);
         forward=mc.options.keyUp.isDown();
     }
     private void summon(Minecraft mc){
@@ -383,13 +397,15 @@ final class AtlasSmokeWestRider implements AtlasSmokeRegional {
             }
             case LINE,RESET->{
                 if(p.getX()>START+.55)ride(mc,-1);
-                else if(t>10&&ready&&walk.face(mc,11466,p.getEyeY()-.8,roadZ(11466)))
+                else if(t>10&&ready&&walk.face(mc,11466,p.getEyeY()-.8,aimZ(11466)))
                     next(step==Step.LINE?Step.BASE:Step.WAIT);
             }
             case BASE,PASS->{
                 boolean live=step==Step.PASS;
                 if(p.getX()>END)ride(mc,-1);
-                if(photo(mc,capture,live?4:2,p.getX()<=11462.5)&&p.getX()<=END)next(live?Step.FINISH:Step.GATHER);
+                if(live&&verge!=null&&frame==4)photo(mc,capture,4,p.getX()<=11473.5);
+                if(photo(mc,capture,live?(verge==null?4:5):2,p.getX()<=11462.5)&&p.getX()<=END)
+                    next(live?Step.FINISH:Step.GATHER);
             }
             case GATHER->{if(t>=15&&ready&&controlDone)next(Step.TURN);}
             case TURN->{
@@ -400,7 +416,8 @@ final class AtlasSmokeWestRider implements AtlasSmokeRegional {
                 if(photo(mc,capture,3,age>=580)&&age>=695-base.samples/2&&ready)next(Step.PASS);
             }
             case FINISH->{
-                if(photo(mc,capture,5,finished&&t>=12)){
+                boolean look=verge==null||finished&&walk.face(mc,p.getX()+26,p.getEyeY()-5.5,roadZ(p.getX()+26));
+                if(photo(mc,capture,verge==null?5:6,finished&&t>=12&&look)){
                     mc.options.setCameraType(camera);next(Step.DONE);
                 }
             }
@@ -410,9 +427,9 @@ final class AtlasSmokeWestRider implements AtlasSmokeRegional {
     }
     @Override public void verify(ServerPlayer p){
         check(step==Step.DONE&&base.done()&&pass.done()&&finished&&gathered==HIRES&&mounted&&
-                frame==FRAMES.size()&&ordered&&p.getVehicle()==horse&&pass.entered>WestCampaign.FIRST&&
+                frame==frames().size()&&ordered&&p.getVehicle()==horse&&pass.entered>WestCampaign.FIRST&&
                 base.exited<WestCampaign.FIRST&&pass.speed()>0&&base.speed()>0,"incomplete mounted comparison");
-        log("REGIONAL_WEST_RIDER_OK batch="+batch+" view="+view+" base="+fmt(base.speed())+" pass="+fmt(pass.speed())+
+        log((verge==null?"REGIONAL_WEST_RIDER_OK":"REGIONAL_WEST_YIELD_OK")+" batch="+batch+" view="+view+" base="+fmt(base.speed())+" pass="+fmt(pass.speed())+
                 " ratio="+fmt(pass.speed()/base.speed())+" stable=24 guards=2 silver=6 neutral=true natural=true");
     }
 }
